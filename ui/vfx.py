@@ -917,7 +917,7 @@ class VfxWorld:
             idx = np.nonzero(alive)[0]
             m = len(idx)
             for arr in self._arrays:
-                arr[:m] = arr[idx]
+                np.take(arr, idx, axis=0, out=arr[:m])
             n = self.n = m
         if not n:
             return
@@ -1245,7 +1245,8 @@ class VfxWorld:
                     else:
                         img.fill((*col, int(255 * k)), special_flags=pygame.BLEND_RGBA_MULT)
                     if len(cache) > 3000:
-                        cache.clear()
+                        for _ in range(256):
+                            cache.pop(next(iter(cache)), None)
                     cache[key] = img
                 pos = (float(r[0]) * scale - img.get_width() / 2 + offset[0],
                        float(r[1]) * scale - img.get_height() / 2 + offset[1])

@@ -8,6 +8,7 @@ rgb может быть ярче альфы — так пиксель однов
 import math
 import os
 import random
+from functools import lru_cache
 
 import numpy as np
 import pygame
@@ -128,6 +129,7 @@ def make_noise(seed=11, n=256):
 
 # ---------- формы (pygame) ----------
 
+@lru_cache(maxsize=4)
 def make_textures(seed=3):
     rng = random.Random(seed)
     x, y = _xy()

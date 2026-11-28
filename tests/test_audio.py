@@ -31,6 +31,29 @@ def test_context_can_be_set_before_music_starts(monkeypatch):
     assert audio.context() == "battle"
 
 
+def test_music_transition_waits_for_fade_between_frames(monkeypatch):
+    from types import SimpleNamespace
+
+    events = []
+    busy = True
+    music = SimpleNamespace(get_busy=lambda: busy, fadeout=lambda ms: events.append(("fade", ms)))
+    monkeypatch.setattr(audio.pygame.mixer, "music", music)
+    monkeypatch.setattr(audio, "_ensure_mixer", lambda: True)
+    monkeypatch.setattr(audio, "_started", True)
+    monkeypatch.setattr(audio, "_loaded", True)
+    monkeypatch.setattr(audio, "_context", "menu")
+    monkeypatch.setattr(audio, "_fading", False)
+    monkeypatch.setattr(audio, "_load_track", lambda context: events.append(("load", context)))
+
+    audio.set_context("shop")
+    audio.set_context("battle")
+    audio.update()
+    assert events == [("fade", 300)]
+    busy = False
+    audio.update()
+    assert events == [("fade", 300), ("load", "battle")]
+
+
 def test_volume_steps_and_mute(monkeypatch):
     monkeypatch.setattr(audio, "_ensure_mixer", lambda: False)
     audio.set_index(0, save=False)

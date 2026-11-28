@@ -78,6 +78,7 @@ def main():
                 pygame.quit()
                 return
         game.update(dt)
+        audio.update()
         screen.fill((10, 8, 6))
         with G.native(canvas):
             game.draw(canvas)

@@ -7,6 +7,7 @@
 """
 import math
 import random
+from collections import OrderedDict
 
 import numpy as np
 import pygame
@@ -77,7 +78,7 @@ class Lib:
 
     def __init__(self):
         self.frames = {}
-        self.cache = {}
+        self.cache = OrderedDict()
         self.cache_bytes = 0
 
     def get(self, name, var=0):
@@ -117,11 +118,13 @@ class Lib:
                 src = pygame.transform.rotate(src, -45 * (rot % 8))
             out = pygame.transform.scale(src, (max(1, round(w * q)), max(1, round(h * q))))
             nbytes = out.get_width() * out.get_height() * 4
-            if len(self.cache) >= 4000 or self.cache_bytes + nbytes > CACHE_BYTES:
-                self.cache.clear()
-                self.cache_bytes = 0
+            while self.cache and (len(self.cache) >= 4000 or self.cache_bytes + nbytes > CACHE_BYTES):
+                _, old = self.cache.popitem(last=False)
+                self.cache_bytes -= old.get_width() * old.get_height() * 4
             self.cache[key] = out
             self.cache_bytes += nbytes
+        else:
+            self.cache.move_to_end(key)
         return out
 
 

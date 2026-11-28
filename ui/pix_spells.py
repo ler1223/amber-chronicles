@@ -37,6 +37,8 @@ class Spells:
         self.hold = {}              # клетка → до какого времени не показывать её пламя (брызги ещё летят)
         self.unit_hold = {}         # юнит → то же для пламени на фигурке
         self._tag = 0
+        self._terrain_key = None
+        self._terrain_names = None
 
     def clear(self):
         self.ps.clear()
@@ -245,8 +247,13 @@ class Spells:
         if c is None:
             return out
         g = c.grid
-        names = np.array([[g.cells[(x, y)].terrain if (x, y) in g.cells else "ground" for x in range(g.w)]
-                          for y in range(g.h)], dtype="U10")
+        key = tuple(cell.terrain for cell in g.cells.values())
+        if key != self._terrain_key:
+            self._terrain_key = key
+            self._terrain_names = np.array(
+                [[g.cells[(x, y)].terrain if (x, y) in g.cells else "ground" for x in range(g.w)]
+                 for y in range(g.h)], dtype="U10")
+        names = self._terrain_names
         xi, yi = np.floor(xs).astype(int), np.floor(ys).astype(int)
         ok = (xi >= 0) & (xi < g.w) & (yi >= 0) & (yi < g.h)
         out[ok] = names[yi[ok], xi[ok]]

@@ -7,6 +7,7 @@
 (data/deck/cards.json → ill), потом свои иллюстрации (prompts_expedition.md, лист DC1).
 """
 import os
+from collections import OrderedDict
 from itertools import groupby
 
 import pygame
@@ -37,7 +38,7 @@ LIT = (140, 255, 130)       # выполненное условие
 TAG = (150, 205, 255)       # тег
 NUM = (255, 255, 255)
 DMG = (135, 255, 125)       # реальный урон с баффами — зелёным
-_cache = {}
+_cache = OrderedDict()
 _ill = {}
 FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts")
 _fonts = {}
@@ -283,6 +284,8 @@ def illustration(spec, size):
     except (pygame.error, OSError, ValueError, TypeError):
         img = None
     _ill[key] = img
+    if len(_ill) > 128:
+        _ill.pop(next(iter(_ill)))
     return img
 
 
@@ -347,12 +350,6 @@ def _alt_strip(card, alt_ok, w):
     s = pygame.Surface((w, ALT_H), pygame.SRCALPHA)
     col = (150, 230, 160) if alt_ok else (120, 120, 110)
     body = s.get_rect().inflate(-4, -6)
-    if card.d["alt"]["target"] == "none":                 # простого применения нет
-        _vgrad(s, body, (26, 22, 20), (16, 14, 12), radius=10)
-        pygame.draw.rect(s, (70, 60, 52), body, 2, border_radius=10)
-        tag = T.font(14, True).render("БЕЗ ПРОСТОГО ПРИМЕНЕНИЯ", True, (120, 110, 100))
-        s.blit(tag, (body.centerx - tag.get_width() // 2, body.centery - tag.get_height() // 2))
-        return s
     _vgrad(s, body, (20, 34, 22), (12, 20, 14), radius=10)
     pygame.draw.rect(s, T.mix(col, (0, 0, 0), 0.35), body, 2, border_radius=10)
     tag = T.font(14, True).render("ПРОСТО · 0", True, col)
@@ -407,6 +404,7 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
            card.spirit_rank, heat, lit,
            card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key())
     if key in _cache:
+        _cache.move_to_end(key)
         return _cache[key]
     d = card.d
     light, dark, band, glow = STYLE.get(d["type"], STYLE["skill"])
@@ -460,12 +458,16 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
         pygame.draw.circle(s, (14, 10, 8), (cx, 32), 10)
         pygame.draw.circle(s, GOLD, (cx, 32), 8)
     # текст основного применения
+    has_alt = d["alt"]["target"] != "none"
+    py = OH - (ALT_H if has_alt else 0) - 16
     tb = pygame.Rect(TEXT)
+    if not has_alt:
+        tb.h = py - 8 - tb.y
     _vgrad(s, tb.inflate(10, 8), (28, 22, 18), (20, 16, 12), radius=10)
     extra = card_extras(d, lit, card.tags)
     if card.levels:
         top = tb.y - 14                                   # строки уровней — до полоски роста, не на неё
-        bottom = OH - ALT_H - 16 - 4 - (18 if extra else 0)
+        bottom = py - 4 - (18 if extra else 0)
         _levels(s, card, pygame.Rect(tb.x, top, tb.w, bottom - top), heat, lit)
         if extra:
             rich(s, extra, pygame.Rect(tb.x, bottom, tb.w, 16), 11, (220, 210, 190))
@@ -478,7 +480,6 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
         rich(s, txt, tb, size, (236, 226, 208), dim=not main_ok, clip=True)
     # путь к прозрению
     g = card.growth_next()
-    py = OH - ALT_H - 16
     if g:
         k = card.insight_progress()
         bar = pygame.Rect(40, py, OW - 80, 6)
@@ -487,8 +488,9 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
         if k:
             pygame.draw.rect(s, GOLD if k >= 1 else (190, 150, 90), (bar.x, bar.y, int(bar.w * k), bar.h), border_radius=3)
     # простое — вверх ногами внизу
-    strip = _alt_strip(card, alt_ok, OW - 28)
-    s.blit(pygame.transform.rotate(strip, 180), (14, OH - ALT_H - 10))
+    if has_alt:
+        strip = _alt_strip(card, alt_ok, OW - 28)
+        s.blit(pygame.transform.rotate(strip, 180), (14, OH - ALT_H - 10))
     if lit and main_ok and not hot:                       # условие выполнено — зелёная кайма
         pygame.draw.rect(s, LIT, body.inflate(-2, -2), 3, border_radius=21)
     if hot:
@@ -497,10 +499,9 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
         dim = pygame.Surface((OW, OH), pygame.SRCALPHA)
         pygame.draw.rect(dim, (0, 0, 0, 110), dim.get_rect(), border_radius=22)
         s.blit(dim, (0, 0))
-    if len(_cache) > 200:
-        _cache.clear()
-        G._rot.clear()                                     # повёрнутые копии — от старых лиц
     _cache[key] = s
+    if len(_cache) > 200:
+        _cache.popitem(last=False)
     return s
 
 
@@ -516,6 +517,10 @@ def face(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=Non
            card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key())
     if key not in _cache:
         _cache[key] = pygame.transform.smoothscale(_face_old(card, main_ok, alt_ok, hot, heat, lit), (FW, FH))
+        if len(_cache) > 200:
+            _cache.popitem(last=False)
+    else:
+        _cache.move_to_end(key)
     return _cache[key]
 
 
@@ -533,13 +538,13 @@ def blit_card(surf, r, card, main_ok=True, alt_ok=True, hot=False, angle=0.0, al
     if G.is_canvas(surf):                                 # лицо — сразу в размере на экране (текст чёткий)
         img = face(card, main_ok, alt_ok, hot, heat, lit, tilt=tilt, width=round(r.w * surf.S))
         scale = r.w / img.get_width()
-        img = decorate(img, card)
+        img = decorate(img, card, tilt=tilt)
         if tilt:                                          # наклон — карта поворачивается вся, в 3D
             surf.blit_card3d(img, r.center, angle, scale, tilt, alpha=alpha)
         else:
             surf.blit_hd(img, r.center, angle, scale, alpha=alpha)
         return
-    img = decorate(face(card, main_ok, alt_ok, hot, heat, lit, tilt=tilt), card)
+    img = decorate(face(card, main_ok, alt_ok, hot, heat, lit, tilt=tilt), card, tilt=tilt)
     k = r.w / FW
     img = pygame.transform.rotozoom(img, angle, k) if angle else pygame.transform.smoothscale(
         img, (round(img.get_width() * k), round(img.get_height() * k)))

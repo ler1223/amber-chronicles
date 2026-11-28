@@ -13,6 +13,7 @@ import math
 import os
 import random
 
+import numpy as np
 import pygame
 
 from ui import theme as T
@@ -139,18 +140,17 @@ def vgrad(w, h, stops, alpha=255):
 def rgrad(r, stops, center=(0.5, 0.5)):
     """Круговой градиент радиуса r (центр смещается — объём шара)."""
     n = 64
-    s = pygame.Surface((n, n), pygame.SRCALPHA)
     cx, cy = center[0] * n, center[1] * n
-    for y in range(n):
-        for x in range(n):
-            t = min(1.0, math.hypot(x + 0.5 - cx, y + 0.5 - cy) / (n * 0.62))
-            for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
-                if t0 <= t <= t1:
-                    c = mix(c0, c1, (t - t0) / max(1e-6, t1 - t0))
-                    break
-            else:
-                c = stops[-1][1]
-            s.set_at((x, y), (*c, 255))
+    y, x = np.ogrid[:n, :n]
+    t = np.minimum(1, np.hypot(x + 0.5 - cx, y + 0.5 - cy) / (n * 0.62))
+    rgba = np.empty((n, n, 4), np.uint8)
+    rgba[:] = (*stops[-1][1], 255)
+    rgb = rgba[:, :, :3]
+    for (t0, c0), (t1, c1) in zip(reversed(stops[:-1]), reversed(stops[1:])):
+        inside = (t >= t0) & (t <= t1)
+        k = (t[inside] - t0) / max(1e-6, t1 - t0)
+        rgb[inside] = c0 + (np.asarray(c1) - c0) * k[:, None]
+    s = pygame.image.frombuffer(rgba, (n, n), "RGBA")
     return pygame.transform.smoothscale(s, (2 * r, 2 * r))
 
 

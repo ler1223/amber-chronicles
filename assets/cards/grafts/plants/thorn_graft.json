@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "plant": "thorn_graft",
+  "stage": [
+    832,
+    980
+  ],
+  "card_origin": [
+    160,
+    111
+  ],
+  "card_size": [
+    512,
+    768
+  ],
+  "parts": [
+    {
+      "id": "p1",
+      "source": "thorn_graft/back",
+      "layer": "back",
+      "x": 619,
+      "y": 493,
+      "angle": 11,
+      "scale": 1,
+      "pivot": [
+        0.13799999999999998,
+        0.9600000000000001
+      ],
+      "flip": false,
+      "sway": 0,
+      "cover": false,
+      "size": [
+        175,
+        251
+      ],
+      "joint_radius": 0
+    },
+    {
+      "id": "p2",
+      "source": "thorn_graft/plane",
+      "layer": "plane",
+      "x": 622,
+      "y": 426,
+      "angle": 17,
+      "scale": 1,
+      "pivot": [
+        0.66,
+        0.67
+      ],
+      "flip": false,
+      "sway": 0,
+      "cover": false,
+      "size": [
+        100,
+        125
+      ],
+      "joint_radius": 0
+    },
+    {
+      "id": "p3",
+      "source": "thorn_graft/shoot",
+      "layer": "front",
+      "x": 664,
+      "y": 355,
+      "angle": 20,
+      "scale": 1,
+      "pivot": [
+        0.18,
+        0.955
+      ],
+      "flip": false,
+      "sway": 1.2,
+      "cover": false,
+      "size": [
+        93,
+        191
+      ],
+      "joint_radius": 0
+    },
+    {
+      "id": "p4",
+      "source": "thorn_graft/tip",
+      "layer": "front",
+      "x": 610,
+      "y": 424,
+      "angle": 7,
+      "scale": 1,
+      "pivot": [
+        0.9750000000000001,
+        0.63
+      ],
+      "flip": false,
+      "sway": 2,
+      "cover": true,
+      "size": [
+        133,
+        52
+      ],
+      "joint_radius": 22
+    }
+  ]
+}

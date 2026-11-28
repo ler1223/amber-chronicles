@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "plant": "moon_moss",
+  "stage": [
+    832,
+    980
+  ],
+  "card_origin": [
+    160,
+    111
+  ],
+  "card_size": [
+    512,
+    768
+  ],
+  "parts": [
+    {
+      "id": "p1",
+      "source": "moon_moss/back",
+      "layer": "back",
+      "x": 225,
+      "y": 446,
+      "angle": 13,
+      "scale": 1,
+      "pivot": [
+        0.55,
+        0.46
+      ],
+      "flip": false,
+      "sway": 0,
+      "cover": false,
+      "size": [
+        281,
+        54
+      ],
+      "joint_radius": 0
+    },
+    {
+      "id": "p2",
+      "source": "moon_moss/plane",
+      "layer": "plane",
+      "x": 241,
+      "y": 449,
+      "angle": 7,
+      "scale": 1,
+      "pivot": [
+        0.54,
+        0.61
+      ],
+      "flip": false,
+      "sway": 0,
+      "cover": false,
+      "size": [
+        252,
+        60
+      ],
+      "joint_radius": 0
+    },
+    {
+      "id": "p3",
+      "source": "moon_moss/shoot",
+      "layer": "front",
+      "x": 216,
+      "y": 438,
+      "angle": 18,
+      "scale": 1,
+      "pivot": [
+        0.58,
+        0.97
+      ],
+      "flip": false,
+      "sway": 1.2,
+      "cover": true,
+      "size": [
+        64,
+        171
+      ],
+      "joint_radius": 21
+    },
+    {
+      "id": "p4",
+      "source": "moon_moss/tip",
+      "layer": "back",
+      "x": 156,
+      "y": 408,
+      "angle": -4,
+      "scale": 1,
+      "pivot": [
+        0.14,
+        0.97
+      ],
+      "flip": true,
+      "sway": 2,
+      "cover": true,
+      "size": [
+        76,
+        133
+      ],
+      "joint_radius": 18
+    }
+  ]
+}

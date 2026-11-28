@@ -17,7 +17,6 @@
 билбордов (деревья, трава, вороны стоят на буграх, а не тонут в них).
 """
 import os
-import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -163,6 +162,9 @@ def theme_of(combat):
 MICRO = {"grass": 0.03, "moss": 0.025, "peat": 0.02, "mud": 0.008, "sedge": 0.03, "gravel": 0.04}
 _tiles = {}
 _POOL = ThreadPoolExecutor(max_workers=max(2, min(16, os.cpu_count() or 4)))   # numpy отпускает GIL — параллельно
+_GROUND = ThreadPoolExecutor(max_workers=1, thread_name_prefix="descent-ground")
+_tile_warmup = None
+_RELIEF_CACHE = {}
 
 
 def pmap(fn, items):
@@ -171,9 +173,9 @@ def pmap(fn, items):
 
 def warm_up():
     """Плитки материалов — заранее, в фоне (при старте игры): к первому бою уже готовы."""
-    def job():
-        pmap(make_tile, MATS)
-    threading.Thread(target=job, daemon=True).start()
+    global _tile_warmup
+    if _tile_warmup is None:
+        _tile_warmup = _GROUND.submit(pmap, make_tile, MATS)
 
 
 _rng0 = np.random.default_rng(11)
@@ -337,9 +339,8 @@ class Ground:
     def __init__(self):
         self.key = None
         self.img = None
-        self.busy = None
+        self.pending = None
         self.shown = 0.0
-        self._lock = threading.Lock()
         self.relief = None              # (ключ, сетка высот, вода, зерно)
         self.flat = None                # (ключ, цвет, высота) — карта 64/клетку
 
@@ -351,6 +352,10 @@ class Ground:
         key = (tm.tobytes(), tm.shape, combat.enc["id"])
         if self.relief is not None and self.relief[0] == key:
             return self.relief
+        hit = _RELIEF_CACHE.get(key)
+        if hit is not None:
+            self.relief = hit
+            return hit
         seed = sum(ord(c) for c in combat.enc["id"]) % 97
         R = self.R
         ch, cw = tm.shape
@@ -370,6 +375,9 @@ class Ground:
             h = h * np.clip(dw / 0.8, 0.25, 1) - 0.03 * np.clip(1 - dw / 0.25, 0, 1)
             h = np.where(low, -0.13, h)
         self.relief = (key, h.astype(F), low, seed)
+        _RELIEF_CACHE[key] = self.relief
+        if len(_RELIEF_CACHE) > 4:
+            _RELIEF_CACHE.pop(next(iter(_RELIEF_CACHE)))
         return self.relief
 
     @staticmethod
@@ -413,37 +421,38 @@ class Ground:
     # ---------- картинка ----------
 
     def surface(self, canvas, combat, painter, decals=(), wait=False):
-        """Готовая земля (родные пиксели холста) или None, пока строится. wait — сразу, без потока.
+        """Готовая земля (родные пиксели холста) или None, пока строится. wait — дождаться результата.
         Строится на всё окно: на широком экране земля уходит и в поля по бокам от кадра 1280×800."""
         r = canvas.native.get_rect()
         rel = self.prepare(combat, painter)
-        tm, names = painter._terrain_map(combat)
         off = (canvas.ox, canvas.oy)
         key = (r.size, off, P.view_key(), rel[0], len(decals))
+        if self.pending is not None:
+            pending_key, future = self.pending
+            if wait or future.done():
+                self.pending = None
+                img = future.result()
+                if pending_key == key:
+                    self.img, self.key, self.shown = img, key, self.FADE if wait else 0.0
         if key == self.key:
             return self.img
-        args = (r.size, canvas.S, combat, tm, names, painter.fog(combat), list(decals), rel, off)
-        if wait:
-            self.img, self.key, self.shown = self.build(*args), key, self.FADE
-            return self.img
-        if self.busy != key:
-            self.busy = key
-
-            def job():
-                img = self.build(*args)
-                with self._lock:
-                    if self.busy == key:
-                        self.img, self.key, self.busy, self.shown = img, key, None, 0.0
-            threading.Thread(target=job, daemon=True).start()
+        if self.pending is None:
+            tm, names = painter._terrain_map(combat)
+            view = (P.CENTER_SCREEN, P.FOCAL, P.DIST, P.CX, P.CY)
+            args = (r.size, canvas.S, combat, tm, names, painter.fog(combat), tuple(decals), rel, off, view)
+            if wait:
+                self.img, self.key, self.shown = self.build(*args), key, self.FADE
+                return self.img
+            self.pending = key, _GROUND.submit(self.build, *args)
         return self.img if self.key is not None and self.key[0] == key[0] else None
 
     def alpha(self, dt):
         self.shown = min(self.FADE, self.shown + dt)
         return int(255 * self.shown / self.FADE)
 
-    def build(self, size, S, combat, tm, names, fog, decals, rel, off=(0.0, 0.0)):
+    def build(self, size, S, combat, tm, names, fog, decals, rel, off, view):
         col, hgt = self.build_flat(combat, tm, names, decals, rel)
-        return self.warp(size, S, combat, col, hgt, fog, off)
+        return self.warp(size, S, col, hgt, fog, off, view)
 
     # ---------- карта 64/клетку ----------
 
@@ -557,7 +566,7 @@ class Ground:
 
     # ---------- на экран ----------
 
-    def warp(self, size, S, combat, col, hgt, fog, off=(0.0, 0.0)):
+    def warp(self, size, S, col, hgt, fog, off, view):
         """Каждый пиксель экрана — своя точка неплоской земли (луч до пересечения с рельефом, итерациями);
         пиксели арта — ближайшие (чётко), вдали — уменьшенные копии (без ряби). Полосами строк — параллельно."""
         Wd, Hd = size
@@ -574,26 +583,27 @@ class Ground:
 
         def band(b):
             y0, y1 = b
-            out[y0:y1] = self._warp_rows(y0, y1, Wd, S, hgt, levels, fogc, off)
+            out[y0:y1] = self._warp_rows(y0, y1, Wd, S, hgt, levels, fogc, off, view)
         pmap(band, bands)
         return pygame.surfarray.make_surface(out.swapaxes(0, 1))
 
     @staticmethod
-    def _warp_rows(y0, y1, Wd, S, hgt, levels, fogc, off=(0.0, 0.0)):
+    def _warp_rows(y0, y1, Wd, S, hgt, levels, fogc, off, view):
         H, W = hgt.shape
+        center, focal, dist, cx, cy = view
         sy, sx = np.mgrid[y0 - 1:y1 + 1, 0:Wd].astype(F)          # +1 строка с краёв — для производной
-        u = ((sx + 0.5 - off[0]) / S - P.CENTER_SCREEN[0]) / P.FOCAL
-        v = ((sy + 0.5 - off[1]) / S - P.CENTER_SCREEN[1]) / P.FOCAL
+        u = ((sx + 0.5 - off[0]) / S - center[0]) / focal
+        v = ((sy + 0.5 - off[1]) / S - center[1]) / focal
         den = P.SIN + v * P.COS
         ok = den > 1e-4
         den = np.where(ok, den, 1).astype(F)
         hflat = hgt.ravel()
         z = np.zeros_like(u)
         for _ in range(5):                                         # луч ↔ рельеф: высота уточняется
-            t = (v * P.DIST + z * (P.COS - v * P.SIN)) / den
-            zc = P.DIST - t * P.COS - z * P.SIN
-            gy = P.CY + t
-            gx = P.CX + u * zc
+            t = (v * dist + z * (P.COS - v * P.SIN)) / den
+            zc = dist - t * P.COS - z * P.SIN
+            gy = cy + t
+            gx = cx + u * zc
             fx = mirror(((gx + P.MARGIN_L) * A).astype(np.int32), W)   # за краем карты — отражение
             fy = np.clip(((gy + P.MARGIN_T) * A).astype(np.int32), 0, H - 1)
             z = z * 0.35 + hflat.take(fy * W + fx) * 0.65

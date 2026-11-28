@@ -1,6 +1,8 @@
 """Independent art planes for the camp and shop."""
 
 import math
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
@@ -20,11 +22,16 @@ SHOP = (("merchant_full", 0, 725, 435, 653),
         ("barrel", 325, 614, 238, 197),
         ("chest", 94, 690, 408, 288))
 GROUND_DEPTH = 21
+_SHOP_ART = ThreadPoolExecutor(max_workers=1, thread_name_prefix="shop-art")
+_shop_layers = OrderedDict()
+_shop_job = None
 
 
 @lru_cache(maxsize=30)
 def _art(chapter, name):
-    return pygame.image.load(str(ART / chapter / f"{name}.png"))
+    art = pygame.image.load(str(ART / chapter / f"{name}.png"))
+    # Одинаковый порядок каналов позволяет SDL быстро смешивать слои с экраном.
+    return art.convert(32, art.get_flags() & pygame.SRCALPHA)
 
 
 @lru_cache(maxsize=8)
@@ -51,6 +58,49 @@ def chest_image(variant, state, width):
 
 def shop_offers_left(width):
     return max(342, round(width * .29))
+
+
+def _scene_layers(iid, size, bare=False):
+    k = size[1] / 800
+    biome = iid.split("_", 1)[1]
+    base = _fitted(iid, "base", (size[0] + round(24*k), size[1] + round(24*k)), cover=True)
+    span = max(size[0] + round(72*k), round(1950*k))
+    bank = _terrain(biome, "bank", (span, round(178*k)))
+    ground = _terrain(biome, "ground", (span, round(475*k)))
+    bounds = (round(420*k), round(230*k))
+    left = _fitted("common", f"{biome}_left", bounds)
+    right = _fitted("common", f"{biome}_right", bounds)
+    props, hanging = (), None
+    if not bare:
+        camp = iid.startswith("camp_")
+        props = tuple((name, dx, baseline,
+                       _fitted("common" if name == "tripod" else iid, name, (round(width*k), round(height*k))))
+                      for name, dx, baseline, width, height in (CAMP if camp else SHOP))
+        hanging = (_fitted("common", "pot", (round(102*k), round(116*k))) if camp else
+                   _fitted(iid, "lantern", (round(67*k), round(119*k))))
+    return base, bank, ground, left, right, props, hanging
+
+
+def shop_layers(iid, size):
+    """Начать подготовку слоёв в фоне или вернуть готовые для размера окна."""
+    global _shop_job
+    if _shop_job is not None:
+        job_key, future = _shop_job
+        if future.done():
+            try:
+                _shop_layers[job_key] = future.result()
+            except (OSError, pygame.error):
+                _shop_layers[job_key] = ()
+            if len(_shop_layers) > 4:
+                _shop_layers.popitem(last=False)
+            _shop_job = None
+    key = (iid, size)
+    if key in _shop_layers:
+        _shop_layers.move_to_end(key)
+        return _shop_layers[key]
+    if _shop_job is None:
+        _shop_job = key, _SHOP_ART.submit(_scene_layers, iid, size)
+    return None
 
 
 @lru_cache(maxsize=16)
@@ -98,7 +148,7 @@ class Scenery:
     def shift(self, depth):
         return self.motion.elementwise() * (-depth, -depth * .65)
 
-    def draw(self, surf, iid, mouse, *, bare=False):
+    def draw(self, surf, iid, mouse, *, bare=False, layers=None):
         native = getattr(surf, "native", surf)
         view = surf.get_rect()
         size = native.get_size()
@@ -110,35 +160,29 @@ class Scenery:
         self.prop_rect = self.fire_rect = None
         k = size[1] / 800
         center_x = size[0] / 2
-        base = _fitted(iid, "base", (size[0] + round(24*k), size[1] + round(24*k)), cover=True)
+        if layers is None:
+            layers = _scene_layers(iid, size, bare)
+        base, bank, ground, left, right, props, hanging = layers
         native.blit(base, base.get_rect(center=pygame.Vector2(native.get_rect().center) + self.shift(8)*k))
-        biome = iid.split("_", 1)[1]
-        span = max(size[0] + round(72*k), round(1950*k))
-        bank = _terrain(biome, "bank", (span, round(178*k)))
         bank_origin = pygame.Vector2(center_x, 304*k) + self.shift(14)*k
         native.blit(bank, bank.get_rect(midtop=bank_origin))
-        ground = _terrain(biome, "ground", (span, round(475*k)))
         # Use the same integer translation for the ground, props, lights and hit areas.
         translation = self.shift(GROUND_DEPTH)*k
         translation.update(round(translation.x), round(translation.y))
         self.ground_offset = translation / sx
         native.blit(ground, ground.get_rect(midtop=pygame.Vector2(center_x, 363*k) + translation))
         if not bare:
-            self.draw_props(native, iid, mouse, center_x, k, translation, sx, ox, oy)
+            self.draw_props(native, iid, mouse, center_x, k, translation, sx, ox, oy, props, hanging)
 
         slide = self.shift(33)*k
-        bounds = (round(420*k), round(230*k))
-        left = _fitted("common", f"{biome}_left", bounds)
-        right = _fitted("common", f"{biome}_right", bounds)
         y = size[1] + 61*k + slide.y
         native.blit(left, left.get_rect(bottomleft=(-49*k + slide.x, y)))
         native.blit(right, right.get_rect(bottomright=(size[0] + 49*k + slide.x, y)))
 
-    def draw_props(self, native, iid, mouse, center_x, k, translation, sx, ox, oy):
+    def draw_props(self, native, iid, mouse, center_x, k, translation, sx, ox, oy, props, hanging):
         camp = iid.startswith("camp_")
         locations = {}
-        for name, dx, baseline, width, height in CAMP if camp else SHOP:
-            sprite = _fitted("common" if name == "tripod" else iid, name, (round(width*k), round(height*k)))
+        for name, dx, baseline, sprite in props:
             x = center_x * .40 if name == "merchant_full" else center_x + dx*k
             foot = pygame.Vector2(x, baseline*k) + translation
             rect = sprite.get_rect(midbottom=foot)
@@ -156,8 +200,7 @@ class Scenery:
         if camp:
             tripod = locations["tripod"]
             pivot = pygame.Vector2(tripod.x + tripod.w * .55, tripod.y + tripod.h * .53)
-            pot = _fitted("common", "pot", (round(102*k), round(116*k)))
-            self.prop_rect = logical(self.swing(native, pot, pivot))
+            self.prop_rect = logical(self.swing(native, hanging, pivot))
             fire = locations["fire"]
             origin = (fire.centerx, fire.bottom - fire.h * .34)
             self.fire_rect = logical(pygame.Rect(origin[0] - fire.w * .42, origin[1] - 34*k, fire.w * .84, 93*k))
@@ -166,9 +209,8 @@ class Scenery:
         else:
             merchant = locations["merchant_full"]
             fx, fy = (.955, .106) if iid == "shop_swamp" else (.121, .146)
-            lamp = _fitted(iid, "lantern", (round(67*k), round(119*k)))
             pivot = pygame.Vector2(merchant.x + fx*merchant.w, merchant.y + fy*merchant.h)
-            self.prop_rect = logical(self.swing(native, lamp, pivot))
+            self.prop_rect = logical(self.swing(native, hanging, pivot))
         self.hot = self.prop_rect.collidepoint(mouse)
 
 

@@ -36,8 +36,8 @@ ONCE = {"burn_all", "block", "heat", "draw", "energy", "heal", "lose_hp", "stren
 HAND_MAX = 10
 COUNTER = 4                      # Контратака: ответный удар (+ Мощь)
 ADVANCE = {"block", "guard", "rally", "roar", "summon", "curse", "hex", "drown", "heal", "veil"}   # и шагают
-PRIEST_HAND = 5                  # Жрец: несыгранные свитки остаются в руке — до 5 (карты «толстые»)
-PRIEST_WALK = 3                  # Жрец: шагов за ход (сам он только ходит)
+PRIEST_HAND = 5                  # Волхв: несыгранные свитки остаются в руке — до 5 (карты «толстые»)
+PRIEST_WALK = 3                  # Волхв: шагов за ход (сам он только ходит)
 
 
 @dataclass(frozen=True)
@@ -135,6 +135,7 @@ class Battle:
         self.stance = None
         self.stance_uses = set()                          # сработавшие в этот ход бонусы стоек
         self.echoed = set()                               # Отклик/Цепочка: какие карты уже сработали в этот ход
+        self.hand_effect_uid = None
         self._free_cast = False                           # Цепочка: карта играется без стоимости
         self.chain_drawn = 0                              # Цепная реакция Охотницы: добор за цепочки
         self.queue = []                                   # события для Отклика: (вид, юнит)
@@ -160,7 +161,7 @@ class Battle:
         self.powered = set()                                  # (uid Силы, ход, событие) — у Сил «раз за ход»
         self.garden = FaeGarden(self) if self.mech == "fae" else None   # Эльф: феи, растения, звери, прививки
         self.attach_reveal = None                                     # «прививка сработала»: карта для показа экрану
-        self.idols = Idols(self) if self.mech == "idols" else None    # Жрец: статуи богов падают на поле
+        self.idols = Idols(self) if self.mech == "idols" else None    # Волхв: статуи богов падают на поле
         self.walk_max = PRIEST_WALK if self.idols else 0
         self.walk_left = 0
         self.battle_start_mods()
@@ -366,13 +367,14 @@ class Battle:
         """Клетки, куда u дойдёт за limit шагов: {клетка: путь}."""
         if u is self.hero and not self.enemy_phase and self.stance == "knight":
             return {u.cell: [], **self.knight_paths(limit)}
+        occupied = {v.cell for v in self.c.units if v.alive and (v is not u or v.obj)}
         out = {u.cell: []}
         frontier = [u.cell]
         for _ in range(limit):
             nxt = []
             for p in frontier:
                 for n, _ in self.c.grid.neighbors(p):
-                    if n in out or not self.free(n, exclude=u):
+                    if n in out or n in occupied:
                         continue
                     out[n] = out[p] + [n]
                     nxt.append(n)
@@ -1143,12 +1145,12 @@ class Battle:
             self.say(f"Сглаз: на {hx} карт меньше", (200, 160, 255))
             h.ds["hex"] = 0
         self.hand_relics.before_draw(PRIEST_HAND if self.idols is not None else HAND_MAX)
-        if self.idols is not None:                            # Жрец: 3 в начале боя, дальше +2 (рука до 5)
+        if self.idols is not None:                            # Волхв: 3 в начале боя, дальше +2 (рука до 5)
             self.idols.start_turn()
             pinned = any(cheb(f.cell, h.cell) <= 1 for f in self.foes())      # «Скован»: враг вплотную — шаг 1
             self.walk_left = 0 if h.ds.get("iced") else 1 if pinned else self.walk_max + self.idols.walk_bonus
             if pinned and not h.ds.get("iced"):
-                self.say("Жрец скован: враг вплотную — только 1 шаг", (220, 170, 150))
+                self.say("Волхв скован: враг вплотную — только 1 шаг", (220, 170, 150))
             h.ds["iced"] = 0
             self.draw(max(1, (3 if self.turn == 1 else 2) + self.idols.extra_draw - hx + self.items.mod("energy") +
                           self.next_draw + self.next_energy))
@@ -1230,7 +1232,22 @@ class Battle:
             self.queue.append(("card_event", (card, ops)))
 
     def card_event(self, event, card, target=None):
-        yield from self.apply(self.hero, self.card_event_ops(event, card), target, {"card": card})
+        yield from self._apply_card_reaction(card, self.card_event_ops(event, card), target)
+
+    def _apply_card_reaction(self, card, ops, target=None):
+        if ops:
+            yield from self._show_hand_effect(card, self.apply(self.hero, ops, target, {"card": card}))
+
+    def _show_hand_effect(self, card, effect):
+        if card not in self.hand:
+            yield from effect
+            return
+        previous, self.hand_effect_uid = self.hand_effect_uid, card.uid
+        try:
+            yield ("wait", 0.12)                         # карта приподнимается до первого действия эффекта
+            yield from effect
+        finally:
+            self.hand_effect_uid = previous
 
     @staticmethod
     def card_event_ops(event, card):
@@ -1279,7 +1296,7 @@ class Battle:
                 yield from event
             else:
                 card, ops = event
-                yield from self.apply(self.hero, ops, None, {"card": card})
+                yield from self._apply_card_reaction(card, ops)
 
     @staticmethod
     def limits_unique_hand(card):
@@ -1471,7 +1488,7 @@ class Battle:
             return list(dict.fromkeys(
                 victim for unit in self.ballistas if unit.charge
                 for _, victim in self.ballista_lines(u.get("range", 6), ballista=unit) if victim is not None))
-        if t == "statue":                                 # свиток Жреца — на статую, где бог может исполнить смысл
+        if t == "statue":                                 # свиток Волхва — на статую, где бог может исполнить смысл
             if self.idols is None:
                 return []
             m = card.d["meaning"]                         # заглушённой статуе — только Движение (отогнать)
@@ -1542,6 +1559,9 @@ class Battle:
     def line_only(self, u):
         return bool(u.get("line") or (u.get("line_fae") and self.hero.ds.get("fae", 0) >= u["line_fae"]))
 
+    def pierces(self, use):
+        return bool(use.get("pierce") and self.hero.ds.get("fae", 0) >= use.get("line_fae", 0))
+
     def effect_radius(self, u):
         r = u.get("radius", 1)
         rf = u.get("radius_fae")
@@ -1555,6 +1575,15 @@ class Battle:
         if self.hero.ds.get("fae", 0) >= expanded.get("fae", 99):
             radius = max(radius, expanded.get("r", radius))
         return radius
+
+    def area_ops_radius(self, ops, conditions, target, ctx):
+        area_kinds = ("aoe_radius", "fae_ring")
+        area_ops = [op for op in ops if op["op"] in area_kinds]
+        for condition in conditions:
+            extra_areas = [op for op in condition.get("do", ()) if op["op"] in area_kinds]
+            if extra_areas and self.play_condition(condition["when"], target, ctx):
+                area_ops.extend(extra_areas)
+        return max((self.radius_for_op(op) for op in area_ops), default=0)
 
     def reach_spots(self, card, mode):
         """«Подойти и ударить»: куда можно встать (клетка в досягаемости, рядом враг) → [враги рядом].
@@ -1837,7 +1866,7 @@ class Battle:
                 continue
             if kind == "card_event":
                 card, ops = src
-                yield from self.apply(self.hero, ops, None, {"card": card})
+                yield from self._apply_card_reaction(card, ops)
                 continue
             if kind == "counter":
                 yield from self.counter_strike(src)
@@ -1986,6 +2015,11 @@ class Battle:
             if not foes:
                 return
             tgt = min(foes, key=lambda f: (cheb(f.cell, h.cell), f.hp))
+        yield from self._show_hand_effect(c, self._resolve_echo(c, tgt))
+
+    def _resolve_echo(self, c, tgt):
+        e = c.d["echo"]
+        h = self.hero
         self.echoed.add(c.uid)
         c.uses += 1                                         # отклик тоже копит прозрение
         self.try_insight(c)
@@ -1999,14 +2033,14 @@ class Battle:
             yield IMPACT
         yield from self.apply(h, e["do"], tgt, {"vfx": bool(e.get("vfx")), "temper": self.temper.get(c.uid, 0)})
 
-    def line_enemies(self, target, rng):
-        """Враги на горизонтальной/вертикальной линии от героя до цели (и дальше в том же направлении)."""
+    def piercing_cells(self, target, rng):
+        """Клетки пробивающего выстрела в направлении цели, до препятствия или конца дальности."""
         h = self.hero
         dx = sign(target.cell[0] - h.cell[0])
         dy = sign(target.cell[1] - h.cell[1])
         if dx and dy:                                      # диагональ не считается «по прямой»
-            return [target]
-        out = []
+            yield target.cell
+            return
         p = h.cell
         blockers = {u.cell for u in self.ballistas}
         for _ in range(max(1, rng)):
@@ -2014,10 +2048,17 @@ class Battle:
             cell = self.c.grid.get(p)
             if cell is None or not cell.passable or p in blockers:
                 break
-            f = next((u for u in self.foes() if u.cell == p), None)
-            if f is not None:
-                out.append(f)
-        return out
+            yield p
+
+    def line_enemies(self, target, rng):
+        dx = target.cell[0] - self.hero.cell[0]
+        dy = target.cell[1] - self.hero.cell[1]
+        if dx and dy:
+            return [target]
+        foes = {}
+        for unit in self.foes():
+            foes.setdefault(unit.cell, unit)
+        return [foes[p] for p in self.piercing_cells(target, rng) if p in foes]
 
     def is_attack(self, card, mode):
         """Сторона карты бьёт врага (для автоприменения): цель — враг, подход или область, и есть урон."""
@@ -2037,7 +2078,7 @@ class Battle:
             return None
         h = self.hero
         if card.d[mode]["target"] == "area":
-            r = card.d[mode].get("radius", 1)
+            r = self.effect_radius(card.d[mode])
             hits = lambda p: sum(1 for f in self.foes() if cheb(f.cell, p) <= r)        # noqa: E731
             best = max(ts, key=lambda p: (hits(p), -cheb(p, h.cell)))
             return best if hits(best) else None
@@ -2062,7 +2103,7 @@ class Battle:
             return
         if card.d.get("auto_end") and not auto:
             return
-        if card.d[mode].get("target") == "statue":            # свиток Жреца: через статую бога
+        if card.d[mode].get("target") == "statue":            # свиток Волхва: через статую бога
             yield from self.play_scroll(card, target, manual=not free and not auto)
             return
         shooter = None
@@ -2191,17 +2232,12 @@ class Battle:
         vfx_center = None if hand_targets else ctx["center"]
         vfx_radius = self.effect_radius(u) if t == "area" else 0
         if elf_vfx and t != "area":
-            area_ops = [op for op in ops if op["op"] in ("aoe_radius", "fae_ring")]
-            for condition in ctx.get("conds", ()):
-                extra_areas = [op for op in condition.get("do", ()) if op["op"] in ("aoe_radius", "fae_ring")]
-                if extra_areas and self.play_condition(condition["when"], tgt, ctx):
-                    area_ops.extend(extra_areas)
-            vfx_radius = max((self.radius_for_op(op) for op in area_ops), default=0)
+            vfx_radius = self.area_ops_radius(ops, ctx.get("conds", ()), tgt, ctx)
         if cast_vfx and not redirected:
             ctx["vfx"] = True
             visual_target = ctx.get("buff_target") or tgt
             line = ()
-            if elf_vfx and u.get("pierce") and tgt is not None and h.ds.get("fae", 0) >= u.get("line_fae", 0):
+            if elf_vfx and tgt is not None and self.pierces(u):
                 line = self.line_enemies(tgt, u.get("range", 6))
                 if line:
                     visual_target = line[-1]
@@ -2236,10 +2272,7 @@ class Battle:
                 self.vfx(h, cast_vfx, card.name, target=effect_target, center=vfx_center,
                          radius=vfx_radius, tag=u.get("tag"), effect_only=bool(elf_vfx), empowered=empowered)
                 yield IMPACT
-            pierce = u.get("pierce")
-            if pierce and u.get("line_fae") and self.hero.ds.get("fae", 0) < u["line_fae"]:
-                pierce = False                                   # «Лунная стрела» пробивает только на пороге
-            if pierce and effect_target is not None:             # линия: пробивает всех на пути
+            if effect_target is not None and self.pierces(u):     # линия: пробивает всех на пути
                 for f in self.line_enemies(effect_target, u.get("range", 6)):
                     yield from self.apply(h, [o for o in ops if o["op"] not in ONCE], f, ctx)
                     yield from self.cond_extras(ctx, f, area=True)
@@ -2395,13 +2428,13 @@ class Battle:
         yield from self.react()
 
     def walk_cells(self):
-        """Жрец: куда дойдёт шагами этого хода."""
+        """Волхв: куда дойдёт шагами этого хода."""
         if self.idols is None or self.walk_left <= 0 or self.result:
             return {}
         return {p: path for p, path in self.paths(self.hero, self.walk_left).items() if p != self.hero.cell}
 
     def hero_walk(self, cell):
-        """Жрец идёт на клетку (тратит шаги)."""
+        """Волхв идёт на клетку (тратит шаги)."""
         path = self.walk_cells().get(tuple(cell))
         if not path:
             return
@@ -2987,7 +3020,7 @@ class Battle:
                     self.place_discarded_card(c)
                     yield from self.card_event("discarded", c)
                 continue
-            yield from self.play(c, "main", target, free=True, auto=True)
+            yield from self._show_hand_effect(c, self.play(c, "main", target, free=True, auto=True))
             if self.result:
                 return
 
@@ -3041,7 +3074,7 @@ class Battle:
         retained = {c for c in self.hand if c.uid in temporary or "retain" in M.card_rules(c.d) or retain_all
                     or (self.garden is not None and self.garden.attached(c))}
         kept = [c for c in self.hand if c in retained or (c.d.get("keep") and self.met(c.d["keep"], ctx={"card": c}))]
-        if self.idols is not None:                            # Жрец: несыгранные свитки остаются
+        if self.idols is not None:                            # Волхв: несыгранные свитки остаются
             kept = [c for c in self.hand if not c.d.get("token")][:PRIEST_HAND]
             if protected in self.hand and protected not in kept:
                 kept = [*kept[:PRIEST_HAND - 1], protected]
@@ -3050,6 +3083,7 @@ class Battle:
         for c in discarded:
             self.place_discarded_card(c)
         self.hand = kept + self.guard                       # отклик на ход врага ждёт в руке
+        yield ("hand_discard", 0.0)
         retained_count = 0
         for c in kept:
             if c in self.hand:
@@ -3297,7 +3331,7 @@ class Battle:
         return 0
 
     def desecrate_target(self, u):
-        """Жрец: ближний враг (один раз за бой) идёт глушить статую, если она заметно ближе Жреца и не заглушена."""
+        """Волхв: ближний враг (один раз за бой) идёт глушить статую, если она заметно ближе Волхва и не заглушена."""
         if self.idols is None or u.edef.get("keep_range") or u.ds["root"] or getattr(u, "desecrated", False):
             return None
         h = self.hero
@@ -3311,7 +3345,7 @@ class Battle:
         return st if cheb(st.cell, u.cell) + 2 <= dh else None
 
     def rod(self, h):
-        """Статуя Перуна с «Священным дубом», рядом с которой стоит Жрец (громоотвод), или None."""
+        """Статуя Перуна с «Священным дубом», рядом с которой стоит Волхв (громоотвод), или None."""
         if self.idols is None:
             return None
         return next((s for s in self.idols.statues if s.rod and cheb(s.cell, h.cell) <= 2), None)
@@ -3370,8 +3404,8 @@ class Battle:
             if not u.alive or self.result:
                 return
         if self.idols is not None and h.ds.get("navfog") and k in ("melee", "shot", "pull", "charge", "aim") \
-                and cheb(u.cell, h.cell) > 1:                # Велес: туман Нави — потерял Жреца
-            self.say(f"{u.name} потерял Жреца в тумане", (170, 210, 170))
+                and cheb(u.cell, h.cell) > 1:                # Велес: туман Нави — потерял Волхва
+            self.say(f"{u.name} потерял Волхва в тумане", (170, 210, 170))
             yield WAIT
             return
         if k == "melee":
@@ -3382,7 +3416,7 @@ class Battle:
                 yield WAIT
                 return
             st = self.desecrate_target(u)
-            if st is not None:                               # глушить статую Жреца — вместо удара
+            if st is not None:                               # глушить статую Волхва — вместо удара
                 path = self.enemy_move_to(u, lambda p: cheb(p, st.cell) <= 1, lambda p: cheb(p, st.cell))
                 yield from self.walk(u, path)
                 if u.alive and cheb(u.cell, st.cell) <= 1:

@@ -37,6 +37,34 @@ def test_atlas_filters_and_esc_returns():
     assert not isinstance(g.scene, CardAtlasScreen)
 
 
+def test_atlas_renders_thumbnails_incrementally_and_reuses_them(monkeypatch):
+    from deck import atlas as atlas_module
+
+    game = DescentGame(seed=2, gd=ED)
+    now = 0
+    rendered = []
+
+    def face(card, *, width):
+        nonlocal now
+        now += 0.02
+        rendered.append(card.cid)
+        return pygame.Surface((width, width * 3 // 2))
+
+    monkeypatch.setattr(atlas_module, "perf_counter", lambda: now)
+    monkeypatch.setattr(atlas_module.CF, "face", face)
+    game.open_atlas()
+    game.draw(SCREEN)
+    assert len(game.scene.card_rects) > 1 and not rendered
+    game.draw(SCREEN)
+    assert len(rendered) == 1
+
+    game.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    game.open_atlas()
+    game.draw(SCREEN)
+    game.draw(SCREEN)
+    assert len(rendered) == len(set(rendered)) == 2
+
+
 def test_elf_theme_is_selectable_from_hero_card(monkeypatch):
     from ui import settings
 

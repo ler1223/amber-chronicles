@@ -304,6 +304,53 @@ def test_retained_spirits_at_rank_three_each_trigger():
     assert before - victim.hp == 12
 
 
+def test_retained_spirit_lifts_after_discard_and_before_draw():
+    from deck.game import DescentGame
+    from deck.ui import BattleScreen
+
+    battle, victim = arena()
+    spirit = add_spirit(battle, "t_spirit_ash")
+    other = card(battle, "m_duelist")
+    discarded = card(battle, "p_bolt")
+    drawn = M.Card("p_wall", battle.run.defs)
+    battle.draw_pile.append(drawn)
+    battle.hand_size = 1
+    battle.hero.hp -= 10
+    hp = battle.hero.hp
+    victim.ds["stun"] = True
+    game = DescentGame(seed=1, gd=battle.gd)
+    game.run = battle.run
+    screen = BattleScreen(game, battle)
+    for _ in range(60):
+        screen.update(1 / 60)
+    sprite = screen.hv.sprites[spirit.uid]
+    rest_y = sprite.y
+
+    screen.end_turn()
+    saw_discard_flight = False
+    for _ in range(180):
+        screen.update(1 / 60)
+        if any(sp.card is discarded for sp in screen.hv.flying):
+            saw_discard_flight = True
+            assert battle.hand_effect_uid is None
+            assert battle.hero.hp == hp
+        if battle.hero.hp > hp:
+            break
+    assert saw_discard_flight and discarded in battle.discard
+    assert drawn not in battle.hand
+    assert battle.hero.hp == hp + 2
+    assert battle.hand_effect_uid == spirit.uid
+    assert sprite.y < rest_y - 10
+    assert sprite.order > screen.hv.sprites[other.uid].order
+    assert sprite.s == pytest.approx(1.0)
+
+    for _ in range(120):
+        screen.update(1 / 60)
+    assert screen.job is None and battle.hand_effect_uid is None
+    assert drawn in battle.hand
+    assert sprite.y == pytest.approx(rest_y, abs=5)
+
+
 def test_unit_card_damage_buff_uses_tag_type_and_turn():
     battle, victim = arena()
     hero = battle.hero

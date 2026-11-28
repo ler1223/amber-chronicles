@@ -1,5 +1,7 @@
 """Забег «Спуска»: карта этажа → узел (бой, элита, костёр, торговец, страж) → награда, прозрения → карта →
 … страж лестницы → следующий этаж (враги сильнее). Конец — гибель героя: итог — глубина."""
+from collections import OrderedDict
+
 import pygame
 
 from sim import expedition as X
@@ -21,12 +23,14 @@ class DescentGame:
     def __init__(self, seed=None, gd=None, save_path=None):
         """save_path — куда сохранять забег (descent.py: save/descent_run.json); None — не сохранять (тесты)."""
         self.save_path = save_path
+        self.save_error = None
         from .terrain import warm_up
         warm_up()                                         # материалы земли — в фоне, к первому бою готовы
         self.gd = gd or X.expedition_data(GameData())     # поля боёв, фигурки и враги нынешней игры
         self.seed = seed
         self.frame = None                                 # последний кадр боя — фон под выбором
         self._imgs = {}
+        self.atlas_thumbs = OrderedDict()
         self.data = M.load()
         self.sound = SoundPanel()                         # F10: громкость музыки поверх любого экрана
         self.run = None
@@ -93,8 +97,12 @@ class DescentGame:
         from . import save as SV
         try:
             SV.save(self.run, self.node["id"] if self.node else None, self.save_path)
-        except OSError:
-            pass
+            self.save_error = None
+        except OSError as exc:
+            self.save_error = str(exc)
+            scene = getattr(self, "scene", None)
+            if hasattr(scene, "toast"):
+                scene.toast = (f"Не удалось сохранить забег: {exc}", 3.0)
 
     def has_save(self):
         from . import save as SV

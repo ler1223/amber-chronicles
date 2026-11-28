@@ -1,37 +1,29 @@
-"""Outside-the-frame card embellishments and their hinge animation."""
+"""Layered plant sprites on grafted cards."""
 
+import json
 import math
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 import pygame
 
 WIDTH, HEIGHT, MARGIN = 512, 768, 160
-ART = Path(__file__).resolve().parents[1] / "assets" / "cards" / "grafts"
-SIZE = (WIDTH + MARGIN * 2, HEIGHT + MARGIN * 2)
+ART = Path(__file__).resolve().parents[1] / "assets" / "cards" / "grafts" / "plants"
 
-# Card-space anchors, sizes and resting angles. The artwork stays outside the
-# cost medallion, title, tags and both rules panels even when a hinge swings.
-HOOKS = (
-    ((3, 205, 128, -8), (4, 550, 108, 9)),
-    ((509, 185, 132, 12), (505, 524, 114, -8)),
-    ((137, 761, 114, 95), (392, 762, 108, 78)),
-)
-CLASPS = (
-    ((24, 287, 155, 49), (192, 15, 111, -8)),
-    ((488, 264, 160, -49), (380, 16, 116, 14)),
-    ((254, 758, 157, 176),),
-)
-FOLIAGE = (
-    ((-16, 250, 145, 51),),
-    ((530, 231, 145, -52),),
-    ((215, 788, 132, 155),),
-)
-TIPS = (
-    ((2, 517, 107, 68), (188, 5, 91, -8)),
-    ((508, 471, 104, -71), (367, 7, 90, 9)),
-    ((306, 779, 103, 190), (436, 759, 94, 118)),
-)
+
+@dataclass(frozen=True)
+class PlantPart:
+    source: str
+    layer: str
+    position: tuple
+    size: tuple
+    pivot: tuple
+    angle: float
+    flip: bool
+    sway: float
+    joint_radius: float
 
 
 class GraftMotion:
@@ -50,67 +42,135 @@ class GraftMotion:
                 self.angles[i] = max(-23, min(23, self.angles[i] + self.velocity[i] * dt))
 
 
+@lru_cache(maxsize=None)
+def _plant(name):
+    path = ART / f"{name}.json"
+    if not path.is_file():
+        return ()
+    config = json.loads(path.read_text(encoding="utf-8"))
+    origin_x, origin_y = config["card_origin"]
+    card_width, card_height = config["card_size"]
+    sx, sy = WIDTH / card_width, HEIGHT / card_height
+    return tuple(PlantPart(
+        source=part["source"], layer=part["layer"],
+        position=((part["x"] - origin_x) * sx, (part["y"] - origin_y) * sy),
+        size=(part["size"][0] * sx, part["size"][1] * sy), pivot=tuple(part["pivot"]),
+        angle=part["angle"], flip=part["flip"], sway=part["sway"], joint_radius=part["joint_radius"] * sx,
+    ) for part in config["parts"])
+
+
+@lru_cache(maxsize=48)
+def _parts_for(grafts):
+    # Keep each plant's pose intact when two grafts occupy the same edge.
+    offsets = {}
+    if "ivy_graft" in grafts and "moon_moss" in grafts:
+        offsets["moon_moss"] = (90, 0)
+    if "parasite_flower" in grafts:
+        if "symbiosis" in grafts:
+            offsets["symbiosis"] = (-20, -54)
+        if "thorn_graft" in grafts:
+            offsets["thorn_graft"] = (-281, -60) if "symbiosis" in grafts else (-218, -150)
+    parts = []
+    for graft in grafts:
+        if not graft:
+            continue
+        dx, dy = offsets.get(graft, (0, 0))
+        for part in _plant(graft):
+            x, y = part.position
+            parts.append(replace(part, position=(x + dx, y + dy)) if dx or dy else part)
+    return tuple(parts)
+
+
 @lru_cache(maxsize=24)
-def _load(name):
-    path = ART / f"{name}.png"
+def _load_sprite(source):
+    path = ART / f"{source}.png"
     if not path.is_file():
         return None
     return pygame.image.load(str(path))
 
 
-@lru_cache(maxsize=128)
-def _piece(graft, part, size, mirrored):
-    sheet = _load(graft + "_parts")
-    if sheet is None:
+@lru_cache(maxsize=160)
+def _scaled_sprite(source, size, flipped):
+    sprite = _load_sprite(source)
+    if sprite is None:
         return None
-    cell = sheet.subsurface(((part % 2) * 256, (part // 2) * 256, 256, 256))
-    if mirrored:
-        cell = pygame.transform.flip(cell, True, False)
-    return pygame.transform.smoothscale(cell, (size, size))
+    sprite = pygame.transform.smoothscale(sprite, size)
+    return pygame.transform.flip(sprite, True, False) if flipped else sprite
 
 
-def _mount(surf, graft, layout, part, scale, sway, mirrored):
-    for x, y, size, angle in layout:
-        plant = _piece(graft, part, max(1, round(size * scale)), mirrored)
-        if plant is None:
-            continue
-        angle += sway
-        pivot = pygame.Vector2(x + MARGIN, y + MARGIN) * scale
-        lever = pygame.Vector2(0, -plant.get_height() * .485 if part else 0).rotate(-angle)
-        spun = pygame.transform.rotozoom(plant, angle, 1)
-        surf.blit(spun, spun.get_rect(center=pivot + lever))
+@lru_cache(maxsize=192)
+def _turned_sprite(source, size, flipped, angle):
+    sprite = _scaled_sprite(source, size, flipped)
+    return pygame.transform.rotozoom(sprite, -angle, 1) if sprite is not None and angle else sprite
 
 
-@lru_cache(maxsize=60)
-def _rail(graft, slot, size):
-    img = _load(f"{graft}_{slot + 1}")
-    if img is None or img.get_size() != SIZE:
-        return None
-    return pygame.transform.smoothscale(img, size)
+def _occlude_joint(sprite, rect, plane, hinge, radius):
+    cx, cy = hinge
+    reach = math.ceil(radius)
+    area = pygame.Rect(cx - reach, cy - reach, 2 * reach + 1, 2 * reach + 1).clip(rect).clip(plane.get_rect())
+    if not area:
+        return sprite
+    cover = pygame.surfarray.pixels_alpha(plane)[area.left:area.right, area.top:area.bottom].copy()
+    if not cover.any():
+        return sprite
+    x, y = np.ogrid[area.left:area.right, area.top:area.bottom]
+    keep = 255 - np.where((x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2, cover, 0).astype(np.uint16)
+    sprite = sprite.copy()
+    local = area.move(-rect.x, -rect.y)
+    alpha = pygame.surfarray.pixels_alpha(sprite)
+    patch = alpha[local.left:local.right, local.top:local.bottom]
+    patch[:] = (patch.astype(np.uint16) * keep + 127) // 255
+    del patch, alpha
+    return sprite
 
 
-def decorate(face, card, angles=(0, 0)):
-    if not card.graft_slots:
+def _mount(surface, part, angle, scale, margin, offset=(0, 0), plane=None):
+    w, h = (max(1, round(length * scale)) for length in part.size)
+    sprite = _turned_sprite(part.source, (w, h), part.flip, angle)
+    if sprite is None:
+        return
+    x, y = part.position
+    hinge = (round((x + offset[0]) * scale) + margin, round((y + offset[1]) * scale) + margin)
+    px, py = part.pivot
+    if part.flip:
+        px = 1 - px
+    lever = pygame.Vector2(w * (.5 - px), h * (.5 - py)).rotate(angle)
+    rect = sprite.get_rect(center=pygame.Vector2(hinge) + lever)
+    if plane is not None and part.joint_radius:
+        sprite = _occlude_joint(sprite, rect, plane, hinge, part.joint_radius * scale)
+    surface.blit(sprite, rect)
+
+
+def decorate(face, card, angles=None, *, tilt=None, time=None):
+    parts = _parts_for(card.graft_slots)
+    if not parts:
         return face
-    return _decorate(face, card.graft_slots, tuple(round(a * 2) / 2 for a in angles))
+    tx, ty = tilt or (0., 0.)
+    if angles is None:
+        angles = (11 * tx - 2 * ty,) * 2
+    pose = []
+    for index, part in enumerate(parts):
+        idle = math.sin(time * 1.35 + index * 1.7) if time is not None and part.sway else 0
+        turn = part.sway * (angles[index % len(angles)] / 7 + idle)
+        pose.append(part.angle + round(turn * 2) / 2)
+    return _decorate(face, parts, tuple(pose), (round(-5 * tx), round(-4 * ty)))
 
 
 @lru_cache(maxsize=48)
-def _decorate(face, slots, angles):
+def _decorate(face, parts, angles, retreat):
     scale = face.get_width() / WIDTH
     margin = round(MARGIN * scale)
     size = (face.get_width() + margin * 2, face.get_height() + margin * 2)
     result = pygame.Surface(size, pygame.SRCALPHA)
-    active = tuple((i, graft) for i, graft in enumerate(slots) if graft)
-    for i, graft in active:
-        _mount(result, graft, HOOKS[i], 0, scale, 0, i == 1)
-        rail = _rail(graft, i, size)
-        if rail is not None:
-            result.blit(rail, (0, 0))
+    plane = pygame.Surface(size, pygame.SRCALPHA)
+    for part, angle in zip(parts, angles):
+        if part.layer == "back":
+            _mount(result, part, angle, scale, margin, retreat)
+        elif part.layer == "plane":
+            _mount(plane, part, angle, scale, margin)
     result.blit(face, (margin, margin))
-    for i, graft in active:
-        _mount(result, graft, CLASPS[i], 1, scale, 0, i == 1)
-    for i, graft in active:
-        _mount(result, graft, FOLIAGE[i], 2, scale, angles[0] * (-1 if i == 1 else 1), i == 1)
-        _mount(result, graft, TIPS[i], 3, scale, angles[1], i == 1)
+    result.blit(plane, (0, 0))
+    for part, angle in zip(parts, angles):
+        if part.layer == "front":
+            _mount(result, part, angle, scale, margin, plane=plane)
     return result

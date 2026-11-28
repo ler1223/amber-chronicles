@@ -3,6 +3,8 @@
 Экран не зависит от забега: его можно открыть из выбора героя или с карты этажа.
 Карты читаются теми же лицами и тем же Inspector, что и в бою.
 """
+from time import perf_counter
+
 import pygame
 
 from ui import theme as T
@@ -18,7 +20,7 @@ FILTERS = [
     ("merc", "Наёмник"),
     ("hunter", "Охотница"),
     ("pyro", "Пиромантка"),
-    ("priest", "Жрец"),
+    ("priest", "Волхв"),
     ("elf", "Эльф"),
     ("neutral", "Нейтральные"),
     ("basic", "Базовые"),
@@ -31,6 +33,8 @@ GRID_BOTTOM = 76
 CW = 128
 GAP = 10
 COLS = 7
+THUMB_BUDGET = .006
+THUMB_LIMIT = 128
 ITEM_FILTERS = [("all", "Все"), ("common", "Обычные"), ("uncommon", "Необычные"),
                 ("rare", "Редкие"), ("boss", "От стражей"), ("shop", "Товары")]
 
@@ -53,7 +57,8 @@ class CardAtlasScreen:
         self.W = T.SCREEN_W
         self.back_rect = pygame.Rect(T.SCREEN_W - 250, T.SCREEN_H - 54, 220, 38)
         self._filter_cache = {}
-        self._thumbs = {}
+        self._thumbs = game.atlas_thumbs
+        self._cards_drawn = False
         self.tab = "cards"
         self.tab_rects = []
         self.item_page = ItemAtlas(self)
@@ -68,15 +73,18 @@ class CardAtlasScreen:
         else:
             self.scroll += (self.scroll_target - self.scroll) * min(1.0, dt * 18)
 
-    def _thumb(self, card, hot, S):
-        """Готовая миниатюра в родном разрешении — без повторного compose/blit_hd каждый кадр."""
-        key = (card.uid, bool(hot), round(S, 3))
+    def _thumb(self, card, style, width, height, deadline):
+        key = (style, card.cid, card.lvl, width, height)
         img = self._thumbs.get(key)
-        if img is None:
-            img = CF.face(card, True, True, hot, width=round(CW * S))
-            if len(self._thumbs) > 500:
-                self._thumbs.clear()
+        if img is not None:
+            self._thumbs.move_to_end(key)
+        elif perf_counter() < deadline:
+            img = CF.face(card, width=width)
+            if img.get_size() != (width, height):
+                img = pygame.transform.smoothscale(img, (width, height))
             self._thumbs[key] = img
+            if len(self._thumbs) > THUMB_LIMIT:
+                self._thumbs.popitem(last=False)
         return img
 
     def _owner(self, card):
@@ -126,13 +134,15 @@ class CardAtlasScreen:
         self.scroll_target = max(0.0, min(self.scroll_target, float(self.max_scroll)))
         self.scroll = max(0.0, min(self.scroll, float(self.max_scroll)))
         x0 = (self.W - (COLS * CW + (COLS - 1) * GAP)) // 2
+        offset = round(self.scroll)
+        pitch = card_h + GAP
+        first = max(0, (offset - card_h - 1 + pitch - 1) // pitch)
+        last = (offset + view_h) // pitch
         out = []
-        for i, card in enumerate(cards):
-            y = GRID_TOP + (i // COLS) * (card_h + GAP) - round(self.scroll)
-            if y + card_h < GRID_TOP - 1 or y > T.SCREEN_H - GRID_BOTTOM:
-                continue
+        for i in range(first * COLS, min(len(cards), (last + 1) * COLS)):
+            y = GRID_TOP + (i // COLS) * pitch - offset
             r = pygame.Rect(x0 + (i % COLS) * (CW + GAP), y, CW, card_h)
-            out.append((r, card))
+            out.append((r, cards[i]))
         self.card_rects = out
         return cards, card_h
 
@@ -214,7 +224,7 @@ class CardAtlasScreen:
             self.reading.draw(surf, self.reading.mouse or self.mouse)
 
     def draw_cards(self, surf):
-        cards, _ = self._grid()
+        cards, card_h = self._grid()
         self._layout_filters()
         for r, key, label in self.filter_rects:
             hot = r.collidepoint(self.mouse)
@@ -226,14 +236,26 @@ class CardAtlasScreen:
                (self.W // 2, 129), 14, T.TEXT_DIM, center=True)
         clip = pygame.Rect(18, GRID_TOP, self.W - 36, T.SCREEN_H - GRID_TOP - GRID_BOTTOM)
         surf.set_clip(clip)
+        canvas = G.is_canvas(surf)
+        scale = surf.S if canvas else 1
+        native = surf.native if canvas else surf
+        width, height = round(CW * scale), round(card_h * scale)
+        style = CF.title_style()
+        deadline = perf_counter() + THUMB_BUDGET if self._cards_drawn else 0
+        self._cards_drawn = True
         for r, card in self.card_rects:
             hot = r.collidepoint(self.mouse)
-            if G.is_canvas(surf):
-                img = self._thumb(card, hot, surf.S)
-                x, y = surf.pt(r.topleft)
-                surf.native.blit(img, (round(x), round(y)))
+            img = self._thumb(card, style, width, height, deadline)
+            if img is not None:
+                x, y = surf.pt(r.topleft) if canvas else r.topleft
+                native.blit(img, (round(x), round(y)))
             else:
-                CF.blit_card(surf, r, card, hot=hot)
+                pygame.draw.rect(surf, (40, 30, 22), r, border_radius=8)
+                pygame.draw.rect(surf, T.PANEL_EDGE, r, 1, border_radius=8)
+                lines = T.wrap(card.name, 14, r.w - 14)
+                for j, line in enumerate(lines):
+                    T.text(surf, line, (r.centerx, r.centery + 16 * j - 8 * (len(lines) - 1)),
+                           14, T.TEXT_DIM, center=True)
             if hot:
                 pygame.draw.rect(surf, T.SELECT, r.inflate(6, 6), 2, border_radius=8)
         surf.set_clip(None)

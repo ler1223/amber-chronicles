@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "plant": "symbiosis",
+  "stage": [
+    832,
+    980
+  ],
+  "card_origin": [
+    160,
+    111
+  ],
+  "card_size": [
+    512,
+    768
+  ],
+  "parts": [
+    {
+      "id": "p1",
+      "source": "symbiosis/back",
+      "layer": "back",
+      "x": 691,
+      "y": 150,
+      "angle": -8,
+      "scale": 1,
+      "pivot": [
+        0.937,
+        0.894
+      ],
+      "flip": false,
+      "sway": 0,
+      "cover": false,
+      "size": [
+        366,
+        122
+      ],
+      "joint_radius": 0
+    },
+    {
+      "id": "p2",
+      "source": "symbiosis/plane",
+      "layer": "plane",
+      "x": 641,
+      "y": 200,
+      "angle": 5,
+      "scale": 1,
+      "pivot": [
+        0.55,
+        0.62
+      ],
+      "flip": false,
+      "sway": 0,
+      "cover": false,
+      "size": [
+        135,
+        112
+      ],
+      "joint_radius": 0
+    },
+    {
+      "id": "p3",
+      "source": "symbiosis/shoot",
+      "layer": "front",
+      "x": 584,
+      "y": 189,
+      "angle": 3,
+      "scale": 1,
+      "pivot": [
+        0.98,
+        0.514
+      ],
+      "flip": false,
+      "sway": 1.2,
+      "cover": true,
+      "size": [
+        293,
+        122
+      ],
+      "joint_radius": 24
+    },
+    {
+      "id": "p4",
+      "source": "symbiosis/tip",
+      "layer": "front",
+      "x": 637,
+      "y": 229,
+      "angle": 11,
+      "scale": 1,
+      "pivot": [
+        0.633,
+        0.034
+      ],
+      "flip": false,
+      "sway": 2,
+      "cover": true,
+      "size": [
+        72,
+        137
+      ],
+      "joint_radius": 19
+    }
+  ]
+}

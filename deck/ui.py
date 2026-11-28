@@ -8,21 +8,24 @@ Shift+1–9 — её простое действие.
 import math
 import os
 import random
+from time import perf_counter
 
 import pygame
 
 from sim.combat import ENEMY
 from sim.grid import cheb
 from ui import audio, settings
-from ui.stop_scene import Scenery, chest_image, has_layers, shop_offers_left
+from ui.stop_scene import Scenery, chest_image, has_layers, shop_layers, shop_offers_left
 from ui import projection as P
 from ui import theme as T
 from ui.battle_view import FR, BattleView, Fx
+from ui.elf_stars import Constellation
 from ui.field_life import FieldLife
 from ui.vfx_textures import make_textures
 
 from . import cardface as CF
 from . import elf_ui as ELF
+from . import hero_menu_art as HM
 from . import hero_resources as HR
 from . import map_style
 from . import gfx as G
@@ -38,6 +41,7 @@ from .hand import HandView, Sprite as HandSprite
 
 
 CW, CH = CF.DW, CF.DH
+PREP_BUDGET = .006
 
 
 def wide_layout(surf):
@@ -661,6 +665,7 @@ class BattleScreen:
         self.pick = None
         self.job = None
         self.wait = 0.0
+        self.wait_for_hand_discard = False
         self.chain_show = None             # карта, которую Цепочка играет сама: крупный показ
         self.chain_t = 0.0
         self.chain_dur = 0.0
@@ -698,7 +703,7 @@ class BattleScreen:
         self.merge_deferred = []            # ввод, отложенный до конца сборки
         self.attach_show = None            # (карта-прививка, имя хоста, сколько секунд показывать)
         self.intro_t = 0.0                 # заставка до готовой земли
-        self._intro_frames = 0
+        self._warm_assets = None
         self.shown_t = None                # когда бой проявился
         self.help_open = False             # справка по управлению (? / H / F1)
         self.bag = Bag()                   # сумка предметов (I или клик по значкам)
@@ -706,6 +711,11 @@ class BattleScreen:
         self.ui_hidden = bool(settings.SETTINGS.get("descent_hide_ui", False))   # Tab: только карты, энергия, намерения
         self.log_open = False              # журнал в панели героя (L)
         self._state_tips = []
+        self._state_key = None             # снимок боевого состояния для кэшей отрисовки
+        self._state_ver = 0
+        self._state_cache = {}
+        self._hint_cache = {}
+        self._preview_key = None
 
     def _light_props(self):
         """Декор вокруг доски без старой пиксельной карты земли (её здесь не рисуют — земля своя, deck/terrain):
@@ -737,7 +747,6 @@ class BattleScreen:
         P.fit(158, 92, self.W - 278, self.H - getattr(getattr(self, "hv", None), "ch", CH) - 18,
               avoid=[(self.W - 262, 14, 248, 250)])
         self.view._ground = None
-        self.view._cpu_tex = None
 
     def relayout(self, w, h):
         """Широкий экран: поле — в центре, панели — в боковых полях, рука — во всю ширину."""
@@ -766,6 +775,7 @@ class BattleScreen:
     def run_job(self, gen):
         self.job = gen
         self.wait = 0.0
+        self.wait_for_hand_discard = False
 
     ANIM = 0.85                                        # всё, что показывает бой, — чуть медленнее (плавнее)
 
@@ -789,7 +799,9 @@ class BattleScreen:
                     over[u.id] = (nt - 1.0) * u.move_dur
                 u.move_t = min(1.0, nt)
         moving = any(u.move_t < 1.0 for u in self.combat.units if u.alive)
-        if self.job is not None and not moving and self.chain_pick is None and self.relic_choice is None:
+        discarding = self.wait_for_hand_discard and bool(self.hv.flying)
+        if self.job is not None and not (moving or discarding) and self.chain_pick is None and self.relic_choice is None:
+            self.wait_for_hand_discard = False
             self.wait -= dt
             if self.wait <= 0:
                 try:
@@ -818,6 +830,8 @@ class BattleScreen:
                         u = act[2]
                         u.move_t = min(0.9, over.get(u.id, 0.0) / max(0.01, u.move_dur))
                         self.wait = 0.0
+                    elif act and act[0] == "hand_discard":   # сначала карты долетают до сброса
+                        self.wait_for_hand_discard = True
                     else:
                         self.wait = (act[1] if act else 0.0) + 0.06
                 except StopIteration:
@@ -834,7 +848,7 @@ class BattleScreen:
         self.zone_t = max(0.0, self.zone_t - dt)
         self.pump()
         self.ambient(dt)
-        self.life.update(real, self.view, self.combat)
+        self.life.update(real, self.combat)
         self.view.update(dt, dt)
         target = ELF.energy_fraction(self.b.energy, self.b.max_energy)
         self.shown_energy += (target - self.shown_energy) * (1 - math.exp(-12 * real))
@@ -874,7 +888,7 @@ class BattleScreen:
         hv.lifted = self.sel[0].uid if self.sel and (lift or not self.drag) else None
         aiming = (self.sel and self.sel[0].d[self.sel[1]]["target"] != "self") or self.prayer or self.pick
         hv.sink = bool(aiming) and self.mouse[1] < self.hand_area.y + 40 and hv.hover is None
-        hv.layout(self.b.hand, self.hand_area, hand_mouse)
+        hv.layout(self.b.hand, self.hand_area, hand_mouse, effect_uid=self.b.hand_effect_uid)
         hv.update(dt, hand_mouse)
         self.update_merge(dt)
         if self.toast:
@@ -1139,11 +1153,7 @@ class BattleScreen:
             if e.get("n"):
                 x, y = v.unit_pos(u)
                 vx.emit("poison_bubbles", x, y, count=10)
-        elif k == "echo":                                  # Отклик: карта в руке вспыхивает и срабатывает
-            sp = self.hv.sprites.get(e["uid"])
-            if sp is not None:
-                sp.s = 1.45
-                sp.vy -= 500
+        elif k == "echo":                                  # Отклик: вспышка на герое
             vx.play("buff_good", v._ctx(u, u))
         elif k == "dot":                                   # тик горения / яда — вспышка на фигурке
             x, y = v.unit_pos(u)
@@ -1867,6 +1877,12 @@ class BattleScreen:
                 h.ring(self.feet(hero), 0.3, (255, 70, 70), 220, 2)
         if self.zone_t > 0:
             h.zone(getattr(self, "_zone_cells", []), (255, 200, 120), int(200 * self.zone_t / 0.6), 0)
+        for cue in self.view.vfx.cues:
+            if isinstance(cue, Constellation):
+                alpha = cue.flash_alpha(self.view.vfx.time)
+                if alpha:
+                    for cell in cue.cells:
+                        h.cell(cell, (173, 112, 255), fill=alpha, edge=0, inset=.035)
         if hov is not None and hov.team == ENEMY and hov.alive:     # куда дойдёт враг
             h.zone(b.paths(hov, hov.speed), (255, 130, 100), 34, 150, 1.5, glow=False)
         if self.sel:
@@ -1874,11 +1890,29 @@ class BattleScreen:
             u = card.d[mode]
             if u["target"] in M.HAND_TARGETS:
                 return
-            h.zone(b.range_cells(card, mode), (255, 205, 120), 30, 170, 1.5, glow=False)   # дальность — всегда
-            for t in b.targets(card, mode):
+            hint_key = (card.uid, mode, card.uses, card.tier, card.lvl, tuple(card.picks), self._state_ver)
+            hint = self._hint_cache.get(hint_key)
+            if hint is None:
+                hint = (b.range_cells(card, mode), b.targets(card, mode),
+                        b.reach_spots(card, mode) if u["target"] == "reach" else {})
+                self._hint_cache[hint_key] = hint
+            range_cells, targets, reach_spots = hint
+            h.zone(range_cells, (255, 205, 120), 30, 170, 1.5, glow=False)   # дальность — всегда
+            for t in targets:
                 h.cell(t.cell if hasattr(t, "cell") else t, (255, 230, 120), 50, 210, 0.1, 2)
+            if u["target"] == "self" and targets and u.get("radius_fae"):
+                ops = u.get("do", ())
+                conditions = u.get("if", ()) if mode == "main" else ()
+                primary = b.area_ops_radius(ops, (), None, {})
+                radius = b.area_ops_radius(ops, conditions, None, {"card": card})
+                if radius > primary:
+                    cells = set(b.c.grid.in_radius(hero.cell, radius)) & b.c.grid.cells.keys()
+                    h.zone(cells, (255, 140, 60), 30, 160, 1.5)
+                if primary:
+                    cells = set(b.c.grid.in_radius(hero.cell, primary)) & b.c.grid.cells.keys()
+                    h.zone(cells, (255, 140, 60), 70, 230, 2.5)
             if u["target"] == "reach":                    # куда можно встать рядом с врагом
-                for q in b.reach_spots(card, mode):
+                for q in reach_spots:
                     h.ring(c(q), 0.12, (120, 220, 255), 230, 2, fill=120, glow=False)
             if u["target"] == "ballista_fire":
                 victim = self.shot_pick[2] if self.shot_pick else None
@@ -1909,8 +1943,10 @@ class BattleScreen:
                     pp = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 140)
                     h.ring(self.feet(t) if hasattr(t, "cell") else c(p), 0.55, (255, 120, 80), int(120 + 120 * pp), 3)
                 if u["target"] == "area":                  # область удара вокруг выбранной клетки
-                    h.zone([q for q in b.c.grid.in_radius(p, u.get("radius", 1)) if b.c.grid.get(q) is not None],
+                    h.zone([q for q in b.c.grid.in_radius(p, b.effect_radius(u)) if q in b.c.grid.cells],
                            (255, 140, 60), 70, 230, 2.5)
+                elif u["target"] == "enemy" and u.get("line_fae") and b.pierces(u):
+                    h.zone(b.piercing_cells(t, u.get("range", 6)), (255, 140, 60), 70, 230, 2.5)
                 elif u["target"] == "ballista_place":
                     for ray, victim in b.ballista_lines(origin=p):
                         color = (255, 206, 115) if victim is not None else (165, 184, 200)
@@ -1939,8 +1975,50 @@ class BattleScreen:
 
     # ---------- отрисовка ----------
 
+    @staticmethod
+    def _unit_stamp(u):
+        return (u.id, u.cell, u.alive, u.hp, u.shield,
+                tuple(sorted((k, repr(v)) for k, v in u.statuses.items())),
+                tuple(sorted((k, repr(v)) for k, v in u.buffs.items())))
+
+    def _battle_key(self):
+        """Дешёвый снимок всего, от чего зависят цели/цены/подсветка карт.
+
+        Считается один раз на кадр; при изменении сбрасывает кэши can_play/lit.
+        """
+        b = self.b
+        h = b.hero
+        return (b.turn, b.played, b.energy, getattr(b, "walked", 0),
+                h.hp, h.shield, tuple(h.cell), getattr(b, "result", None),
+                tuple(sorted((k, repr(v)) for k, v in h.ds.items())),
+                tuple(self._unit_stamp(u) for u in self.combat.units),
+                tuple((c.uid, c.uses, c.tier, c.lvl, c.ready, c.insight_misses,
+                       repr(c.alt_up), c.divine["id"] if c.divine else None,
+                       tuple(sorted(c.temporary_rules))) for c in b.hand),
+                tuple(sorted(getattr(b, "lead_discounts", ()))),
+                tuple(getattr(b, "turn_tags", ())),
+                tuple(id(p) for p in getattr(b, "powers", ())),
+                getattr(b, "pending_discard", 0), getattr(b, "_free_cast", False),
+                getattr(b, "stance", None), getattr(b, "mech", None),
+                getattr(b, "double_next", False), getattr(b, "double_attacks", 0),
+                len(getattr(self.game.run, "relics", ())), repr(getattr(b, "temper", None)))
+
+    def _sync_state(self):
+        key = self._battle_key()
+        if key != self._state_key:
+            self._state_key = key
+            self._state_ver += 1
+            self._state_cache.clear()
+            self._hint_cache.clear()
+            self._preview_key = None
+
     def refresh_damage_previews(self):
         """Обновить зелёные числа на картах в руке под текущие баффы героя."""
+        if self._state_key is None:
+            self._sync_state()
+        if self._preview_key == self._state_ver:
+            return
+        self._preview_key = self._state_ver
         for c in getattr(self.game.run, "deck", []):
             c.preview = None
             c.preview_cost = None
@@ -1951,37 +2029,38 @@ class BattleScreen:
 
     def draw(self, surf):
         self.relayout(*wide_layout(surf))
+        self._sync_state()
         self.refresh_damage_previews()
         v = self.view
-        if v._cpu_tex is None:
-            v._cpu_tex = make_textures()
-        self.hints.clear()
-        self.collect_hints(self.hints)
-        if G.is_canvas(surf):
-            # поле с фигурками — пиксельный кадр 1280×800 (растянут) → подсказки чётко в родном разрешении →
-            # фигурки ещё раз поверх подсказок → частицы и интерфейс — в родном разрешении
-            if getattr(self, "_units", None) is None:
-                self._units = pygame.Surface((T.SCREEN_W, T.SCREEN_H), pygame.SRCALPHA)
-                self._world = pygame.Surface((T.SCREEN_W, T.SCREEN_H))
+        canvas = G.is_canvas(surf)
+        if canvas:
             self._canvas_seen = True
             if self._S != surf.S:                          # окно сменило размер — лица карт под новый
                 self._S = surf.S
                 self.hv.cache.clear()
                 self.hv.zoom = max(1.4, 330 / (CW * surf.S))    # под мышью — не меньше ~330 пикселей в ширину
-            v.painter.props(self.combat)                   # декор вокруг доски (и место травы) — по рельефу
-            # заставка — один кадр на экране, затем земля строится сразу (параллельно, ~1.5 с), пока видно
-            # название боя; бой появляется уже с готовой землёй
-            first = self._intro_frames == 0 and not getattr(self.game, "sync_ground", False)
-            self._intro_frames += 1
-            if not first and self.ground.img is None:
-                self.warm()                                # заодно — всё, что иначе грузилось бы посреди боя
-            ground = None if first else self.ground.surface(surf, self.combat, v.painter, self.life.decal_list(),
-                                                            wait=True)
+                if self.shown_t is None:
+                    self._warm_assets = self.warm()
+            sync = getattr(self.game, "sync_ground", False)
+            ground = self.ground.surface(surf, self.combat, v.painter, self.life.decal_list(), wait=sync)
+            if ground is None and self.shown_t is None:
+                if self._warm_assets is None:
+                    self._warm_assets = self.warm()
+                deadline = perf_counter() + PREP_BUDGET
+                for _ in self._warm_assets:
+                    if perf_counter() >= deadline:
+                        break
             if ground is None:
                 self.draw_intro(surf)
                 return
             if self.shown_t is None:
                 self.shown_t = self.intro_t
+                self._warm_assets = None
+        if v._cpu_tex is None:
+            v._cpu_tex = make_textures()
+        self.hints.clear()
+        self.collect_hints(self.hints)
+        if canvas:
             surf.native.blit(ground, (0, 0))
             self.hints.draw(surf)
             surf.pixel = True                              # фигурки, трава, декор — прямо в родное разрешение,
@@ -1993,6 +2072,7 @@ class BattleScreen:
                            offset=(surf.ox, surf.oy))
         else:                                              # обычная поверхность (тесты, снимки) — всё в один кадр
             surf.fill(T.BG)
+            self.life.bake(v, self.combat)
             v.draw_world(surf, self)
             self.hints.draw(Plain(surf))
             for img, r in v.unit_blits:
@@ -2108,31 +2188,33 @@ class BattleScreen:
                 dim(surf, int(255 * (1 - k) ** 1.5))
 
     def warm(self):
-        """Во время заставки: лица карт колоды, картинки и значки интерфейса, шрифты, спрайты — заранее,
-        чтобы в бою ничего не грузилось с диска и не собиралось в первый раз (это и давало подлагивания)."""
+        """Подготовить ресурсы небольшими порциями, пока строится земля."""
         seen = set()
-        for c in list(self.b.draw_pile) + list(self.b.hand) + list(getattr(self.game.run, "deck", [])):
-            if id(c) in seen:
+        for c in self.b.hand + self.b.draw_pile:
+            if c.uid in seen:
                 continue
-            seen.add(id(c))
-            for st in ((True, True, False, None, False), (False, True, False, None, False),
-                       (True, True, False, None, True)):
-                try:
-                    CF.face(c, *st, width=self.face_w())
-                except Exception:                          # лицо карты — не повод не начать бой
-                    break
+            seen.add(c.uid)
+            self.card_face(c, self.state_of(c))
+            yield
+        self.view._cpu_tex = make_textures()
+        yield
+        yield from self.life.warm_plants()
         sk = self.skin
         for name in ("corner", "edge", "fill", "portrait", "orb", "button", "ribbon", "divider", "medallion",
                      "badge", "pip_on", "pip_off"):
             sk.art(name)
+            yield
         for key in list(self.INTENT_ICON.values()) + [s[1] for s in self.STATES] + ["s_shield"]:
             sk.icon(key, 24)
+            yield
         for size in (11, 12, 13, 14, 15, 16, 18):
             T.font(size)
             T.font(size, True)
+            yield
         for u in self.combat.units:
             for flip in (False, True):
                 self.view.sprite_of(u, flip)
+                yield
 
     def draw_intro(self, surf):
         """Заставка боя, пока строится земля: тьма, название боя, этаж."""
@@ -2404,7 +2486,8 @@ class BattleScreen:
         r = pygame.Rect(self.W - 262, 14, 248, 156 + edge_space + (118 if self.log_open else 0))
         sk.panel(surf, r, 236, accent=True)
         pc = (r.x + (44 if edge_space else 40), r.y + 42)
-        port = sk.art("portrait")
+        portrait_skin = HM.skin("priest") if getattr(h, "art_sprite", None) == "volkhv" else sk
+        port = portrait_skin.art("portrait")
         native, S, pt = SK.ctx(surf)
         if b.mech == "fae":
             size = round(60 * S)
@@ -2412,7 +2495,7 @@ class BattleScreen:
         else:
             img = None
         if img is None and port is not None:
-            img = SK._remember(("portrait", sk.id, round(60 * S)),
+            img = SK._remember(("portrait", portrait_skin.id, round(60 * S)),
                                lambda: pygame.transform.smoothscale(port, (round(60 * S), round(60 * S))))
         if img is not None:
             x, y = pt(pc)
@@ -2499,9 +2582,17 @@ class BattleScreen:
 
     def state_of(self, c):
         b = self.b
+        if self._state_key is None:
+            self._sync_state()
+        key = (c.uid, c.uses, c.tier, c.lvl, tuple(c.picks), c.ready,
+               c.insight_misses, repr(c.alt_up), self._state_ver)
+        base = self._state_cache.get(key)
+        if base is None:
+            base = (b.can_play(c, "main"), b.can_play(c, "alt"),
+                    b.hero.ds["heat"] if c.levels else None, b.lit(c))
+            self._state_cache[key] = base
         sel_uid = self.sel[0].uid if self.sel else None
-        return (b.can_play(c, "main"), b.can_play(c, "alt"), c.uid in (self.hv.hover, sel_uid),
-                b.hero.ds["heat"] if c.levels else None, b.lit(c))
+        return (base[0], base[1], c.uid in (self.hv.hover, sel_uid), base[2], base[3])
 
 
     def hint_text(self):
@@ -2815,6 +2906,8 @@ class BattleScreen:
             self.tip_box(surf, lines, self.mouse, 270)
             return
         if u is None or not u.alive or u.team != ENEMY or self.sel or self.mouse[1] > self.hand_area.y:
+            return
+        if any(isinstance(cue, Constellation) for cue in self.view.vfx.cues):
             return
         sk = self.skin
         d = u.edef or {}
@@ -3520,6 +3613,10 @@ class MapScreen:
         map_style.button(surf, sk, self.sound_rect, f"Звук: {audio.volume_text()} · F10", self.mouse)
         map_style.button(surf, sk, self.atlas_rect, "Атлас · A", self.mouse)
         avail = set(fl.available())
+        if G.is_canvas(surf) and any(fl.nodes[nid]["type"] == "shop" for nid in avail):
+            art = chapter_art(run, "shop")
+            if art and has_layers(art):
+                shop_layers(art, surf.native.get_size())
         visited = set(fl.path)
         rs = 1.0 if w < 1500 else 1.18
         rad = {nid: int((30 if n["type"] == "boss" else 25 if n["type"] == "elite" else 22) * rs)
@@ -3832,6 +3929,8 @@ class ShopScreen:
         self.scenery = Scenery() if self.art and has_layers(self.art) else None
         self.cfg = run.data["enemies"]["shop"]
         self.stock = run.shop_stock()
+        self._stock_ready = 0
+        self._stock_width = None
         self.sold = set()
         self.potion = True
         self.mouse = (0, 0)
@@ -3937,10 +4036,21 @@ class ShopScreen:
     def draw(self, surf):
         sw = wide_layout(surf)[0]
         cx = sw // 2
+        canvas = G.is_canvas(surf)
         run = self.game.run
         style = map_style.for_run(run)
         if self.scenery:
-            self.scenery.draw(surf, self.art, self.mouse)
+            try:
+                layers = shop_layers(self.art, surf.native.get_size()) if canvas else None
+                if canvas and layers is None:
+                    surf.fill(T.BG)
+                    self.scenery.prop_rect = None
+                elif layers == ():
+                    backdrop(surf, 45, self.art, full=True)
+                else:
+                    self.scenery.draw(surf, self.art, self.mouse, layers=layers)
+            except (OSError, pygame.error):
+                backdrop(surf, 45, self.art, full=True)
         elif self.art:
             backdrop(surf, 45, self.art, full=True)
         else:
@@ -3962,6 +4072,9 @@ class ShopScreen:
         area = services_x - cards_left - 26
         offers_center = cards_left + area // 2
         cw = min(232, (area - gap * max(0, n - 1)) // max(1, n))
+        stock_width = round(cw * surf.S) if canvas else cw
+        if stock_width != self._stock_width:
+            self._stock_width, self._stock_ready = stock_width, 0
         ch = round(cw * 1.46)
         distance = cw + gap
         self.remove_rect = pygame.Rect(services_x, 558 + move_y, side, 55)
@@ -3970,6 +4083,7 @@ class ShopScreen:
             it[2] = pygame.Rect(services_x, y0 + 113 * i, side, 103)
         self.leave_rect = pygame.Rect(services_x, T.SCREEN_H - 72 + move_y, side, 46)
         self.rects = []
+        deadline = perf_counter() + PREP_BUDGET
         for i, (card, price) in enumerate(self.stock):
             place = i - (n - 1) / 2
             top = min(462, T.SCREEN_H - ch - 56) - round(abs(place) * 33) + move_y
@@ -3977,7 +4091,12 @@ class ShopScreen:
             sold = i in self.sold
             hot = r.collidepoint(self.mouse) and not sold
             tilt = ((self.mouse[0] - r.centerx) / r.w * 2, (self.mouse[1] - r.centery) / r.h * 2) if hot else (0, 0)
-            CF.blit_card(surf, r, card, hot=hot, alpha=100 if sold else 255, tilt=tilt)
+            if i < self._stock_ready or not canvas or perf_counter() < deadline:
+                CF.blit_card(surf, r, card, hot=hot, alpha=100 if sold else 255, tilt=tilt)
+                self._stock_ready = max(self._stock_ready, i + 1)
+            else:
+                T.frame(surf, r, 230, accent=style.trim, fill=style.bottom)
+                T.text(surf, card.name, r.center, 17, T.TEXT, True, center=True)
             price_box = pygame.Rect(r.centerx - 60, r.bottom + 5, 120, 25)
             T.frame(surf, price_box, 230, accent=style.trim, fill=style.bottom, corners=False)
             T.text(surf, "продано" if sold else f"{price} золота", price_box.center, 15,
@@ -4253,15 +4372,14 @@ class HeroSelect:
         self.variant = {hid: next(iter(h.get("passives") or {}), None) for hid, h in self.heroes.items()}
         self.mouse = (0, 0)
         self.hits = []
-        self.go = pygame.Rect(T.SCREEN_W // 2 - 230, T.SCREEN_H - 74, 460, 56)
-        self.cont = pygame.Rect(T.SCREEN_W - 300, T.SCREEN_H - 74, 270, 56)   # продолжить сохранённый забег
-        self.sound_rect = pygame.Rect(T.SCREEN_W - 250, 24, 220, 38)           # звук доступен до выбора героя
-        self.atlas_rect = pygame.Rect(24, T.SCREEN_H - 74, 250, 56)
-        self.clock = 0.0
+        self.go = pygame.Rect(0, 0, 454, 48)
+        self.cont = pygame.Rect(0, 0, 264, 42)
+        self.sound_rect = pygame.Rect(0, 0, 211, 38)
+        self.atlas_rect = pygame.Rect(0, 0, 193, 42)
         self.saved = game.has_save()
 
     def update(self, dt):
-        self.clock += dt
+        pass
 
     def handle(self, ev):
         if ev.type == pygame.MOUSEMOTION:
@@ -4286,8 +4404,6 @@ class HeroSelect:
                     if what[0] == "variant":
                         self.variant[what[1]] = what[2]
                     elif what[0] == "elf_theme":
-                        from ui import settings
-
                         if getattr(self.game, "save_settings", True):
                             settings.put("elf_theme", what[2])
                         else:
@@ -4308,96 +4424,98 @@ class HeroSelect:
 
     def draw(self, surf):
         sw, sh = wide_layout(surf)
-        self.go.center = (sw // 2, sh - 46)
-        self.cont.right = sw - 30
-        self.sound_rect.right = sw - 30
-        backdrop(surf, 185)
-        SK.use("merc").text(surf, "Кто спустится в подземелье?", (sw // 2, 34), 30, T.AMBER,
-                            center=True, title=True)
-        button(surf, self.sound_rect, f"Звук: {audio.volume_text()} · F10", self.mouse)
-        button(surf, self.atlas_rect, "Атлас · F2", self.mouse)
+        neutral = HM.skin("merc")
+        self.go.center = (sw // 2, sh - 39)
+        self.cont.midright = (sw - 28, sh - 39)
+        self.sound_rect.topright = (sw - 28, 24)
+        self.atlas_rect.midleft = (28, sh - 39)
+        backdrop(surf, 139, full=True)
+        title = pygame.Rect(sw // 2 - 291, 15, 582, 53)
+        HM.banner(surf, title, "Кто спустится в подземелье?", neutral, 29)
+        HM.button(surf, self.sound_rect, f"Звук: {audio.volume_text()} · F10", self.mouse, neutral)
+        HM.button(surf, self.atlas_rect, "Атлас · F2", self.mouse, neutral)
         self.hits = []
         n = len(self.order)
-        gap = 18 if n < 4 else 12
-        w = min(392, (sw - 32 - (n - 1) * gap) // n)          # четверо и больше — уже
+        gap = 16
+        w = min(320, (sw - 48 - (n - 1) * gap) // n)
         x0 = (sw - n * w - (n - 1) * gap) // 2
+        hint = None
         for i, hid in enumerate(self.order):
             h = self.heroes[hid]
-            r = pygame.Rect(x0 + i * (w + gap), 76, w, 618)
-            sel = hid == self.pick
-            sk = SK.use(hid) if hid == "elf" else None
-            highlight = ELF.MINT if sk else T.SELECT
-            if sk:
-                sk.panel(surf, r, 240, accent=sel)
-            else:
-                T.frame(surf, r, 240, accent=T.SELECT if sel else T.PANEL_EDGE)
-            if sel:                                            # выбранный — яркая рамка
-                pygame.draw.rect(surf, highlight, r.inflate(4, 4), 3, border_radius=9)
+            r = pygame.Rect(x0 + i * (w + gap), 87, w, sh - 185)
+            style = HM.skin(hid)
+            state = "selected" if hid == self.pick else "hover" if r.collidepoint(self.mouse) else "idle"
+            HM.blit_frame(surf, HM.frame(hid, r.size, state, style), r.topleft)
             self.hits.append((r, ("hero", hid)))
-            img = ELF.portrait((134, 134)) if sk else None
-            img = img if img is not None else self.game.hero_img(h.get("art_sprite", h["sprite"]), 1.6)
-            bob = int(3 * math.sin(self.clock * 2.4 + i)) if sel else 0
-            surf.blit(img, (r.centerx - img.get_width() // 2, r.y + 150 - img.get_height() + bob))
-            T.text(surf, h["name"], (r.centerx, r.y + 172), 26, sk.p["title"] if sk else T.TEXT, True, center=True)
+            if hid not in HM.SCENES:
+                img = self.game.hero_img(h.get("art_sprite", h["sprite"]), 1.6)
+                surf.blit(img, img.get_rect(midbottom=(r.centerx, r.y + HM.SCENE_HEIGHT)))
+            ribbon = pygame.Rect(r.x + 11, r.y + 183, r.w - 22, 38)
+            HM.banner(surf, ribbon, h["name"], style, 24)
             T.text(surf, f"HP {h['hp']} · " + ("жар вместо энергии" if h.get("mechanic") == "heat"
                                               else "свитки без цены" if h.get("mechanic") == "idols"
                                               else f"энергия {h.get('energy', 3)}"),
-                   (r.centerx, r.y + 198), 14, T.TEXT_DIM, center=True)
-            y = r.y + 220
-            for line in T.wrap(h["about"], 15, w - 30):
-                T.text(surf, line, (r.centerx, y), 15, T.TEXT, center=True)
-                y += 19
-            y += 6
-            rich_rect = pygame.Rect(r.x + 16, y, w - 32, 10)
-            hgt = CF.rich(surf, h["rule"].replace("Разгон:", "*Разгон*:").replace("Жар —", "*Жар* —"), rich_rect, 14,
-                          (225, 210, 185))
-            y = rich_rect.y + hgt + 14
-            if h.get("passives"):                              # Охотница: пассивка на выбор
-                compact = len(h["passives"]) > 3                 # много наборов — плотнее
-                step = 50 if compact else 80
-                for k, (pid, p) in enumerate(h["passives"].items()):
+                   (r.centerx, r.y + 230), 14, style.p["dim"], center=True)
+            pygame.draw.line(surf, style.p["metal"][1], (r.x + 16, r.y + 246), (r.right - 16, r.y + 246))
+            passives = h.get("passives")
+            if passives:
+                compact = len(passives) > 3
+                step = 44 if compact else 72
+                y = r.bottom - 22 - step * len(passives)
+                hint = self.draw_hero_description(surf, r, h, style, y - 12) or hint
+                for k, (pid, p) in enumerate(passives.items()):
                     pr = pygame.Rect(r.x + 14, y + k * step, w - 28, step - 6)
                     on = self.variant[hid] == pid
-                    T.frame(surf, pr, 235, accent=(255, 210, 120) if on else T.PANEL_EDGE,
-                            fill=(60, 44, 24) if on else (34, 26, 20))
-                    T.text(surf, ("● " if on else "○ ") + p["name"], (pr.x + 10, pr.y + 4), 14,
-                           (255, 220, 140) if on else T.TEXT, True)
-                    size, line_h, lines = (10, 11, 2) if compact else (12, 15, 3)
-                    for j, line in enumerate(T.wrap(p["desc"], size, pr.w - 20)[:lines]):
-                        T.text(surf, line, (pr.x + 12, pr.y + 21 + j * line_h), size, T.TEXT_DIM)
+                    hot = pr.collidepoint(self.mouse)
+                    HM.control(surf, pr, style, chosen=on, hot=hot)
+                    T.text(surf, p["name"], (pr.x + 21, pr.y + 5), 14, style.p["title"] if on else T.TEXT, True)
+                    text_rect = pygame.Rect(pr.x + 21, pr.y + 21, pr.w - 42, pr.h - 22)
+                    _, complete = HM.paragraph(surf, p["desc"], text_rect, 12, (216, 202, 187), minimum=10)
+                    if hot and not complete:
+                        hint = (p["name"], p["desc"], style)
                     self.hits.append((pr, ("variant", hid, pid)))
             else:                                               # стартовые карты — лица
-                seen = []
-                for cid in h["starter"]:
-                    if cid not in seen:
-                        seen.append(cid)
-                from .model import Card
-                total = min(5, len(seen))
+                seen = list(dict.fromkeys(h["starter"]))[:5]
+                total = len(seen)
                 cw = min(70, (w - 24) // total - 6)
                 ch = int(cw * CF.FH / CF.FW)
+                caption = r.bottom - (126 if hid == "elf" else 27)
+                y = caption - 12 - ch
+                hint = self.draw_hero_description(surf, r, h, style, y - 12) or hint
                 sx = r.centerx - (total * (cw + 6) - 6) // 2
-                for k, cid in enumerate(seen[:5]):
-                    cr = pygame.Rect(sx + k * (cw + 6), y + 4, cw, ch)
-                    CF.blit_card(surf, cr, Card(cid, self.game.run_defs()))
-                T.text(surf, "стартовые карты", (r.centerx, y + ch + 14), 12, T.TEXT_DIM, center=True)
-                if sk:
-                    self.draw_elf_themes(surf, r, sk)
+                for k, cid in enumerate(seen):
+                    cr = pygame.Rect(sx + k * (cw + 6), y, cw, ch)
+                    CF.blit_card(surf, cr, M.Card(cid, self.game.run_defs()))
+                T.text(surf, "стартовые карты", (r.centerx, caption), 12, (210, 195, 179), center=True)
+                if hid == "elf":
+                    self.draw_elf_themes(surf, r, style)
         h = self.heroes[self.pick]
         label = f"Начать спуск: {h['name']}"
         if h.get("passives"):
             label += f" · {h['passives'][self.variant[self.pick]]['name']}"
-        button(surf, self.go, label, self.mouse, primary=True)
+        HM.button(surf, self.go, label, self.mouse, HM.skin(self.pick), primary=True)
         if self.saved:                                     # сохранённый забег — продолжить
-            button(surf, self.cont, "Продолжить забег (C)", self.mouse, primary=True)
+            HM.button(surf, self.cont, "Продолжить забег (C)", self.mouse, neutral)
+        if hint:
+            HM.tooltip(surf, *hint, self.mouse, pygame.Rect(0, 0, sw, sh))
 
-    def draw_elf_themes(self, surf, card, sk):
-        T.text(surf, "Интерфейс эльфа", (card.centerx, card.bottom - 103), 15, sk.p["title"], True,
+    def draw_hero_description(self, surf, card, hero, style, bottom):
+        about = pygame.Rect(card.x + 16, card.y + 256, card.w - 32, 52)
+        y, description_complete = HM.paragraph(surf, hero["about"], about, 15, T.TEXT, minimum=12, center=True)
+        rule = pygame.Rect(about.x, y + 10, about.w, bottom - y - 10)
+        _, rule_complete = HM.paragraph(surf, hero["rule"], rule, 14, (216, 202, 187), minimum=11, center=True)
+        if not description_complete and about.collidepoint(self.mouse):
+            return hero["name"], hero["about"], style
+        if not rule_complete and rule.collidepoint(self.mouse):
+            return hero["name"], hero["rule"], style
+        return None
+
+    def draw_elf_themes(self, surf, card, style):
+        T.text(surf, "Интерфейс эльфа", (card.centerx, card.bottom - 106), 15, style.p["title"], True,
                center=True)
         for i, (theme, title) in enumerate((("grove", "Роща светлячков"), ("moon", "Сад лунных бутонов"))):
-            r = pygame.Rect(card.x + 21, card.bottom - 89 + i * 34, card.w - 42, 30)
-            chosen = sk.variant == theme
-            sk.button(surf, r, title, r.collidepoint(self.mouse),
-                      primary=chosen, size=14, glow=False)
-            pygame.draw.circle(surf, sk.p["title"] if chosen else sk.p["dim"], (r.left + 14, r.centery),
-                               4, 0 if chosen else 1)
+            r = pygame.Rect(card.x + 19, card.bottom - 90 + i * 34, card.w - 38, 30)
+            chosen = settings.SETTINGS["elf_theme"] == theme
+            HM.control(surf, r, style, chosen=chosen, hot=r.collidepoint(self.mouse))
+            T.text(surf, title, r.center, 14, style.p["title"] if chosen else T.TEXT, True, center=True)
             self.hits.append((r, ("elf_theme", "elf", theme)))

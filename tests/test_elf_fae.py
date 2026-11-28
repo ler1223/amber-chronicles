@@ -527,7 +527,7 @@ def test_graft_foliage_overhangs_and_settles_without_moving_the_face():
     rest = G.decorate(raw, card)
     standard = raw.get_rect(topleft=(G.MARGIN, G.MARGIN))
     assert rest.get_bounding_rect().left < standard.left - 20
-    assert rest.get_bounding_rect().bottom > standard.bottom + 20
+    assert rest.get_bounding_rect().right > standard.right + 20
 
     motion = G.GraftMotion()
     for _ in range(18):
