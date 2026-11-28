@@ -15,7 +15,9 @@ VERSION = 1
 
 def card_to(c):
     d = {"cid": c.cid, "picks": list(c.picks), "uses": c.uses,
-         "insight_ready": bool(c.ready), "insight_misses": c.insight_misses}
+         "insight_ready": bool(c.ready), "insight_misses": c.insight_misses, "uid": c.uid}
+    if getattr(c, "_offer", None) is not None:
+        d["offer"] = list(c._offer)
     if c.alt_up is not None:
         d["alt_up"] = c.alt_up
     if c.divine:
@@ -27,7 +29,10 @@ def card_to(c):
 
 def card_from(d, defs, gods):
     c = M.Card(d["cid"], defs, uses=d.get("uses", 0), picks=d.get("picks", []),
-               insight_ready=d.get("insight_ready", False), insight_misses=d.get("insight_misses", 0))
+               insight_ready=d.get("insight_ready", False), insight_misses=d.get("insight_misses", 0),
+               uid=d.get("uid"))
+    if d.get("offer") is not None:
+        c._offer = list(d["offer"])
     if d.get("alt_up") is not None:
         c.alt_up = d["alt_up"]
     if d.get("divine") and d["divine"] in gods:

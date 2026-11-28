@@ -11,13 +11,14 @@ T.frame (для чужих, обычных поверхностей всё ра�
 """
 import contextlib
 import math
+from collections import OrderedDict
 
 import pygame
 
 from ui import theme as T
 
 LW, LH = 1280, 800
-_rot = {}
+_rot = OrderedDict()
 
 
 class Canvas(pygame.Surface):
@@ -34,8 +35,8 @@ class Canvas(pygame.Surface):
         self.ox = (w - self.LW * self.S) / 2
         self.oy = (h - self.LH * self.S) / 2
         self.pixel = False             # мир с пиксельными фигурками: всё увеличивать ближайшими пикселями
-        self._tick, self._turns = -1, 0  # дорогие повороты карт за кадр (blit_hd)
-        self._pxtick, self._seen, self._seen_new = -1, set(), set()
+        self._turns = 0                # дорогие повороты карт за кадр (blit_hd)
+        self._seen, self._seen_new = set(), set()
         self._px = {}                  # готовые увеличения: (id картинки, размер) → (картинка, увеличенная)
 
     def set_layout(self, lw, lh):
@@ -95,10 +96,7 @@ class Canvas(pygame.Surface):
             key = (id(src), tw, th)
             hit = self._px.get(key)
             if hit is None or hit[0] is not src:
-                tick = pygame.time.get_ticks()
-                if tick != self._pxtick:                # кадр сменился: что видели в прошлом — «знакомое»
-                    self._pxtick, self._seen, self._seen_new = tick, self._seen_new, set()
-                img = pygame.transform.scale(src, (tw, th))
+                img = src if (tw, th) == (w, h) else pygame.transform.scale(src, (tw, th))
                 self._seen_new.add(key)
                 if key in self._seen:                   # встречается кадр за кадром — запомнить; разовые
                     if len(self._px) > 1500:            # (дыхание фигурки) кэш не забивают
@@ -107,9 +105,13 @@ class Canvas(pygame.Surface):
                 hit = (src, img)
             x, y = self.pt(pos)
             return self.native.blit(hit[1], (round(x), round(y)), special_flags=special_flags)
-        small = max(w, h) <= 96                       # пиксельные значки — без размытия
-        img = pygame.transform.scale(src, (tw, th)) if small else pygame.transform.smoothscale(
-            src.convert_alpha() if src.get_bitsize() != 32 else src, (tw, th))
+        if (tw, th) == (w, h):                        # уже в нужном размере — без ресемплинга
+            img = src.convert_alpha() if src.get_bitsize() != 32 else src
+        elif max(w, h) <= 96:                         # пиксельные значки — без размытия
+            img = pygame.transform.scale(src, (tw, th))
+        else:
+            img = pygame.transform.smoothscale(
+                src.convert_alpha() if src.get_bitsize() != 32 else src, (tw, th))
         x, y = self.pt(pos)
         return self.native.blit(img, (round(x), round(y)), special_flags=special_flags)
 
@@ -119,16 +121,17 @@ class Canvas(pygame.Surface):
         tx, ty = tilt
         if abs(tx) + abs(ty) < 0.02:
             return self.blit_hd(img, center, angle, scale, alpha)
-        q = 20                                               # шаг наклона в кэше — 1/20 (≈1.2°)
+        q = 10                                               # шаг наклона в кэше — 1/10 (≈2.4°)
         key = (id(img), round(tx * q), round(ty * q), round(angle * 2), round(scale * self.S, 3))
         hit = _warps.get(key)
         if hit is not None and hit[0] is img:
+            _warps.move_to_end(key)
             out = hit[1]
         else:
             out, _ = warp_card(img, (0, 0), angle, scale * self.S, round(tx * q) / q, round(ty * q) / q)
-            if len(_warps) > 120:
-                _warps.clear()
             _warps[key] = (img, out)
+            if len(_warps) > 120:
+                _warps.popitem(last=False)
         if out is None:
             return None
         x, y = self.pt(center)
@@ -148,20 +151,21 @@ class Canvas(pygame.Surface):
         key = (id(img), float(round(angle)), k)
         out = _rot.get(key)
         if out is None or out[0] is not img:
-            tick = pygame.time.get_ticks()
-            if tick != self._tick:                          # новый кадр — бюджет заново
-                self._tick, self._turns = tick, 0
             size = (max(1, round(img.get_width() * k)), max(1, round(img.get_height() * k)))
-            if self._turns >= self.BUDGET:                  # в движении — дёшево и без запоминания
+            if not key[1] and size == img.get_size():
+                res = img
+            elif self._turns >= self.BUDGET:                # в движении — дёшево и без запоминания
                 cheap = pygame.transform.scale(img, size)
                 res = pygame.transform.rotate(cheap, key[1]) if key[1] else cheap
             else:
                 self._turns += 1
                 res = pygame.transform.rotozoom(img, key[1], k) if key[1] else pygame.transform.smoothscale(img, size)
-                if len(_rot) > 400:
-                    _rot.clear()
                 _rot[key] = (img, res)
+                if len(_rot) > 400:
+                    _rot.popitem(last=False)
             out = (img, res)
+        else:
+            _rot.move_to_end(key)
         out = out[1]
         if alpha < 255:
             out = out.copy()
@@ -177,7 +181,13 @@ class Canvas(pygame.Surface):
         self.native.set_clip(self.rect(rect) if rect is not None else None)
 
     def get_clip(self):
-        return pygame.Rect(0, 0, self.LW, self.LH)
+        """Клип в логических координатах (обратный к set_clip)."""
+        r = self.native.get_clip()
+        if r is None:
+            return pygame.Rect(0, 0, self.LW, self.LH)
+        s = self.S or 1.0
+        return pygame.Rect(round((r.x - self.ox) / s), round((r.y - self.oy) / s),
+                           max(1, round(r.w / s)), max(1, round(r.h / s)))
 
     def copy(self):
         return self.native.copy()
@@ -187,7 +197,7 @@ MAX_TILT = 24.0          # наибольший поворот карты в 3D,
 
 
 STRIP = 6                # ширина полосы перспективы, пикселей
-_warps = {}              # готовые повороты: (лицо, наклон, угол, масштаб) → картинка
+_warps = OrderedDict()   # готовые повороты: (лицо, наклон, угол, масштаб) → картинка
 
 
 def warp_card(img, center, angle, k, tx, ty):
@@ -251,8 +261,8 @@ class FaceCanvas(Canvas):
         self.ox = self.oy = 0.0
         self.pixel = False
         self._px = {}
-        self._tick, self._turns = -1, 0
-        self._pxtick, self._seen, self._seen_new = -1, set(), set()
+        self._turns = 0
+        self._seen, self._seen_new = set(), set()
 
     def get_size(self):
         return (self.LW, self.LH)
@@ -387,6 +397,8 @@ def native(canvas):
     if _orig and d.rect is _d_rect:
         yield canvas
         return
+    canvas._turns = 0
+    canvas._seen, canvas._seen_new = canvas._seen_new, set()
     if not _orig:
         _orig.update(rect=d.rect, circle=d.circle, line=d.line, lines=d.lines, polygon=d.polygon,
                      ellipse=d.ellipse, aaline=d.aaline, text=T.text, frame=T.frame)

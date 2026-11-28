@@ -16,6 +16,7 @@ from sim import movement as MV
 from sim import stats as ST
 from ui import icons as IC
 from ui import projection as P
+from ui.elf_stars import ConstellationCycle
 from ui.ground import GroundPainter, prop_image
 from ui.marks import MarkLayer
 from ui.fxlab.router import FxRouter
@@ -135,6 +136,10 @@ class BattleView:
         self.overlay = pygame.Surface((P.FLAT_W, P.FLAT_H), pygame.SRCALPHA)
         self.painter = GroundPainter(data)
         self._scaled = {}          # (картинка, масштаб) → увеличенный спрайт
+        self._stretch = {}         # (картинка, ширина, высота) → сжатие/растяжение под анимацию
+        self._ctrl = {}            # (вид, ширина, высота) → готовый эффект контроля
+        self._tints = {}           # (картинка, цвет) → тонированная копия
+        self._water_cache = {}     # отражения: обновляются ~8 раз в секунду
         self._route_unit = None
         self.enemy_rects = []      # строки списка врагов справа: (прямоугольник, юнит)
         self.hover_unit = None     # юнит под курсором в списке — подсвечен на поле
@@ -183,6 +188,7 @@ class BattleView:
         self.fx_bounds = (0, 0, T.SCREEN_W, T.SCREEN_H)   # область экранных частиц (в превью — его окно)
         self.pix = FxRouter(self)  # стиль эффектов огня и льда: пиксельный или стили ui/fxlab (art_style.md)
         self.elf_particles = None
+        self.elf_constellations = ConstellationCycle(self.vfx.prng)
 
     # ---------- события симуляции → эффекты ----------
 
@@ -213,6 +219,7 @@ class BattleView:
         self.marks.clear()
         self._prop_imgs.clear()
         self.pix.reset()
+        self.elf_constellations.clear()
         if self.elf_particles is not None:
             self.elf_particles.clear()
         self.relayout()
@@ -294,6 +301,63 @@ class BattleView:
                 img, (max(1, round(img.get_width() * k)), max(1, round(img.get_height() * k)))))
         return out[1]
 
+    def stretched(self, img, w, h):
+        """Спрайт под текущую анимацию (дыхание/удар) с кэшем по размеру."""
+        if (w, h) == img.get_size():
+            return img
+        key = (id(img), w, h)
+        hit = self._stretch.get(key)
+        if hit is None or hit[0] is not img:
+            if len(self._stretch) > 512:
+                self._stretch.clear()
+            hit = self._stretch[key] = (img, pygame.transform.scale(img, (w, h)))
+        return hit[1]
+
+    def _ctrl_img(self, key, size, make):
+        k = (key, size)
+        img = self._ctrl.get(k)
+        if img is None:
+            if len(self._ctrl) > 96:
+                self._ctrl.clear()
+            img = self._ctrl[k] = make(size)
+        return img
+
+    @staticmethod
+    def _bubble(size):
+        b = pygame.Surface(size, pygame.SRCALPHA)
+        pygame.draw.ellipse(b, (190, 215, 255, 45), b.get_rect())
+        pygame.draw.ellipse(b, (220, 235, 255, 170), b.get_rect(), 2)
+        return b
+
+    @staticmethod
+    def _ice(size):
+        b = pygame.Surface(size, pygame.SRCALPHA)
+        b.fill((170, 220, 255, 80))
+        pygame.draw.rect(b, (235, 248, 255, 210), b.get_rect(), 2)
+        for i in range(3):
+            x = int(b.get_width() * (0.15 + 0.3 * i))
+            pygame.draw.line(b, (255, 255, 255, 140), (x, 4), (x + b.get_width() // 5, b.get_height() // 3), 2)
+        return b
+
+    @staticmethod
+    def _stasis(size):
+        b = pygame.Surface(size, pygame.SRCALPHA)
+        pygame.draw.ellipse(b, (240, 205, 110, 60), b.get_rect())
+        pygame.draw.ellipse(b, (255, 225, 140, 220), b.get_rect(), 2)
+        return b
+
+    def tinted(self, img, color):
+        """Тонированная копия спрайта (очарование/лёд/сон) с кэшем по картинке и цвету."""
+        key = (id(img), tuple(color))
+        hit = self._tints.get(key)
+        if hit is None or hit[0] is not img:
+            if len(self._tints) > 128:
+                self._tints.clear()
+            copy = img.copy()
+            copy.fill((*color, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            hit = self._tints[key] = (img, copy)
+        return hit[1]
+
     def sprite_of(self, u, flip=False, flash=False, *, full_resolution=False):
         if u.obj:                      # объект поля: своя моделька (assets/sprites/<id>.png или заглушка)
             names = [u.obj.get("sprite"), u.proto_id]
@@ -318,6 +382,10 @@ class BattleView:
 
     def _water(self, img, seed=0):
         """Фигурка-отражение: голубоватая, полупрозрачная, строки колышутся синусоидой (искажение воды)."""
+        key = (id(img), seed, int(self.clock * 8))
+        hit = self._water_cache.get(key)
+        if hit is not None and hit[0] is img:
+            return hit[1]
         w, h = img.get_size()
         out = pygame.Surface((w + 8, h), pygame.SRCALPHA)
         t = self.clock * 3.2 + seed
@@ -328,6 +396,9 @@ class BattleView:
         out.fill((150, 200, 255, 255), special_flags=pygame.BLEND_RGBA_MULT)
         out.fill((70, 100, 130, 0), special_flags=pygame.BLEND_RGBA_ADD)     # светлее: блик воды
         out.set_alpha(165 + int(30 * math.sin(self.clock * 2.3 + seed)))
+        if len(self._water_cache) > 64:
+            self._water_cache.clear()
+        self._water_cache[key] = (img, out)
         return out
 
     def unit_h(self, u):
@@ -2193,6 +2264,8 @@ class BattleView:
             img = img.copy()
             img.fill((110, 110, 120), special_flags=pygame.BLEND_RGB_MULT)
             self._dim[key] = img
+            if len(self._dim) > 128:
+                self._dim.pop(next(iter(self._dim)))
         x, y = T.cell_feet(u.cell)
         img = self.scaled(img, self.depth(u))
         pos = (x - img.get_width() / 2, y - img.get_height() + 6)
@@ -2295,18 +2368,16 @@ class BattleView:
         if u.flying:                                  # парит: выше земли и покачивается
             hop += 14 + 3 * math.sin(self.clock * 3 + u.id)
         if u.charmed:
-            img = img.copy()
-            img.fill((255, 150, 220, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            img = self.tinted(img, (255, 150, 220))
         tint = {"freeze": (150, 205, 255), "blind": (120, 110, 130), "sleep": (170, 165, 195),
                 "stasis": (255, 225, 150)}.get(look)
         if look == "shock" and int(self.clock * 14) % 3 == 0:
             tint = (200, 230, 255)
         if tint:
-            img = img.copy()
-            img.fill((*tint, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            img = self.tinted(img, tint)
         w, h = max(1, int(w0 * sx)), max(1, int(h0 * sy))
         if not hd and (w, h) != (w0, h0):
-            img = pygame.transform.scale(img, (w, h))
+            img = self.stretched(img, w, h)
         # тень и кольцо команды у ног
         sw = int(w0 * (0.75 if u.boss else 0.62) * (0.7 if u.flying else 1.0))
         shadow = pygame.Rect(0, 0, sw, max(8, sw // 3))
@@ -2355,16 +2426,17 @@ class BattleView:
                 hx, hy = rect.centerx + math.cos(ang) * rect.w * 0.4, rect.top + 4 + math.sin(ang) * 4
                 surf.blit(IC.icon("charm", 14, (255, 120, 200)), (hx - 7, hy - 7))
         if u.shield and not self.pix.on:              # в пиксельном стиле щит — вращающийся барьер (pix_extra)
-            bubble = pygame.Surface((rect.w + 16, rect.h + 10), pygame.SRCALPHA)
-            pygame.draw.ellipse(bubble, (190, 215, 255, 45), bubble.get_rect())
-            pygame.draw.ellipse(bubble, (220, 235, 255, 170), bubble.get_rect(), 2)
+            size = (rect.w + 16, rect.h + 10)
+            bubble = self._ctrl_img("shield", size, self._bubble)
             surf.blit(bubble, (rect.x - 8, rect.y - 5))
         self.sprite_rects.append((rect, u))
 
     def _draw_trap(self, surf, fx, fy, k):
         img = self.props.get("trap_closed")
         if img is not None:
-            img = self.scaled(pygame.transform.scale(img, (img.get_width() * 2, img.get_height() * 2)), k)
+            base = self._ctrl_img(("trap", id(img)), img.get_size(),
+                                  lambda _s: pygame.transform.scale(img, (img.get_width() * 2, img.get_height() * 2)))
+            img = self.scaled(base, k)
             surf.blit(img, (fx - img.get_width() / 2, fy - img.get_height() * 0.7))
 
     def _draw_control(self, surf, u, look, rect, fx, fy, k):
@@ -2399,12 +2471,7 @@ class BattleView:
                 surf.blit(img_, (rect.x - pad, rect.y))
         elif look == "freeze":
             block = rect.inflate(int(12 * k), int(6 * k))
-            ice = pygame.Surface(block.size, pygame.SRCALPHA)
-            ice.fill((170, 220, 255, 80))
-            pygame.draw.rect(ice, (235, 248, 255, 210), ice.get_rect(), 2)
-            for i in range(3):
-                x = int(block.w * (0.15 + 0.3 * i))
-                pygame.draw.line(ice, (255, 255, 255, 140), (x, 4), (x + block.w // 5, block.h // 3), 2)
+            ice = self._ctrl_img("ice", block.size, self._ice)
             surf.blit(ice, block)
         elif look == "shock":
             rng = int(t * 18)
@@ -2429,9 +2496,8 @@ class BattleView:
                 im = self.scaled(img, k)
                 surf.blit(im, (rect.centerx - im.get_width() / 2, rect.bottom + 4 - im.get_height()))
         elif look == "stasis":
-            ring = pygame.Surface((rect.w + 24, rect.h + 16), pygame.SRCALPHA)
-            pygame.draw.ellipse(ring, (240, 205, 110, 60), ring.get_rect())
-            pygame.draw.ellipse(ring, (255, 225, 140, 220), ring.get_rect(), 2)
+            size = (rect.w + 24, rect.h + 16)
+            ring = self._ctrl_img("stasis", size, self._stasis)
             surf.blit(ring, (rect.x - 12, rect.y - 8))
             surf.blit(IC.icon("stasis", int(22 * k), (240, 205, 110)), (rect.centerx - 11 * k, rect.top - 26 * k))
         elif look == "sleep":

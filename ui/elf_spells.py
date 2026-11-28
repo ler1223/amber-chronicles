@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from ui import elf_wind, projection
+from ui import elf_stars, elf_wind, projection
 from ui.pixsim import BOUNCE, DIE, Particles
 
 LOOKS = {
@@ -241,7 +241,23 @@ def play(view, kind, ctx):
         weight = 3.8 if kind in ("thunder", "sunblade") else 1.7
         world.after(.12, lambda: strike(b, _direction(a, b), palette, 1.15, weight=weight))
         return .12
-    if kind in ("rain", "stars", "nova", "sweep", "balance"):
+    if kind == "stars":
+        duration = .34
+        cue = elf_stars.play(view, ground, cells, empowered, duration)
+
+        def burst():
+            points = cue.star_points()
+            magnitudes = [magnitude for _, _, magnitude in cue.pattern.stars]
+            brightest = magnitudes.index(min(magnitudes))
+            strength = min(.80, 1.6 / math.sqrt(len(points)))
+            for i, (point, magnitude) in enumerate(zip(points, magnitudes)):
+                force = strength * (.82 + (5 - magnitude) * .065)
+                outward = _direction((*ground[:2], point[2]), point)
+                strike(point, outward, "spirit", force, debris=False, weight=2.8 if i == brightest else 0)
+
+        world.after(duration, burst)
+        return duration
+    if kind in ("rain", "nova", "sweep", "balance"):
         duration = .23
         palette = "light" if kind == "nova" else "spirit"
         if kind == "nova":
@@ -265,12 +281,6 @@ def play(view, kind, ctx):
                 sky = (pt[0] - .46, pt[1], 1.8 + (i % 3) * .27)
                 _flight(view, sky, pt, fall, palette, density=1.1 if empowered else .52)
                 world.after(fall, lambda p=pt: _dust(ps, p, (.75, .10), .25))
-            elif kind == "stars":
-                high = (*pt[:2], .85)
-                ps.spawn(8, high, life=.29, temp=.98, cool=.6, size=1.18, pal=palette, smoke=None,
-                         spread=.18, jitter=.045)
-                if i:
-                    _channel(view, (*cells[i - 1][:2], .85), high, .16, palette, "thread")
             drift = _direction(ground, pt)
             # Center deals the immediate blow; dust and fragments continue outwards.
             force = (1.32 if kind == "nova" else .70) if i == 0 else .34

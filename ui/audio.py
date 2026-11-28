@@ -36,6 +36,7 @@ _started = False
 _loaded = False
 _current = None
 _context = None
+_fading = False
 
 
 def _ensure_mixer():
@@ -68,44 +69,58 @@ def _pick(context):
     return os.path.join(AUDIO_DIR, random.choice(names))
 
 
-def _switch(context, force=False):
-    """Загрузить трек локации. Не запускает звук, пока start() не активировал музыку."""
-    global _loaded, _current, _context
-    if not _started or not _ensure_mixer():
-        _context = context
-        return False
-    if not force and _loaded and _context == context:
-        return True
+def _load_track(context):
+    global _loaded, _current
     path = _pick(context)
     try:
-        pygame.mixer.music.fadeout(300)
         pygame.mixer.music.load(path)
         _loaded = True
         _current = os.path.basename(path)
-        _context = context
         pygame.mixer.music.set_volume(_effective())
         if _effective() > 0:
             pygame.mixer.music.play(loops=-1, fade_ms=1200)
         return True
     except pygame.error:
+        _loaded = False
         return False
 
 
 def start():
     """Запустить музыку и применить сохранённую громкость."""
-    global _started
+    global _started, _context, _fading
+    if _started and (_loaded or _fading) and pygame.mixer.get_init():
+        return True
     _started = True
-    return _switch(_context or "menu", force=True)
+    _fading = False
+    _context = context()
+    return _ensure_mixer() and _load_track(_context)
 
 
 def set_context(context):
     """Сменить музыкальную локацию (menu, swamp, dungeon, forge, battle, boss, camp, shop, end)."""
-    global _context
+    global _context, _fading
     if context not in TRACKS:
         context = "menu"
-    if _started and _context == context and _loaded:
+    if _started and _context == context and (_loaded or _fading):
         return True
-    return _switch(context)
+    _context = context
+    if not _started or not _ensure_mixer():
+        return False
+    if _fading:
+        return True
+    if pygame.mixer.music.get_busy():
+        # load() ждёт окончания fadeout. Загружаем трек в одном из следующих кадров.
+        _fading = True
+        pygame.mixer.music.fadeout(300)
+        return True
+    return _load_track(context)
+
+
+def update():
+    global _fading
+    if _fading and not pygame.mixer.music.get_busy():
+        _fading = False
+        _load_track(context())
 
 
 def context():
@@ -123,7 +138,7 @@ def apply():
         return
     try:
         pygame.mixer.music.set_volume(_effective())
-        if _started and _loaded and not pygame.mixer.music.get_busy() and _effective() > 0:
+        if _started and _loaded and not _fading and not pygame.mixer.music.get_busy() and _effective() > 0:
             pygame.mixer.music.play(loops=-1, fade_ms=600)
     except pygame.error:
         pass

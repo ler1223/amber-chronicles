@@ -14,6 +14,7 @@
 import math
 import os
 import random
+from functools import lru_cache
 
 import pygame
 
@@ -72,6 +73,14 @@ def sway_frames(src, n=7, amp=3):
     return out
 
 
+@lru_cache(maxsize=96)
+def _plant_frames(name, flip):
+    src = img("plants", name)
+    if src is None:
+        return ()
+    return sway_frames(pygame.transform.flip(src, True, False) if flip else src)
+
+
 class FieldLife:
     def __init__(self, seed=0):
         self.rng = random.Random(seed)
@@ -96,8 +105,9 @@ class FieldLife:
         self.ripples = []         # (gx, gy, возраст)
         self.clouds = []
         self.fog = []
-        self._sway = {}
         self._cloud = None
+        self._bug_glow = {}
+        self._fog_imgs = {}
 
     # ---------- расстановка ----------
 
@@ -243,10 +253,9 @@ class FieldLife:
             if c["st"] == "sit" and math.hypot(c["gx"] - gx, c["gy"] - gy) < 5.5:
                 c["st"], c["t"] = "takeoff", 0.0
 
-    def update(self, dt, view, combat):
+    def update(self, dt, combat):
         if not self.ready:
             return
-        self.bake(view, combat)
         self.t += dt
         r = self.rng
         for c in self.crows:
@@ -412,22 +421,18 @@ class FieldLife:
         return out
 
     def _plant(self, surf, view, name, x, y, k, ph, flip, w):
-        key = (name, flip)
-        fr = self._sway.get(key)
-        if fr is None:
-            src = img("plants", name)
-            if src is None:
-                self._sway[key] = []
-                return
-            if flip:
-                src = pygame.transform.flip(src, True, False)
-            fr = self._sway[key] = sway_frames(src)
+        fr = _plant_frames(name, flip)
         if not fr:
             return
         s = math.sin(self.t * 1.6 + ph) * 0.4 + w * 0.6 * (0.7 + 0.3 * math.sin(ph))
         i = max(0, min(len(fr) - 1, round((s + 1) / 2 * (len(fr) - 1))))
         im = view.scaled(fr[i], k * 80 / 64)
         surf.blit(im, (round(x - im.get_width() / 2), round(y - im.get_height() + 1)))
+
+    def warm_plants(self):
+        for name, flip in sorted({(name, flip) for _, _, name, _, flip in self.plants}):
+            _plant_frames(name, flip)
+            yield
 
     def _sprite(self, surf, view, anim, i, x, y, k, flip, lift=0):
         fs = frames(anim)
@@ -482,17 +487,28 @@ class FieldLife:
             x, y, _ = P.project(gx, gy, b[2] + 0.15 * math.sin(t * 1.3 + b[3]))
             a = 0.5 + 0.5 * math.sin(t * 2.2 + b[3] * 3)
             if a > 0.25:
-                g = pygame.Surface((10, 10), pygame.SRCALPHA)
-                pygame.draw.circle(g, (190, 255, 120, int(70 * a)), (5, 5), 5)
-                pygame.draw.circle(g, (230, 255, 170, int(230 * a)), (5, 5), 1)
+                q = int(a * 16)
+                g = self._bug_glow.get(q)
+                if g is None:
+                    g = pygame.Surface((10, 10), pygame.SRCALPHA)
+                    k = q / 16
+                    pygame.draw.circle(g, (190, 255, 120, int(70 * k)), (5, 5), 5)
+                    pygame.draw.circle(g, (230, 255, 170, int(230 * k)), (5, 5), 1)
+                    self._bug_glow[q] = g
                 surf.blit(g, (round(x) - 5, round(y) - 5))
         for gx, gy, gz, ph, col in self.leaves:
             x, y, _ = P.project(gx + 0.15 * math.sin(ph * 2.5), gy, gz)
             surf.fill(col, (round(x), round(y), 3 if math.sin(ph * 4) > 0 else 2, 2))
         for fx, gy, a, w in self.fog:                                 # полосы тумана у дальнего края
             _, y, _ = P.project(5, gy)
-            s = pygame.Surface((int(w), 26), pygame.SRCALPHA)
-            for i in range(13, 0, -1):
-                pygame.draw.ellipse(s, (200, 210, 205, int(a * 0.5 * (1 - i / 13))),
-                                    pygame.Rect(w * (1 - i / 13) / 2, 13 * (1 - i / 13), w * i / 13, 26 * i / 13))
+            key = (int(w), int(a * 8))
+            s = self._fog_imgs.get(key)
+            if s is None:
+                s = pygame.Surface((int(w), 26), pygame.SRCALPHA)
+                for i in range(13, 0, -1):
+                    pygame.draw.ellipse(s, (200, 210, 205, int(a * 0.5 * (1 - i / 13))),
+                                        pygame.Rect(w * (1 - i / 13) / 2, 13 * (1 - i / 13), w * i / 13, 26 * i / 13))
+                if len(self._fog_imgs) > 64:
+                    self._fog_imgs.clear()
+                self._fog_imgs[key] = s
             surf.blit(s, (fx, y - 13))

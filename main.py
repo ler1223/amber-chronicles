@@ -147,6 +147,7 @@ def main():
         else:
             holder.scene.update(dt)
         audio.set_context(music_context(holder.scene))
+        audio.update()
         prof = getattr(holder, "profile", None)
         if prof is not None and hasattr(prof, "mine_tick"):      # шахта работает, пока игра открыта
             prof.mine_tick(dt)

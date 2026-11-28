@@ -1,4 +1,5 @@
 """Цвета, шрифты, раскладка экрана."""
+from collections import OrderedDict
 from contextlib import contextmanager
 
 import pygame
@@ -88,8 +89,8 @@ def font(size, bold=False):
     return _font_factory(size, bold) if _font_factory else system_font(size, bold)
 
 
-_renders = {}
-_wraps = {}
+_renders = OrderedDict()
+_wraps = OrderedDict()
 CACHE_LIMIT = 4000
 
 
@@ -98,9 +99,12 @@ def render(s, size, color, bold=False):
     key = (_font_style, s, size, tuple(color), bold)
     img = _renders.get(key)
     if img is None:
-        if len(_renders) > CACHE_LIMIT:
-            _renders.clear()
+        if len(_renders) >= CACHE_LIMIT:
+            for _ in range(max(1, CACHE_LIMIT // 8)):
+                _renders.popitem(last=False)
         img = _renders[key] = font(size, bold).render(s, True, color)
+    else:
+        _renders.move_to_end(key)
     return img
 
 
@@ -120,7 +124,8 @@ def text(surf, s, pos, size=16, color=TEXT, bold=False, center=False, shadow=Fal
 def wrap(s, size, width, bold=False):
     key = (_font_style, s, size, width, bold)
     if key in _wraps:
-        return _wraps[key]
+        _wraps.move_to_end(key)
+        return list(_wraps[key])
     f = font(size, bold)
     lines, cur = [], ""
     for word in s.split():
@@ -133,9 +138,9 @@ def wrap(s, size, width, bold=False):
             cur = word
     if cur:
         lines.append(cur)
-    if len(_wraps) > CACHE_LIMIT:
-        _wraps.clear()
     _wraps[key] = lines
+    if len(_wraps) > CACHE_LIMIT:
+        _wraps.popitem(last=False)
     return list(lines)
 
 
@@ -171,6 +176,8 @@ def hero_tint(color):
 
 
 _ORN = {}
+_frame_cache = {}
+FRAME_CACHE_LIMIT = 256
 
 
 def orn(name, w=None, h=None, flip=(False, False)):
@@ -226,14 +233,22 @@ def frame(surf, rect, alpha=238, accent=None, corners=True, radius=7, fill=None,
     if rect.w < 4 or rect.h < 4:
         return rect
     accent = accent or AMBER_DIM
-    box = pygame.Surface(rect.size, pygame.SRCALPHA)
     top = fill or PANEL
-    pygame.draw.rect(box, (*top, alpha), box.get_rect(), border_radius=radius)
-    low = pygame.Rect(0, rect.h // 2, rect.w, rect.h - rect.h // 2)
-    pygame.draw.rect(box, (*mix(top, (0, 0, 0), 0.25), alpha), low,
-                     border_bottom_left_radius=radius, border_bottom_right_radius=radius)
-    pygame.draw.rect(box, (10, 7, 5, 230), box.get_rect(), 1, border_radius=radius)
-    pygame.draw.rect(box, (*accent, 220), box.get_rect().inflate(-2, -2), 1, border_radius=max(1, radius - 1))
+    key = (rect.w, rect.h, alpha, tuple(top), tuple(accent), radius)
+    box = _frame_cache.get(key)
+    if box is None:
+        box = pygame.Surface(rect.size, pygame.SRCALPHA)
+        pygame.draw.rect(box, (*top, alpha), box.get_rect(), border_radius=radius)
+        low = pygame.Rect(0, rect.h // 2, rect.w, rect.h - rect.h // 2)
+        pygame.draw.rect(box, (*mix(top, (0, 0, 0), 0.25), alpha), low,
+                         border_bottom_left_radius=radius, border_bottom_right_radius=radius)
+        pygame.draw.rect(box, (10, 7, 5, 230), box.get_rect(), 1, border_radius=radius)
+        pygame.draw.rect(box, (*accent, 220), box.get_rect().inflate(-2, -2), 1,
+                         border_radius=max(1, radius - 1))
+        if len(_frame_cache) >= FRAME_CACHE_LIMIT:
+            for _ in range(max(1, FRAME_CACHE_LIMIT // 8)):
+                _frame_cache.pop(next(iter(_frame_cache)))
+        _frame_cache[key] = box
     surf.blit(box, rect)
     if corners and rect.w > 24 and rect.h > 24:
         big = min(rect.w, rect.h) >= 90

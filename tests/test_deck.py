@@ -1567,6 +1567,23 @@ def test_priest_starts_without_starter_deck_screen():
     assert all(c.d.get("meaning") for c in g.run.deck)
 
 
+def test_volkhv_uses_new_battle_sprite_at_every_detail_level(monkeypatch):
+    import pygame
+    from ui import settings, sprites
+
+    game, screen, battle = _priest()
+    assert game.run.hero_name == battle.hero.name == "Волхв"
+    assert battle.hero.art_sprite == "volkhv"
+    bank = sprites.SpriteBank()
+    for detail, size in ((16, 32), (32, 32), (64, 64), (128, 128)):
+        monkeypatch.setitem(settings.SETTINGS, "sprite_res", detail)
+        path, _ = sprites.sprite_path(battle.hero.art_sprite)
+        assert pygame.image.load(path).get_size() == (size, size)
+        expected = bank.get(["volkhv"], "priest", battle.hero.color)
+        actual = screen.view.sprite_of(battle.hero)
+        assert pygame.image.tobytes(actual, "RGBA") == pygame.image.tobytes(expected, "RGBA")
+
+
 def test_priest_rewards_and_shop_are_scrolls_only():
     """По ходу забега Жрецу не выпадают обычные карты — только свитки."""
     from deck import model as M
@@ -1671,6 +1688,20 @@ def test_hero_select_opens_sound_panel():
     sc.draw(SCREEN)
     sc.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=sc.sound_rect.center))
     assert g.sound.open
+
+
+def test_hero_select_variants_fit_with_player_font(monkeypatch):
+    from deck.game import DescentGame
+    from tests.test_expedition_ui import SCREEN
+    from ui import settings
+
+    monkeypatch.setitem(settings.SETTINGS, "descent_font", "bad_script")
+    game = DescentGame(seed=1)
+    game.draw(SCREEN)
+    heroes = {action[1]: rect for rect, action in game.scene.hits if action[0] == "hero"}
+    choices = [(rect, action) for rect, action in game.scene.hits if action[0] != "hero"]
+    assert choices
+    assert all(heroes[action[1]].contains(rect) for rect, action in choices)
 
 
 def test_priest_combo_scrolls_and_god_levels():
@@ -2141,6 +2172,7 @@ def test_run_save_and_continue(tmp_path):
     g2.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_c, mod=0, unicode="c"))
     r2 = g2.run
     assert isinstance(g2.scene, MapScreen) and r2.hero_id == "priest" and r2.gold == 123 and r2.hp == 40
+    assert r2.hero_name == "Волхв"
     assert [c.cid for c in r2.deck] == [c.cid for c in run.deck] and r2.deck[0].picks == run.deck[0].picks
     assert r2.relics[0]["id"] == "pen_nib" and r2.relic_state["pen_nib"] == 7
     assert r2.god_picks == {"perun": [("a", 1)]} and r2.floor.node == nid and g2.node["id"] == nid

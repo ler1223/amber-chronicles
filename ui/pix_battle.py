@@ -93,8 +93,10 @@ class PixelPilot:
         self.poison.clear()
         self.oil.clear()
         self._tongues.clear()
-        if self.on:
-            self.fx.lib.warm()
+        lib = self.fx.lib
+        if self.on and not getattr(lib, "_warm_done", False):
+            lib.warm()
+            lib._warm_done = True
 
     def update(self, dt):
         if dt > 0:
@@ -1070,6 +1072,8 @@ class PixelPilot:
 
     def _break_items(self):
         """Раскалывающиеся куски стены: кадр по траекториям Blender, после — глыбы лежат и тают (0.8 сек)."""
+        if not self._breaks:
+            return []
         out = []
         frames, fps = M.break_frames()
         step = 3                                  # 30 кадров Blender → 10 уникальных кадров

@@ -5,6 +5,7 @@
 Лицо карты рисуется один раз на состояние (кэш) и поворачивается/масштабируется каждый кадр.
 """
 import math
+from collections import OrderedDict
 
 import pygame
 
@@ -62,7 +63,7 @@ class HandView:
         self.grab = (0, 0)
         self.lifted = None       # uid карты, поднятой над рукой (прицел стрелкой)
         self.t = 0.0
-        self.cache = {}
+        self.cache = OrderedDict()
         self.face = None         # функция: (карта, состояние) -> Surface лица
         self.flipped = set()     # uid карт, повёрнутых простым применением вверх (ПКМ)
         self.face_tilt = None    # функция: (карта, состояние, наклон) -> лицо с объёмом
@@ -112,7 +113,7 @@ class HandView:
 
     # ---------- раскладка ----------
 
-    def layout(self, hand, area, mouse):
+    def layout(self, hand, area, mouse, *, effect_uid=None):
         """Цели спрайтов: веер по дуге; под мышью — выше, крупнее, прямее; соседи расступаются."""
         n = len(hand)
         if not n:
@@ -148,8 +149,11 @@ class HandView:
                 s = self.zoom
                 y = area.bottom - self.ch * s * 0.5 - 6           # поднятая — целиком и крупно
                 a = 0.0                                       # к мыши карта поворачивается в 3D (рисование)
-            sp.tx, sp.ty, sp.ta, sp.ts = x, y, a, s
             sp.order = i + (100 if c.uid in (self.hover, self.lifted) else 0)
+            if c.uid == effect_uid:
+                y -= self.ch * 0.12
+                sp.order = i + 150
+            sp.tx, sp.ty, sp.ta, sp.ts = x, y, a, s
 
     def update(self, dt, mouse):
         self.t += dt
@@ -255,13 +259,13 @@ class HandView:
                 face = self.face(sp.card, st, zoom)
                 self.cache[key] = face
                 if len(self.cache) > 120:
-                    self.cache.clear()
-                    from . import gfx
-                    gfx._rot.clear()
-                    self.cache[key] = face
+                    self.cache.popitem(last=False)
+            else:
+                self.cache.move_to_end(key)
             face_width = face.get_width()
             if not back:
-                face = decorate(face, sp.card, sp.graft_motion.angles if sp.graft_motion else (0, 0))
+                motion = sp.graft_motion.angles if sp.graft_motion else None
+                face = decorate(face, sp.card, motion, tilt=sp.tilt, time=sp.age)
             glowing = self.glow is not None and self.glow(sp.card, st) and not sp.fly
             bump, dy = sp.flip_bump()
             s_ = sp.s * bump
