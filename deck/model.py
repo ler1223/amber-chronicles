@@ -248,9 +248,17 @@ def _op_phrase(op, dmg=None):
     if t == "beast":
         return "Зверь."
     if t == "attach":
-        return "Привить."
+        return "Прикрепить к карте в руке."
     if t == "fae_ring":
         return f"Кольцо на {_n(n or 3)} хода."
+    if t == "wind_zone":
+        return f"*Ветер*: зона на {_n(n or 2)} хода — выстрелы по вам в ней вполсилы."
+    if t == "ricochet":
+        return f"*Отскок*: другой враг в {_n(op.get('r', 3))} кл. получает {_n(n)} урона."
+    if t == "splash":
+        return f"*Осколки*: врагам рядом с целью по {_n(n)} урона."
+    if t == "evasion":
+        return f"Следующий выстрел по вам слабее на {_n(n)}."
     if t == "blueprint":
         return "Части — в колоду и сброс."
     if t == "execute_below":
@@ -371,7 +379,7 @@ def _op_phrase(op, dmg=None):
         "fae": lambda: f"Получить {_fae_tok(n)}.",
         "spend_fae": lambda: f"Потратить {_fae_tok(-n)}.",
         "plant": lambda: "*Посадить растение*.",
-        "attach": lambda: "*Привить* к карте.",
+        "attach": lambda: "*Прикрепить* к карте в руке.",
         "aoe_adjacent": lambda: "Всем соседним врагам: " + _low(" ".join(_op_phrase(o) for o in op["do"])),
         "aoe_radius": lambda: (f"Врагам в {_n(op['r'])} клетках"
                                + (f" (с порогом — в {_n(op['r_fae']['r'])})" if op.get("r_fae") else "")
@@ -453,6 +461,15 @@ def cond_text(c, lit=False):
     if k in ("fae", "fae_min", "fae_before"):
         return f"{mark}Порог{mark} {_n(c.get('n', 6))}"
     name = " ".join(f"{mark}{w}{mark}" for w in COND_NAMES[k].split())
+    if k == "linked_hand":
+        n = c.get("n", 1)
+        if n == 1:
+            return "Ещё одна в руке"
+        return f"Ещё {_n(n)} в руке"
+    if k == "had_lead":
+        return f"Со {mark}скидкой{mark}"
+    if k == "second_fae":
+        return f"{mark}Повтор{mark} применения"
     if k == "after":
         return f"{name} [{tag_label(c['tag'])}]"
     if k == "resonance":
@@ -496,31 +513,41 @@ def _ops_phrases(do, preview=None):
     return out
 
 
-def phrase(u, exhaust=False, lit=(), preview=None):
+def phrase(u, exhaust=False, lit=(), preview=None, tags=()):
     """Текст применения с разметкой: {число} — крупно белым, @{число} — реальный урон зелёным
     (в бою, с баффами героя), *слово* — золотом, ~слово~ — выполненное условие, [Тег] — голубым.
-    lit — какие условия сейчас выполнены: "seal" и ("if", i)."""
+    lit — какие условия сейчас выполнены: "seal" и ("if", i). tags — теги карты: слова, уже
+    показанные тегом, не повторяются в тексте."""
+    tags = set(tags or ())
     if u.get("target") == "statue":                       # свиток Жреца: смысл, исполняет бог статуи
         return u.get("say", "")
     do = u.get("do", [])
     preview = list(preview or ())
     buff_choice = "Усиление герою или *баллисте*. " if can_buff_ballista(u) else ""
     if u.get("power"):                                    # Сила: правило до конца боя
-        return buff_choice + (" ".join(_ops_phrases(do)) + " " if do else "") + power_text(u["power"])
+        out = buff_choice + (" ".join(_ops_phrases(do)) + " " if do else "") + power_text(u["power"])
+        if "Сила" in tags:
+            out = out.replace("*Сила до конца боя*.", "До конца боя.")
+        return out
     if [o["op"] for o in do] == ["heat"] and do[0].get("n", 0) > 0 and u["target"] == "self" and not u.get("if"):
         return f"*Раздуть*: {_n(_signed(do[0]['n']))} *жар*."
     parts = [buff_choice.strip()] if buff_choice else []
-    if u.get("seal"):
-        parts.append(f"*Печать* ({cond_text(u['seal'], 'seal' in lit)}).")
+    seal_line = f"*Печать* ({cond_text(u['seal'], 'seal' in lit)})." if u.get("seal") else ""
     t = u["target"]
     if t == "none" and not do:
         return ""
     if t == "cell_step":
         extra = (f" (+1 за каждые {_n(u['step_fae'])} фей)" if u.get("step_fae") else "")
+        if u.get("step_linked"):
+            linked = "другую в руке" if "Связь" in tags else "другую Связь в руке"
+            extra += f" (+{_n(u['step_linked'])} за {linked})"
         if u.get("step_thr"):
             extra += f"; с порогом — {_n(u['step_thr'].get('n', 1))}"
-        parts.append((f"Можете сделать *шаг* {_n(u.get('step', 1))}{extra}." if u.get("allow_stay")
-                      else f"*Шаг* {_n(u.get('step', 1))}{extra}."))
+        if "Шаг" in tags:
+            parts.append(f"Пройти {_n(u.get('step', 1))}{extra}.")
+        else:
+            parts.append((f"Можете сделать *шаг* {_n(u.get('step', 1))}{extra}." if u.get("allow_stay")
+                          else f"*Шаг* {_n(u.get('step', 1))}{extra}."))
     elif t == "cell_dash":
         parts.append(f"*Рывок* по прямой {_n(u.get('dash', 1))}.")
     elif t == "reach":
@@ -554,13 +581,23 @@ def phrase(u, exhaust=False, lit=(), preview=None):
     if u.get("pierce") and not u.get("line_fae"):
         parts.append("*Пробивает всех на линии*.")
     parts += _ops_phrases(do, preview)
+    main = " ".join(p for p in parts if p).strip()
+    if "Защита" in tags:
+        main = main.replace(" защиты", "")
+    if "Область" in tags:
+        main = main.replace("Область радиус", "Радиус")
+    if "Сила" in tags:
+        main = main.replace("*Сила до конца боя*.", "До конца боя.")
+    lines = [main] if main else []
+    if seal_line:
+        lines.append(seal_line)
     for i, c in enumerate(u.get("if", [])):
-        parts.append(_if_phrase(c, ("if", i) in lit))
+        lines.append(_if_phrase(c, ("if", i) in lit))
     if u.get("back"):
-        parts.append(f"*Возврат* ({cond_text(u['back'], 'back' in lit)}): карта снова в руке.")
+        lines.append(f"*Возврат* ({cond_text(u['back'], 'back' in lit)}): карта снова в руке.")
     if exhaust:
-        parts.append("*Изгнание*.")
-    return " ".join(parts) or "—"
+        lines.append("*Изгнание*.")
+    return "\n".join(lines) or "—"
 
 
 def retain_phrase(d):
@@ -635,8 +672,9 @@ def fae_threshold(u):
     return min(nums) if nums else None
 
 
-def fae_empower_text(d):
+def fae_empower_text(d, tags=()):
     """Строка усиления эльфа: сколько фей сжечь и что это даст."""
+    tags = set(tags or ())
     u = d.get("main") or {}
     bonus = u.get("fae_bonus") or {}
     threshold = fae_threshold(u)
@@ -645,7 +683,8 @@ def fae_empower_text(d):
         return ""
     spent = "^все" if burn == "all" else "^" + f"-{burn}"
     words = {
-        "damage": "урона/фея", "block": "защиты/фея", "heal": "лечения/фея", "draw": "карта/фея",
+        "damage": "урона/фея", "block": "щита/фея" if "Защита" in tags else "защиты/фея",
+        "heal": "лечения/фея", "draw": "карта/фея",
         "stack": "стак/фея", "growth": "рост/фея", "beast": "HP зверя/фея",
         "duration": "ход кольца/фея", "fae": "фея/фея", "self_block": "защиты/фея",
     }
@@ -654,7 +693,7 @@ def fae_empower_text(d):
     return head + f"сжечь {spent}: " + ", ".join(parts) + "."
 
 
-def card_extras(d, lit=()):
+def card_extras(d, lit=(), tags=()):
     """Свойства карты целиком (не применения): Отклик и Задел — строкой под основным текстом."""
     out = []
     if d.get("auto_end"):
@@ -666,7 +705,7 @@ def card_extras(d, lit=()):
     if "retain" in card_rules(d):
         retained = retain_phrase(d)
         out.append(f"*Сохранение*: {_low(retained)}" if retained else "*Сохранение*.")
-    empower = fae_empower_text(d)
+    empower = fae_empower_text(d, tags)
     if empower:
         out.append(empower)
     if d.get("react"):
@@ -696,13 +735,30 @@ def card_extras(d, lit=()):
         out.append(f"*Задел* ({cond_text(d['keep'], 'keep' in lit)}).")
     if d.get("chain"):
         out.append(f"*Цепочка*: {cond_text(d['chain']['when'], 'chain' in lit)}.")
-    return " ".join(out)
+    return "\n".join(out)
 
 
 # ---------- теги: из того, что карта делает ----------
 
+TAG_SCHOOL = {"Чары", "Фея"}
+TAG_CREST = TAG_SCHOOL | {"Растение", "Зверь"}
+TAG_ARCHETYPE = {"Связь", "Прививка", "Тишина", "Сборка"}
+TAG_PROPERTY = {
+    "Защита", "Область", "Шаг", "Комбо", "Ловушка", "Сохранение", "Изгнание", "Сила", "Клич",
+    "Наведение", "Инициация", "Мимолётная", "Поле", "Удар", "Дробление", "Финал", "Благословение", "Создание",
+}
+TAG_RULE = {"Изгнание 2", "Неактивируемая"}
+
+
+def tag_roles(tags):
+    """Что показать на лице: гербы школ/типов, до двух тегов и скрытые теги."""
+    tags = [t for t in tags if t]
+    crest = [t for t in tags if t in TAG_CREST][:2]
+    chips = [t for t in tags if t not in TAG_CREST and t not in TAG_RULE]
+    return crest, chips[:2], chips[2:], [t for t in tags if t in TAG_RULE]
+
 TAG_LABELS = {
-    "quietus": "Квиетус",
+    "quietus": "Тишина",
     "blessing": "Благословение",
     "linked": "Связь",
     "lead": "Наведение",
@@ -712,6 +768,7 @@ TAG_LABELS = {
     "beast": "Зверь",
     "attachment": "Прививка",
     "field": "Поле",
+    "wind": "Ветер",
     "assembly": "Сборка",
     "fire": "Огонь",
     "strike": "Удар",
@@ -767,6 +824,7 @@ def tag_label(value):
 
 
 HAND_TARGETS = ("copy_hand", "hand_retain", "hand_other", "hand_attach", "hand_link")
+GRAFT_LIMIT = 3
 
 
 def use_tags(u):
@@ -785,8 +843,11 @@ def use_tags(u):
         tags.add("shot")
     elif dmg and (t in ("reach",) or (t == "enemy" and u.get("range", 1) <= 1) or "aoe_adjacent" in ops):
         tags.add("strike")
-    if t == "area" or {"aoe_adjacent", "aoe_radius", "detonate"} & set(ops):
+    if t == "area" or {"aoe_adjacent", "aoe_radius", "detonate", "splash"} & set(ops):
         tags.add("area")
+    if "wind_zone" in ops:
+        tags.add("field")
+        tags.add("wind")
     if "hunt" in ops:
         tags.add("pursuit")
     if {"burn", "ignite", "detonate", "heat", "burn_all", "spirit_ignite", "reduce_burn"} & set(ops) or any(
@@ -984,21 +1045,41 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("фе", "Феи", "0–10 стаков, не гаснут в конце хода. Избыток сверх 10 даёт защиту. ^+N — прибавка фей, ^-N — трата."),
     ("порог", "Порог", "С какого количества фей включается усиленная версия карты. Ниже порога — базовый эффект, феи не тратятся."),
     ("усилен", "Усиление", "На пороге карта сжигает фей: атаки — до 2, остальные — 1, особые — 3/4/всех. Атака получает +3 урона за каждую фею, остальные — свой бонус."),
-    ("прививк", "Прививка", "Карта крепится к другой карте в руке. Хозяин получает Сохранение, после его основной карты срабатывает прививка. На карте — только одна прививка или растение."),
+    ("прививк", "Прививка", "Крепится к карте в руке. Хозяин получает Сохранение. После основного применения прививки срабатывают по порядку. На карте помещаются три разных прививки."),
     ("сборк", "Сборка", "Части оружия рассыпаны по колоде и сбросу и приходят в руку при доборе. Когда все части собраны, они заменяются оружием; после розыгрыша оружие изгоняется."),
     ("растен", "Растение", "Семя занимает клетку, имеет 2 HP и растёт в конце хода. При созревании срабатывает и исчезает; порог фей ускоряет рост."),
     ("звер", "Зверь", "Призванный зверь занимает клетку и действует сам. Один живой зверь каждого вида; HP и сила фиксируются при призыве."),
     ("поле", "Поле", "Карта создаёт объект или зону на поле: кольцо, семя, стену."),
+    ("ветер", "Ветер", "Ветреная зона: пока вы стоите в ней, выстрелы по вам наносят вполсилы."),
+    ("ветр", "Ветер", "Ветреная зона: пока вы стоите в ней, выстрелы по вам наносят вполсилы."),
+    ("связ", "Связь", "Парная карта: пока в руке есть другая [Связь], обе получают бонус."),
+    ("скидк", "Скидка", "Карта стоила меньше энергии. Условие «Со скидкой» срабатывает, если цена была снижена."),
+    ("повтор", "Повтор", "Карта повторяется или даёт дополнительный удар при условии."),
+    ("казн", "Казнь", "Цель ниже указанного процента HP погибает."),
+    ("осколк", "Осколки", "Врагам рядом с целью достаётся часть урона."),
     ("чары", "Чары", "Школа заклинаний эльфа. Тег для условий и фильтров."),
     ("наведен", "Наведение", "В начале хода 50% шанс скидки 1. При 6 феях скидка всегда."),
     ("инициац", "Инициация", "В начале боя карта лежит на верху колоды."),
-    ("квиетус", "Квиетус", "При сбросе карта срабатывает и остаётся в Used до конца хода."),
+    ("тишин", "Тишина", "При сбросе карта срабатывает и остаётся в Used до конца хода."),
     ("благослов", "Благословение", "При сбросе даёт защиту, если текущая защита ниже 30% максимального HP."),
     ("мимолёт", "Мимолётная", "Если карта осталась в руке в конце хода, она изгоняется."),
     ("финал", "Финал", "После розыгрыша карта заканчивает ход."),
     ("изгнание 2", "Изгнание 2", "После второго основного розыгрыша карта изгоняется."),
     ("неактивир", "Неактивируемая", "Карту нельзя разыграть вручную: её эффекты срабатывают по событию."),
     ("дроблен", "Дробление", "Урон по цели со щитом увеличен на 20%."),
+    ("только по прямой", "Только по прямой", "Удар идёт по горизонтали или вертикали."),
+    ("только", "Только по прямой", "Удар идёт по горизонтали или вертикали."),
+    ("прямой", "Только по прямой", "Удар идёт по горизонтали или вертикали."),
+    ("пробивает", "Пробивает всех на линии", "Снаряд летит по линии и задевает всех врагов на пути."),
+    ("линии", "Пробивает всех на линии", "Снаряд летит по линии и задевает всех врагов на пути."),
+    ("растёт в руке", "Растёт в руке", "Карта усиливается, пока лежит в руке."),
+    ("растёт", "Растёт в руке", "Карта усиливается, пока лежит в руке."),
+    ("руке", "Растёт в руке", "Карта усиливается, пока лежит в руке."),
+    ("до конца боя", "До конца боя", "Эффект действует весь бой."),
+    ("боя", "До конца боя", "Эффект действует весь бой."),
+    ("преследован", "Преследование", "Запас преследования: после удара карта [Преследование] делает дополнительный выстрел по той же цели."),
+    ("цепочк", "Цепочка", "Когда условие выполнено, карта сама играется из руки раз за ход, без оплаты."),
+    ("удар", "Удар", "Урон вплотную: дальность 1, подход к врагу или удар по соседям."),
 
 ]
 
@@ -1012,6 +1093,7 @@ TAG_INFO = {
     "Преследование": "Запас преследования: карта [Преследование] после удара делает дополнительный выстрел по той же цели.",
     "Огонь": "Горение, поджог, жар Пиромантки.",
     "Шаг": "Карта двигает героя: шаг, рывок, подход, отскок.",
+    "Ветер": "Ветреная зона: пока вы стоите в ней, выстрелы по вам наносят вполсилы.",
     "Защита": "Карта даёт защиту.",
     "Толчок": "Толчок, притягивание, столкновения.",
     "Шипы": "Ответный урон тем, кто бьёт вплотную: шипы и контратака.",
@@ -1019,6 +1101,7 @@ TAG_INFO = {
     "Создание": "Карта создаёт временные карты в руку.",
     "Дух": "Созданный в бою дух или элементаль. Карты Пиромантки могут учитывать разыгранных духов.",
     "Изгнание": "Карта изгоняет карты из руки (Силы «при изгнании» это ценят).",
+    "Тишина": "При сбросе карта срабатывает и остаётся в Used до конца хода.",
     "Клич": "Сила себе, слабость и уязвимость врагам.",
     "Метка": "Метка: следующий удар по цели сильнее.",
     "Яд": "Яд: урон в начале хода цели мимо защиты.",
@@ -1040,7 +1123,7 @@ TAG_INFO = {
     "Растение": "Семя на поле/карте; растёт и созревает.",
     "Зверь": "Призванный помощник; один живой зверь каждого вида.",
     "Связь": "Парная карта: пока в руке есть другая [Связь], обе получают бонус.",
-    "Прививка": "Крепится к карте в руке; срабатывает после её основной карты.",
+    "Прививка": "До трёх разных на карте в руке. Срабатывают по порядку после её основного применения.",
     "Поле": "Создаёт объект или зону на поле.",
     "Сборка": "Части оружия собираются в руке в одно оружие.",
 }
@@ -1053,9 +1136,10 @@ def lookup(word, style="k"):
         for tag, info in TAG_INFO.items():
             if w == tag.lower():
                 return f"Тег: {tag}", info + " Условия вроде «Вслед за [" + tag + "]» и «Резонанс " + tag +                     " N» считают такие карты."
-    for stem, name, expl in GLOSSARY:
-        if w.startswith(stem):
-            return name, expl
+    for candidate in (w, *w.split()):
+        for stem, name, expl in GLOSSARY:
+            if candidate.startswith(stem):
+                return name, expl
     return None
 
 
@@ -1260,11 +1344,12 @@ class Card:
         self.heat_payment = False
         self._linked_spent = False
         self._temporary_rules = frozenset()
+        self.graft_slots = ()           # текущий бой, по местам на рамке
 
     def preview_key(self):
         """Хэшируемый снимок preview для кэшей лиц карт."""
         p = self.preview or {}
-        return self.preview_cost, self.heat_payment, self.linked_spent, self.temporary_rules, tuple(
+        return self.preview_cost, self.heat_payment, self.linked_spent, self.temporary_rules, self.graft_slots, tuple(
             (mode, tuple(v or ())) for mode, v in sorted(p.items()))
 
     @property
@@ -1644,7 +1729,14 @@ class Run:
     def scale(self):
         """Сила врагов на этой глубине: (×HP, ×урон)."""
         fl = self.floor_cfg
-        d = self.depth - 1
+        d = max(0, self.depth - 1)
+        curve = fl.get("difficulty_by_depth", ())
+        if d < len(curve):
+            return tuple(curve[d])
+        if curve:
+            hp, dmg = curve[-1]
+            extra = d - len(curve) + 1
+            return hp + fl["hp_per_depth"] * extra, dmg + fl["dmg_per_depth"] * extra
         return 1 + fl["hp_per_depth"] * d, 1 + fl["dmg_per_depth"] * d
 
     def gold_for(self, kind):

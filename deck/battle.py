@@ -31,7 +31,7 @@ BALLISTA_DIRS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 ONCE = {"burn_all", "block", "heat", "draw", "energy", "heal", "lose_hp", "strength", "collide_x2", "thorns", "cleanse", "rage",
         "keep_momentum", "momentum", "ranged_bonus", "focus", "heat_regen", "add_card", "ignite", "trap", "detonate",
         "counter", "burn_card", "strength_x2", "fort", "double_next", "next_energy", "next_draw", "add_random", "resource",
-        "fae", "spend_fae", "plant", "beast", "attach", "fae_ring", "blueprint",
+        "fae", "spend_fae", "plant", "beast", "attach", "fae_ring", "wind_zone", "evasion", "blueprint",
         "stance"}
 HAND_MAX = 10
 COUNTER = 4                      # Контратака: ответный удар (+ Мощь)
@@ -119,6 +119,8 @@ class Battle:
         if self.mech == "hunter" and self.variant == "mark":
             self.mark_prey()
         self.draw_pile = [card for card in run.deck if card.cid not in M.BALLISTA_COMMANDS]
+        for card in self.draw_pile:
+            card.graft_slots = ()
         self.rng.shuffle(self.draw_pile)
         self.hand, self.used, self.discard, self.exhaust = [], [], [], []
         self.turn = 0
@@ -214,7 +216,8 @@ class Battle:
         u.ds = {"burn": 0, "poison": 0, "frost": 0, "wet": 0, "weak": 0, "vulnerable": 0, "stun": False,
                 "strength": 0, "thorns": 0, "mark": 0, "aim": 1, "rage": 0, "root": 0,
                 "momentum": 0, "keep_mom": False, "heat": 0, "heat_regen": 0, "ranged_bonus": 0, "focus": False,
-                "veil": 0, "hex": 0, "fort": 0, "bleed": 0, "counter": 0, "hunt": 0, "fae": 0}
+                "veil": 0, "hex": 0, "fort": 0, "bleed": 0, "counter": 0, "hunt": 0, "fae": 0,
+                "evasion": 0}
         u.phase = 0                                           # фаза босса (0 — первая)
         u.eid = eid
         u.edef = d if eid else None
@@ -784,7 +787,7 @@ class Battle:
         if u is self.hero and self.idols is not None:
             if kind == "shot" and u.ds.get("windward"):                # Стрибог: встречный ветер
                 v = max(1, v // 2)
-            if u.ds.get("weave") and src is not None and src.team == ENEMY:   # Мокошь: удар уходит связанному
+            if u.ds.get("weave") and getattr(src, "team", None) == ENEMY:   # Мокошь: удар уходит связанному
                 bound = [f for f in self.foes() if f.ds.get("bound")]
                 if bound:
                     u.ds["weave"] = 0
@@ -793,6 +796,13 @@ class Battle:
                     return
         if kind == "shot" and self.hidden_in_fog(u):                # в тумане: выстрел вслепую — вполсилы
             v = max(1, v // 2)
+        if kind == "shot" and u is self.hero and self.garden is not None and self.garden.in_wind(u.cell):
+            v = max(1, v // 2)
+            self.say("Ветреная зона: выстрел ослаблен", (170, 215, 255))
+        if kind == "shot" and u is self.hero and u.ds.get("evasion", 0) > 0:
+            v = max(0, v - u.ds["evasion"])
+            u.ds["evasion"] = 0
+            self.say("Мираж: выстрел ушёл в сторону", (190, 225, 255))
         ed = u.edef or {}
         if ed.get("armor") and kind in ("melee", "shot", "spell", "collision", "trap"):   # броня: −N от удара
             v = max(0, v - ed["armor"])
@@ -822,7 +832,7 @@ class Battle:
         mate = getattr(u, "bound_to", None)
         if u.ds.get("bound") and kind != "bound" and mate is not None and mate.alive and v >= 2:   # нить: половина
             self.hurt(mate, v // 2, src, "bound")
-        if u is self.hero and src is not None and src.team == ENEMY and kind in ("melee", "shot", "zone"):
+        if u is self.hero and kind in ("melee", "shot", "zone") and src is not None and src.team == ENEMY:
             self.queue.append(("hit", src))
             if self.garden is not None and u.hp > 0:
                 self.garden.snake_retaliate(src)
@@ -1476,8 +1486,9 @@ class Battle:
                 t == "hand_other" or "retain" in M.card_rules(c.d) or c.uid in self.temporary_retain)]
             return options if len(options) >= u.get("count", 1) else []
         if t == "hand_attach":
+            sid = next((op["attach"] for op in u.get("do", ()) if op["op"] == "attach"), None)
             options = [c for c in self.hand if c is not card and not c.d.get("token")
-                       and not c.d.get("attach") and not (self.garden and self.garden.attached(c))]
+                       and not c.d.get("attach") and self.garden is not None and self.garden.can_attach(c, sid)]
             return options if len(options) >= u.get("count", 1) else []
         if t == "hand_link":
             options = [c for c in self.hand if c is not card and "linked" in M.card_rules(c.d)]
@@ -1500,7 +1511,7 @@ class Battle:
             reach = self.paths(h, u.get("reach", 1))
             return [f for f in self.foes() if any(cheb(p, f.cell) <= 1 for p in reach)]
         if t == "cell_step":
-            return [p for p in self.paths(h, self.move_value(u, "step")) if p != h.cell or u.get("allow_stay")]
+            return [p for p in self.paths(h, self.move_value(u, "step", card)) if p != h.cell or u.get("allow_stay")]
         if t == "area":
             r = u.get("range", 5)
             return [p for p, c in self.c.grid.cells.items() if c.passable and cheb(p, h.cell) <= r
@@ -1510,16 +1521,16 @@ class Battle:
             return [p for p, c in self.c.grid.cells.items() if c.passable and 0 < cheb(p, h.cell) <= r
                     and self.free(p) and self.los(h.cell, p)]
         if t == "cell_dash":
-            return list(self.dash_paths(self.move_value(u, "dash")))
+            return list(self.dash_paths(self.move_value(u, "dash", card)))
         return []
 
-    def move_value(self, u, key):
+    def move_value(self, u, key, card=None):
         """Дальность шага/рывка с феями, «Связью» и Оленем-проводником."""
         n = u.get(key, 1)
         fae = self.hero.ds.get("fae", 0)
         if u.get(key + "_fae"):
             n += fae // max(1, u[key + "_fae"])
-        if u.get(key + "_linked") and any("linked" in M.card_rules(c.d) for c in self.hand):
+        if u.get(key + "_linked") and any("linked" in M.card_rules(c.d) for c in self.hand if c is not card):
             n += u[key + "_linked"]
         if self.garden is not None:
             n += self.garden.step_bonus
@@ -1596,7 +1607,7 @@ class Battle:
             out.discard(h.cell)
             return sorted(out)
         if t == "cell_step":
-            return [p for p in self.paths(h, self.move_value(u, "step")) if p != h.cell or u.get("allow_stay")]
+            return [p for p in self.paths(h, self.move_value(u, "step", card)) if p != h.cell or u.get("allow_stay")]
         if t == "plant":
             r = u.get("range", 4)
             return [p for p, cell in cells.items() if cell.passable and 0 < cheb(p, h.cell) <= r and self.free(p)]
@@ -1622,7 +1633,8 @@ class Battle:
         played = self.played if before is None else before
         log = self.turn_tags[:played]
         if k == "linked_hand":
-            return sum("linked" in M.card_rules(card.d) for card in self.hand) >= c.get("n", 1)
+            card = (ctx or {}).get("card")
+            return sum("linked" in M.card_rules(c.d) for c in self.hand if c is not card) >= c.get("n", 1)
         if k == "had_lead":
             return bool(ctx and ctx.get("had_lead"))
         if k == "fae_before":
@@ -1701,7 +1713,8 @@ class Battle:
         d = card.d
         u = d["main"]
         out = set()
-        if u.get("seal") and self.met(u["seal"]):
+        ctx = {"card": card}
+        if u.get("seal") and self.met(u["seal"], ctx=ctx):
             out.add("seal")
         conds = u.get("if", [])
         if conds:
@@ -1714,18 +1727,18 @@ class Battle:
             ts = ts or self.foes()
             for i, c in enumerate(conds):
                 w = c["when"]
-                if (w["k"] in M.TARGET_CONDS and any(self.met(w, t) for t in ts)) or \
-                        (w["k"] not in M.TARGET_CONDS and self.met(w)):
+                if (w["k"] in M.TARGET_CONDS and any(self.met(w, t, ctx=ctx) for t in ts)) or \
+                        (w["k"] not in M.TARGET_CONDS and self.met(w, ctx=ctx)):
                     out.add(("if", i))
-        if d.get("chain") and self.met(d["chain"]["when"]):
+        if d.get("chain") and self.met(d["chain"]["when"], ctx=ctx):
             out.add("chain")
         e = d.get("echo")
-        if e and e.get("when") and (e.get("on") is None) and self.met(e["when"]):
+        if e and e.get("when") and (e.get("on") is None) and self.met(e["when"], ctx=ctx):
             out.add("echo")
         tp = d.get("temper")
-        if tp and tp.get("when") and tp["when"]["k"] not in M.TARGET_CONDS and self.met(tp["when"]):
+        if tp and tp.get("when") and tp["when"]["k"] not in M.TARGET_CONDS and self.met(tp["when"], ctx=ctx):
             out.add("temper")
-        if d.get("keep") and self.met(d["keep"]):
+        if d.get("keep") and self.met(d["keep"], ctx=ctx):
             out.add("keep")
         return frozenset(out)
 
@@ -1734,7 +1747,7 @@ class Battle:
         yield from self.chains()
         for c in list(self.hand):
             e = c.d.get("echo")
-            if not e or e.get("on") or c.uid in self.echoed or self.result or not self.met(e["when"]):
+            if not e or e.get("on") or c.uid in self.echoed or self.result or not self.met(e["when"], ctx={"card": c}):
                 continue
             yield from self.fire_echo(c, None)
 
@@ -1745,7 +1758,7 @@ class Battle:
             acted = False
             for c in list(self.hand):
                 ch = c.d.get("chain")
-                if not ch or c.uid in self.echoed or self.attacks_locked(c) or not self.met(ch["when"]):
+                if not ch or c.uid in self.echoed or self.attacks_locked(c) or not self.met(ch["when"], ctx={"card": c}):
                     continue
                 choice = self.chain_needs_choice(c)
                 if choice:
@@ -1849,7 +1862,8 @@ class Battle:
                 e = c.d.get("echo")
                 if not e or e.get("on") != kind or c.uid in self.echoed or self.result:
                     continue
-                if e.get("when") and not self.met(e["when"], src if src is not None and src.alive else None):
+                if e.get("when") and not self.met(e["when"], src if src is not None and src.alive else None,
+                                                  ctx={"card": c}):
                     continue
                 yield from self.fire_echo(c, src)
 
@@ -2076,6 +2090,13 @@ class Battle:
         elif target not in self.targets(card, mode, auto=auto):
             return
         u = card.d[mode]
+        t = u["target"]
+        move_path = None
+        # Выбранная клетка учитывает руку до оплаты: сама карта может давать «Связь».
+        if t == "cell_step":
+            move_path = self.paths(self.hero, self.move_value(u, "step", card))[target]
+        elif t == "cell_dash":
+            move_path = self.dash_paths(self.move_value(u, "dash", card))[target]
         board = self.board_relics
         board.begin_play(card, mode)
         self.hand.remove(card)
@@ -2113,7 +2134,6 @@ class Battle:
         walked_before = self.walked
         previous_tags = self.turn_tags[-1] if self.turn_tags else ()
         armed_block = self.items.take_card_bonus(card, "block") if mode == "main" else 0
-        t = u["target"]
         command_installation = getattr(card, "ballista_owner", None)
         if t == "reach":                                      # подойти к врагу — на выбранную клетку или ближе всего
             reach = self.paths(h, u.get("reach", 1))
@@ -2122,17 +2142,16 @@ class Battle:
             else:
                 best = min((p for p in reach if cheb(p, target.cell) <= 1), key=lambda p: len(reach[p]))
             yield from self.walk(h, reach[best])
-        elif t == "cell_step":
-            yield from self.walk(h, self.paths(h, self.move_value(u, "step"))[target])
-        elif t == "cell_dash":
-            yield from self.walk(h, self.dash_paths(self.move_value(u, "dash"))[target])
+        elif move_path is not None:
+            yield from self.walk(h, move_path)
         elif t == "area" and mode == "main":
             target = yield from self.hand_relics.area_center(target, u)
         tgt = target if hasattr(target, "cell") and target is not h and t != "self" else None
         ctx = {"ranged": u.get("ranged", False), "center": target if isinstance(target, tuple) else None,
                "push_bonus": 0, "tag": u.get("tag"), "card": card if mode == "main" else None,
                "x": x_paid, "fae_before": h.ds.get("fae", 0), "had_lead": had_lead,
-               "fae_spent": fae_spent, "fae_bonus": fae_rates, "elf_empowered": empowered}
+               "fae_spent": fae_spent, "fae_bonus": fae_rates, "elf_empowered": empowered,
+               "fae_thr": M.fae_threshold(u)}
         if t == "hand_attach" and hand_targets:
             ctx["attach_host"] = hand_targets[0]
         if t in ("ballista_place", "ballista_load", "ballista_fire"):
@@ -2783,18 +2802,34 @@ class Battle:
             elif k == "plant" and self.garden is not None:
                 center = ctx.get("center") or (tgt.cell if tgt is not None else src.cell)
                 yield from self.garden.plant(op, center, extra_growth=self.fae_bonus(ctx, "growth"),
-                                             empowered=ctx.get("elf_empowered", False))
+                                             empowered=ctx.get("elf_empowered", False),
+                                             thr=ctx.get("fae_thr"))
             elif k == "beast" and self.garden is not None:
                 self.garden.summon_beast(op["beast"], bonus=self.fae_bonus(ctx, "beast"), extra=op.get("stats"),
-                                         empowered=ctx.get("elf_empowered", False))
+                                         empowered=ctx.get("elf_empowered", False), thr=ctx.get("fae_thr"))
             elif k == "attach" and self.garden is not None:
                 self.garden.attach(ctx.get("card"), ctx.get("attach_host"), op["attach"],
-                                   bonus=self.fae_bonus(ctx, "growth"), extra=op.get("bonus"))
+                                   bonus=self.fae_bonus(ctx, "growth"), extra=op.get("bonus"),
+                                   burst=op.get("burst"), thr=ctx.get("fae_thr"))
             elif k == "fae_ring" and self.garden is not None:
                 center = ctx.get("center") or (tgt.cell if tgt is not None else src.cell)
                 self.garden.add_ring(center, op.get("n", 3) + src.ds.get("fae", 0) // 4
                                      + self.fae_bonus(ctx, "duration"), radius=op.get("r", 1),
-                                     trap=bool(op.get("trap")))
+                                     trap=bool(op.get("trap")), thr=ctx.get("fae_thr"))
+            elif k == "wind_zone" and self.garden is not None:
+                self.garden.add_wind(src.cell, turns=op.get("n", 2), radius=op.get("r", 1))
+            elif k == "ricochet" and tgt is not None and src is h:
+                others = [f for f in self.foes() if f is not tgt and f.alive and cheb(f.cell, tgt.cell) <= op.get("r", 3)]
+                if others:
+                    second = min(others, key=lambda f: (cheb(f.cell, tgt.cell), f.hp))
+                    self.fx("react", unit=second, what="shot")
+                    self.say(f"Отскок: {second.name}", (220, 235, 160))
+                    self.hurt(second, self.attack_value(h, n), h, "spell")
+            elif k == "splash" and tgt is not None and src is h:
+                for f in [x for x in self.foes() if x is not tgt and x.alive and cheb(x.cell, tgt.cell) <= op.get("r", 1)]:
+                    self.hurt(f, self.attack_value(h, n), h, "spell")
+            elif k == "evasion":
+                src.ds["evasion"] = max(src.ds.get("evasion", 0), n)
             elif k == "blueprint" and self.garden is not None and ctx.get("card") is not None:
                 self.garden.make_parts(ctx["card"])
             elif k == "execute_below" and tgt is not None and tgt.alive:
@@ -3005,7 +3040,7 @@ class Battle:
         retain_all = self.has_mod("retain") or self.items.mod("retain_all")
         retained = {c for c in self.hand if c.uid in temporary or "retain" in M.card_rules(c.d) or retain_all
                     or (self.garden is not None and self.garden.attached(c))}
-        kept = [c for c in self.hand if c in retained or (c.d.get("keep") and self.met(c.d["keep"]))]
+        kept = [c for c in self.hand if c in retained or (c.d.get("keep") and self.met(c.d["keep"], ctx={"card": c}))]
         if self.idols is not None:                            # Жрец: несыгранные свитки остаются
             kept = [c for c in self.hand if not c.d.get("token")][:PRIEST_HAND]
             if protected in self.hand and protected not in kept:
@@ -3545,3 +3580,4 @@ class Battle:
         self.run.hp = max(0, self.hero.hp)
         for card in self.run.deck:
             card.linked_spent = False
+            card.graft_slots = ()

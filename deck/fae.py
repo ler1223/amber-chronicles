@@ -23,7 +23,8 @@ FAE_MAX = 10
 PLANTS = {
     "thorn_seed": {"name": "Семя терновника", "grow": 3, "sprite": "glow_tree", "color": (150, 210, 132)},
     "moon_flower": {"name": "Лунный цветок", "grow": 3, "sprite": "glow_tree", "color": (220, 235, 255)},
-    "world_tree": {"name": "Мировое древо", "grow": 5, "sprite": "spirit_tree", "color": (140, 220, 150)},
+    "world_tree": {"name": "Мировое древо", "grow": 5, "sprite": "spirit_tree", "color": (140, 220, 150),
+                    "hp": 20, "hp_grow": 2, "stay": True},
     "thorn_garden": {"name": "Терновый сад", "grow": 3, "sprite": "glow_tree", "color": (150, 200, 120)},
     "hunting_vine": {"name": "Хищная лоза", "grow": 2, "sprite": "glow_tree", "color": (120, 210, 130)},
     "living_hedge": {"name": "Живая изгородь", "grow": 2, "sprite": "spirit_tree", "color": (130, 200, 120)},
@@ -55,8 +56,9 @@ class FaeGarden:
         self.b = b
         self.plants = []
         self.beasts = {}
-        self.attachments = {}          # uid карты-хозяина → {"card", "id", "growth"}
+        self.attachments = {}          # uid карты-хозяина → прививки в порядке наложения
         self.rings = []                # {"cell", "cells", "turns"}
+        self.winds = []                # {"cell", "cells", "turns"} — ветреная зона
         self.walls = []
         self.pending_assemblies = []   # [(blueprint, parts, weapon_cid)] — собрать после текущего эффекта
         self.blueprint_recipes = {}    # blueprint cid → {"parts", "assemble_min", "weapon_mods"}
@@ -77,6 +79,12 @@ class FaeGarden:
     def forest_active(self):
         return any(c.cid == "e_forest_pact" for c in self.b.powers)
 
+    def power_thr(self, cid, default=6):
+        for c in self.b.powers:
+            if c.cid == cid:
+                return int(M.fae_threshold(c.d.get("main") or {}) or default)
+        return default
+
     # ---------- начало хода ----------
 
     def turn_start(self):
@@ -87,6 +95,14 @@ class FaeGarden:
                 self.gain(2)
                 self.b.say("Фейное кольцо: +2 феи", (170, 240, 180))
                 break
+        for u in self.plants:
+            if u.alive and u.plant_id == "world_tree" and getattr(u, "mature", False):
+                self.b.energy += 1
+                u.tick = getattr(u, "tick", 0) + 1
+                if u.tick % 2 == 0:
+                    self.b.draw(1)
+                self.b.say("Мировое древо: +1 энергия" + (" и карта" if u.tick % 2 == 0 else ""),
+                           (180, 245, 180))
         for ring in self.rings:
             if ring.get("trap"):
                 for f in [x for x in self.b.foes() if x.cell in ring["cells"]]:
@@ -100,7 +116,7 @@ class FaeGarden:
             if heal:
                 hero.hp = min(hero.max_hp, hero.hp + heal)
                 self.b.c.emit("heal", unit=hero, amount=heal)
-            if self.fae() >= 6:
+            if self.fae() >= self.power_thr("e_forest_pact", 6):
                 self.b.gain_shield(hero, 5)
                 self.b.say("Лесной завет: первая фея даёт 5 защиты", (180, 240, 190))
         owl = self.beasts.get("owl")
@@ -141,15 +157,29 @@ class FaeGarden:
             if not u.alive:
                 continue
             rate = 1
-            if self.fae() >= 6 and self.in_ring(u.cell):
+            ring = self.ring_for(u.cell)
+            if ring is not None and self.fae() >= ring.get("thr", 6):
                 rate += 1
-            u.growth += rate
             spec = PLANTS[u.plant_id]
+            if u.plant_id == "world_tree":
+                if getattr(u, "mature", False):
+                    continue
+                for _ in range(rate):
+                    if u.growth >= spec["grow"]:
+                        break
+                    u.growth += 1
+                    u.max_hp += int(spec.get("hp_grow", 0))
+                    u.hp = u.max_hp                 # до созревания каждый этап лечит полностью
+                if u.growth >= spec["grow"]:
+                    yield from self.mature(u)
+                continue
+            u.growth += rate
             if u.growth >= spec["grow"]:
                 yield from self.mature(u)
-        if self.fae() >= 6:                               # кольцо растит и зверей в нём
+        if self.rings:                                    # кольцо растит и зверей в нём
             for beast in self.beasts.values():
-                if beast.alive and self.in_ring(beast.cell):
+                ring = self.ring_for(beast.cell) if beast.alive else None
+                if ring is not None and self.fae() >= ring.get("thr", 6):
                     beast.max_hp += 1
                     beast.hp += 1
                     if hasattr(beast, "dmg"):
@@ -170,45 +200,85 @@ class FaeGarden:
                 if wolf.double and target.alive:
                     yield from b.elf_cast(wolf, "e_claw", wolf.name, target=target)
                     yield from b.strike(wolf, target, wolf.dmg, kind="melee", anim=False)
-        for att in self.attachments.values():
-            att["growth"] += 1
-            if att["id"] == "moon_moss":
-                self.gain(1 + att["growth"] // 2)
+        for grafts in self.attachments.values():
+            for att in grafts:
+                att["growth"] += 1
+                if att["id"] == "moon_moss":
+                    self.gain(1 + att["growth"] // 2)
         for ring in list(self.rings):
             ring["turns"] -= 1
             if ring["turns"] <= 0:
                 self.rings.remove(ring)
+        for wind in list(self.winds):
+            wind["turns"] -= 1
+            if wind["turns"] <= 0:
+                self.winds.remove(wind)
 
     # ---------- карты ----------
 
-    def attach(self, card, host, sid, bonus=0, extra=None):
-        if host is None or self.attachments.get(host.uid) or getattr(host, "attached_id", None):
+    def can_attach(self, host, sid):
+        if host is None or not sid:
             return False
-        self.attachments[host.uid] = {"card": card, "id": sid, "growth": bonus, "bonus": dict(extra or {})}
-        host.attached_id = sid
+        grafts = self.attachments.get(host.uid, ())
+        return len(grafts) < M.GRAFT_LIMIT and all(att["id"] != sid for att in grafts)
+
+    def attach(self, card, host, sid, bonus=0, extra=None, burst=None, thr=None):
+        if not self.can_attach(host, sid):
+            return False
+        grafts = self.attachments.setdefault(host.uid, [])
+        taken = {att["slot"] for att in grafts}
+        slot = next(i for i in range(M.GRAFT_LIMIT) if i not in taken)
+        grafts.append({"card": card, "id": sid, "slot": slot, "growth": bonus, "bonus": dict(extra or {}),
+                       "burst": dict(burst or {}), "thr": int(thr or 6)})
+        self.sync_grafts(host)
         self.b.say(f"«{card.name}» привита к «{host.name}»", (180, 240, 180))
         return True
 
     def attached(self, card):
         return card.uid in self.attachments
 
-    def drop_attachment(self, card):
-        att = self.attachments.pop(card.uid, None)
+    def sync_grafts(self, card):
+        grafts = self.attachments.get(card.uid, ())
+        slots = [None] * M.GRAFT_LIMIT if grafts else []
+        for att in grafts:
+            slots[att["slot"]] = att["id"]
+        card.graft_slots = tuple(slots)
+
+    def drop_attachment(self, card, att=None):
+        grafts = self.attachments.get(card.uid)
+        if not grafts:
+            return
         if att is not None:
-            card.attached_id = None
-        return att
+            grafts.remove(att)
+        if att is None or not grafts:
+            del self.attachments[card.uid]
+        self.sync_grafts(card)
 
     def after_card(self, card, tgt):
-        """Срабатывание прививки после основной карты-хозяина."""
-        att = self.attachments.pop(card.uid, None)
-        if att is None:
-            return
+        """Срабатывание прививки после основной карты-хозяина. Живёт до конца боя,
+        если прозрение не превращает её в одноразовое сгорание."""
+        for att in tuple(self.attachments.get(card.uid, ())):
+            if att in self.attachments.get(card.uid, ()):
+                yield from self.trigger_graft(card, att, tgt)
+
+    def trigger_graft(self, card, att, tgt):
         self.b.attach_reveal = (att["card"], card.name)
-        card.attached_id = None
         b, hero, fae = self.b, self.b.hero, self.fae()
         sid = att["id"]
         growth = att.get("growth", 0)
-        target = tgt if hasattr(tgt, "cell") and tgt is not hero else self.nearest_foe(hero.cell)
+        thr = int(att.get("thr", 6))
+        target = tgt if getattr(tgt, "alive", False) and tgt is not hero else self.nearest_foe(hero.cell)
+        burst = att.get("burst") or {}
+        if burst:
+            yield from b.apply(hero, burst.get("ops", ()), target, {"card": att["card"]})
+            b.say(burst.get("text", f"Прививка сгорела: {att['card'].name}"), (255, 200, 120))
+            burned = att["card"]
+            self.drop_attachment(card, att)
+            for pile in (b.hand, b.draw_pile, b.used, b.discard, b.guard):
+                if burned in pile:
+                    pile.remove(burned)
+            yield from b.exhaust_card(burned)               # сгорание: прививка уходит до конца боя
+            return
         if sid == "symbiosis":
             b.fx("elf_effect", unit=hero, look="leaves")
             self.gain(1 + fae // 4 + growth)
@@ -222,19 +292,18 @@ class FaeGarden:
                 yield from b.elf_cast(hero, "_elf_thorn_seed", att["card"].name, target=target)
                 b.hurt(target, 6 + fae + growth, hero, "spell")
                 target.ds["root"] = max(target.ds["root"], 1)
-                if fae >= 6:
+                if fae >= thr:
                     yield from b.apply(hero, [{"op": "aoe_target", "r": 1, "do": [{"op": "root", "n": 1}]}],
                                        target, {"center": target.cell})
         elif sid == "moon_moss":
             b.fx("elf_effect", unit=hero, look="dew")
-            b.draw(1)
         elif sid == "parasite_flower":
             if target is not None:
                 yield from b.elf_cast(hero, "e_wither", att["card"].name, target=target)
                 b.hurt(target, 4 + fae + growth, hero, "spell")
-                if fae >= 6:
+                if fae >= thr:
                     target.ds["root"] = max(target.ds["root"], 1)
-            heal = 8 if fae >= 6 else 4
+            heal = 8 if fae >= thr else 4
             hero.hp = min(hero.max_hp, hero.hp + heal + growth)
             b.c.emit("heal", unit=hero, amount=heal + growth)
         bonus = att.get("bonus") or {}
@@ -258,7 +327,7 @@ class FaeGarden:
 
     # ---------- растения ----------
 
-    def plant(self, op, center, extra_growth=0, *, empowered=False):
+    def plant(self, op, center, extra_growth=0, *, empowered=False, thr=None):
         b = self.b
         sid = op["plant"]
         spec = PLANTS[sid]
@@ -273,25 +342,28 @@ class FaeGarden:
                 cells.append(p)
         initial = (self.fae() // max(1, op.get("grow_fae", 4)) if op.get("grow_fae") else 0) + extra_growth
         for cell in cells[:n]:
-            u = self.spawn_plant(sid, cell, initial, op.get("bonus"), empowered=empowered)
-            if sid == "world_tree" and self.fae() >= 8:
+            u = self.spawn_plant(sid, cell, initial, op.get("bonus"), empowered=empowered, thr=thr)
+            if sid == "world_tree" and self.fae() >= int(thr or 8):
                 u.growth = spec["grow"]
                 yield from self.mature(u)
 
-    def spawn_plant(self, sid, cell, growth=0, bonus=None, *, empowered=False):
+    def spawn_plant(self, sid, cell, growth=0, bonus=None, *, empowered=False, thr=None):
         b = self.b
         spec = PLANTS[sid]
+        hp = int(spec.get("hp", 2)) + int(spec.get("hp_grow", 0)) * max(0, growth)
         proto = {"name": spec["name"], "label": spec["name"][:2], "color": spec["color"], "role": "object",
-                 "hp": 2, "move_time": 1.0, "attack": {"damage": 0, "range": 0, "cooldown": 99.0},
+                 "hp": hp, "move_time": 1.0, "attack": {"damage": 0, "range": 0, "cooldown": 99.0},
                  "static": True,
-                 "object": {"id": sid, "name": spec["name"], "hp": 2, "color": spec["color"], "art": spec["sprite"],
+                 "object": {"id": sid, "name": spec["name"], "hp": hp, "color": spec["color"], "art": spec["sprite"],
                             "growth_art": (f"elf_plants/{sid}", spec["grow"])}}
         u = b.c._spawn(PLAYER, spec["sprite"], proto, cell)
-        b._setup(u, {"name": spec["name"], "hp": 2})
+        b._setup(u, {"name": spec["name"], "hp": hp})
         u.plant_id = sid
         u.plant_bonus = dict(bonus or {})
+        u.thr = int(thr or (8 if sid == "world_tree" else 6))
         u.growth = growth
-        u.max_hp = u.hp = 2
+        u.max_hp = u.hp = hp
+        u.mature = False
         u.obj = proto["object"]
         self.plants.append(u)
         b.fx("elf_effect", unit=u, look="plant", empowered=empowered)
@@ -301,68 +373,82 @@ class FaeGarden:
     def mature(self, u):
         b = self.b
         sid = u.plant_id
+        spec = PLANTS[sid]
+        if sid == "world_tree":
+            if getattr(u, "mature", False):
+                return
+            u.mature = True
+            u.growth = spec["grow"]
+            u.hp = u.max_hp
+            u.tick = 0
+            b.fx("plant_mature", unit=u)
+            b.say("Мировое древо выросло — двигатель ресурса", (180, 245, 180))
+            yield from b.elf_cast(u, "spirit_tree", u.name, empowered=self.fae() >= 8)
+            b.energy += 1
+            b.draw(2)
+            self.apply_plant_bonus(u, u.cell)
+            yield from self.plant_matured(u.cell)
+            return
         if u in self.plants:
             self.plants.remove(u)
         u.alive = False
         cell = u.cell
         fae = self.fae()
+        thr = int(getattr(u, "thr", 6))
         if sid != "living_hedge":
             b.fx("plant_mature", unit=u)
         b.say(f"{PLANTS[sid]['name']} созрело", (180, 245, 180))
         if sid == "thorn_seed":
             target = self.nearest_foe(cell)
             if target is not None:
-                yield from b.elf_cast(u, "_elf_thorn_seed", u.name, target=target, empowered=fae >= 6)
+                yield from b.elf_cast(u, "_elf_thorn_seed", u.name, target=target, empowered=fae >= thr)
                 b.hurt(target, 6, b.hero, "spell")
                 target.ds["root"] = max(target.ds["root"], 1)
-            if fae >= 6:
+            if fae >= thr:
                 for f in [f for f in b.foes() if cheb(f.cell, cell) <= 1]:
                     f.ds["root"] = max(f.ds["root"], 1)
         elif sid == "moon_flower":
-            yield from b.elf_cast(u, "rejuvenate", u.name, target=b.hero, empowered=fae >= 6)
+            yield from b.elf_cast(u, "rejuvenate", u.name, target=b.hero, empowered=fae >= thr)
             b.gain_shield(b.hero, 6 + fae)
             b.hero.hp = min(b.hero.max_hp, b.hero.hp + 4)
             b.c.emit("heal", unit=b.hero, amount=4)
-            if fae >= 6:
+            if fae >= thr:
                 self.gain(2)
-        elif sid == "world_tree":
-            yield from b.elf_cast(u, "spirit_tree", u.name, empowered=fae >= 8)
-            b.energy += 1
-            b.draw(2)
         elif sid == "thorn_garden":
-            if fae >= 6:
+            if fae >= thr:
                 yield from b.elf_cast(u, "_elf_thorn_attack", u.name, center=cell, radius=1, empowered=True)
                 for f in [f for f in b.foes() if cheb(f.cell, cell) <= 1]:
                     f.ds["root"] = max(f.ds["root"], 1)
         elif sid == "hunting_vine":
             target = self.nearest_foe(cell)
             if target is not None:
-                yield from b.elf_cast(u, "_elf_thorn_attack", u.name, target=target, empowered=fae >= 6)
+                yield from b.elf_cast(u, "_elf_thorn_attack", u.name, target=target, empowered=fae >= thr)
                 b.hurt(target, 10 + fae, b.hero, "spell")
                 target.ds["root"] = max(target.ds["root"], 1)
-                if fae >= 6:
+                if fae >= thr:
                     for f in [f for f in b.foes() if cheb(f.cell, target.cell) <= 1]:
                         f.ds["root"] = max(f.ds["root"], 1)
         elif sid == "living_hedge":
-            self.spawn_wall(cell, 6 + fae + (6 if fae >= 6 else 0) + getattr(u, "plant_bonus", {}).get("wall_hp", 0), 3)
+            self.spawn_wall(cell, 6 + fae + (6 if fae >= thr else 0) + getattr(u, "plant_bonus", {}).get("wall_hp", 0),
+                            3, thr)
         elif sid == "glowing_moss":
             b.fx("elf_effect", unit=u, target=b.hero, look="call")
             self.gain(3 + fae // 4)
         elif sid == "mushroom_web":
-            yield from b.elf_cast(u, "e_plague", u.name, center=cell, radius=2, empowered=fae >= 6)
+            yield from b.elf_cast(u, "e_plague", u.name, center=cell, radius=2, empowered=fae >= thr)
             for f in [f for f in b.foes() if cheb(f.cell, cell) <= 2]:
                 f.ds["weak"] += 1 + fae // 4
-                if fae >= 6:
+                if fae >= thr:
                     f.ds["vulnerable"] += 1
                 b._icons(f)
         elif sid == "crusher_root":
             target = self.nearest_foe(cell)
             if target is not None:
-                yield from b.elf_cast(u, "earth_power", u.name, target=target, empowered=fae >= 6 and target.shield > 0)
+                yield from b.elf_cast(u, "earth_power", u.name, target=target, empowered=fae >= thr and target.shield > 0)
                 dmg = 8 + fae
-                if target.shield > 0 and fae < 6:
+                if target.shield > 0 and fae < thr:
                     dmg = dmg * 6 // 5
-                if fae >= 6 and target.shield > 0:
+                if fae >= thr and target.shield > 0:
                     saved = target.shield
                     target.shield = 0
                     b.hurt(target, dmg, b.hero, "spell")
@@ -371,9 +457,9 @@ class FaeGarden:
                     b.hurt(target, dmg, b.hero, "spell")
         elif sid == "grove_gift":
             b.fx("elf_effect", unit=u, target=b.hero, look="bark")
-            b.gain_shield(b.hero, max(6 + fae, 10 if fae >= 6 else 0))
+            b.gain_shield(b.hero, max(6 + fae, 10 if fae >= thr else 0))
         self.apply_plant_bonus(u, cell)
-        yield from self.plant_matured()
+        yield from self.plant_matured(cell)
 
     def apply_plant_bonus(self, u, cell):
         """Дополнительные эффекты созревания/гибели из прозрений."""
@@ -417,45 +503,63 @@ class FaeGarden:
     def plant_destroyed(self, u):
         """Семя убили до созревания: срабатывает «Дар рощи» и бонус прозрения."""
         if u.plant_id == "grove_gift":
-            self.b.gain_shield(self.b.hero, max(6 + self.fae(), 10 if self.fae() >= 6 else 0))
+            thr = int(getattr(u, "thr", 6))
+            self.b.gain_shield(self.b.hero, max(6 + self.fae(), 10 if self.fae() >= thr else 0))
             self.b.say("Дар рощи: семя погибло, но дала защиту", (180, 235, 180))
         self.apply_plant_bonus(u, u.cell)
         if u in self.plants:
             self.plants.remove(u)
 
-    def plant_matured(self):
+    def plant_matured(self, cell=None):
+        target = self.nearest_foe(cell or self.b.hero.cell)
         for c in list(self.b.hand):
             if "unactivatable" in M.card_rules(c.d) and M.card_reactions(c.d, "plant_matured"):
                 self.b.fx("elf_effect", unit=self.b.hero, look="firefly")
-                yield from self.b.card_event("plant_matured", c)
-                if self.fae() >= 6:
-                    yield from self.b.card_event("plant_matured", c)
+                repeats = max(1, int(c.d.get("plant_repeats", 1)))
+                for _ in range(repeats):
+                    yield from self.b.card_event("plant_matured", c, target)
+                if self.fae() >= int(c.d.get("plant_threshold", 6)):
+                    yield from self.b.card_event("plant_matured", c, target)
 
     def in_ring(self, cell):
-        return any(cell in ring["cells"] for ring in self.rings)
+        return self.ring_for(cell) is not None
 
-    def add_ring(self, center, turns=3, radius=1, trap=False):
+    def ring_for(self, cell):
+        return next((ring for ring in self.rings if cell in ring["cells"]), None)
+
+    def add_ring(self, center, turns=3, radius=1, trap=False, thr=None):
         cells = set(self.b.c.grid.in_radius(center, radius))
-        self.rings.append({"cell": center, "cells": cells, "turns": turns, "trap": trap})
+        self.rings.append({"cell": center, "cells": cells, "turns": turns, "trap": trap,
+                           "thr": int(thr or 6)})
         self.b.fx("portal", cell=center)
         self.b.say(f"Фейное кольцо на {turns} хода", (180, 240, 180))
 
+    def in_wind(self, cell):
+        return any(cell in wind["cells"] for wind in self.winds)
+
+    def add_wind(self, center, turns=2, radius=1):
+        cells = set(self.b.c.grid.in_radius(center, radius))
+        self.winds.append({"cell": center, "cells": cells, "turns": turns})
+        self.b.fx("portal", cell=center)
+        self.b.say(f"Ветреная зона на {turns} хода", (170, 215, 255))
+
     # ---------- звери ----------
 
-    def summon_beast(self, kind, bonus=0, extra=None, *, empowered=False):
+    def summon_beast(self, kind, bonus=0, extra=None, *, empowered=False, thr=None):
         b = self.b
         spec = BEASTS[kind]
         fae = self.fae()
+        thr = int(thr or 6)
         extra = extra or {}
         stats = {}
         if kind == "wolf":
-            stats = {"hp": 8 + bonus, "dmg": 6 + fae + bonus, "double": fae >= 6}
+            stats = {"hp": 8 + bonus, "dmg": 6 + fae + bonus, "double": fae >= thr}
         elif kind == "owl":
             stats = {"hp": 4 + bonus, "draw_n": 1, "block_n": 0, "energy_n": 0}
         elif kind == "snake":
-            stats = {"hp": 8 + fae + bonus, "poison": 2, "root": 1, "root_all": fae >= 6}
+            stats = {"hp": 8 + fae + bonus, "poison": 2, "root": 1, "root_all": fae >= thr}
         elif kind == "deer":
-            stats = {"hp": 6 + fae + bonus, "step_n": 2 if fae >= 6 else 1}
+            stats = {"hp": 6 + fae + bonus, "step_n": 2 if fae >= thr else 1}
         stats["hp"] += int(extra.get("hp", 0))
         if "dmg" in stats:
             stats["dmg"] += int(extra.get("dmg", 0))
@@ -483,6 +587,7 @@ class FaeGarden:
             for key, value in stats.items():
                 setattr(old, key, value)
             old.summon_fae = fae
+            old.thr = thr
             b.fx("elf_effect", unit=old, look="summon", empowered=empowered)
             b.say(f"{spec['name']} обновлён", (180, 240, 180))
             return old
@@ -496,6 +601,7 @@ class FaeGarden:
         u.summon = True
         u.beast = kind
         u.summon_fae = fae
+        u.thr = thr
         for key, value in stats.items():
             setattr(u, key, value)
         self.beasts[kind] = u
@@ -533,7 +639,7 @@ class FaeGarden:
 
     # ---------- стены ----------
 
-    def spawn_wall(self, cell, hp, turns):
+    def spawn_wall(self, cell, hp, turns, thr=None):
         b = self.b
         proto = {"name": "Живая изгородь", "label": "Изг", "color": (110, 180, 110), "role": "object",
                  "hp": hp, "move_time": 1.0, "attack": {"damage": 0, "range": 0, "cooldown": 99.0},
@@ -545,7 +651,8 @@ class FaeGarden:
         u.max_hp = u.hp = hp
         u.obj = proto["object"]
         u.wall_turns = turns
-        u.blocks_los = self.fae() >= 6
+        u.thr = int(thr or 6)
+        u.blocks_los = self.fae() >= u.thr
         self.walls.append(u)
         b.fx("elf_effect", unit=u, look="leaves")
         b.say(f"Выросла живая изгородь ({hp} HP, {turns} хода)", (150, 220, 150))

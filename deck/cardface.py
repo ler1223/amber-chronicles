@@ -15,7 +15,7 @@ from ui import theme as T
 from ui import settings
 
 from . import gfx as G
-from .model import CARD_RARITY_COLOR, card_extras, phrase
+from .model import CARD_RARITY_COLOR, card_extras, card_rules, phrase, tag_roles
 
 FW, FH = 512, 768                 # лицо в высоком разрешении (пиксельные рамки: 2×2 на пиксель арта)
 OW, OH = 300, 440                 # старое лицо (рисуется кодом, если нет картинок рамок)
@@ -115,30 +115,33 @@ def title_font(size):
 # ---------- текст действия ----------
 
 def _tokens(s):
-    """Разметка → слова со стилем: (слово, «n» число | «k» ключевое | «t» текст)."""
+    """Разметка → слова со стилем: (слово, «n» число | «k» ключевое | «t» текст | «br» перенос)."""
     out = []
-    for word in s.split():
-        style = "t"
-        core = word
-        if word.startswith("@") and "{" in word:            # реальный урон с баффами
-            style = "d"
-            core = word.replace("@", "").replace("{", "").replace("}", "")
-        elif "{" in word:
-            style = "n"
-            core = word.replace("{", "").replace("}", "")
-        elif "~" in word:                                 # выполненное условие
-            style = "l"
-            core = word.replace("~", "")
-        elif "*" in word:
-            style = "k"
-            core = word.replace("*", "")
-        elif "[" in word:                                 # тег
-            style = "g"
-            core = word.replace("[", "").replace("]", "")
-        elif word.startswith("^"):                        # феи: ^+2 / ^-1 / ^все
-            style = "f"
-            core = word[1:]
-        out.append((core, style))
+    for n, line in enumerate(s.split("\n")):
+        if n:
+            out.append(("\n", "br"))
+        for word in line.split():
+            style = "t"
+            core = word
+            if word.startswith("@") and "{" in word:            # реальный урон с баффами
+                style = "d"
+                core = word.replace("@", "").replace("{", "").replace("}", "")
+            elif "{" in word:
+                style = "n"
+                core = word.replace("{", "").replace("}", "")
+            elif "~" in word:                                 # выполненное условие
+                style = "l"
+                core = word.replace("~", "")
+            elif "*" in word:
+                style = "k"
+                core = word.replace("*", "")
+            elif "[" in word:                                 # тег
+                style = "g"
+                core = word.replace("[", "").replace("]", "")
+            elif word.startswith("^"):                        # феи: ^+2 / ^-1 / ^все
+                style = "f"
+                core = word[1:]
+            out.append((core, style))
     return out
 
 
@@ -189,6 +192,10 @@ def rich(surf, s, rect, size, color, dim=False, left=False, boxes=None, clip=Fal
 
     lines, cur, w = [], [], 0
     for word, st in _tokens(s):
+        if st == "br":
+            lines.append((cur, w))
+            cur, w = [], 0
+            continue
         ww = metric(word, st)
         if cur and w + space + ww > rect.w:
             lines.append((cur, w))
@@ -210,10 +217,19 @@ def rich(surf, s, rect, size, color, dim=False, left=False, boxes=None, clip=Fal
             words.append(("…", "t", ell_w))
             lines[-1] = (words, lw + space + ell_w)
     y = rect.y if left else rect.y + max(0, (rect.h - lh * len(lines)) // 2)
+    box_words, box_rect, box_style = [], None, None
+
+    def flush_box():
+        nonlocal box_words, box_rect, box_style
+        if boxes is not None and box_words and box_rect is not None:
+            boxes.append((box_rect, " ".join(box_words), box_style))
+        box_words, box_rect, box_style = [], None, None
+
     for words, lw in lines:
         x = rect.x if left else rect.centerx - lw / 2
         for word, st, ww in words:
             if st == "f":
+                flush_box()
                 neg = word.startswith("-")
                 ic = _fae_icon(max(10, round(size * 0.92)), neg=neg, all_=word.lstrip("+-") == "все")
                 yy = y + (lh - ic.get_height()) // 2 + 1
@@ -230,9 +246,20 @@ def rich(surf, s, rect, size, color, dim=False, left=False, boxes=None, clip=Fal
             surf.blit(sh, (x + 1, yy + 1))
             surf.blit(img, (x, yy))
             if boxes is not None and st in ("k", "l", "g"):
-                boxes.append((pygame.Rect(round(x), yy, ww, img.get_height()), word, st))
+                if box_style != st:
+                    flush_box()
+                    box_style = st
+                wr = pygame.Rect(round(x), yy, ww, img.get_height())
+                box_rect = wr if box_rect is None else box_rect.union(wr)
+                box_words.append(word)
+                if word.endswith((".", ":", ";", "!", "?")):
+                    flush_box()
+            else:
+                flush_box()
             x += ww + space
+        flush_box()
         y += lh
+    flush_box()
     return lh * len(lines)
 
 
@@ -271,6 +298,11 @@ def _vgrad(surf, rect, top, bottom, radius=0):
 
 
 HEAT = (255, 130, 50)
+
+
+def cost_visible(card):
+    """У неактивируемых карт нет кристалла цены: их нельзя разыграть за энергию."""
+    return "unactivatable" not in card_rules(card.d)
 
 
 def _gem(surf, center, cost, ok, heat=False):
@@ -406,13 +438,15 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
             pygame.draw.circle(s, col, (art.x + 16 + k * 14, art.bottom - 12), 4)
     # лента, тип, цена
     _ribbon(s, (28, RIBBON_Y, OW - 56, 40), band, card.name, light)
-    tn = " · ".join(card.tags) or TYPE_NAME.get(d["type"], "")       # теги — по ним работают условия
+    crest, chips, hidden, _rules = tag_roles(card.tags)
+    tn = " · ".join([*crest, *chips] + ([f"+{len(hidden)}"] if hidden else [])) or TYPE_NAME.get(d["type"], "")
     ti = T.font(13, True).render(tn.upper(), True, TAG)
     s.blit(ti, (OW / 2 - ti.get_width() / 2, RIBBON_Y + 44))
     react = bool(d.get("react"))
     if react:                                              # реакция: не играется — не тусклая
         main_ok = True
-    _gem(s, (34, 34), "—" if react else card.cost_label, main_ok, heat=card.uses_heat)
+    if cost_visible(card):
+        _gem(s, (34, 34), "—" if react else card.cost_label, main_ok, heat=card.uses_heat)
     if card.divine:                                                             # дар бога — флажок под ценой
         col = tuple(card.divine.get("color", (200, 180, 255)))
         flag = [(18, 58), (50, 58), (50, 92), (34, 82), (18, 92)]
@@ -428,7 +462,7 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     # текст основного применения
     tb = pygame.Rect(TEXT)
     _vgrad(s, tb.inflate(10, 8), (28, 22, 18), (20, 16, 12), radius=10)
-    extra = card_extras(d, lit)
+    extra = card_extras(d, lit, card.tags)
     if card.levels:
         top = tb.y - 14                                   # строки уровней — до полоски роста, не на неё
         bottom = OH - ALT_H - 16 - 4 - (18 if extra else 0)
@@ -436,8 +470,8 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
         if extra:
             rich(s, extra, pygame.Rect(tb.x, bottom, tb.w, 16), 11, (220, 210, 190))
     else:
-        txt = phrase(d["main"], d.get("exhaust"), lit, preview=(card.preview or {}).get("main")) + \
-              (" " + extra if extra else "")
+        txt = phrase(d["main"], d.get("exhaust"), lit, preview=(card.preview or {}).get("main"), tags=card.tags) + \
+              ("\n" + extra if extra else "")
         size = 19
         while size > 12 and rich(_MEASURE, txt, tb, size, (0, 0, 0)) > tb.h + 6:
             size -= 1
@@ -494,16 +528,21 @@ def back(hero):
 def blit_card(surf, r, card, main_ok=True, alt_ok=True, hot=False, angle=0.0, alpha=255, heat=None, tilt=None,
               lit=()):
     """Карта в прямоугольник r (масштаб по ширине, по центру); angle — поворот (180 — простое сверху)."""
+    from .graft_art import decorate
+
     if G.is_canvas(surf):                                 # лицо — сразу в размере на экране (текст чёткий)
         img = face(card, main_ok, alt_ok, hot, heat, lit, tilt=tilt, width=round(r.w * surf.S))
+        scale = r.w / img.get_width()
+        img = decorate(img, card)
         if tilt:                                          # наклон — карта поворачивается вся, в 3D
-            surf.blit_card3d(img, r.center, angle, r.w / img.get_width(), tilt, alpha=alpha)
+            surf.blit_card3d(img, r.center, angle, scale, tilt, alpha=alpha)
         else:
-            surf.blit_hd(img, r.center, angle, r.w / img.get_width(), alpha=alpha)
+            surf.blit_hd(img, r.center, angle, scale, alpha=alpha)
         return
-    img = face(card, main_ok, alt_ok, hot, heat, lit, tilt=tilt)
+    img = decorate(face(card, main_ok, alt_ok, hot, heat, lit, tilt=tilt), card)
     k = r.w / FW
-    img = pygame.transform.rotozoom(img, angle, k) if angle else pygame.transform.smoothscale(img, (r.w, round(FH * k)))
+    img = pygame.transform.rotozoom(img, angle, k) if angle else pygame.transform.smoothscale(
+        img, (round(img.get_width() * k), round(img.get_height() * k)))
     if alpha < 255:
         img.set_alpha(alpha)
     surf.blit(img, (r.centerx - img.get_width() // 2, r.centery - img.get_height() // 2))

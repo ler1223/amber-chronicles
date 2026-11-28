@@ -83,7 +83,7 @@ def test_fae_does_not_scale_card_draw():
 def test_plant_cards_have_exhaust_2_or_3_by_rarity():
     run = M.Run(seed=1, hero="elf")
     for cid, d in run.defs.items():
-        if "plant" not in M.card_tag_ids(d):
+        if "plant" not in M.card_tag_ids(d) or "unactivatable" in M.card_rules(d):
             continue
         want = "exhaust_3" if d.get("rarity") == 3 else "exhaust_2"
         assert want in M.card_tag_ids(d), cid
@@ -130,7 +130,7 @@ def test_generator_cards_do_not_burn_fae_at_the_threshold():
     b.energy = 9
     h.ds["fae"] = 6
     finish(b.play(card(b, "e_firefly"), "main", h))
-    assert h.ds["fae"] == 8                                   # +2, траты нет
+    assert h.ds["fae"] == 7                                   # +1, траты нет
 
 
 def test_elf_uses_its_own_high_detail_hero_sprite():
@@ -449,7 +449,7 @@ def test_plant_grows_each_turn_and_matures():
     assert plant not in b.garden.plants
 
 
-def test_attachment_gives_host_retain_and_triggers_after_main_card():
+def test_attachment_gives_host_retain_and_triggers_after_each_main_card():
     b, _ = hero_battle("elf")
     h = b.hero
     host = card(b, "e_basic_attack")
@@ -459,10 +459,90 @@ def test_attachment_gives_host_retain_and_triggers_after_main_card():
     foe = b.foes()[0]
     put(b, foe, (h.cell[0] + 1, h.cell[1]))
     finish(b.play(host, "main", foe))
-    assert not b.garden.attached(host)
+    assert b.garden.attached(host)                            # прививка живёт до конца боя
     assert b.attach_reveal is not None and b.attach_reveal[0].cid == "e_ivy_graft"
     assert h.ds["fae"] == 2
     assert h.shield >= 4
+
+    fae = h.ds["fae"]
+    finish(b.garden.after_card(host, foe))
+    assert b.garden.attached(host) and h.ds["fae"] == fae + 2
+
+
+def test_graft_burst_consumes_itself_for_a_one_time_effect():
+    b, _ = hero_battle("elf")
+    h = b.hero
+    b.energy = 9
+    host = card(b, "e_basic_attack")
+    graft = M.Card("e_ivy_graft", b.run.defs, picks=[4])      # «Плющ-разрыв»
+    b.hand.append(graft)
+    finish(b.play(graft, "main", host))
+    assert b.garden.attached(host)
+    foe = b.foes()[0]
+    put(b, foe, (h.cell[0] + 1, h.cell[1]))
+    finish(b.play(host, "main", foe))
+    assert not b.garden.attached(host)                         # сгорела
+    assert graft in b.exhaust                               # и больше не вернётся в этом бою
+    assert h.shield >= 12 and h.ds["fae"] >= 2
+
+
+def test_three_distinct_grafts_trigger_in_order_and_keep_their_slots():
+    b, _ = hero_battle("elf")
+    b.energy = 20
+    host = card(b, "e_basic_defense")
+    first = card(b, "e_symbiosis")
+    second = M.Card("e_ivy_graft", b.run.defs, picks=[4])     # разовое сгорание
+    b.hand.append(second)
+    third = card(b, "e_moon_moss")
+    finish(b.play(first, "main", host))
+    duplicate = card(b, "e_symbiosis")
+    assert host not in b.targets(duplicate, "main")
+    finish(b.play(duplicate, "main", host))
+    assert duplicate in b.hand
+    finish(b.play(second, "main", host))
+    finish(b.play(third, "main", host))
+    fourth = card(b, "e_thorn_graft")
+    assert host not in b.targets(fourth, "main")
+    assert host.graft_slots == ("symbiosis", "ivy_graft", "moon_moss")
+
+    finish(b.play(host, "main", b.hero))
+    assert second in b.exhaust and host.graft_slots == ("symbiosis", None, "moon_moss")
+    messages = [message[0] for message in b.log]
+    assert messages.index("Прививка: Симбиоз") < messages.index("Прививка: Лунный мох")
+
+    b.hand.append(host)
+    finish(b.play(fourth, "main", host))
+    assert host.graft_slots == ("symbiosis", "thorn_graft", "moon_moss")
+    b.place_discarded_card(host)
+    assert not host.graft_slots and not b.garden.attached(host)
+
+
+def test_graft_foliage_overhangs_and_settles_without_moving_the_face():
+    from deck import cardface as CF, graft_art as G
+
+    _, run = hero_battle("elf")
+    card = M.Card("e_basic_defense", run.defs)
+    raw = CF.face(card)
+    card.graft_slots = ("ivy_graft", "moon_moss", "parasite_flower")
+    rest = G.decorate(raw, card)
+    standard = raw.get_rect(topleft=(G.MARGIN, G.MARGIN))
+    assert rest.get_bounding_rect().left < standard.left - 20
+    assert rest.get_bounding_rect().bottom > standard.bottom + 20
+
+    motion = G.GraftMotion()
+    for _ in range(18):
+        motion.update(1 / 60, 18)
+    moving = G.decorate(raw, card, motion.angles)
+    assert pygame.image.tobytes(moving, "RGBA") != pygame.image.tobytes(rest, "RGBA")
+    for rect in (pygame.Rect(47, 51, 48, 43), pygame.Rect(105, 384, 300, 244)):
+        area = rect.move(G.MARGIN, G.MARGIN)
+        assert pygame.image.tobytes(moving.subsurface(area), "RGBA") == pygame.image.tobytes(
+            raw.subsurface(rect), "RGBA")
+    motion.update(1 / 60, 0)
+    assert max(motion.angles) > 5
+    for _ in range(105):
+        motion.update(1 / 60, 0)
+    assert max(map(abs, motion.angles)) < .2
 
 
 def test_blueprint_scatters_parts_and_assembles_them_from_hand():
@@ -557,7 +637,7 @@ def test_plant_and_graft_insight_bonuses_apply():
     plant.growth = 10
     hp = foe.hp
     finish(b.garden.mature(plant))
-    assert hp - foe.hp == 9 and foe.ds["root"] == 2
+    assert hp - foe.hp == 6 and foe.ds["root"] == 2
 
     b, _ = hero_battle("elf")
     b.energy = 9
@@ -631,6 +711,7 @@ def test_fae_is_spent_only_when_the_enhanced_threshold_is_reached():
     h = b.hero
     b.energy = 9
     foe = b.foes()[0]
+    foe.hp = foe.max_hp = 100
     put(b, foe, (h.cell[0] + 1, h.cell[1]))
     h.ds["fae"] = 5
     hp = foe.hp
@@ -678,6 +759,20 @@ def test_linked_partner_stays_in_hand_and_boosts_damage():
     finish(b.play(first, "main", foe))
     assert partner in b.hand
     assert hp - foe.hp == 9
+
+
+def test_linked_movement_keeps_the_path_after_its_card_leaves_the_hand():
+    b, _ = hero_battle("elf")
+    bridge = card(b, "e_moon_bridge")
+    link = card(b, "e_ariadne_thread")
+    b.hand[:] = [bridge, link]
+    b.energy = 3
+    one_step = b.paths(b.hero, 1)
+    goal = next(p for p in b.targets(bridge, "main") if p not in one_step)
+
+    finish(b.play(bridge, "main", goal))
+
+    assert b.hero.cell == goal and bridge not in b.hand
 
 
 def test_fae_crown_and_forest_pact_gain_fae_and_shield_at_turn_start():
@@ -730,7 +825,56 @@ def test_owl_herald_draws_at_the_start_of_the_next_turn():
     assert len(b.hand) == 6                                   # 5 обычных + карта совы
 
 
-def test_moon_moss_draws_once_even_at_the_threshold():
+def test_link_knot_roots_harder_with_two_links_in_hand():
+    b, _ = hero_battle("elf")
+    b.hand = []
+    b.draw_pile = [M.Card("e_basic_attack", b.run.defs) for _ in range(6)]
+    knot = card(b, "e_link_knot")
+    card(b, "e_twin_stars")
+    card(b, "e_ariadne_thread")
+    b.energy = 5
+    foe = b.foes()[0]
+    put(b, foe, (b.hero.cell[0] + 2, b.hero.cell[1]))
+    finish(b.play(knot, "main", foe))
+    assert foe.ds["root"] == 2
+    assert len(b.hand) == 3                                   # осталось две Связи и добор
+
+
+def test_quiet_rustle_discards_silence_and_triggers_its_reaction():
+    b, _ = hero_battle("elf")
+    b.hand = []
+    b.draw_pile = [M.Card("e_basic_attack", b.run.defs) for _ in range(8)]
+    rustle = card(b, "e_quiet_rustle")
+    breath = card(b, "e_last_breath")
+    fae0 = b.garden.fae()
+    b.energy = 5
+    finish(b.play(rustle, "main", breath))
+    assert breath in b.used and b.garden.fae() == fae0 + 1
+    assert len(b.hand) == 2                                   # сыграна одна, сброшена одна, взяты две
+
+    second = card(b, "e_quiet_rustle")
+    b.pending_discard = 1
+    finish(b.resolve_discard([second]))
+    assert second in b.used and b.garden.fae() == fae0 + 3    # реакция Тишины: +2 феи
+
+
+def test_stillness_sets_up_a_discard_for_silence_reactions():
+    b, _ = hero_battle("elf")
+    b.hand = []
+    b.draw_pile = [M.Card("e_basic_attack", b.run.defs) for _ in range(4)]
+    stillness = card(b, "e_stillness")
+    rustle = card(b, "e_quiet_rustle")
+    b.energy = 5
+    finish(b.play(stillness, "main", b.hero))
+    assert b.hero.shield >= 5 and b.pending_discard == 1
+
+    fae0 = b.garden.fae()
+    finish(b.resolve_discard([rustle]))
+    assert b.pending_discard == 0
+    assert rustle in b.used and b.garden.fae() == fae0 + 2
+
+
+def test_moon_moss_gives_fae_instead_of_draw():
     b, _ = hero_battle("elf")
     h = b.hero
     b.energy = 9
@@ -743,7 +887,8 @@ def test_moon_moss_draws_once_even_at_the_threshold():
     put(b, foe, (h.cell[0] + 1, h.cell[1]))
     h.ds["fae"] = 6
     finish(b.play(host, "main", foe))
-    assert len(b.hand) == 1                                   # +1 карта, без второй за порог
+    assert len(b.hand) == 0                                   # добора от прививки больше нет
+    assert h.ds["fae"] == 4                                   # 6 − 3 (порог) + 1 (прививка)
 
 
 def test_fae_does_not_add_owl_or_deer_draws():
@@ -766,3 +911,410 @@ def test_fae_does_not_add_owl_or_deer_draws():
     b.draw_pile = [M.Card("e_basic_attack", b.run.defs) for _ in range(10)] + b.draw_pile
     finish(b.start_player_turn())
     assert len(b.hand) == 5                                   # олень даёт шаги, но не добор
+
+
+def test_ariadne_ricochet_hits_a_second_enemy_instead_of_the_line():
+    b, _ = hero_battle("elf")
+    h = b.hero
+    b.energy = 9
+    h.ds["fae"] = 6
+    first, second = b.foes()[:2]
+    put(b, first, (h.cell[0] + 1, h.cell[1]))
+    put(b, second, (h.cell[0] + 2, h.cell[1]))
+    hp = second.hp
+    finish(b.play(card(b, "e_ariadne_thread"), "main", first))
+    assert hp - second.hp == 4
+
+
+def test_star_rain_is_a_meteor_with_splash_instead_of_a_second_area():
+    b, _ = hero_battle("elf")
+    h = b.hero
+    b.energy = 9
+    first, second = b.foes()[:2]
+    put(b, first, (h.cell[0] + 2, h.cell[1]))
+    put(b, second, (h.cell[0] + 3, h.cell[1]))
+    hp1, hp2 = first.hp, second.hp
+    finish(b.play(card(b, "e_star_rain"), "main", first))
+    assert hp1 - first.hp == 6
+    assert hp2 - second.hp == 3
+
+
+def test_wind_zone_halves_the_next_shot():
+    b, _ = hero_battle("elf")
+    h = b.hero
+    b.energy = 9
+    bridge = M.Card("e_moon_bridge", b.run.defs, picks=[4])
+    b.hand.append(bridge)
+    finish(b.play(bridge, "main", b.targets(bridge, "main")[0]))
+    assert b.garden.winds
+    h.shield = 0
+    foe = b.foes()[0]
+    hp = h.hp
+    b.hurt(h, 10, foe, "shot")
+    assert hp - h.hp == 5
+
+
+def test_mirage_evasion_softens_one_shot():
+    b, _ = hero_battle("elf")
+    h = b.hero
+    b.energy = 9
+    mirage = card(b, "e_mirage")
+    finish(b.play(mirage, "main", b.targets(mirage, "main")[0]))
+    assert h.ds["evasion"] == 4
+    h.shield = 0
+    foe = b.foes()[0]
+    hp = h.hp
+    b.hurt(h, 10, foe, "shot")
+    assert hp - h.hp == 6
+    hp = h.hp
+    b.hurt(h, 10, foe, "shot")
+    assert hp - h.hp == 10
+
+
+def test_symbiosis_has_exile():
+    run = M.Run(seed=1, hero="elf")
+    assert "exhaust" in M.card_rules(run.defs["e_symbiosis"])
+
+
+def test_world_tree_grows_hp_and_stays_as_resource_engine():
+    b, _ = hero_battle("elf")
+    h = b.hero
+    cell = next(c for c in b.c.grid.cells if b.free(c))
+    tree = b.garden.spawn_plant("world_tree", cell)
+    assert tree.hp == tree.max_hp == 20
+
+    finish(b.garden.end_turn())
+    assert tree.alive and not getattr(tree, "mature", False)
+    assert tree.growth == 1 and tree.max_hp == 22 and tree.hp == 22
+
+    tree.growth = 4
+    tree.max_hp = tree.hp = 28
+    b.energy = 0
+    b.hand = []
+    b.draw_pile = [M.Card("e_basic_attack", b.run.defs) for _ in range(5)] + b.draw_pile
+    finish(b.garden.end_turn())
+    assert tree.alive and tree in b.garden.plants and tree.mature
+    assert tree.growth == 5 and tree.max_hp == 30
+    assert b.energy == 1 and len(b.hand) == 2
+
+    tree.hp = 7
+    finish(b.garden.end_turn())
+    assert tree.hp == 7                                     # после созревания не лечится
+
+    b.energy = 0
+    b.hand = []
+    b.garden.turn_start()
+    assert b.energy == 1 and len(b.hand) == 0
+    b.garden.turn_start()
+    assert b.energy == 2 and len(b.hand) == 1
+
+
+def test_sleeping_bud_reacts_to_world_tree_maturation():
+    b, _ = hero_battle("elf")
+    bud = M.Card("e_sleeping_bud", b.run.defs)
+    b.hand = [bud]
+    b.draw_pile = [M.Card("e_basic_attack", b.run.defs) for _ in range(6)]
+    tree = b.garden.spawn_plant("world_tree", next(c for c in b.c.grid.cells if b.free(c)))
+    tree.growth = 5
+    fae0 = b.garden.fae()
+    finish(b.garden.mature(tree))
+    assert tree.mature and tree.alive and tree in b.garden.plants
+    assert bud in b.hand and b.garden.fae() == fae0 + 2
+
+
+def test_unactivatable_cards_hide_cost_crystal():
+    from deck.cardface import cost_visible
+    run = M.Run(seed=1, hero="elf")
+    inert = [cid for cid, d in run.defs.items() if "unactivatable" in M.card_rules(d)]
+    assert "e_sleeping_bud" in inert and len(inert) >= 13
+    for cid in inert:
+        assert not cost_visible(M.Card(cid, run.defs)), cid
+    assert cost_visible(M.Card("e_moon_arrow", run.defs))
+
+
+def test_link_condition_highlight_excludes_the_card_itself():
+    b, _ = hero_battle("elf")
+    b.hand = [M.Card("e_twin_stars", b.run.defs)]
+    b.draw_pile = [M.Card("e_basic_attack", b.run.defs) for _ in range(4)]
+    b.energy = 5
+    twin = b.hand[0]
+    assert ("if", 0) not in b.lit(twin)
+    finish(b.play(twin, "main", b.hero))
+    assert b.garden.fae() == 1                                # только базовая фея
+
+    b2, _ = hero_battle("elf")
+    b2.hand = [M.Card("e_twin_stars", b2.run.defs), M.Card("e_ariadne_thread", b2.run.defs)]
+    b2.draw_pile = [M.Card("e_basic_attack", b2.run.defs) for _ in range(4)]
+    b2.energy = 5
+    twin2 = b2.hand[0]
+    assert ("if", 0) in b2.lit(twin2)
+    finish(b2.play(twin2, "main", b2.hero))
+    assert b2.garden.fae() == 3                               # 1 базовая + 2 за Связь
+
+    b3, _ = hero_battle("elf")
+    b3.hand = [M.Card("e_link_knot", b3.run.defs), M.Card("e_ariadne_thread", b3.run.defs)]
+    knot = b3.hand[0]
+    assert ("if", 0) not in b3.lit(knot)                     # одной другой Связи мало
+    b3.hand.append(M.Card("e_moon_bridge", b3.run.defs))
+    assert ("if", 0) in b3.lit(knot)                         # теперь две другие Связи
+
+
+def test_moon_bridge_step_counts_only_another_link():
+    b, _ = hero_battle("elf")
+    bridge = M.Card("e_moon_bridge", b.run.defs)
+    b.hand = [bridge]
+    assert b.move_value(bridge.d["main"], "step", bridge) == 1
+    b.hand.append(M.Card("e_ariadne_thread", b.run.defs))
+    assert b.move_value(bridge.d["main"], "step", bridge) == 2
+
+
+def test_sleeping_bud_insights_change_the_reaction():
+    def mature(b):
+        seed = b.garden.spawn_plant("grove_gift", next(c for c in b.c.grid.cells if b.free(c)))
+        seed.growth = 2
+        finish(b.garden.mature(seed))
+
+    b, _ = hero_battle("elf")
+    b.hand = [M.Card("e_sleeping_bud", b.run.defs, picks=[0])]  # Ранняя почка
+    mature(b)
+    assert b.garden.fae() == 3
+
+    b2, _ = hero_battle("elf")
+    b2.hand = [M.Card("e_sleeping_bud", b2.run.defs, picks=[1])]  # Порог 5
+    b2.hero.ds["fae"] = 3
+    mature(b2)
+    assert b2.garden.fae() == 8                                 # 3 -> 5 -> 8
+
+    b3, _ = hero_battle("elf")
+    b3.hand = [M.Card("e_sleeping_bud", b3.run.defs, picks=[2])]  # Двойное пробуждение
+    mature(b3)
+    assert b3.garden.fae() == 4
+
+    b4, _ = hero_battle("elf")
+    b4.hand = [M.Card("e_sleeping_bud", b4.run.defs, picks=[3])]  # Цветение
+    b4.hero.hp = 30
+    mature(b4)
+    assert b4.garden.fae() == 5 and b4.hero.hp == 33
+
+    b5, _ = hero_battle("elf")
+    b5.hand = [M.Card("e_sleeping_bud", b5.run.defs, picks=[4])]  # Семя-паразит
+    foe = b5.foes()[0]
+    put(b5, foe, (b5.hero.cell[0] + 1, b5.hero.cell[1]))
+    mature(b5)
+    assert foe.ds["root"] == 1
+
+
+def test_poison_leaf_poisons_the_enemy_not_the_hero():
+    b, _ = hero_battle("elf")
+    b.energy = 9
+    leaf = M.Card("e_twoleaf", b.run.defs, picks=[3])
+    b.hand.append(leaf)
+    foe = b.foes()[0]
+    put(b, foe, (b.hero.cell[0] + 1, b.hero.cell[1]))
+    finish(b.play(leaf, "main", foe))
+    assert foe.ds["poison"] >= 2 and b.hero.ds["poison"] == 0
+
+
+def test_moon_moss_insights_add_block_and_poison():
+    for picks, key in ((2, "block"), (3, "poison")):
+        b, _ = hero_battle("elf")
+        b.energy = 9
+        host = card(b, "e_basic_attack")
+        graft = M.Card("e_moon_moss", b.run.defs, picks=[picks])
+        b.hand.append(graft)
+        finish(b.play(graft, "main", host))
+        foe = b.foes()[0]
+        put(b, foe, (b.hero.cell[0] + 1, b.hero.cell[1]))
+        finish(b.play(host, "main", foe))
+        if key == "block":
+            assert b.hero.shield >= 4
+        else:
+            assert foe.ds["poison"] >= 1
+
+
+def test_early_insights_lower_the_real_thresholds():
+    def pick(cid, label):
+        d = M.Run(seed=1, hero="elf").defs[cid]
+        return [[o["label"] for o in d["growth"][0]["options"]].index(label)]
+
+    def planted(b):
+        return b.garden.plants[0]
+
+    # Семя терновника: «Раннее семя» — корни соседям уже на 5 феях.
+    def seed_adjacent_root(picks):
+        b, _ = hero_battle("elf")
+        b.energy = 9
+        c = M.Card("e_thorn_seed", b.run.defs, picks=picks)
+        b.hand = [c]
+        b.hero.ds["fae"] = 6
+        finish(b.play(c, "main", next(x for x in b.c.grid.cells if b.free(x))))
+        plant = planted(b)
+        b.hero.ds["fae"] = 5
+        foes = b.foes()
+        put(b, foes[0], (plant.cell[0] + 1, plant.cell[1]))
+        put(b, foes[1], (plant.cell[0], plant.cell[1] + 1))
+        plant.growth = 3
+        finish(b.garden.mature(plant))
+        return sum(1 for f in foes if f.ds.get("root", 0))
+
+    assert seed_adjacent_root(pick("e_thorn_seed", "Раннее семя")) == 2
+    assert seed_adjacent_root([]) == 1
+
+    # Волк: «Ранний волк» — двойной удар уже на 5 феях.
+    def wolf_double(picks):
+        b, _ = hero_battle("elf")
+        b.energy = 9
+        c = M.Card("e_moon_wolf", b.run.defs, picks=picks)
+        b.hand = [c]
+        b.hero.ds["fae"] = 5
+        finish(b.play(c, "main", b.hero))
+        return b.garden.beasts["wolf"].double
+
+    assert wolf_double(pick("e_moon_wolf", "Ранний волк")) is True
+    assert wolf_double([]) is False
+
+    # Кольцо: «Раннее кольцо» — ускоренный рост уже на 4 феях.
+    def ring_growth(picks):
+        b, _ = hero_battle("elf")
+        b.energy = 9
+        c = M.Card("e_fae_ring", b.run.defs, picks=picks)
+        b.hand = [c]
+        b.hero.ds["fae"] = 4
+        finish(b.play(c, "main", next(x for x in b.c.grid.cells if b.free(x))))
+        b.hero.ds["fae"] = 4
+        ring = b.garden.rings[0]
+        cell = next(x for x in ring["cells"] if b.free(x))
+        plant = b.garden.spawn_plant("glowing_moss", cell)
+        plant.growth = 0
+        finish(b.garden.end_turn())
+        return plant.growth
+
+    assert ring_growth(pick("e_fae_ring", "Раннее кольцо")) == 2
+    assert ring_growth([]) == 1
+
+    # Лесной завет: «Ранний обет» — 5 защиты уже на 5 феях.
+    def pact_shield(picks):
+        b, _ = hero_battle("elf")
+        b.energy = 9
+        c = M.Card("e_forest_pact", b.run.defs, picks=picks)
+        b.hand = [c]
+        b.hero.ds["fae"] = 5
+        finish(b.play(c, "main", b.hero))
+        b.hand = []
+        b.hero.ds["fae"] = 4
+        b.hero.shield = 0
+        finish(b.start_player_turn())
+        return b.hero.shield
+
+    assert pact_shield(pick("e_forest_pact", "Ранний обет")) >= 5
+    assert pact_shield([]) == 0
+
+    # Мировое древо: «Раннее древо» — созревает сразу на 7 феях.
+    def tree_mature(picks):
+        b, _ = hero_battle("elf")
+        b.energy = 9
+        c = M.Card("e_world_tree", b.run.defs, picks=picks)
+        b.hand = [c]
+        b.hero.ds["fae"] = 7
+        finish(b.play(c, "main", next(x for x in b.c.grid.cells if b.free(x))))
+        return getattr(b.garden.plants[0], "mature", False)
+
+    assert tree_mature(pick("e_world_tree", "Раннее древо")) is True
+    assert tree_mature([]) is False
+
+    # Живая изгородь: «Ранняя изгородь» — прочная стена уже на 5 феях.
+    def hedge_hp(picks):
+        b, _ = hero_battle("elf")
+        b.energy = 9
+        c = M.Card("e_living_hedge", b.run.defs, picks=picks)
+        b.hand = [c]
+        b.hero.ds["fae"] = 5
+        finish(b.play(c, "main", next(x for x in b.c.grid.cells if b.free(x))))
+        b.hero.ds["fae"] = 5
+        plant = b.garden.plants[0]
+        plant.growth = 2
+        finish(b.garden.mature(plant))
+        return b.garden.walls[0].max_hp
+
+    assert hedge_hp(pick("e_living_hedge", "Ранняя изгородь")) == 17
+    assert hedge_hp([]) == 11
+
+    # Лунная стрела: «Ранний порог» — линия уже на 5 феях.
+    b, _ = hero_battle("elf")
+    arrow = M.Card("e_moon_arrow", b.run.defs, picks=pick("e_moon_arrow", "Ранний порог"))
+    b.hero.ds["fae"] = 5
+    assert b.line_only(arrow.d["main"]) is True
+    base_arrow = M.Card("e_moon_arrow", b.run.defs)
+    assert b.line_only(base_arrow.d["main"]) is False
+
+
+def test_elf_card_text_has_line_breaks_for_conditions():
+    run = M.Run(seed=1, hero="elf")
+    text = full_card_text(M.Card("e_twin_stars", run.defs))
+    lines = text.splitlines()
+    assert len(lines) >= 2
+    assert "Связь" not in lines[0]
+    assert "Ещё одна в руке" in lines[1]
+
+    knot = full_card_text(M.Card("e_link_knot", run.defs)).splitlines()
+    assert len(knot) >= 2 and "Ещё {2} в руке" in knot[1]
+
+
+def test_elf_card_text_keywords_and_tags_have_glossary_entries():
+    import re
+    run = M.Run(seed=1, hero="elf")
+    for cid, d in run.defs.items():
+        if not cid.startswith("e_") or d.get("token"):
+            continue
+        texts = [M.phrase(d["main"]), M.card_extras(d), M.phrase(d["alt"])]
+        texts += [M.phrase(o["main"]) for o in d.get("growth", [{}])[0].get("options", [])]
+        for text in texts:
+            for word in re.findall(r"[*~]([^*~\n]+)[*~]", text):
+                assert M.lookup(word.strip(" .,:;()!»«"), "k") is not None, (cid, word, text)
+            for tag in re.findall(r"\[([^\]\n]+)\]", text):
+                assert M.lookup(tag.strip(), "g") is not None, (cid, tag, text)
+
+
+def test_elf_tag_roles_split_crests_chips_and_rules():
+    run = M.Run(seed=1, hero="elf")
+
+    def roles(cid):
+        return M.tag_roles(M.Card(cid, run.defs).tags)
+
+    crest, chips, hidden, rules = roles("e_twin_stars")
+    assert "Чары" in crest and "Фея" in crest
+    assert chips == ["Связь", "Комбо"] and not hidden and not rules
+
+    crest, chips, _hidden, rules = roles("e_thorn_graft")
+    assert "Фея" in crest and "Растение" in crest
+    assert chips == ["Прививка", "Ловушка"]
+
+    _crest, chips, _hidden, rules = roles("e_sleeping_bud")
+    assert not chips and "Неактивируемая" in rules
+
+    _crest, _chips, _hidden, rules = roles("e_twoleaf")
+    assert "Изгнание 2" in rules
+
+
+def test_elf_tag_row_boxes_and_text_deduplication():
+    from deck import cardart
+    run = M.Run(seed=1, hero="elf")
+
+    boxes = cardart.word_boxes(M.Card("e_twin_stars", run.defs))
+    assert any(w == "Связь" and st == "g" for _r, w, st in boxes)
+    assert any(w == "Комбо" and st == "g" for _r, w, st in boxes)
+
+    boxes = cardart.word_boxes(M.Card("e_twoleaf", run.defs))
+    assert any(w == "Изгнание 2" and st == "k" for _r, w, st in boxes)
+
+    twin = M.Card("e_twin_stars", run.defs)
+    assert "Связь" not in M.phrase(twin.d["main"], tags=twin.tags)
+    shield = M.Card("e_moon_shield", run.defs)
+    assert "защиты" not in M.phrase(shield.d["main"], tags=shield.tags)
+    constellation = M.Card("e_constellation", run.defs)
+    assert "Область радиус" not in M.phrase(constellation.d["main"], tags=constellation.tags)
+    bridge = M.Card("e_moon_bridge", run.defs)
+    bridge_text = M.phrase(bridge.d["main"], tags=bridge.tags)
+    assert "Пройти" in bridge_text and "другую в руке" in bridge_text
+    pact = M.Card("e_forest_pact", run.defs)
+    assert "Сила до конца боя" not in M.phrase(pact.d["main"], tags=pact.tags)

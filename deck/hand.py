@@ -9,6 +9,7 @@ import math
 import pygame
 
 from .cardface import title_style
+from .graft_art import GraftMotion, decorate
 
 SPRING = 210.0          # жёсткость пружины положения
 DAMP = 20.0             # затухание
@@ -34,6 +35,7 @@ class Sprite:
         self.fly = None          # (куда, сколько осталось, всего, гаснуть ли)
         self.order = 0
         self.tilt = (0.0, 0.0)   # наклон для объёма рамки (слои сдвигаются по глубине), −1…1
+        self.graft_motion = None
         self.age = 0.0           # сколько живёт в руке: только что взятая — рубашкой вверх
         self.back_only = False   # всегда рубашкой (полёт части в стопку)
         self.f = 0.0             # поворот переворота (0 — основное сверху, 180 — простое), отдельно от пружины
@@ -195,6 +197,14 @@ class HandView:
                 sp.f = sp.f0 + (sp.ft - sp.f0) * ease(sp.fp)
             else:
                 sp.f = sp.ft
+            if sp.card.graft_slots:
+                if sp.graft_motion is None:
+                    sp.graft_motion = GraftMotion()
+                tx, ty = sp.tilt
+                impulse = 11 * tx + 5 * ty - .013 * sp.vx - .008 * sp.vy - .035 * sp.va
+                sp.graft_motion.update(dt, impulse)
+            else:
+                sp.graft_motion = None
         self.flying = [sp for sp in self.flying if sp.fly and sp.fly[1] > 0]
 
     # ---------- мышь ----------
@@ -236,7 +246,8 @@ class HandView:
                    sp.card.lvl, sp.card.spirit_rank, st, zoom, sp.card.preview_key())
             face = self.cache.get(key)
             tilted = self.face_tilt is not None and abs(sp.tilt[0]) + abs(sp.tilt[1]) > 0.05
-            if self.back is not None and (sp.back_only or (sp.age < 0.22 and not sp.fly)):  # рубашкой
+            back = self.back is not None and (sp.back_only or (sp.age < 0.22 and not sp.fly))
+            if back:                                                             # рубашкой
                 face = self.back
             elif tilted:                                                        # объём: слои по наклону
                 face = self.face_tilt(sp.card, st, sp.tilt, zoom)
@@ -248,6 +259,9 @@ class HandView:
                     from . import gfx
                     gfx._rot.clear()
                     self.cache[key] = face
+            face_width = face.get_width()
+            if not back:
+                face = decorate(face, sp.card, sp.graft_motion.angles if sp.graft_motion else (0, 0))
             glowing = self.glow is not None and self.glow(sp.card, st) and not sp.fly
             bump, dy = sp.flip_bump()
             s_ = sp.s * bump
@@ -261,11 +275,11 @@ class HandView:
                     pulse = 0.5 + 0.5 * math.sin(self.t * 3.2 + sp.order)
                     surf.blit_hd(self.halo(), (x, y), a, s_, alpha=int((185 + 70 * pulse) * sp.alpha / 255))
                 if tilted and hasattr(surf, "blit_card3d"):           # карта поворачивается вся, в 3D
-                    surf.blit_card3d(face, (x, y), a, s_ * self.cw / face.get_width(), sp.tilt, alpha=sp.alpha)
+                    surf.blit_card3d(face, (x, y), a, s_ * self.cw / face_width, sp.tilt, alpha=sp.alpha)
                 else:
-                    surf.blit_hd(face, (x, y), a, s_ * self.cw / face.get_width(), alpha=sp.alpha)
+                    surf.blit_hd(face, (x, y), a, s_ * self.cw / face_width, alpha=sp.alpha)
                 continue
-            img = pygame.transform.rotozoom(face, a, s_ * self.cw / face.get_width())
+            img = pygame.transform.rotozoom(face, a, s_ * self.cw / face_width)
             if sp.alpha < 255:
                 img.set_alpha(sp.alpha)
             sh = pygame.transform.rotozoom(self.shadow(), a, s_)   # тень: дальше, когда карта поднята
