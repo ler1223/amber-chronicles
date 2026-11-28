@@ -451,6 +451,31 @@ def test_descent_font_settings_update_cached_titles_and_persist(tmp_path, monkey
     assert game.pause is None
 
 
+def test_all_card_text_keywords_and_tags_have_glossary_entries():
+    from deck import cardface as CF
+    run = M.Run(seed=1)
+    missing = []
+    for cid, d in run.defs.items():
+        if d.get("token"):
+            continue
+        growth = d.get("growth") or [{}]
+        no_main = {"target": "none", "do": []}
+        texts = [M.phrase(d.get("main", no_main)), M.card_extras(d), M.phrase(d.get("alt", no_main))]
+        texts += [M.phrase(o.get("main", d.get("main", no_main))) for o in (growth[0].get("options") or [])]
+        for text in texts:
+            group, style = [], None
+            for word, st in CF._tokens(text) + [("", "end")]:
+                if st in ("k", "l") and st == style:
+                    group.append(word)
+                    continue
+                if group and M.lookup(" ".join(group), "k") is None:
+                    missing.append((cid, " ".join(group)))
+                group, style = ([word], st) if st in ("k", "l") else ([], None)
+                if st == "g" and M.lookup(word, "g") is None:
+                    missing.append((cid, word))
+    assert not missing, missing[:20]
+
+
 def test_card_faces_differ_and_have_art():
     from deck import cardface as CF
     from tests.test_expedition_ui import SCREEN  # noqa: F401  (окно для convert_alpha)

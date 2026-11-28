@@ -101,8 +101,8 @@ def full_card_text(card, lit=()):
     from . import model as M
     d = card.d
     preview = card.preview or {}
-    main = M.phrase(d["main"], d.get("exhaust"), lit, preview=preview.get("main"))
-    extra = M.card_extras(d, lit)
+    main = M.phrase(d["main"], d.get("exhaust"), lit, preview=preview.get("main"), tags=card.tags)
+    extra = M.card_extras(d, lit, card.tags)
     alt = ""
     if d["alt"].get("target") != "none":
         alt = "*Простое*: " + M.phrase(d["alt"], preview=preview.get("alt"))
@@ -113,7 +113,7 @@ def full_card_text(card, lit=()):
         p = p.strip()
         if p and p != "—":
             parts.append(p if p.endswith((".", "!", "?", "…", ":")) else p + ".")
-    return " ".join(parts)
+    return "\n".join(parts)
 
 
 class Inspector:
@@ -1814,6 +1814,8 @@ class BattleScreen:
         if b.garden is not None:                          # фейные кольца эльфа — мягкая зелёная зона
             for ring in b.garden.rings:
                 h.zone(list(ring["cells"]), (130, 225, 150), int(22 + 18 * pulse), 140, 1.2, glow=False)
+            for wind in b.garden.winds:                    # ветреная зона: выстрелы вполсилы
+                h.zone(list(wind["cells"]), (165, 215, 255), int(24 + 16 * pulse), 130, 1.4, glow=False)
             if not self.ui_hidden:
                 plant = next((u for rect, u in self.garden_rows if u.alive and rect.collidepoint(self.mouse)), None)
                 if plant is not None:
@@ -2554,39 +2556,41 @@ class BattleScreen:
             return "Ходов больше нет — Space: конец хода"
         return None
 
-    def draw_attachment_tabs(self, surf):
-        """Прививка в руке: за картой-хозяином виден только ярлык с её названием."""
+    def draw_attachment_label(self, surf):
+        """Названия прививок под курсором. Сами прививки рисуются на лице карты."""
         garden = getattr(self.b, "garden", None)
-        if garden is None:
+        uid = self.hv.hover
+        grafts = garden.attachments.get(uid) if garden else None
+        sp = self.hv.sprites.get(uid)
+        if not grafts or sp is None:
             return
-        for card in self.b.hand:
-            att = garden.attachments.get(card.uid)
-            sp = self.hv.sprites.get(card.uid)
-            if att is None or sp is None:
-                continue
-            r = self.hv.rect_of(sp)
-            name = att["card"].name
-            w = max(110, int(r.w * 0.74))
-            x = max(6, min(r.centerx - w // 2, self.W - w - 6))
-            tab = pygame.Rect(x, r.top - 24, w, 26)
-            pygame.draw.rect(surf, (10, 7, 5), tab.move(2, 3), border_radius=7)
-            pygame.draw.rect(surf, (34, 28, 18), tab, border_radius=7)
-            pygame.draw.rect(surf, self.skin.p["accent"], tab.inflate(-4, -4), 1, border_radius=5)
-            T.text(surf, name, (tab.centerx, tab.centery - 1), 12, self.skin.p["title"], True, center=True)
+        r = self.hv.rect_of(sp)
+        label = " · ".join(att["card"].name for att in grafts)
+        w = T.font(13, True).size(label)[0] + 20
+        x = max(6, min(r.centerx - w // 2, self.W - w - 6))
+        tab = pygame.Rect(x, max(6, r.top - 29), w, 25)
+        pygame.draw.rect(surf, (34, 28, 18), tab, border_radius=7)
+        pygame.draw.rect(surf, self.skin.p["accent"], tab, 1, border_radius=7)
+        T.text(surf, label, tab.center, 13, self.skin.p["title"], True, center=True)
 
     def draw_attachment_reveal(self, surf):
-        """Короткий показ прививки в момент, когда сработала карта-хозяин."""
+        """Короткий показ прививки справа — не перекрывает поле и центр."""
         if not self.attach_show:
             return
-        card, host, left = self.attach_show
-        w = 150
+        card = self.attach_show[0]
+        w = 140
         h = round(w * CF.FH / CF.FW)
-        r = pygame.Rect(self.W // 2 - w // 2, 118, w, h)
+        x = self.W - 24 - w
+        if self.chain_show is not None:                       # цепочка занимает правый край — встаём левее
+            x -= 175 + 30
+        r = pygame.Rect(x, 205, w, h)
+        if r.bottom > self.hand_area.y - 8:
+            r.y = max(176, self.hand_area.y - 8 - h)
         T.frame(surf, r.inflate(18, 28), 245, accent=self.skin.p["accent"])
         CF.blit_card(surf, r, card, hot=True)
-        T.text(surf, f"Прививка на «{host}»", (r.centerx, r.y - 20), 14, self.skin.p["title"],
+        T.text(surf, "Прививка", (r.centerx, r.y - 20), 12, self.skin.p["title"],
                True, center=True, shadow=True)
-        T.text(surf, "сработала", (r.centerx, r.bottom + 10), 12, self.skin.p["dim"], center=True,
+        T.text(surf, "сработала", (r.centerx, r.bottom + 10), 11, self.skin.p["dim"], center=True,
                shadow=True)
 
     def draw_hand(self, surf):
@@ -2612,7 +2616,7 @@ class BattleScreen:
         self.deck_pile_rect = self.pile(surf, (60, self.H - 34), len(b.draw_pile), "колода")
         self.discard_pile_rect = self.pile(surf, (self.W - 240, self.H - 40), len(b.discard),
                                            "сброс", side=-1)
-        self.draw_attachment_tabs(surf)
+        self.draw_attachment_label(surf)
         self.hv.draw(surf, self.state_of)
         self.draw_attachment_reveal(surf)
         if self.sel and self.sel[0].d[self.sel[1]]["target"] in M.HAND_TARGETS:
@@ -2649,7 +2653,7 @@ class BattleScreen:
         T.text(surf, text, r.center, 15, T.TEXT, True, center=True)
 
     def draw_chain_show(self, surf):
-        """Крупный показ карты, которую только что сыграла Цепочка: игрок должен увидеть, кто играет."""
+        """Показ карты, которую только что сыграла Цепочка: справа, не перекрывая центр."""
         c = self.chain_show
         if c is None:
             return
@@ -2658,11 +2662,12 @@ class BattleScreen:
         k = min(1.0, t / 0.12, max(0.0, (dur - t) / 0.18))
         if k <= 0.01:
             return
-        dim(surf, int(110 * k))
-        w = round((208 + 8 * min(1.0, t / 0.16)) * (0.96 + 0.04 * k))
+        w = round((175 + 6 * min(1.0, t / 0.16)) * (0.96 + 0.04 * k))
         h = round(w * CF.FH / CF.FW)
         cr = pygame.Rect(0, 0, w, h)
-        cr.center = (self.W // 2, self.H // 2 - 52)
+        cr.topright = (self.W - 24, 205)
+        if cr.bottom > self.hand_area.y - 8:
+            cr.y = max(176, self.hand_area.y - 8 - h)
         pr = pygame.Rect(cr.x - 18, cr.y - 34, cr.w + 36, cr.h + 70)
         T.frame(surf, pr, 238, accent=(130, 255, 165), fill=(18, 14, 11))
         T.text(surf, "ЦЕПОЧКА", (cr.centerx, pr.y + 8), 20, (130, 255, 170), True,

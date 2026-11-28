@@ -146,7 +146,7 @@ def draw_garden(surf, sk, garden, x, bottom, mouse, hovered_cell):
         notes.append(f"Ещё {len(plants) - len(shown)} на поле")
     beasts = sum(u.alive for u in garden.beasts.values())
     active = ([f"Звери {beasts}"] if beasts else []) + (
-        [f"Прививки {len(garden.attachments)}"] if garden.attachments else [])
+        [f"Прививки {sum(map(len, garden.attachments.values()))}"] if garden.attachments else [])
     if active:
         notes.append(" · ".join(active))
     height = 95 + 23 * len(shown) + 15 * len(notes)

@@ -9,6 +9,7 @@
 Без наклона лицо кэшируется целиком; с наклоном собирается из готовых слоёв (дёшево).
 """
 import json
+import math
 import os
 
 import pygame
@@ -67,6 +68,118 @@ def icon(name, size):
             k = size / max(w, h)
             _img[key] = pygame.transform.smoothscale(src, (max(1, round(w * k)), max(1, round(h * k))))
     return _img[key]
+
+
+def tag_color(tag):
+    if tag == "Фея":
+        return (170, 235, 180)
+    if tag in ("Чары",):
+        return (175, 180, 200)
+    if tag in M.TAG_ARCHETYPE or tag in ("Растение", "Зверь"):
+        return (255, 214, 120)
+    if tag in M.TAG_PROPERTY:
+        return (130, 190, 255)
+    return (130, 190, 255)
+
+
+def tag_icon(tag, size):
+    """Значок тега: готовый из assets, иначе простая векторная эмблема."""
+    got = icon(tag, size)
+    if got is not None:
+        return got
+    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    c = size / 2
+    r = size * 0.38
+    col = tag_color(tag)
+    if tag == "Связь":
+        pygame.draw.circle(surf, col, (int(c - r * 0.38), int(c)), max(1, int(r * 0.52)), 2)
+        pygame.draw.circle(surf, col, (int(c + r * 0.38), int(c)), max(1, int(r * 0.52)), 2)
+    elif tag == "Комбо":
+        pygame.draw.lines(surf, col, False, [(c - r, c), (c - r * 0.2, c + r * 0.6), (c + r * 0.6, c - r * 0.6)], 2)
+        pygame.draw.lines(surf, col, False, [(c - r * 0.6, c + r * 0.2), (c + r * 0.2, c + r * 0.8), (c + r, c - r * 0.4)], 2)
+    elif tag == "Область":
+        for k in (0.35, 0.65, 0.95):
+            pygame.draw.circle(surf, col, (int(c), int(c)), max(1, int(r * k)), 2)
+    elif tag == "Чары":
+        pts = []
+        for i in range(8):
+            a = -math.pi / 2 + i * math.pi / 4
+            rr = r if i % 2 == 0 else max(1, r * 0.38)
+            pts.append((c + math.cos(a) * rr, c + math.sin(a) * rr))
+        pygame.draw.polygon(surf, col, pts)
+    elif tag == "Фея":
+        pygame.draw.ellipse(surf, col, (c - r * 1.1, c - r * 0.55, r * 0.8, r * 0.6), 1)
+        pygame.draw.ellipse(surf, col, (c + r * 0.3, c - r * 0.55, r * 0.8, r * 0.6), 1)
+        pygame.draw.circle(surf, col, (int(c), int(c)), max(1, int(r * 0.38)))
+    elif tag == "Растение":
+        pts = [(c, c - r), (c + r * 0.55, c - r * 0.1), (c + r * 0.3, c + r * 0.7),
+               (c, c + r), (c - r * 0.3, c + r * 0.7), (c - r * 0.55, c - r * 0.1)]
+        pygame.draw.polygon(surf, col, pts)
+        pygame.draw.line(surf, (20, 30, 18), (c, c - r * 0.7), (c, c + r * 0.8), 1)
+    elif tag == "Зверь":
+        pygame.draw.circle(surf, col, (int(c), int(c + r * 0.25)), max(1, int(r * 0.45)))
+        for dx, dy in ((-0.55, -0.35), (-0.2, -0.7), (0.2, -0.7), (0.55, -0.35)):
+            pygame.draw.circle(surf, col, (int(c + r * dx), int(c + r * dy)), max(1, int(r * 0.18)))
+    elif tag == "Прививка":
+        pygame.draw.line(surf, col, (c, c + r), (c, c - r * 0.2), 2)
+        pygame.draw.polygon(surf, col, [(c, c - r * 0.1), (c + r * 0.7, c - r * 0.7), (c + r * 0.3, c + r * 0.2)])
+        pygame.draw.polygon(surf, col, [(c, c - r * 0.1), (c - r * 0.7, c - r * 0.7), (c - r * 0.3, c + r * 0.2)])
+    elif tag == "Тишина":
+        pygame.draw.circle(surf, col, (int(c), int(c)), max(1, int(r * 0.8)), 2)
+        pygame.draw.circle(surf, (0, 0, 0, 0), (int(c + r * 0.35), int(c - r * 0.3)), max(1, int(r * 0.72)))
+    elif tag == "Сборка":
+        for dx, dy in ((-0.45, -0.25), (0.05, -0.5), (0.35, 0.15)):
+            pygame.draw.rect(surf, col, (c + r * dx, c + r * dy, r * 0.55, r * 0.55), 2)
+    elif tag == "Сохранение":
+        pygame.draw.rect(surf, col, (c - r * 0.55, c - r * 0.7, r * 1.1, r * 1.4), 2, border_radius=2)
+        pygame.draw.line(surf, col, (c - r * 0.3, c), (c + r * 0.35, c), 2)
+        pygame.draw.lines(surf, col, False, [(c + r * 0.05, c - r * 0.3), (c + r * 0.35, c), (c + r * 0.05, c + r * 0.3)], 2)
+    elif tag == "Изгнание":
+        pygame.draw.polygon(surf, col, [(c, c - r), (c + r * 0.65, c + r * 0.7), (c, c + r * 0.25), (c - r * 0.65, c + r * 0.7)], 2)
+    elif tag == "Сила":
+        pygame.draw.line(surf, col, (c, c + r), (c, c - r), 2)
+        pygame.draw.lines(surf, col, False, [(c - r * 0.5, c - r * 0.2), (c, c - r), (c + r * 0.5, c - r * 0.2)], 2)
+    elif tag == "Поле":
+        pygame.draw.circle(surf, col, (int(c), int(c)), max(1, int(r * 0.85)), 2)
+        pygame.draw.circle(surf, col, (int(c), int(c)), max(1, int(r * 0.2)))
+    elif tag == "Создание":
+        star(surf, (c, c), r * 0.8, col)
+    elif tag == "Наведение":
+        pygame.draw.circle(surf, col, (int(c), int(c)), max(1, int(r * 0.7)), 2)
+        pygame.draw.line(surf, col, (c - r, c), (c + r, c), 1)
+        pygame.draw.line(surf, col, (c, c - r), (c, c + r), 1)
+    elif tag == "Инициация":
+        pygame.draw.polygon(surf, col, [(c - r * 0.2, c - r), (c + r * 0.5, c - r * 0.1), (c + r * 0.05, c - r * 0.1),
+                                        (c + r * 0.2, c + r), (c - r * 0.55, c + r * 0.05), (c - r * 0.1, c + r * 0.05)])
+    elif tag == "Мимолётная":
+        pygame.draw.polygon(surf, col, [(c - r * 0.6, c - r * 0.8), (c + r * 0.6, c - r * 0.8),
+                                        (c - r * 0.35, c), (c + r * 0.6, c + r * 0.8), (c - r * 0.6, c + r * 0.8),
+                                        (c + r * 0.35, c)], 2)
+    elif tag == "Дробление":
+        pygame.draw.rect(surf, col, (c - r * 0.7, c - r * 0.8, r * 1.4, r * 1.6), 2, border_radius=2)
+        pygame.draw.lines(surf, col, False, [(c, c - r * 0.8), (c - r * 0.2, c), (c + r * 0.3, c + r * 0.2), (c, c + r * 0.8)], 2)
+    elif tag == "Финал":
+        pygame.draw.line(surf, col, (c - r * 0.5, c - r * 0.9), (c - r * 0.5, c + r * 0.9), 2)
+        pygame.draw.polygon(surf, col, [(c - r * 0.5, c - r * 0.8), (c + r * 0.7, c - r * 0.5), (c - r * 0.5, c - r * 0.1)])
+    elif tag == "Благословение":
+        pygame.draw.circle(surf, col, (int(c), int(c)), max(1, int(r * 0.45)))
+        for i in range(8):
+            a = i * math.pi / 4
+            pygame.draw.line(surf, col, (c + math.cos(a) * r * 0.65, c + math.sin(a) * r * 0.65),
+                             (c + math.cos(a) * r, c + math.sin(a) * r), 1)
+    else:
+        pygame.draw.circle(surf, col, (int(c), int(c)), max(1, int(r * 0.45)))
+    return surf
+
+
+def star(surf, center, r, col):
+    c = center
+    pts = []
+    for i in range(8):
+        a = -math.pi / 2 + i * math.pi / 4
+        rr = r if i % 2 == 0 else max(1, r * 0.38)
+        pts.append((c[0] + math.cos(a) * rr, c[1] + math.sin(a) * rr))
+    pygame.draw.polygon(surf, col, pts)
 
 
 def kind(card):
@@ -207,12 +320,12 @@ def text_clipped(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     from .cardface import _MEASURE, rich
     d = card.d
     inner = pygame.Rect(meta()[kind(card)]["text"]).inflate(-44, -14)
-    extra = M.card_extras(d, lit)
+    extra = M.card_extras(d, lit, card.tags)
     preview = card.preview or {}
-    txt = (M.phrase(d["main"], d.get("exhaust"), lit, preview=preview.get("main")) +
-           (" " + extra if extra else "")).strip()
+    txt = "\n".join(p for p in (
+        M.phrase(d["main"], d.get("exhaust"), lit, preview=preview.get("main"), tags=card.tags), extra) if p).strip()
     size = 38
-    while size > 18 and _fits(rich, _MEASURE, txt, inner, size, 1.0) > inner.h:
+    while size > 14 and _fits(rich, _MEASURE, txt, inner, size, 1.0) > inner.h:
         size -= 1
     result = _fits(rich, _MEASURE, txt, inner, size, 1.0) > inner.h
     if not result and d["alt"].get("target") != "none":
@@ -273,7 +386,7 @@ def content_layer(card, main_ok, alt_ok, hot, heat, lit, S=1.0):
 
 
 def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit):
-    from .cardface import _levels, font, rich, title_font
+    from .cardface import _levels, cost_visible, font, rich, title_font
     boxes = []
     t = kind(card)
     m = meta()[t]
@@ -286,34 +399,79 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit):
     size = _text_fit(card.name, 40, int(ban.w * 0.7), max(12, ban.h - 8))
     _lab(s, title_font, size, card.name, (240, 222, 180), center=(ban.centerx, ban.centery + 2))
     _lab(s, title_font, size, card.name, INK, center=ban.center)
-    # теги — значки и слова на гравированной планке
-    tags = card.tags
-    if tags:
-        # 3–4 тега не должны вылезать за карту: сперва пробуем обычный размер, потом мельче.
-        avail = FW - 80
-        size = 21
-        while True:
-            icon_size = max(16, round(size * 1.43))
-            gap = max(9, round(size * 1.05))
-            f = font(size, True)
-            parts = [(icon(tg, icon_size), tg.upper(), f.size(tg.upper())) for tg in tags]
-            w = sum((p[0].get_width() + max(4, gap // 3) if p[0] else 0) + p[2][0] + gap
-                    for p in parts) - gap
-            if w <= avail or size <= 13:
-                break
-            size -= 1
-        x = FW // 2 - w // 2
-        y = m["tags_y"]
-        for (ic, word, (tw, th)), tg in zip(parts, tags):
-            if ic is not None:
-                s.blit(ic, (x, y - ic.get_height() // 2))
-                x += ic.get_width() + max(4, gap // 3)
-            _lab(s, lambda z: font(z, True), size, word, TAG_TEXT, topleft=(x, y - th // 2), shadow=(0, 0, 0))
-            boxes.append((pygame.Rect(x, y - th // 2, tw, th), tg, "g"))
-            x += tw + gap
+    # теги: гербы школ/типов, до двух крупных тегов, правила — отдельно
+    tags = [t for t in card.tags if t]
+    crest, chips, hidden, rules = M.tag_roles(tags)
+    ex = M.exhaust_limit(M.card_rules(d))
+    rule_items = []
+    if "Неактивируемая" in rules:
+        rule_items.append(("status", "Неактивируемая"))
+    if ex and ex > 1:
+        rule_items.append(("rule", f"{ex}×"))
+    if crest or chips or hidden or rule_items:
+        labels = getattr(s, "S", 1.0) >= 0.45
+        f = font(20, True) if labels else None
+        chip_h = 30
+
+        def chip_w(tag):
+            return 28 + f.size(tag.upper())[0] + 22 if labels else 36
+
+        def total_w(with_labels):
+            parts = [30] * len(crest) + [36 if not with_labels else 0 for _ in chips]
+            if with_labels:
+                parts += [28 + f.size(t.upper())[0] + 22 for t in chips]
+            if hidden:
+                parts.append(36)
+            parts += [36] * len(rule_items)
+            return sum(parts) + 8 * max(0, len(parts) - 1)
+
+        if labels and total_w(True) > FW - 46:
+            labels = False
+            f = None
+        total = total_w(labels)
+        x = FW // 2 - total // 2
+        y = m["tags_y"] - chip_h // 2
+        for tag in crest:
+            r = pygame.Rect(x, y, 30, chip_h)
+            pygame.draw.rect(s, (24, 21, 18), r, border_radius=7)
+            s.blit(tag_icon(tag, 18), (x + 6, y + 6))
+            boxes.append((r, tag, "g"))
+            x += 30 + 8
+        for tag in chips:
+            w = chip_w(tag)
+            r = pygame.Rect(x, y, w, chip_h)
+            col = tag_color(tag)
+            pygame.draw.rect(s, (28, 24, 26), r, border_radius=7)
+            pygame.draw.rect(s, col, r, 2, border_radius=7)
+            pygame.draw.rect(s, col, (r.x + 1, r.y + 4, 3, r.h - 8), border_radius=2)
+            if labels:
+                s.blit(tag_icon(tag, 18), (r.x + 8, r.centery - 9))
+                _lab(s, lambda z: font(z, True), 20, tag.upper(), (246, 249, 255),
+                     topleft=(r.x + 30, r.centery - 11), shadow=(0, 0, 0))
+            else:
+                s.blit(tag_icon(tag, 22), (r.centerx - 11, r.centery - 11))
+            boxes.append((r, tag, "g"))
+            x += w + 8
+        if hidden:
+            r = pygame.Rect(x, y, 36, chip_h)
+            pygame.draw.rect(s, (24, 21, 18), r, border_radius=7)
+            _lab(s, lambda z: font(z, True), 14, f"+{len(hidden)}", (170, 165, 175),
+                 center=r.center)
+            x += 44
+        for rtype, label in rule_items:
+            r = pygame.Rect(x, y, 36, chip_h)
+            pygame.draw.rect(s, (32, 25, 38), r, border_radius=7)
+            pygame.draw.rect(s, (205, 155, 255), r, 2, border_radius=7)
+            if rtype == "status":
+                s.blit(tag_icon("Неактивируемая", 20), (r.centerx - 10, r.centery - 10))
+                boxes.append((r, "Неактивируемая", "k"))
+            else:
+                _lab(s, lambda z: font(z, True), 15, label, (225, 190, 255), center=r.center)
+                boxes.append((r, "Изгнание 2", "k"))
+            x += 44
     # основной текст
     react = bool(d.get("react"))
-    extra = M.card_extras(d, lit)
+    extra = M.card_extras(d, lit, card.tags)
     inner = text.inflate(-44, -14)                               # с запасом от рамки плашки
     if card.levels:
         bottom = inner.bottom - (30 if extra else 0)
@@ -321,11 +479,12 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit):
         if extra:
             rich(s, extra, pygame.Rect(inner.x, bottom, inner.w, 30), 21, (220, 210, 190), boxes=boxes)
     else:
-        txt = (M.phrase(d["main"], d.get("exhaust"), lit, preview=(card.preview or {}).get("main")) +
-               (" " + extra if extra else "")).strip()
+        txt = "\n".join(p for p in (
+            M.phrase(d["main"], d.get("exhaust"), lit, preview=(card.preview or {}).get("main"), tags=card.tags),
+            extra) if p).strip()
         size = 38
         from .cardface import _MEASURE
-        while size > 18 and _fits(rich, _MEASURE, txt, inner, size, sc) > inner.h:
+        while size > 14 and _fits(rich, _MEASURE, txt, inner, size, sc) > inner.h:
             size -= 1
         rich(s, txt, inner, size, (236, 228, 212), dim=not main_ok and not react, boxes=boxes, clip=True)
     # простое — вверх ногами
@@ -345,7 +504,7 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit):
         ar = pygame.Rect(12, 18, alt.w - 24, alt.h - 20)
         size = 28
         from .cardface import _MEASURE
-        while size > 16 and _fits(rich, _MEASURE, txt, ar, size, sc) > ar.h:
+        while size > 14 and _fits(rich, _MEASURE, txt, ar, size, sc) > ar.h:
             size -= 1
         rich(strip, txt, ar, size, ALT_TEXT, dim=not alt_ok, boxes=alt_boxes, clip=True)
     if canvas:
@@ -354,19 +513,20 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit):
         s.blit(pygame.transform.rotate(strip, 180), alt.topleft)
     for r, w, st in alt_boxes:                                     # места слов — тоже перевёрнуты
         boxes.append((pygame.Rect(alt.x + alt.w - r.right, alt.y + alt.h - r.bottom, r.w, r.h), w, st))
-    # цена — в гнезде
+    # цена — в гнезде; у неактивируемых карт кристалла и цифры нет
     cx, cy, rr = m["socket"]
-    ic = icon("react" if react else "heat" if card.uses_heat else "energy", int(rr * 2.1))
-    if ic is not None:
-        if not main_ok and not react:
-            ic = ic.copy()
-            ic.fill((120, 120, 120, 255), special_flags=pygame.BLEND_RGBA_MULT)
-        s.blit(ic, ic.get_rect(center=(cx, cy)))
-    if not react:
-        # Цена: белая цифра с толстым тёмным контуром — читается и на светлом, и на тёмном гнезде.
-        _lab(s, lambda z: font(z, True), 50, str(card.cost_label), (255, 255, 255) if main_ok else (215, 205, 190),
-             center=(cx, cy + 2), shadow=(8, 5, 3),
-             offs=((-3, 0), (3, 0), (0, -3), (0, 3), (-2, -2), (2, -2), (-2, 2), (2, 2)))
+    if cost_visible(card):
+        ic = icon("react" if react else "heat" if card.uses_heat else "energy", int(rr * 2.1))
+        if ic is not None:
+            if not main_ok and not react:
+                ic = ic.copy()
+                ic.fill((120, 120, 120, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            s.blit(ic, ic.get_rect(center=(cx, cy)))
+        if not react:
+            # Цена: белая цифра с толстым тёмным контуром — читается и на светлом, и на тёмном гнезде.
+            _lab(s, lambda z: font(z, True), 50, str(card.cost_label), (255, 255, 255) if main_ok else (215, 205, 190),
+                 center=(cx, cy + 2), shadow=(8, 5, 3),
+                 offs=((-3, 0), (3, 0), (0, -3), (0, 3), (-2, -2), (2, -2), (-2, 2), (2, 2)))
     if d["main"].get("seal") and "seal" not in lit:                        # Печать: закрыта
         ch = icon("seal", 40)
         if ch is not None:
