@@ -2171,10 +2171,11 @@ class BattleScreen:
         b = self.b
         last = getattr(self.game.run, "last_floor", False)
         tag = ("босс главы" if last else "страж лестницы") if b.fight.get("boss") else             "элита" if b.fight.get("elite") else "бой"
+        seal = f" · {b.seals[0].edef.get('seal_name', 'печать')}" if getattr(b, "seals", None) else ""
         k = min(1.0, self.intro_t / 0.4)
         col = tuple(int(c * k) for c in sk.p["title"])
         sk.text(surf, b.fight["name"], (self.W // 2, self.H // 2 - 18), 40, col, center=True, title=True)
-        sk.text(surf, f"Этаж {self.game.run.depth} · {tag}", (self.W // 2, self.H // 2 + 26), 17,
+        sk.text(surf, f"Этаж {self.game.run.depth} · {tag}{seal}", (self.W // 2, self.H // 2 + 26), 17,
                 tuple(int(c * k) for c in sk.p["dim"]), center=True)
         for i in range(3):                                 # три огонька — идёт
             a = 0.5 + 0.5 * math.sin(self.intro_t * 5 - i * 0.9)
@@ -2350,7 +2351,8 @@ class BattleScreen:
         last = getattr(self.game.run, "last_floor", False)
         tag = (" · босс главы" if last else " · страж лестницы") if b.fight.get("boss") else \
             " · элита" if b.fight.get("elite") else ""
-        title = f"{b.fight['name']}{tag}"
+        seal = f" · {b.seals[0].edef.get('seal_name', 'печать')}" if getattr(b, "seals", None) else ""
+        title = f"{b.fight['name']}{tag}{seal}"
         w = max(sk.size(title, 21, True)[0], 200) + 36
         r = pygame.Rect(12, 10, w, 68 if b.garden is not None else 60)
         sk.panel(surf, r, 228, accent=True)
@@ -2876,6 +2878,8 @@ class BattleScreen:
             lines.append((f"{it['name']} — {expl}", INTENT_COL.get(it.get("kind"), sk.p["text"]), False))
         if d.get("about"):
             lines.append((d["about"], sk.p["dim"], False))
+        if d.get("seal_about"):
+            lines.append((d["seal_about"], (245, 200, 110), False))
         self.tip_box(surf, lines, self.mouse)
 
     def draw_help(self, surf):

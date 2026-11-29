@@ -14,6 +14,7 @@ from sim.grid import DIRS8, cheb, sign
 from sim.unit import Unit
 
 from . import model as M
+from . import seals
 from .model import BALLISTA_CHARGES, BALLISTA_HP
 from .idols import IdolCast, Idols
 from .fae import FaeGarden
@@ -130,6 +131,7 @@ class Battle:
         self.lead_discounts = set()
         self.result = None
         self.log = []
+        self.seals = seals.owners(self)                    # элиты с печатью (правило боя, а не проценты HP)
         self.collide_k = 1
         self.played = 0                                   # основных розыгрышей за ход (синергии)
         self.turn_tags = []                               # теги сыгранных основным за ход — по порядку
@@ -170,6 +172,10 @@ class Battle:
         self.walk_max = PRIEST_WALK if self.idols else 0
         self.walk_left = 0
         self.battle_start_mods()
+        for u in self.seals:                                  # печать видна в журнале с первого хода
+            name = u.edef.get("seal_name") or "Печать элиты"
+            about = u.edef.get("seal_about") or ""
+            self.say(f"{name}: {about}" if about else name, (245, 200, 110))
         self.draw_pile.sort(key=lambda card: "initiation" in M.card_rules(card.d))
         self.run_relics.prepare_pile()
         self.start_player_turn_now()
@@ -985,6 +991,7 @@ class Battle:
         u.hp = 0
         u.alive = False
         self.c.emit("death", unit=u, expire=False, rises=False)
+        seals.on_enemy_death(self, u)
         if u is self.hero:
             self.result = "defeat"
             self.say(f"{self.hero.name} пал(а)", (255, 120, 100))
