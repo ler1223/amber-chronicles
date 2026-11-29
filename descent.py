@@ -3,6 +3,7 @@
 python descent.py               — играть: Наёмник спускается по этажам подземелья (карта этажа, бои, костёр, торговец)
 python descent.py --seed 5      — те же раздачи
 python descent.py --window      — в окне (по умолчанию — во весь экран; F11 / Alt+Enter — переключить)
+python descent.py --sandbox     — полигон: выбрать героя, колоду и противников для тестового боя
 python descent.py --screenshot out.png [--seconds 2]  — без окна: кадр боя
 
 Бой: тяните карту на цель — ЛКМ основное применение (за энергию), ПКМ простое (бесплатно: шаг, слабый удар, малая
@@ -18,6 +19,7 @@ parser.add_argument("--seed", type=int, default=None)
 parser.add_argument("--screenshot")
 parser.add_argument("--seconds", type=float, default=2.0)
 parser.add_argument("--window", action="store_true")
+parser.add_argument("--sandbox", action="store_true", help="полигон: выбрать героя, колоду и противников")
 args = parser.parse_args()
 if args.screenshot:
     os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -48,6 +50,8 @@ def main():
     from deck.game import DescentGame
     from deck import save as SV
     game = DescentGame(seed=args.seed, save_path=None if args.screenshot else SV.PATH)   # забег сохраняется сам
+    if args.sandbox:
+        game.open_sandbox()
     clock = pygame.time.Clock()
     t = 0.0
     while True:

@@ -4320,6 +4320,7 @@ class HeroSelect:
         self.cont = pygame.Rect(0, 0, 264, 42)
         self.sound_rect = pygame.Rect(0, 0, 211, 38)
         self.atlas_rect = pygame.Rect(0, 0, 193, 42)
+        self.sandbox_rect = pygame.Rect(0, 0, 193, 38)
         self.saved = game.has_save()
 
     def update(self, dt):
@@ -4331,6 +4332,9 @@ class HeroSelect:
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             if self.atlas_rect.collidepoint(ev.pos):
                 self.game.open_atlas()
+                return
+            if self.sandbox_rect.collidepoint(ev.pos):
+                self.game.open_sandbox()
                 return
             if self.sound_rect.collidepoint(ev.pos):
                 if getattr(self.game, "sound", None) is not None:
@@ -4358,6 +4362,8 @@ class HeroSelect:
                 self.game.open_pause()
             elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self.start()
+            elif ev.key == pygame.K_t:
+                self.game.open_sandbox()
             elif ev.key == pygame.K_c and self.saved:
                 self.game.continue_run()
             elif pygame.K_1 <= ev.key <= pygame.K_9 and ev.key - pygame.K_1 < len(self.order):
@@ -4373,11 +4379,13 @@ class HeroSelect:
         self.cont.midright = (sw - 28, sh - 39)
         self.sound_rect.topright = (sw - 28, 24)
         self.atlas_rect.midleft = (28, sh - 39)
+        self.sandbox_rect.midleft = (28, 24)
         backdrop(surf, 139, full=True)
         title = pygame.Rect(sw // 2 - 291, 15, 582, 53)
         HM.banner(surf, title, "Кто спустится в подземелье?", neutral, 29)
         HM.button(surf, self.sound_rect, f"Звук: {audio.volume_text()} · F10", self.mouse, neutral)
         HM.button(surf, self.atlas_rect, "Атлас · F2", self.mouse, neutral)
+        HM.button(surf, self.sandbox_rect, "Тестовый бой · T", self.mouse, neutral)
         self.hits = []
         n = len(self.order)
         gap = 16
