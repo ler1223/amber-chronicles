@@ -46,7 +46,9 @@ def test_cards_have_main_and_free_alt_and_insights():
             continue
         assert len(d["growth"]) == 1 and len(d["growth"][0]["options"]) == 5, cid   # прозрение: 5 вариантов
         for v in d["growth"][0]["options"]:
-            assert "cost" not in v, cid                                        # прокачка не удешевляет
+            # цена может расти; удешевление допустимо только с платой жизнью (Кровавый шип)
+            assert "cost" not in v or v["cost"] >= d["cost"] or any(
+                o.get("op") == "lose_hp" for o in v.get("main", {}).get("do", ())), cid
             for L1, L2 in zip(d.get("levels", []), v.get("levels", [])):
                 assert L1["heat"] == L2["heat"], cid
     s = M.Card("strike", run.defs)

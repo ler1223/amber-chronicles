@@ -65,6 +65,34 @@ def test_atlas_renders_thumbnails_incrementally_and_reuses_them(monkeypatch):
     assert len(rendered) == len(set(rendered)) == 2
 
 
+def test_atlas_shows_all_card_insights_and_opens_each():
+    g = DescentGame(seed=2, gd=ED)
+    g.open_atlas()
+    atlas = g.scene
+    g.draw(SCREEN)
+    rect, card = next((r, c) for r, c in atlas.card_rects if c.growth_next() is not None)
+    g.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+    assert atlas.reading is not None and atlas.reading.card is card
+    g.draw(SCREEN)
+
+    btn = atlas.insight_button()
+    assert btn is not None and atlas.insight_btn.colliderect(btn)
+    g.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=btn.center))
+    assert atlas.insight_open
+    assert len(atlas.insight_variants) == len(card.base["growth"][0]["options"])
+
+    g.draw(SCREEN)
+    r, insight = atlas.insight_rects[0]
+    g.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=r.center))
+    assert atlas.insight_preview and atlas.reading is not None
+    assert atlas.reading.card is insight and insight.picks == [0]
+
+    g.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))   # просмотр -> все прозрения
+    assert atlas.reading is None and atlas.insight_open
+    g.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))   # все прозрения -> карта
+    assert not atlas.insight_open and atlas.reading is not None and atlas.reading.card is card
+
+
 def test_elf_theme_is_selectable_from_hero_card(monkeypatch):
     from ui import settings
 

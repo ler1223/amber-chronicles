@@ -355,6 +355,9 @@ class Combat:
     def emit(self, _event, **kw):
         kw["t"] = _event
         self.events.append(kw)
+        hook = getattr(self, "heal_hook", None)
+        if _event == "heal" and hook is not None:
+            hook(kw.get("amount", 0), kw.get("unit"))
 
     def log(self, text, color=(200, 200, 200)):
         self.emit("log", text=text, color=color)

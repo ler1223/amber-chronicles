@@ -704,7 +704,7 @@ class BattleScreen:
         self.merge_deferred = []            # ввод, отложенный до конца сборки
         self.attach_show = None            # (карта-прививка, имя хоста, сколько секунд показывать)
         self.intro_t = 0.0                 # заставка до готовой земли
-        self._warm_assets = None
+        self._intro_frames = 0
         self.shown_t = None                # когда бой проявился
         self.help_open = False             # справка по управлению (? / H / F1)
         self.bag = Bag()                   # сумка предметов (I или клик по значкам)
@@ -712,11 +712,6 @@ class BattleScreen:
         self.ui_hidden = bool(settings.SETTINGS.get("descent_hide_ui", False))   # Tab: только карты, энергия, намерения
         self.log_open = False              # журнал в панели героя (L)
         self._state_tips = []
-        self._state_key = None             # снимок боевого состояния для кэшей отрисовки
-        self._state_ver = 0
-        self._state_cache = {}
-        self._hint_cache = {}
-        self._preview_key = None
 
     def _light_props(self):
         """Декор вокруг доски без старой пиксельной карты земли (её здесь не рисуют — земля своя, deck/terrain):
@@ -1804,6 +1799,12 @@ class BattleScreen:
         self.life.collect(h)                              # тени облаков и птиц, круги на воде
         if b.idols is not None:
             self.collect_idols(h, pulse)
+        seen = set()
+        for f in b.foes():                                     # Связанные нити эльфа
+            mate = getattr(f, "soul_link_to", None)
+            if f.ds.get("soul_link") and mate is not None and mate.alive and (mate.id, f.id) not in seen:
+                seen.add((f.id, mate.id))
+                h.line(self.feet(f), self.feet(mate), (210, 180, 240), 220, 2, dash=0.14)
         SURF = {"poison": (120, 220, 80), "fire": (255, 130, 50), "oil": (150, 110, 50), "fog": (190, 200, 210),
                 "briar": (110, 160, 70), "cracks": (210, 170, 120)}
         for pos, cell in self.combat.grid.cells.items():  # покрытия поля (docs/descent_field.md)
@@ -1827,6 +1828,8 @@ class BattleScreen:
                 h.zone(list(ring["cells"]), (130, 225, 150), int(22 + 18 * pulse), 140, 1.2, glow=False)
             for wind in b.garden.winds:                    # ветреная зона: выстрелы вполсилы
                 h.zone(list(wind["cells"]), (165, 215, 255), int(24 + 16 * pulse), 130, 1.4, glow=False)
+            for cloud in b.garden.clouds:                  # пыльцевое облако: слабость и феи
+                h.zone(list(cloud["cells"]), (225, 220, 120), int(18 + 14 * pulse), 120, 1.4, glow=False)
             if not self.ui_hidden:
                 plant = next((u for rect, u in self.garden_rows if u.alive and rect.collidepoint(self.mouse)), None)
                 if plant is not None:
@@ -1891,13 +1894,8 @@ class BattleScreen:
             u = card.d[mode]
             if u["target"] in M.HAND_TARGETS:
                 return
-            hint_key = (card.uid, mode, card.uses, card.tier, card.lvl, tuple(card.picks), self._state_ver)
-            hint = self._hint_cache.get(hint_key)
-            if hint is None:
-                hint = (b.range_cells(card, mode), b.targets(card, mode),
-                        b.reach_spots(card, mode) if u["target"] == "reach" else {})
-                self._hint_cache[hint_key] = hint
-            range_cells, targets, reach_spots = hint
+            range_cells, targets = b.range_cells(card, mode), b.targets(card, mode)
+            reach_spots = b.reach_spots(card, mode) if u["target"] == "reach" else {}
             h.zone(range_cells, (255, 205, 120), 30, 170, 1.5, glow=False)   # дальность — всегда
             for t in targets:
                 h.cell(t.cell if hasattr(t, "cell") else t, (255, 230, 120), 50, 210, 0.1, 2)
@@ -1976,50 +1974,8 @@ class BattleScreen:
 
     # ---------- отрисовка ----------
 
-    @staticmethod
-    def _unit_stamp(u):
-        return (u.id, u.cell, u.alive, u.hp, u.shield,
-                tuple(sorted((k, repr(v)) for k, v in u.statuses.items())),
-                tuple(sorted((k, repr(v)) for k, v in u.buffs.items())))
-
-    def _battle_key(self):
-        """Дешёвый снимок всего, от чего зависят цели/цены/подсветка карт.
-
-        Считается один раз на кадр; при изменении сбрасывает кэши can_play/lit.
-        """
-        b = self.b
-        h = b.hero
-        return (b.turn, b.played, b.energy, getattr(b, "walked", 0),
-                h.hp, h.shield, tuple(h.cell), getattr(b, "result", None),
-                tuple(sorted((k, repr(v)) for k, v in h.ds.items())),
-                tuple(self._unit_stamp(u) for u in self.combat.units),
-                tuple((c.uid, c.uses, c.tier, c.lvl, c.ready, c.insight_misses,
-                       repr(c.alt_up), c.divine["id"] if c.divine else None,
-                       tuple(sorted(c.temporary_rules))) for c in b.hand),
-                tuple(sorted(getattr(b, "lead_discounts", ()))),
-                tuple(getattr(b, "turn_tags", ())),
-                tuple(id(p) for p in getattr(b, "powers", ())),
-                getattr(b, "pending_discard", 0), getattr(b, "_free_cast", False),
-                getattr(b, "stance", None), getattr(b, "mech", None),
-                getattr(b, "double_next", False), getattr(b, "double_attacks", 0),
-                len(getattr(self.game.run, "relics", ())), repr(getattr(b, "temper", None)))
-
-    def _sync_state(self):
-        key = self._battle_key()
-        if key != self._state_key:
-            self._state_key = key
-            self._state_ver += 1
-            self._state_cache.clear()
-            self._hint_cache.clear()
-            self._preview_key = None
-
     def refresh_damage_previews(self):
         """Обновить зелёные числа на картах в руке под текущие баффы героя."""
-        if self._state_key is None:
-            self._sync_state()
-        if self._preview_key == self._state_ver:
-            return
-        self._preview_key = self._state_ver
         for c in getattr(self.game.run, "deck", []):
             c.preview = None
             c.preview_cost = None
@@ -2030,38 +1986,31 @@ class BattleScreen:
 
     def draw(self, surf):
         self.relayout(*wide_layout(surf))
-        self._sync_state()
         self.refresh_damage_previews()
         v = self.view
-        canvas = G.is_canvas(surf)
-        if canvas:
+        if v._cpu_tex is None:
+            v._cpu_tex = make_textures()
+        self.hints.clear()
+        self.collect_hints(self.hints)
+        if G.is_canvas(surf):
             self._canvas_seen = True
             if self._S != surf.S:                          # окно сменило размер — лица карт под новый
                 self._S = surf.S
                 self.hv.cache.clear()
                 self.hv.zoom = max(1.4, 330 / (CW * surf.S))    # под мышью — не меньше ~330 пикселей в ширину
-                if self.shown_t is None:
-                    self._warm_assets = self.warm()
-            sync = getattr(self.game, "sync_ground", False)
-            ground = self.ground.surface(surf, self.combat, v.painter, self.life.decal_list(), wait=sync)
-            if ground is None and self.shown_t is None:
-                if self._warm_assets is None:
-                    self._warm_assets = self.warm()
-                deadline = perf_counter() + PREP_BUDGET
-                for _ in self._warm_assets:
-                    if perf_counter() >= deadline:
-                        break
+            v.painter.props(self.combat)                   # декор вокруг доски (и место травы) — по рельефу
+            # Заставка — один кадр, затем земля строится синхронно, пока видно название боя.
+            first = self._intro_frames == 0 and not getattr(self.game, "sync_ground", False)
+            self._intro_frames += 1
+            if not first and self.ground.img is None:
+                self.warm()                                # заодно — всё, что иначе грузилось бы посреди боя
+            ground = None if first else self.ground.surface(surf, self.combat, v.painter, self.life.decal_list(),
+                                                            wait=True)
             if ground is None:
                 self.draw_intro(surf)
                 return
             if self.shown_t is None:
                 self.shown_t = self.intro_t
-                self._warm_assets = None
-        if v._cpu_tex is None:
-            v._cpu_tex = make_textures()
-        self.hints.clear()
-        self.collect_hints(self.hints)
-        if canvas:
             surf.native.blit(ground, (0, 0))
             self.hints.draw(surf)
             surf.pixel = True                              # фигурки, трава, декор — прямо в родное разрешение,
@@ -2189,33 +2138,31 @@ class BattleScreen:
                 dim(surf, int(255 * (1 - k) ** 1.5))
 
     def warm(self):
-        """Подготовить ресурсы небольшими порциями, пока строится земля."""
+        """Во время заставки: лица карт колоды, картинки и значки интерфейса, шрифты, спрайты — заранее,
+        чтобы в бою ничего не грузилось с диска и не собиралось в первый раз (это и давало подлагивания)."""
         seen = set()
-        for c in self.b.hand + self.b.draw_pile:
-            if c.uid in seen:
+        for c in list(self.b.draw_pile) + list(self.b.hand) + list(getattr(self.game.run, "deck", [])):
+            if id(c) in seen:
                 continue
-            seen.add(c.uid)
-            self.card_face(c, self.state_of(c))
-            yield
-        self.view._cpu_tex = make_textures()
-        yield
-        yield from self.life.warm_plants()
+            seen.add(id(c))
+            for st in ((True, True, False, None, False), (False, True, False, None, False),
+                       (True, True, False, None, True)):
+                try:
+                    CF.face(c, *st, width=self.face_w())
+                except Exception:                          # лицо карты — не повод не начать бой
+                    break
         sk = self.skin
         for name in ("corner", "edge", "fill", "portrait", "orb", "button", "ribbon", "divider", "medallion",
                      "badge", "pip_on", "pip_off"):
             sk.art(name)
-            yield
         for key in list(self.INTENT_ICON.values()) + [s[1] for s in self.STATES] + ["s_shield"]:
             sk.icon(key, 24)
-            yield
         for size in (11, 12, 13, 14, 15, 16, 18):
             T.font(size)
             T.font(size, True)
-            yield
         for u in self.combat.units:
             for flip in (False, True):
                 self.view.sprite_of(u, flip)
-                yield
 
     def draw_intro(self, surf):
         """Заставка боя, пока строится земля: тьма, название боя, этаж."""
@@ -2583,17 +2530,9 @@ class BattleScreen:
 
     def state_of(self, c):
         b = self.b
-        if self._state_key is None:
-            self._sync_state()
-        key = (c.uid, c.uses, c.tier, c.lvl, tuple(c.picks), c.ready,
-               c.insight_misses, repr(c.alt_up), self._state_ver)
-        base = self._state_cache.get(key)
-        if base is None:
-            base = (b.can_play(c, "main"), b.can_play(c, "alt"),
-                    b.hero.ds["heat"] if c.levels else None, b.lit(c))
-            self._state_cache[key] = base
         sel_uid = self.sel[0].uid if self.sel else None
-        return (base[0], base[1], c.uid in (self.hv.hover, sel_uid), base[2], base[3])
+        return (b.can_play(c, "main"), b.can_play(c, "alt"), c.uid in (self.hv.hover, sel_uid),
+                b.hero.ds["heat"] if c.levels else None, b.lit(c))
 
 
     def hint_text(self):

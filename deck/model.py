@@ -107,6 +107,8 @@ def load():
 def _op_text(op):
     t = op["op"]
     n = op.get("n")
+    if t == "counter" and op.get("fae_spent_div"):
+        return f"контратака +1 за каждые {op['fae_spent_div']} сожжённые феи"
     if t in ("temper_card", "temper_spirit", "next_fire_damage", "card_damage_buff", "reduce_burn", "spirit_ignite") or (
             t == "pull" and op.get("burn_on_move")):
         return plain(_op_phrase(op)).rstrip(".")
@@ -131,9 +133,24 @@ def _op_text(op):
         "strength": lambda: f"+{n} мощи",
         "bleed": lambda: f"кровотечение {n}",
         "counter": lambda: f"контратака {n}",
+        "block_double": lambda: f"защита ×2 при {op.get('min', 8)}+, иначе {n} защиты",
+        "grow_random_plant": lambda: "случайное растение растёт на 1",
+        "grow_all_plants": lambda: f"все растения растут на {n or 1}",
+        "plant_buff": lambda: f"растение получает +{op.get('growth', 0)} роста, +{op.get('hp', 0)} HP и +{op.get('damage', 0)} урона",
+        "beast_buff": lambda: "звери усиливаются",
+        "pollen_cloud": lambda: f"пыльцевое облако на {n or 2} хода",
+        "weak_nearest": lambda: f"ближайшему врагу слабость {n}",
+        "sleep_weak": lambda: f"после сна слабость {n}",
+        "all_foes": lambda: "всем врагам: " + ", ".join(_op_text(o) for o in op["do"]),
+        "damage_rooted": lambda: f"{n} урона всем врагам под корнями",
+        "garden_aoe": lambda: f"{n} урона врагам рядом с растениями и зверями",
+        "soul_link": lambda: f"связать с ближайшим врагом на {n or 2} хода",
+        "kill_echo": lambda: f"если цель погибла: {n} урона ближайшему другому врагу",
         "copy_hand": lambda: "копия другой карты из руки до конца боя",
         "burn_card": lambda: f"изгнать {n} карт из руки",
         "strength_x2": lambda: "мощь ×2",
+        "next_block": lambda: "следующая карта защиты даёт вдвое больше" if n == 1 else
+                              f"следующие {n} карты защиты дают вдвое больше",
         "chain": lambda: f"молния {n} перескакивает",
         "body_slam": lambda: f"урон = ваша защита + {n}" if n else "урон = вашей защите",
         "collide_x2": lambda: "столкновения ×2 в этот ход",
@@ -157,7 +174,8 @@ def use_text(u):
         r = u.get("reach", 1)
         return f"подойти до {r} кл. к врагу: {ops}"
     if t == "cell_step":
-        return f"шаг {u.get('step', 1)}" + (f", {ops}" if ops else "")
+        return f"шаг {u.get('step', 1)}" + (f" (максимум {u['step_max']})" if u.get("step_max") else "") + \
+            (f", {ops}" if ops else "")
     if t == "cell_dash":
         return f"рывок по прямой до {u.get('dash', 1)}" + (f", {ops}" if ops else "")
     return ops or "—"
@@ -255,13 +273,86 @@ def _op_phrase(op, dmg=None):
         return op.get("text", "")
     if t == "plant":
         grow = op.get("grow_text")
-        return "Семя" + (f" (рост {_n(grow)})" if grow else "") + "."
+        s = "Семя" + (f" (рост {_n(grow)})" if grow else "") + "."
+        bonus = op.get("bonus") or {}
+        bits = []
+        if bonus.get("damage"):
+            bits.append(f"{_n(bonus['damage'])} урона")
+        if bonus.get("root"):
+            bits.append(f"корни {_n(bonus['root'])}")
+        if bonus.get("root_all"):
+            bits.append("корни всем рядом")
+        if bonus.get("poison"):
+            bits.append(f"яд {_n(bonus['poison'])}")
+        if bonus.get("block"):
+            bits.append(f"{_n(bonus['block'])} защиты")
+        if bonus.get("heal"):
+            bits.append(f"лечение {_n(bonus['heal'])}")
+        if bonus.get("fae"):
+            bits.append(f"^{int(bonus['fae']):+d}")
+        if bonus.get("energy"):
+            bits.append(f"{_n(bonus['energy'])} энергия")
+        if bonus.get("draw"):
+            bits.append(f"{_n(bonus['draw'])} карта")
+        if bonus.get("grow_all"):
+            bits.append(f"все растения растут на {_n(bonus['grow_all'])}")
+        if bits:
+            s += " При созревании дополнительно: " + ", ".join(bits) + "."
+        return s
     if t == "beast":
-        return "Зверь."
+        s = "Зверь."
+        stats = op.get("stats") or {}
+        bits = []
+        if stats.get("hp"):
+            bits.append(f"{_n('+' + str(stats['hp']))} HP")
+        if stats.get("dmg"):
+            bits.append(f"{_n('+' + str(stats['dmg']))} урона")
+        if stats.get("draw"):
+            bits.append(f"{_n('+' + str(stats['draw']))} карта")
+        if stats.get("block"):
+            bits.append(f"{_n('+' + str(stats['block']))} защиты")
+        if stats.get("energy"):
+            bits.append(f"{_n('+' + str(stats['energy']))} энергия")
+        if stats.get("step"):
+            bits.append(f"{_n('+' + str(stats['step']))} шаг")
+        if stats.get("poison"):
+            bits.append(f"{_n('+' + str(stats['poison']))} яда")
+        if stats.get("root_all"):
+            bits.append("корни всем рядом")
+        if bits:
+            s += " Усиление: " + ", ".join(bits) + "."
+        return s
     if t == "attach":
-        return "Прикрепить к карте в руке."
+        s = "Прикрепить к карте в руке."
+        bonus = op.get("bonus") or {}
+        bits = []
+        for key, word in (("fae", "фея"), ("block", "защиты"), ("heal", "лечение"), ("draw", "карта"),
+                          ("energy", "энергия"), ("damage", "урона"), ("root", "корни"),
+                          ("poison", "яд"), ("weak", "слабость"), ("vulnerable", "уязвимость"),
+                          ("counter", "контратака"), ("thorns", "шипы")):
+            if bonus.get(key):
+                bits.append(f"^{int(bonus[key]):+d}" if key == "fae" else f"{_n(bonus[key])} {word}")
+        if bonus.get("power_pct"):
+            bits.append(f"урон карты {_n('+' + str(bonus['power_pct']))}%")
+        if bits:
+            s += " Хозяин получает: " + ", ".join(bits) + "."
+        burst = op.get("burst") or {}
+        if burst.get("ops"):
+            s += " Сгорание: " + _low(" ".join(_op_phrase(o).rstrip(".") for o in burst["ops"])) + "."
+        return s
     if t == "fae_ring":
-        return f"Кольцо на {_n(n or 3)} хода."
+        s = f"Кольцо на {_n(n or 3)} хода."
+        if op.get("bank"):
+            s += " Копит +2 феи за ход и отдаёт всё при исчезновении."
+        if op.get("draw"):
+            s += " В начале хода в кольце: +2 феи и карта."
+        if op.get("grow"):
+            s += f" В начале хода в кольце: +{_n(op.get('gain', 2))} феи; растения и звери в кольце растут на 1."
+        if op.get("attack"):
+            s += f" Пока вы в кольце, атаки получают {_n('+' + str(op['attack']))}."
+        if op.get("weak"):
+            s += f" В начале хода враги в кольце получают слабость {_n(op['weak'])}."
+        return s
     if t == "wind_zone":
         return f"*Ветер*: зона на {_n(n or 2)} хода — выстрелы по вам в ней вполсилы."
     if t == "ricochet":
@@ -280,20 +371,39 @@ def _op_phrase(op, dmg=None):
         return f"Нанести {_n(n)} урона ближайшему врагу."
     if t in ("aoe_target", "aoe_center"):
         return f"Врагам в {_n(op.get('r', 1))} кл.: " + _low(" ".join(_op_phrase(o) for o in op["do"]))
+    if t == "all_foes":
+        return "Всем врагам: " + _low(" ".join(_op_phrase(o) for o in op["do"]))
+    if t == "sleep_weak":
+        return f"После сна: *слабость* {_n(n)}."
+    if t == "damage_rooted":
+        return (f"Всем врагам под *корнями*: {_n(n)} урона"
+                + (f", {_n('+' + str(op['per'].get('k', 1)))} за фею" if op.get("per") else "") + ".")
+    if t == "garden_aoe":
+        return f"Врагам рядом с растениями и зверями: {_n(n)} урона."
+    if t == "soul_link":
+        return (f"Связать с ближайшим врагом на {_n(n or 2)} хода: половина урона по цели "
+                "переходит связанному.")
+    if t == "kill_echo":
+        return f"Если цель погибла: {_n(n)} урона ближайшему другому врагу."
+    if op.get("per") and t == "heal" and not n and op["per"].get("what") == "fae":
+        return (f"Восстановить {_n(op['per'].get('k', 1))} HP "
+                f"за каждые {_n(op['per'].get('div', 1))} фей.")
     if op.get("per"):                                       # «за каждую…»
         per = op["per"]
         if t == "pull":
             return f"*Притянуть* на {_n(n)}, ещё {_n(per.get('k', 1))} {per_text(per)}."
-        if per.get("what") != "fae":
+        if t != "fae" and per.get("what") != "fae":
             word = {"damage": "урона", "block": "*защиты*", "bleed": "*кровотечения*", "burn": "*горения*",
                     "poison": "*яда*", "mark": "*метки*", "heal": "*лечения*",
                     "counter": "*контратаки*"}.get(t, t)
             verb = {"damage": "Нанести", "block": "Получить", "heal": "Восстановить",
                     "counter": "Получить"}.get(t, "Наложить")
             shown = _dmg(dmg) if t == "damage" and dmg is not None else _n(n)
-            head = f"{verb} {shown} {word}" if n else f"{verb} {word}"
+            head = f"{verb} {shown} {word}" if n else ""
             k = per.get("k", 1)
-            tail = f"{head}: {_n('+' + str(k) if k >= 0 else str(k))} {per_text(per)}."
+            add = _n('+' + str(k) if k >= 0 else str(k))
+            tail = (f"{head}: {add} {per_text(per)}." if head else
+                    f"{per_text(per)[:1].upper() + per_text(per)[1:]}: {add} {word}.")
             if op.get("min") is not None:
                 tail = tail[:-1] + f" (минимум {_n(op['min'])})."
             return tail
@@ -303,15 +413,19 @@ def _op_phrase(op, dmg=None):
         verb = {"damage": "Нанести", "block": "Получить", "heal": "Восстановить", "counter": "Получить",
                 "fae": "Получить"}.get(t, "Наложить")
         shown = _dmg(dmg) if t == "damage" and dmg is not None else (f"^{n:+d}" if t == "fae" else _n(n))
-        head = f"{verb} {shown} {word}" if n else ""
+        head = (f"{verb} {shown} {word}" if t != "fae" else f"{verb} {shown}") if n else ""
         k = per.get("k", 1)
         if t == "fae":
             add = "^" + (f"+{k}" if k >= 0 else str(k))
         else:
             add = _n(f"+{k}" if k >= 0 else str(k))
-        tail_word = "" if t == "fae" and k < 0 else word
-        tail = (f"За каждые {_n(per['div'])} фей" if per.get("div") else "За фею") + \
-               f": {add}" + (f" {tail_word}" if tail_word else "") + "."
+        tail_word = "" if t == "fae" else word
+        if t == "fae" and per.get("what") != "fae":
+            head_per = per_text(per)
+            head_per = head_per[:1].upper() + head_per[1:]
+        else:
+            head_per = f"За каждые {_n(per['div'])} фей" if per.get("div") else "За фею"
+        tail = head_per + f": {add}" + (f" {tail_word}" if tail_word else "") + "."
         if op.get("min") is not None:
             tail = tail[:-1] + f" (минимум {_n(op['min'])})."
         return f"{head}. {tail}" if head else tail
@@ -327,6 +441,34 @@ def _op_phrase(op, dmg=None):
         if op.get("ignore_shield"):
             s += " (*щит* цели не спасает)"
         return s + "."
+    if t == "counter" and op.get("fae_spent_div"):
+        return f"Получить *контратаку*: +1 за каждые {_n(op['fae_spent_div'])} сожжённые феи."
+    if t == "block_double":
+        return (f"Если у вас {_n(op.get('min', 8))}+ *защиты* — удвоить её, иначе получить {_n(n)} *защиты*.")
+    if t == "next_block":
+        return ("Следующая карта защиты даёт вдвое больше *защиты*." if n == 1 else
+                f"Следующие {_n(n)} карты защиты дают вдвое больше *защиты*.")
+    if t == "grow_random_plant":
+        return "Случайное растение растёт на 1."
+    if t == "grow_all_plants":
+        return f"Все растения растут на {_n(n or 1)}."
+    if t == "plant_buff":
+        return (f"Растение получает {_n('+' + str(op.get('growth', 0)))} роста, "
+                f"{_n('+' + str(op.get('hp', 0)))} HP и {_n('+' + str(op.get('damage', 0)))} урона при созревании.")
+    if t == "beast_buff":
+        bits = []
+        if op.get("hp"):
+            bits.append(f"{_n('+' + str(op['hp']))} максимальных HP")
+        if op.get("heal"):
+            bits.append(f"лечение {_n(op['heal'])}")
+        if op.get("damage"):
+            bits.append(f"{_n('+' + str(op['damage']))} урона")
+        return "Ваши звери: " + ", ".join(bits) + "."
+    if t == "pollen_cloud":
+        return (f"*Пыльцевое облако* на {_n(n or 2)} хода: враги в нём получают слабость "
+                f"{_n(op.get('weak', 1))}, вы получаете {_n(op.get('fae', 1))} фею за каждого.")
+    if t == "weak_nearest":
+        return f"Ближайшему врагу: *слабость* {_n(n)}."
     if t == "block":
         s = f"Получить {_n(n)} *защиты*"
         if op.get("mom_k"):
@@ -412,6 +554,7 @@ def _op_phrase(op, dmg=None):
 
 PER_TEXT = {
     "played": "за каждую карту, сыгранную до неё в этот ход", "strength": "за каждую *мощь*",
+    "uses": "за каждое применение",
     "bleed": "за каждое *кровотечение* цели", "burn": "за каждое *горение* цели", "poison": "за каждый *яд* цели",
     "mark": "за каждую *метку* цели",
     "vulnerable": "за каждую *уязвимость* цели", "weak": "за каждую *слабость* цели",
@@ -420,7 +563,9 @@ PER_TEXT = {
     "hunt": "за каждую единицу *преследования*",
     "walked": "за каждую клетку, пройденную в этот ход", "foes_burning": "за каждого горящего врага",
     "foes_bleeding": "за каждого кровоточащего врага", "foes": "за каждого врага",
+    "foes_near": "за каждого врага вплотную",
     "powers": "за каждую сыгранную *Силу*",
+    "garden": "за каждое растение или зверя",
     "fae": "за каждую *фею*",
 }
 
@@ -429,6 +574,8 @@ def per_text(per):
     w = per["what"]
     if w.startswith("tag:"):
         return f"за каждую карту [{tag_label(w[4:])}], сыгранную до неё в этот ход"
+    if w.startswith("hand_tag:"):
+        return f"за каждую карту [{tag_label(w[9:])}] в руке"
     if per.get("div"):
         return f"за каждые {_n(per['div'])} " + {"fae": "фей"}.get(w, PER_TEXT.get(w, w))
     return PER_TEXT.get(w, w)
@@ -442,20 +589,34 @@ POWER_AIM = {"nearest": "ближайшему врагу — ", "source": "ем�
 POWER_MOD = {"burn_keep": "*Горение* врагов не спадает.", "bleed_keep": "*Кровотечение* врагов не убывает.",
              "retain": "Карты в руке не сбрасываются в конце хода.",
              "counter_plus": "*Контратака* бьёт на {n} сильнее.",
-             "counter_bleed": "*Контратака* ещё и пускает кровь: *кровотечение* {2}."}
+             "counter_bleed": "*Контратака* ещё и пускает кровь: *кровотечение* {2}.",
+             "spell_damage_pct": "Атаки [Чары] наносят {n}% урона.",
+             "spell_echo": "Каждая третья атака [Чары] за ход повторяется.",
+             "block_pct": "Вся получаемая защита: {n}%.",
+             "reflect_pct": "Удар вплотную по вам отражается: враг получает {n}% урона.",
+             "garden_damage": "Растения и звери наносят {n} урона.",
+             "heal_pct": "Лечение: {n}%; избыток лечения становится защитой."}
 
 
 def power_text(pw):
     """Сила до конца боя: «В начале хода: …» или постоянное правило."""
     out = ["*Сила до конца боя*."]
-    if pw.get("mod"):
-        out.append(POWER_MOD[pw["mod"]].replace("{n}", _n("+" + str(pw.get("n", 0)))))
-    if pw.get("on"):
-        head = POWER_ON[pw["on"]]
-        if pw.get("tag"):
-            head += f" [{tag_label(pw['tag'])}]"
-        ops = _low(" ".join(_ops_phrases(pw.get("do", []))))
-        out.append(f"{head}: {POWER_AIM.get(pw.get('aim'), '')}{ops}" + (" Раз за ход." if pw.get("once") else ""))
+    for part in [pw, *list(pw.get("also") or ())]:
+        if part.get("mod") == "spell_echo":
+            n = int(part.get("n", 3))
+            word = {2: "вторая", 3: "третья", 4: "четвёртая"}.get(n, f"{n}-я")
+            out.append(f"Каждая {word} атака [Чары] за ход повторяется.")
+        elif part.get("mod"):
+            out.append(POWER_MOD[part["mod"]].replace("{n}", _n("+" + str(part.get("n", 0)))))
+        if part.get("on"):
+            head = POWER_ON[part["on"]]
+            if part.get("when"):
+                head += f" ({cond_text(part['when'])})"
+            if part.get("tag"):
+                head += f" [{tag_label(part['tag'])}]"
+            ops = _low(" ".join(_ops_phrases(part.get("do", []))))
+            out.append(f"{head}: {POWER_AIM.get(part.get('aim'), '')}{ops}" +
+                       (" Раз за ход." if part.get("once") else ""))
     return " ".join(out)
 
 
@@ -467,11 +628,14 @@ COND_NAMES = {"series": "Серия", "after": "Вслед за", "resonance": "
               "momentum": "Разгон", "shielded": "Под щитом", "hurt": "Сам ранен", "duel": "Один на один",
               "back_wall": "Спиной к стене", "stunned": "По оглушённому", "weakened": "По ослабленному",
               "guarded": "Цель со щитом", "vulnerable": "По уязвимому", "bleeding": "По кровоточащему",
+              "rooted": "В корнях", "full_hp": "Нетронутая", "foes_max": "Врагов",
               "fae": "Феи", "fae_min": "Феи", "linked_hand": "Связь в руке", "had_lead": "Была скидка",
-              "fae_before": "Феи до карты", "second_fae": "Второе применение"}
+              "fae_before": "Феи до карты", "second_fae": "Второе применение",
+              "hand_max": "Мало карт в руке", "garden": "Сад на поле",
+              "position": "Позиция", "fae_max": "Нет фей"}
 # условия, которым нужна цель (проверяются по цели удара)
 TARGET_CONDS = {"adjacent", "far", "wall", "burning", "wet", "poisoned", "marked", "wounded", "stunned", "weakened",
-                "guarded", "vulnerable", "bleeding"}
+                "guarded", "vulnerable", "bleeding", "rooted", "full_hp"}
 # события для Отклика: карта в руке срабатывает сама
 EVENT_NAMES = {"kill": "убийство", "hit": "получил удар", "near": "враг вплотную"}
 NOALT = {"target": "none", "do": []}           # у карты нет простого применения
@@ -483,12 +647,27 @@ def cond_text(c, lit=False):
     mark = "~" if lit else "*"
     if k in ("fae", "fae_min", "fae_before"):
         return f"{mark}Порог{mark} {_n(c.get('n', 6))}"
-    name = " ".join(f"{mark}{w}{mark}" for w in COND_NAMES[k].split())
+    if k == "hand_max":
+        if c.get("n", 2) == 0:
+            return f"{mark}Рука{mark} пуста"
+        return f"{mark}Рука{mark} не больше {_n(c.get('n', 2))}"
+    if k == "fae_max":
+        return f"{mark}Нет фей{mark}"
+    if k == "position":
+        if c.get("from") is not None or c.get("to") is not None:
+            return f"{mark}Позиция{mark} {_n(c.get('from', 0))}–{_n(c.get('to', 99))}"
+        return f"{mark}Позиция{mark} {_n(c.get('n', 0))}"
+    if k == "foes_max":
+        return f"{mark}Врагов{mark} не больше {_n(c.get('n', 0))}"
+    if k == "garden":
+        return f"{mark}Сад{mark} на поле"
+    stop = {"в", "во", "из", "на", "без", "с", "со", "по", "за", "к", "ко", "о", "об", "от", "до"}
+    name = " ".join(f"{mark}{w}{mark}" if w.lower() not in stop else w for w in COND_NAMES[k].split())
     if k == "linked_hand":
         n = c.get("n", 1)
         if n == 1:
-            return "Ещё одна в руке"
-        return f"Ещё {_n(n)} в руке"
+            return "Ещё одна связь в руке"
+        return f"Ещё {_n(n)} связи в руке"
     if k == "had_lead":
         return f"Со {mark}скидкой{mark}"
     if k == "second_fae":
@@ -561,6 +740,8 @@ def phrase(u, exhaust=False, lit=(), preview=None, tags=()):
         return ""
     if t == "cell_step":
         extra = (f" (+1 за каждые {_n(u['step_fae'])} фей)" if u.get("step_fae") else "")
+        if u.get("step_max"):
+            extra += f" (максимум {_n(u['step_max'])})"
         if u.get("step_linked"):
             linked = "другую в руке" if "Связь" in tags else "другую Связь в руке"
             extra += f" (+{_n(u['step_linked'])} за {linked})"
@@ -586,6 +767,8 @@ def phrase(u, exhaust=False, lit=(), preview=None, tags=()):
         parts.append(f"Клетка в {_n(u.get('range', 4))}:")
     elif t == "plant":
         parts.append(f"Клетка в {_n(u.get('range', 4))}:")
+    elif t == "plant_ally":
+        parts.append("Растение на поле:")
     elif t == "ballista_place":
         parts.append(f"Свободная клетка в {_n(u.get('range', 2))} кл.")
     elif t == "ballista_load":
@@ -667,6 +850,8 @@ def fae_burn_value(u, card_type=None):
         return burn
     if burn == 0:
         return 0
+    if u.get("fae_burn_exact"):
+        return int(burn)
     base = burn if isinstance(burn, int) else (3 if card_type == "attack" else 1)
     if card_type == "attack":
         return max(base, 3)
@@ -1008,7 +1193,8 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
                                  "кого врезался. Пропасть — падение."),
     ("шип", "Шипы", "До конца хода: кто ударит вас вплотную, получит N урона."),
     ("отскок", "Отскок", "Отпрыгнуть от цели на N клеток по прямой."),
-    ("корни", "Корни", "Цель не может двигаться N ходов (бить, если достаёт, может)."),
+    ("корн", "Корни", "Цель не может двигаться N ходов (бить, если достаёт, может)."),
+    ("враг", "Враг", "Противник на поле; условие «Врагов не больше N» считает живых."),
     ("капкан", "Капкан", "Ловушка на клетке: враг, наступивший на неё, получает урон и останавливается."),
     ("разгон", "Разгон", "Наёмник: каждая пройденная клетка даёт +1 (до 5). Следующий удар получает бонус и тратит "
                          "разгон; от 3 — толкает на клетку дальше. Гаснет в конце хода. Условие «Разгон N» — у вас "
@@ -1071,7 +1257,12 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("прививк", "Прививка", "Крепится к карте в руке. Хозяин получает Сохранение. После основного применения прививки срабатывают по порядку. На карте помещаются три разных прививки."),
     ("сборк", "Сборка", "Части оружия рассыпаны по колоде и сбросу и приходят в руку при доборе. Когда все части собраны, они заменяются оружием; после розыгрыша оружие изгоняется."),
     ("растен", "Растение", "Семя занимает клетку, имеет 2 HP и растёт в конце хода. При созревании срабатывает и исчезает; порог фей ускоряет рост."),
+    ("сад", "Сад", "На поле есть растение или зверь — условие карт эльфа."),
+    ("позиц", "Позиция", "Карта сыграна N-й в этом ходу: 1 — первая, 2 — вторая и так далее."),
+    ("нетронут", "Нетронутая", "У цели полное здоровье."),
+    ("рук", "Рука", "Условие: в руке не больше N карт."),
     ("звер", "Зверь", "Призванный зверь занимает клетку и действует сам. Один живой зверь каждого вида; HP и сила фиксируются при призыве."),
+    ("пыльцев", "Пыльцевое облако", "Зона на поле: враги в ней получают слабость, эльф получает фей."),
     ("поле", "Поле", "Карта создаёт объект или зону на поле: кольцо, семя, стену."),
     ("ветер", "Ветер", "Ветреная зона: пока вы стоите в ней, выстрелы по вам наносят вполсилы."),
     ("ветр", "Ветер", "Ветреная зона: пока вы стоите в ней, выстрелы по вам наносят вполсилы."),
@@ -1079,6 +1270,7 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("скидк", "Скидка", "Карта стоила меньше энергии. Условие «Со скидкой» срабатывает, если цена была снижена."),
     ("повтор", "Повтор", "Карта повторяется или даёт дополнительный удар при условии."),
     ("казн", "Казнь", "Цель ниже указанного процента HP погибает."),
+    ("цел", "Цель", "Враг или герой, которого выбирает карта; условие проверяется по выбранной цели."),
     ("осколк", "Осколки", "Врагам рядом с целью достаётся часть урона."),
     ("чары", "Чары", "Школа заклинаний эльфа. Тег для условий и фильтров."),
     ("наведен", "Наведение", "В начале хода 50% шанс скидки 1. При 6 феях скидка всегда."),
@@ -1539,18 +1731,22 @@ class Card:
             self._offer = sorted(rng.sample(range(n), min(OFFER, n)))
         return self._offer
 
-    def options(self):
-        """Предложенные варианты ближайшего прозрения: [(подпись, карта после выбора)]."""
+    def all_options(self):
+        """Все варианты ближайшего прозрения (атлас): [(подпись, карта после выбора)]."""
         g = self.growth_next()
         if g is None:
             return []
         out = []
-        for k in self.offer():
-            opt = g["options"][k]
+        for k, opt in enumerate(g["options"]):
             c = Card(self.cid, {self.cid: self.base}, uses=self.uses, picks=self.picks + [k])
             c.divine = self.divine
             out.append((opt.get("label", f"Ветка {k + 1}"), c))
         return out
+
+    def options(self):
+        """Предложенные варианты ближайшего прозрения: [(подпись, карта после выбора)]."""
+        all_opts = self.all_options()
+        return [all_opts[k] for k in self.offer()] if all_opts else []
 
     def alt_options(self, hero=None):
         """Мастерская: варианты простого — [(подпись, карта после улучшения)]; уже улучшено — пусто."""

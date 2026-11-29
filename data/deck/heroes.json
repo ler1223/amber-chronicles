@@ -903,7 +903,17 @@
     "e_ivy_graft",
     "e_thorn_graft",
     "e_moon_moss",
-    "e_parasite_flower"
+    "e_parasite_flower",
+    "e_full_moon",
+    "e_moon_edge",
+    "e_moon_sight",
+    "e_power_graft",
+    "e_grove_echo",
+    "e_ancient_bark",
+    "e_shield_echo",
+    "e_mirror_carapace",
+    "e_forest_rite",
+    "e_grove_heart"
    ],
    "basic": {
     "attack": "e_basic_attack",

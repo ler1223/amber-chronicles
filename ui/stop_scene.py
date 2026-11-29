@@ -30,8 +30,8 @@ _shop_job = None
 @lru_cache(maxsize=30)
 def _art(chapter, name):
     art = pygame.image.load(str(ART / chapter / f"{name}.png"))
-    # Одинаковый порядок каналов позволяет SDL быстро смешивать слои с экраном.
-    return art.convert(32, art.get_flags() & pygame.SRCALPHA)
+    # convert_alpha: без флага SRCALPHA pygame игнорирует альфа-канал и мажет слои чёрным.
+    return art.convert_alpha()
 
 
 @lru_cache(maxsize=8)

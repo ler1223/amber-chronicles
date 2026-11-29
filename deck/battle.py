@@ -89,6 +89,8 @@ class Battle:
         data = copy.copy(gd)
         data.encounters = [enc]
         self.c = Combat(data, 0, ai_teams=(), squad=[{"cls": run.sprite, "proto": gd.classes[run.sprite]}])
+        self.c.heal_hook = self.on_heal
+        self.heal_fae_progress = {}
         self.c.arena = []
         for u in list(self.c.units):                      # спутники классов (пёс ловчего) — не нужны
             if u.team == PLAYER and u.summon:
@@ -141,6 +143,7 @@ class Battle:
         self.queue = []                                   # события для Отклика: (вид, юнит)
         self.guard = []                                   # карты, ждущие в руке ход врага (отклик на события)
         self.temper = {}                                  # Закалка: uid карты → прибавка до конца боя
+        self.card_mult = {}                               # Прививка мощи: uid карты → +% урона до конца боя
         self.exhaust_plays = {}
         self.finale_pending = False
         self._mom = None                                  # разгон на момент розыгрыша (для условия «Разгон N»)
@@ -152,6 +155,8 @@ class Battle:
         self.hand_relics = HandRelics(self)
         self.board_relics = BoardRelics(self)
         self.double_next = False                              # предмет: следующая атака — двойной урон
+        self.next_block = 0                                   # Щит-эхо: сколько карт защиты удвоить
+        self.spell_attacks = 0                                # Эхо рощи: атаки [Чары] за ход
         self.next_energy = self.next_draw = 0                 # предмет: прибавка к следующему ходу
         self.pending_discard = 0                              # Адажио: сколько карт игрок должен выбрать для сброса
         self.temporary_retain = {}
@@ -218,7 +223,7 @@ class Battle:
                 "strength": 0, "thorns": 0, "mark": 0, "aim": 1, "rage": 0, "root": 0,
                 "momentum": 0, "keep_mom": False, "heat": 0, "heat_regen": 0, "ranged_bonus": 0, "focus": False,
                 "veil": 0, "hex": 0, "fort": 0, "bleed": 0, "counter": 0, "hunt": 0, "fae": 0,
-                "evasion": 0}
+                "evasion": 0, "sleep_weak": 0, "soul_link": 0}
         u.phase = 0                                           # фаза босса (0 — первая)
         u.eid = eid
         u.edef = d if eid else None
@@ -294,6 +299,9 @@ class Battle:
         """Размер следующего начисления защиты, без расходования бонусов стойки."""
         if u is not self.hero or n <= 0:
             return n
+        pct = self.mod_sum("block_pct")
+        if pct:
+            n = n * (100 + pct) // 100
         if self.stance == "guard":
             return (3 * n + 1) // 2
         if self.stance == "ready" and "ready" not in self.stance_uses:
@@ -307,17 +315,70 @@ class Battle:
         u.shield += gained
         self.c.emit("shield", unit=u, amount=gained)
 
+    def heal_hero(self, n):
+        """Лечение героя: Сердце рощи усиливает его, избыток уходит в защиту."""
+        if n <= 0:
+            return 0
+        pct = self.mod_sum("heal_pct")
+        total = n * (100 + pct) // 100 if pct else n
+        before = self.hero.hp
+        self.hero.hp = min(self.hero.max_hp, self.hero.hp + total)
+        healed = self.hero.hp - before
+        if pct and total > healed:
+            self.gain_shield(self.hero, total - healed)
+        self.c.emit("heal", unit=self.hero, amount=total)
+        return healed
+
+    def fae_cap(self):
+        cap = 10
+        for pc in self.powers:
+            pw = (pc.d.get("main") or {}).get("power") or {}
+            cap = max(cap, int(pw.get("fae_cap", 0) or 0))
+        return cap
+
+    def fae_overflow_block(self):
+        for pc in self.powers:
+            pw = (pc.d.get("main") or {}).get("power") or {}
+            if pw.get("fae_overflow_block"):
+                return int(pw["fae_overflow_block"])
+        return 1
+
+    def on_heal(self, amount, unit=None):
+        """Завет фей: каждые 3 лечения дают 1 фею."""
+        amount = int(amount or 0)
+        if amount <= 0:
+            return
+        if unit is not None and getattr(unit, "team", None) != PLAYER:
+            return
+        for pc in self.powers:
+            pw = (pc.d.get("main") or {}).get("power") or {}
+            rate = int(pw.get("heal_fae", 0) or 0)
+            if rate <= 0:
+                continue
+            left = self.heal_fae_progress.get(pc.uid, 0) + amount
+            gain, left = divmod(left, rate)
+            self.heal_fae_progress[pc.uid] = left
+            if gain:
+                self.gain_fae(gain)
+                self.say(f"Завет фей: +{gain} фея за лечение", (180, 240, 190))
+
     def gain_fae(self, n):
-        """Феи 0–10; всё сверх десяти сразу становится защитой."""
+        """Феи до предела (обычно 10); избыток сверх предела становится защитой."""
         if n <= 0:
             return 0
         h = self.hero
+        cap = self.fae_cap()
         before = h.ds.get("fae", 0)
         total = before + n
-        h.ds["fae"] = min(10, total)
-        if total > 10:
-            self.gain_shield(h, total - 10)
-        self.say(f"Феи: {h.ds['fae']}/10", (180, 235, 190))
+        h.ds["fae"] = min(cap, total)
+        stored_before, stored_after = min(cap, before), min(cap, total)
+        if cap > 10:
+            high = max(0, stored_after - max(10, stored_before))
+            if high:
+                self.gain_shield(h, high * self.fae_overflow_block())
+        if total > cap:
+            self.gain_shield(h, (total - cap) * self.fae_overflow_block())
+        self.say(f"Феи: {h.ds['fae']}/{cap}", (180, 235, 190))
         self.fx("status", unit=h, el="fae")
         if h.ds["fae"] != before:
             self.fx("fae_count", count=h.ds["fae"])
@@ -330,7 +391,7 @@ class Battle:
         spent = min(max(0, n), before)
         h.ds["fae"] = before - spent
         if spent:
-            self.say(f"Феи: {h.ds['fae']}/10 (−{spent})", (200, 230, 170))
+            self.say(f"Феи: {h.ds['fae']}/{self.fae_cap()} (−{spent})", (200, 230, 170))
             self.fx("status", unit=h, el="fae")
             self.fx("fae_count", count=h.ds["fae"])
             if self.garden is not None:
@@ -834,12 +895,22 @@ class Battle:
         mate = getattr(u, "bound_to", None)
         if u.ds.get("bound") and kind != "bound" and mate is not None and mate.alive and v >= 2:   # нить: половина
             self.hurt(mate, v // 2, src, "bound")
+        mate = getattr(u, "soul_link_to", None)
+        if u.ds.get("soul_link") and kind != "soul_link" and mate is not None and mate.alive and v >= 2:
+            self.say(f"Связанные нити: половина урона — {mate.name}", (210, 180, 240))
+            self.hurt(mate, v // 2, src, "soul_link")
         if u is self.hero and kind in ("melee", "shot", "zone") and src is not None and src.team == ENEMY:
             self.queue.append(("hit", src))
             if self.garden is not None and u.hp > 0:
                 self.garden.snake_retaliate(src)
             if kind == "melee" and u.ds["counter"] > 0 and cheb(src.cell, u.cell) <= 1:   # Контратака: ответ
                 self.queue.append(("counter", src))
+        if u is self.hero and kind == "melee" and src is not None and src.team == ENEMY and src.alive:
+            pct = self.mod_sum("reflect_pct")
+            if pct and v > 0:
+                back = max(1, v * pct // 100)
+                self.say(f"Зеркальный панцирь: {src.name} получает {back}", (200, 240, 210))
+                self.hurt(src, back, u, "reflect")
         if u.hp <= 0 and u.team == ENEMY and (src is self.hero or src in self._ballistas):
             self.queue.append(("kill", u))
         self.c.emit("damage", unit=u, amount=v, absorbed=absorbed,
@@ -1120,6 +1191,7 @@ class Battle:
         self.discard += self.used                            # остатки Used (отклики врага) — в сброс
         self.used = []
         self.played = 0
+        self.spell_attacks = 0
         self.turn_tags, self.walked, self.echoed = [], 0, set()
         self.chain_drawn = 0
         for c in self.guard:                                             # ждали ход врага и не сработали — в сброс
@@ -1163,7 +1235,7 @@ class Battle:
         self.env_plan()
         yield from self.power_fire("turn")
         if self.garden is not None:
-            self.garden.turn_start()
+            yield from self.garden.turn_start()
         if self.mech == "hunter" and self.variant == "quiver":           # Колчан: стрела в руку
             self.add_tokens("arrow", 1)
         yield from self.react_card_events()
@@ -1345,7 +1417,7 @@ class Battle:
 
     def tick_end(self, u):
         ds = u.ds
-        for k in ("weak", "vulnerable", "wet", "root"):
+        for k in ("weak", "vulnerable", "wet", "root", "soul_link"):
             if ds[k]:
                 ds[k] -= 1
         ds["thorns"] = 0
@@ -1510,10 +1582,12 @@ class Battle:
         if t == "hand_link":
             options = [c for c in self.hand if c is not card and "linked" in M.card_rules(c.d)]
             return options if len(options) >= u.get("count", 1) else []
-        if t == "plant":
+        if t == "plant":                                  # посадить новое семя
             r = u.get("range", 4)
             return [p for p, cell in self.c.grid.cells.items()
                     if cell.passable and 0 < cheb(p, h.cell) <= r and self.free(p)]
+        if t == "plant_ally":                             # усилить существующее растение
+            return [p for p in (self.garden.plants if self.garden is not None else ()) if p.alive]
         if t == "enemy":                                  # в тумане — только вплотную
             r = u.get("range", 1)
             out = [f for f in self.foes() if cheb(h.cell, f.cell) <= r and (r <= 1 or not u.get("los", r > 1)
@@ -1554,6 +1628,8 @@ class Battle:
         thr = u.get(key + "_thr")
         if thr and fae >= thr.get("fae", 99):
             n = max(n, thr.get("n", n))
+        if u.get(key + "_max"):
+            n = min(n, int(u[key + "_max"]))
         return max(1, n)
 
     def line_only(self, u):
@@ -1659,6 +1735,8 @@ class Battle:
         (во время розыгрыша; иначе — сейчас). ctx — текущая карта (для «была скидка», «второе применение»)."""
         k = c["k"]
         h = self.hero
+        if k == "always":
+            return True
         played = self.played if before is None else before
         log = self.turn_tags[:played]
         if k == "linked_hand":
@@ -1690,6 +1768,18 @@ class Battle:
             return (self._mom if self._mom is not None else h.ds["momentum"]) >= c["n"]
         if k in ("fae", "fae_min"):
             return h.ds.get("fae", 0) >= c["n"]
+        if k == "hand_max":
+            return ctx.get("hand_before", len(self.hand)) <= c.get("n", 2) if ctx else len(self.hand) <= c.get("n", 2)
+        if k == "fae_max":
+            return ctx.get("fae_before", h.ds.get("fae", 0)) <= c.get("n", 0) if ctx else h.ds.get("fae", 0) <= c.get("n", 0)
+        if k == "position":
+            if c.get("from") is not None or c.get("to") is not None:
+                return c.get("from", 0) <= played <= c.get("to", 99)
+            return played == c.get("n", 0)
+        if k == "garden":
+            return self.garden is not None and (
+                any(u.alive for u in self.garden.plants) or
+                any(u.alive for u in self.garden.beasts.values()))
         if k == "shielded":
             return h.shield >= c["n"]
         if k == "hurt":
@@ -1710,6 +1800,8 @@ class Battle:
                 if p != h.cell and cell is not None and (not cell.passable or cell.cover):
                     return True
             return False
+        if k == "foes_max":
+            return len(self.foes()) <= c.get("n", 0)
         if tgt is None or not hasattr(tgt, "cell"):
             return False
         if k == "adjacent":
@@ -1734,6 +1826,10 @@ class Battle:
             return bool(tgt.ds["bleed"])
         if k == "guarded":
             return tgt.shield > 0
+        if k == "rooted":
+            return bool(tgt.ds.get("root"))
+        if k == "full_hp":
+            return tgt.hp >= tgt.max_hp
         return False
 
     def lit(self, card):
@@ -1914,37 +2010,40 @@ class Battle:
         """Силы до конца боя: событие ev (turn, play, step, kill, hit, exhaust, end) — их действия."""
         h = self.hero
         for pc in list(self.powers):
-            pw = pc.d["main"].get("power") or {}
-            if pw.get("on") != ev or self.result:
-                continue
-            if pw.get("tag") and (card is None or M.tag_id(pw["tag"]) not in card.tag_ids):
-                continue
-            if pw.get("once"):
-                key = (pc.uid, self.turn, ev)
-                if key in self.powered:
+            base = pc.d["main"].get("power") or {}
+            for pw in [base, *list(base.get("also") or ())]:
+                if pw.get("on") != ev or self.result:
                     continue
-                self.powered.add(key)
-            aim = pw.get("aim", "self")
-            tgts = [None]
-            foes = self.foes()
-            if aim == "nearest":
-                if not foes:
+                if pw.get("when") and not self.met(pw["when"]):
                     continue
-                tgts = [min(foes, key=lambda f: (cheb(f.cell, h.cell), f.hp))]
-            elif aim == "source":
-                if src is None or not src.alive or src.team != ENEMY:
+                if pw.get("tag") and (card is None or M.tag_id(pw["tag"]) not in card.tag_ids):
                     continue
-                tgts = [src]
-            elif aim == "adjacent":
-                tgts = [f for f in foes if cheb(f.cell, h.cell) <= 1]
-            elif aim == "all":
-                tgts = foes
-            if not tgts:
-                continue
-            self.fx("power", unit=h, uid=pc.uid, name=pc.name)
-            buff_target = self.ballista_power_targets.get(pc.uid)
-            for t in tgts:
-                yield from self.apply(h, pw.get("do", []), t, {"before": self.played, "buff_target": buff_target})
+                if pw.get("once"):
+                    key = (pc.uid, self.turn, ev)
+                    if key in self.powered:
+                        continue
+                    self.powered.add(key)
+                aim = pw.get("aim", "self")
+                tgts = [None]
+                foes = self.foes()
+                if aim == "nearest":
+                    if not foes:
+                        continue
+                    tgts = [min(foes, key=lambda f: (cheb(f.cell, h.cell), f.hp))]
+                elif aim == "source":
+                    if src is None or not src.alive or src.team != ENEMY:
+                        continue
+                    tgts = [src]
+                elif aim == "adjacent":
+                    tgts = [f for f in foes if cheb(f.cell, h.cell) <= 1]
+                elif aim == "all":
+                    tgts = foes
+                if not tgts:
+                    continue
+                self.fx("power", unit=h, uid=pc.uid, name=pc.name)
+                buff_target = self.ballista_power_targets.get(pc.uid)
+                for t in tgts:
+                    yield from self.apply(h, pw.get("do", []), t, {"before": self.played, "buff_target": buff_target})
 
     def exhaust_card(self, card):
         """Изгнание: карта уходит до конца боя (не временная — будит Силы «при изгнании»)."""
@@ -1968,9 +2067,15 @@ class Battle:
         before = self.played if before is None else before
         if w == "played":
             return before
+        if w == "uses":
+            card = ctx.get("card")
+            return card.uses if card is not None else 0
         if w.startswith("tag:"):
             tag = M.tag_id(w[4:])
             return sum(tag in t for t in self.turn_tags[:before])
+        if w.startswith("hand_tag:"):
+            tag = M.tag_id(w[9:])
+            return sum(tag in c.tag_ids for c in self.hand)
         if w == "strength":
             return max(0, h.ds["strength"])
         if w in ("bleed", "burn", "poison", "mark", "vulnerable", "weak"):
@@ -1989,6 +2094,11 @@ class Battle:
             return h.ds.get("hunt", 0)
         if w == "fae":
             return h.ds.get("fae", 0)
+        if w == "garden":
+            if self.garden is None:
+                return 0
+            return sum(1 for u in self.garden.plants if u.alive) + \
+                sum(1 for u in self.garden.beasts.values() if u.alive)
         if w == "walked":
             return self.walked
         if w in ("foes_burning", "foes_bleeding"):
@@ -1996,6 +2106,8 @@ class Battle:
             return sum(1 for f in self.foes() if f.ds[k])
         if w == "foes":
             return len(self.foes())
+        if w == "foes_near":
+            return sum(1 for f in self.foes() if cheb(f.cell, h.cell) <= 1)
         if w == "powers":
             return len(self.powers)
         return 0
@@ -2190,7 +2302,8 @@ class Battle:
         tgt = target if hasattr(target, "cell") and target is not h and t != "self" else None
         ctx = {"ranged": u.get("ranged", False), "center": target if isinstance(target, tuple) else None,
                "push_bonus": 0, "tag": u.get("tag"), "card": card if mode == "main" else None,
-               "x": x_paid, "fae_before": h.ds.get("fae", 0), "had_lead": had_lead,
+               "x": x_paid, "fae_before": h.ds.get("fae", 0), "hand_before": len(self.hand),
+               "had_lead": had_lead,
                "fae_spent": fae_spent, "fae_bonus": fae_rates, "elf_empowered": empowered,
                "fae_thr": M.fae_threshold(u)}
         if t == "hand_attach" and hand_targets:
@@ -2254,6 +2367,12 @@ class Battle:
                     "mark" if "mark" in kinds else "card" if "add_card" in kinds else
                     "poison" if "poison" in kinds else "strike" if "damage" in kinds else "buff")
             self.fx("alt", what=kind, unit=h, target=tgt)
+        if mode == "main" and card.d.get("type") == "attack" and "spell" in card.tag_ids:
+            every = int(self.mod_sum("spell_echo") or 0)
+            if every > 0:
+                self.spell_attacks += 1
+                if self.spell_attacks % every == 0:
+                    ctx["conds"] = [*ctx.get("conds", ()), {"when": {"k": "always"}, "repeat": 1}]
         reps = 1 + sum((1 if c["when"].get("k") == "resonance" else c.get("repeat", 0))
                        for c in ctx.get("conds", [])
                        if self.play_condition(c["when"], tgt, ctx)
@@ -2290,6 +2409,8 @@ class Battle:
             else:
                 yield from self.apply(h, ops, effect_target, ctx)
                 yield from self.cond_extras(ctx, effect_target)
+        if mode == "main" and ctx.pop("block_boosted", False):
+            self.next_block = max(0, self.next_block - 1)
         board.playing_card = None
         if mode == "main":
             yield from board.after_movement(card)
@@ -2518,6 +2639,9 @@ class Battle:
                 n += self.items.card_bonus(card, "damage")
                 if self.variant == "ash" and "area" in card.tag_ids:
                     n += 2
+                pct = self.card_damage_pct(card if mode == "main" else None)
+                if pct:
+                    n = n * (100 + pct) // 100
             n += ds["strength"]
             if ds["weak"]:
                 n = int(n * 0.75)
@@ -2529,6 +2653,15 @@ class Battle:
                 n *= 2
             out.append(max(0, int(n)))
         return out
+
+    def card_damage_pct(self, card):
+        """Постоянные +% урона карты: Полнолуние и Прививка мощи."""
+        if card is None:
+            return 0
+        pct = self.card_mult.get(card.uid, 0)
+        if "spell" in card.tag_ids:
+            pct += self.mod_sum("spell_damage_pct")
+        return pct
 
     def hero_bonus(self, tgt, n, op, ctx):
         """Урон удара героя с его механикой: разгон, дистанция, добыча, азарт, сосредоточение."""
@@ -2611,6 +2744,8 @@ class Battle:
                     n += ctx.get("temper", 0) + emp
                     n += op.get("x", 0) * ctx.get("x", 0)
                     emp = 0
+                    if ctx.get("card") is not None and ctx["card"].d.get("type") == "attack" and self.garden is not None:
+                        n += self.garden.ring_attack(h.cell)
                     n = self.hero_bonus(tgt, n, op, ctx)
                     for c in ctx.get("conds", []):            # Усиление: «ещё +N», «урон ×N»
                         if c["when"].get("k") == "resonance":
@@ -2621,6 +2756,9 @@ class Battle:
                     n += self.items.card_bonus(ctx.get("card"), "damage")   # предметы: карты тега сильнее
                     if self.variant == "ash" and ctx.get("card") is not None and "area" in ctx["card"].tag_ids:
                         n += 2                                              # Пепел: области сильнее
+                    pct = self.card_damage_pct(ctx.get("card"))
+                    if pct:
+                        n = n * (100 + pct) // 100
                     if self.double_next and ctx.get("card") is not None:     # предмет: двойной урон (итоговый)
                         dbl = 2
                         self.double_next = False
@@ -2642,8 +2780,13 @@ class Battle:
             elif k == "body_slam" and tgt is not None:
                 n += src.shield
                 if src is h:
+                    if ctx.get("card") is not None and ctx["card"].d.get("type") == "attack" and self.garden is not None:
+                        n += self.garden.ring_attack(h.cell)
                     n = self.hero_bonus(tgt, n, op, ctx)
                     n += self.items.card_bonus(ctx.get("card"), "damage")
+                    pct = self.card_damage_pct(ctx.get("card"))
+                    if pct:
+                        n = n * (100 + pct) // 100
                 dbl = 1
                 if src is h and ctx.get("card") is not None and ctx["card"].d.get("type") == "attack":
                     if not ctx.get("double_done") and self.double_attacks > 0:
@@ -2658,6 +2801,8 @@ class Battle:
                     yield from self.hand_relics.hit(ctx.get("card"), tgt, hp, shield)
             elif k == "double_next":
                 self.double_next = True
+            elif k == "next_block":
+                self.next_block = max(self.next_block, max(1, int(n or 1)))
             elif k == "resource":                                          # энергия / жар / свиток — по герою
                 if self.mech == "heat":
                     h.ds["heat"] = min(self.hero_def.get("heat_max", 12), h.ds["heat"] + n)
@@ -2691,6 +2836,8 @@ class Battle:
                     self.fx("status", unit=tgt, el="bleed")
                 tgt.ds["bleed"] += n
             elif k == "counter":
+                if op.get("fae_spent_div"):
+                    n += ctx.get("fae_spent", 0) // max(1, int(op["fae_spent_div"]))
                 src.ds["counter"] += n
                 self.fx("status", unit=src, el="counter")
             elif k == "strength_x2":
@@ -2735,6 +2882,16 @@ class Battle:
                     n += ctx.get("temper", 0)
                     n += self.fae_bonus(ctx, "block")
                     n += self.items.card_bonus(ctx.get("card"), "block")
+                    if self.next_block > 0 and ctx.get("card") is not None:
+                        n *= 2
+                        ctx["block_boosted"] = True
+                self.gain_shield(src, n)
+            elif k == "block_double":                                      # щит: 8+ защиты — удвоить, иначе обычный
+                minimum = int(op.get("min", 8))
+                n = src.shield if src.shield >= minimum else n
+                if src is self.hero and self.next_block > 0 and ctx.get("card") is not None:
+                    n *= 2
+                    ctx["block_boosted"] = True
                 self.gain_shield(src, n)
             elif k == "stance" and src is h and not ctx.get("stance_applied"):
                 stance = op["id"]
@@ -2839,6 +2996,20 @@ class Battle:
                 yield from self.garden.plant(op, center, extra_growth=self.fae_bonus(ctx, "growth"),
                                              empowered=ctx.get("elf_empowered", False),
                                              thr=ctx.get("fae_thr"))
+            elif k == "grow_random_plant" and self.garden is not None:
+                yield from self.garden.grow_random_plant(n)
+            elif k == "grow_all_plants" and self.garden is not None:
+                yield from self.garden.grow_all_plants(n)
+            elif k == "plant_buff" and self.garden is not None and tgt is not None:
+                yield from self.garden.buff_plant(tgt, growth=op.get("growth", 0), hp=op.get("hp", 0),
+                                                  damage=op.get("damage", 0))
+            elif k == "beast_buff" and self.garden is not None:
+                self.garden.buff_beasts(hp=op.get("hp", 0), heal=op.get("heal", 0),
+                                        damage=op.get("damage", 0))
+            elif k == "pollen_cloud" and self.garden is not None:
+                center = ctx.get("center") or (tgt.cell if tgt is not None else src.cell)
+                self.garden.add_cloud(center, turns=op.get("n", 2), radius=op.get("r", 2),
+                                      weak=op.get("weak", 1), fae=op.get("fae", 1))
             elif k == "beast" and self.garden is not None:
                 self.garden.summon_beast(op["beast"], bonus=self.fae_bonus(ctx, "beast"), extra=op.get("stats"),
                                          empowered=ctx.get("elf_empowered", False), thr=ctx.get("fae_thr"))
@@ -2848,9 +3019,11 @@ class Battle:
                                    burst=op.get("burst"), thr=ctx.get("fae_thr"))
             elif k == "fae_ring" and self.garden is not None:
                 center = ctx.get("center") or (tgt.cell if tgt is not None else src.cell)
+                extra = {name: op[name] for name in ("bank", "draw", "grow", "attack", "weak", "gain")
+                         if name in op}
                 self.garden.add_ring(center, op.get("n", 3) + src.ds.get("fae", 0) // 4
                                      + self.fae_bonus(ctx, "duration"), radius=op.get("r", 1),
-                                     trap=bool(op.get("trap")), thr=ctx.get("fae_thr"))
+                                     trap=bool(op.get("trap")), thr=op.get("thr", ctx.get("fae_thr")), **extra)
             elif k == "wind_zone" and self.garden is not None:
                 self.garden.add_wind(src.cell, turns=op.get("n", 2), radius=op.get("r", 1))
             elif k == "ricochet" and tgt is not None and src is h:
@@ -2936,6 +3109,46 @@ class Battle:
             elif k in ("weak", "vulnerable") and tgt is not None:
                 self.fx("status", unit=tgt, el=k)
                 tgt.ds[k] += n + self.fae_bonus(ctx, "stack")
+            elif k == "weak_nearest":
+                foes = [f for f in self.foes() if f.alive]
+                if foes:
+                    near = min(foes, key=lambda f: (cheb(f.cell, h.cell), f.hp))
+                    near.ds["weak"] += n
+                    self.fx("status", unit=near, el="weak")
+                    self._icons(near)
+                    self.say(f"{near.name}: слабость {n}", (200, 220, 170))
+            elif k == "sleep_weak" and tgt is not None:
+                tgt.ds["sleep_weak"] = max(tgt.ds.get("sleep_weak", 0), n)
+                self.say(f"{tgt.name}: после сна — слабость {n}", (200, 170, 230))
+            elif k == "all_foes":
+                for f in list(self.foes()):
+                    yield from self.apply(src, op["do"], f, dict(ctx, center=None))
+            elif k == "damage_rooted" and src is h:
+                for f in [x for x in self.foes() if x.ds.get("root")]:
+                    self.fx("react", unit=f, what="root")
+                    self.hurt(f, self.attack_value(h, n), h, "spell")
+            elif k == "garden_aoe" and src is h and self.garden is not None:
+                hit = set()
+                units = [u for u in self.garden.plants if u.alive] + \
+                        [u for u in self.garden.beasts.values() if u.alive]
+                for u in units:
+                    for f in self.foes():
+                        if f not in hit and cheb(f.cell, u.cell) <= op.get("r", 1):
+                            hit.add(f)
+                            self.hurt(f, self.attack_value(h, n), h, "spell")
+            elif k == "soul_link" and tgt is not None:
+                others = [f for f in self.foes() if f is not tgt and f.alive]
+                if others:
+                    mate = min(others, key=lambda f: (cheb(f.cell, tgt.cell), f.hp))
+                    tgt.ds["soul_link"] = max(tgt.ds.get("soul_link", 0), int(op.get("n", 2)))
+                    tgt.soul_link_to = mate
+                    self.say(f"Связанные нити: {tgt.name} ↔ {mate.name}", (210, 180, 240))
+            elif k == "kill_echo" and tgt is not None and not tgt.alive:
+                others = [f for f in self.foes() if f is not tgt and f.alive]
+                if others:
+                    mate = min(others, key=lambda f: (cheb(f.cell, tgt.cell), f.hp))
+                    self.say(f"Стрела-эхо: {mate.name}", (220, 235, 160))
+                    self.hurt(mate, self.attack_value(h, n) if src is h else n, src, "spell")
             elif k == "stun" and tgt is not None:
                 tgt.ds["stun"] = True
                 self.say(f"{tgt.name} оглушён — пропустит намерение", (255, 230, 140))
@@ -2947,8 +3160,9 @@ class Battle:
             elif k == "draw":
                 self.draw(n + self.fae_bonus(ctx, "draw"))
             elif k == "discard_choose":
-                self.pending_discard += max(0, n)
-                self.say(f"Выберите {self.pending_discard} карт(ы) для сброса", (220, 210, 180))
+                if self.hand:
+                    self.pending_discard += max(0, n)
+                    self.say(f"Выберите {self.pending_discard} карт(ы) для сброса", (220, 210, 180))
             elif k == "discard_blessing":
                 if src.shield * 10 < src.max_hp * 3:
                     amount = src.max_hp * 3 // 5
@@ -2959,8 +3173,11 @@ class Battle:
                 self.energy += n
             elif k == "heal":
                 n += self.fae_bonus(ctx, "heal")
-                src.hp = min(src.max_hp, src.hp + n)
-                self.c.emit("heal", unit=src, amount=n)
+                if src is self.hero:
+                    self.heal_hero(n)
+                else:
+                    src.hp = min(src.max_hp, src.hp + n)
+                    self.c.emit("heal", unit=src, amount=n)
             elif k in ("temper_card", "temper_spirit"):
                 card = ctx["card"]
                 self.temper[card.uid] = self.temper.get(card.uid, 0) + n
@@ -3135,6 +3352,11 @@ class Battle:
                 continue
             if u.ds["stun"]:
                 u.ds["stun"] = False
+                wake = u.ds.get("sleep_weak", 0)
+                if wake:
+                    u.ds["sleep_weak"] = 0
+                    u.ds["weak"] += wake
+                    self.say(f"{u.name} просыпается разбитым: слабость {wake}", (200, 170, 230))
                 self.say(f"{u.name} оглушён и пропускает ход", (255, 230, 140))
                 self._icons(u)
             else:

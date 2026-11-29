@@ -13,7 +13,7 @@ from . import cardface as CF
 from . import gfx as G
 from . import model as M
 from .items import RARITY_COLOR, RARITY_NAME, about
-from .ui import Inspector, backdrop, button, draw_item_icon, wide_layout
+from .ui import Inspector, backdrop, button, dim, draw_card, draw_item_icon, wide_layout
 
 FILTERS = [
     ("all", "Все"),
@@ -52,6 +52,15 @@ class CardAtlasScreen:
         self.scroll_target = 0.0
         self.max_scroll = 0
         self.reading = None
+        self.insight_open = False
+        self.insight_preview = False
+        self.insight_variants = []
+        self.insight_rects = []
+        self.insight_btn = pygame.Rect(0, 0, 0, 0)
+        self.insight_panel = pygame.Rect(0, 0, 0, 0)
+        self.insight_back_rect = pygame.Rect(0, 0, 0, 0)
+        self.insight_title = ""
+        self._insight_source = None
         self.filter_rects = []
         self.card_rects = []
         self.W = T.SCREEN_W
@@ -151,19 +160,82 @@ class CardAtlasScreen:
             return None
         return next((c for r, c in self.card_rects if r.collidepoint(pos)), None)
 
-    def handle(self, ev):
-        if self.reading is not None:
-            if ev.type == pygame.MOUSEMOTION:
-                self.reading.mouse = ev.pos
-            elif ev.type == pygame.MOUSEWHEEL:
-                self.reading.wheel(ev.y)
-            elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_LSHIFT, pygame.K_RSHIFT):
+    def insight_button(self):
+        """Кнопка «Прозрения карты» справа снизу — только у открытой карты с ростом."""
+        if self.reading is None or self.insight_open or self.reading.card.growth_next() is None:
+            return None
+        return pygame.Rect(self.W - 250, T.SCREEN_H - 100, 220, 38)
+
+    def open_insights(self):
+        """Показать все прозрения открытой карты (не только предложенные 3)."""
+        card = self.reading.card if self.reading is not None else None
+        variants = card.all_options() if card is not None else []
+        if not variants:
+            return
+        self._insight_source = self.reading
+        self.insight_variants = variants
+        self.insight_title = card.name
+        self.insight_open = True
+        self.insight_preview = False
+
+    def close_insights(self):
+        self.insight_open = False
+        self.insight_preview = False
+        self.insight_variants = []
+        self.insight_rects = []
+        self.reading = self._insight_source
+        self._insight_source = None
+
+    def _handle_reading(self, ev):
+        if ev.type == pygame.MOUSEMOTION:
+            self.mouse = ev.pos
+            self.reading.mouse = ev.pos
+        elif ev.type == pygame.MOUSEWHEEL:
+            self.reading.wheel(ev.y)
+        elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_LSHIFT, pygame.K_RSHIFT):
+            self.reading = None
+        elif ev.type == pygame.MOUSEBUTTONDOWN:
+            r = self.insight_button()
+            if ev.button == 1 and r is not None and r.collidepoint(ev.pos):
+                self.open_insights()
+                return
+            if self.reading.click(ev.pos, ev.button):
+                return
+            if not self.reading.contains(ev.pos):
                 self.reading = None
-            elif ev.type == pygame.MOUSEBUTTONDOWN:
-                if self.reading.click(ev.pos, ev.button):
+
+    def _handle_insights(self, ev):
+        if ev.type == pygame.MOUSEMOTION:
+            self.mouse = ev.pos
+        elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
+            self.close_insights()
+        elif ev.type == pygame.MOUSEBUTTONDOWN:
+            if ev.button == 3:
+                self.close_insights()
+                return
+            if ev.button != 1:
+                return
+            if self.insight_back_rect.collidepoint(ev.pos):
+                self.close_insights()
+                return
+            for r, card in self.insight_rects:
+                if r.collidepoint(ev.pos):
+                    self.reading = Inspector(card, pinned=True)
+                    self.reading.mouse = ev.pos
+                    self.insight_preview = True
                     return
-                if not self.reading.contains(ev.pos):
-                    self.reading = None
+            if not self.insight_panel.collidepoint(ev.pos):
+                self.close_insights()
+
+    def handle(self, ev):
+        if self.insight_open:
+            if self.insight_preview and self.reading is not None:
+                self._handle_reading(ev)
+            else:
+                self._handle_insights(ev)
+            return
+        if self.reading is not None:
+            self._handle_reading(ev)
             return
         if ev.type == pygame.MOUSEMOTION:
             self.mouse = ev.pos
@@ -220,8 +292,50 @@ class CardAtlasScreen:
             self.draw_cards(surf)
         button(surf, self.back_rect, "Назад (Esc)", self.mouse)
         T.text(surf, "Колесо — прокрутка", (18, T.SCREEN_H - 30), 13, T.TEXT_DIM)
-        if self.reading is not None:
+        if self.insight_open:
+            self.draw_insights(surf)
+            if self.insight_preview and self.reading is not None:
+                self.reading.draw(surf, self.reading.mouse or self.mouse)
+        elif self.reading is not None:
             self.reading.draw(surf, self.reading.mouse or self.mouse)
+            r = self.insight_button()
+            if r is not None:
+                self.insight_btn = r
+                n = len(self.reading.card.growth_next()["options"])
+                button(surf, r, f"Прозрения карты ({n})", self.mouse, primary=True)
+        else:
+            self.insight_btn = pygame.Rect(0, 0, 0, 0)
+
+    def draw_insights(self, surf):
+        """Все прозрения открытой карты: ряд крупных карт, клик — подробный просмотр."""
+        if not self.insight_variants:
+            self.close_insights()
+            return
+        dim(surf, 210)
+        panel = pygame.Rect(30, 74, self.W - 60, T.SCREEN_H - 108)
+        self.insight_panel = panel
+        T.frame(surf, panel, 235, accent=T.PANEL_EDGE)
+        T.text(surf, f"Прозрения: {self.insight_title}", (panel.centerx, panel.y + 20), 26, T.AMBER, True,
+               center=True)
+        T.text(surf, "Все ветки карты · клик — открыть подробно · Esc, ПКМ или клик мимо — назад",
+               (panel.centerx, panel.y + 52), 14, T.TEXT_DIM, center=True)
+        n = len(self.insight_variants)
+        gap = 16
+        w = min(260, (panel.w - 64 - (n - 1) * gap) // n)
+        h = round(w * CF.FH / CF.FW)
+        x0 = panel.centerx - (n * w + (n - 1) * gap) // 2
+        y = panel.y + 84
+        self.insight_rects = []
+        for i, (label, card) in enumerate(self.insight_variants):
+            r = pygame.Rect(x0 + i * (w + gap), y, w, h)
+            hot = self.reading is None and r.collidepoint(self.mouse)
+            draw_card(surf, r, card, hot=hot)
+            if hot:
+                pygame.draw.rect(surf, T.SELECT, r.inflate(8, 8), 2, border_radius=10)
+            T.text(surf, label, (r.centerx, r.bottom + 18), 15, T.SELECT if hot else T.TEXT, True, center=True)
+            self.insight_rects.append((r, card))
+        self.insight_back_rect = pygame.Rect(panel.right - 244, panel.bottom - 54, 220, 38)
+        button(surf, self.insight_back_rect, "Назад (Esc)", self.mouse)
 
     def draw_cards(self, surf):
         cards, card_h = self._grid()

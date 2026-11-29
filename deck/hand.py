@@ -265,8 +265,9 @@ class HandView:
                 self.cache.move_to_end(key)
             face_width = face.get_width()
             if not back:
-                motion = sp.graft_motion.angles if sp.graft_motion else None
-                face = decorate(face, sp.card, motion, tilt=sp.tilt, time=sp.age)
+                active = sp.card.uid in (self.hover, self.lifted, self.drag)   # растения качаются только у карты в работе
+                motion = sp.graft_motion.angles if active and sp.graft_motion else None
+                face = decorate(face, sp.card, motion, tilt=sp.tilt, time=sp.age if active else None)
             glowing = self.glow is not None and self.glow(sp.card, st) and not sp.fly
             lead = self.lead_glow is not None and self.lead_glow(sp.card, st) and not sp.fly
             bump, dy = sp.flip_bump()
