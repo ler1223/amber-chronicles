@@ -2592,6 +2592,8 @@ class Battle:
             n = op.get("n", 0)
             if op.get("per") and src is h:                                  # «за каждую…»
                 n += op["per"].get("k", 1) * self.per_count(op["per"], tgt, ctx)
+            if op.get("min") is not None:
+                n = max(op["min"], n)
             buff_target = ctx.get("buff_target")
             if src is h and buff_target is not None and M.ballista_buff_op(op):
                 self.buff_ballista(buff_target, op, n)
@@ -3539,7 +3541,8 @@ class Battle:
                 if not self.free(p, exclude=u):
                     break
                 path.append(p)
-            yield from self.walk(u, path)
+            if not u.ds["root"]:                                # корни не дают даже рвануть по линии
+                yield from self.walk(u, path)
             if hit and u.alive and cheb(u.cell, h.cell) <= 1 and not self.result:
                 self.say(f"{u.name}: {it['name']} {self.hit_value(u, h, it['dmg'])}", (255, 160, 140))
                 yield from self.strike(u, h, it["dmg"])

@@ -68,6 +68,7 @@ class HandView:
         self.flipped = set()     # uid карт, повёрнутых простым применением вверх (ПКМ)
         self.face_tilt = None    # функция: (карта, состояние, наклон) -> лицо с объёмом
         self.glow = None         # функция: (карта, состояние) -> светиться ли (условие выполнено, как в CZN)
+        self.lead_glow = None    # функция: (карта, состояние) -> зелёное свечение (сработало «Наведение»)
         self.back = None         # рубашка героя — у карты, только что взятой из колоды
         self.mouse = (0, 0)
         self.zoom = 1.4          # увеличение карты под мышью
@@ -267,6 +268,7 @@ class HandView:
                 motion = sp.graft_motion.angles if sp.graft_motion else None
                 face = decorate(face, sp.card, motion, tilt=sp.tilt, time=sp.age)
             glowing = self.glow is not None and self.glow(sp.card, st) and not sp.fly
+            lead = self.lead_glow is not None and self.lead_glow(sp.card, st) and not sp.fly
             bump, dy = sp.flip_bump()
             s_ = sp.s * bump
             a = sp.a + sp.f
@@ -275,7 +277,11 @@ class HandView:
             off = 6 + lift * 10
             if hasattr(surf, "blit_hd"):                    # окно в родном разрешении: сразу из лица
                 surf.blit_hd(self.shadow(), (x + off * 0.6, y + off), a, s_, alpha=int(110 * sp.alpha / 255))
-                if glowing:                                 # условие выполнено — мягкий ореол вокруг карты
+                if lead:                                    # «Наведение»: скидка сработала — зелёный ореол
+                    pulse = 0.5 + 0.5 * math.sin(self.t * 3.2 + sp.order)
+                    surf.blit_hd(self.halo((130, 255, 160)), (x, y), a, s_,
+                                 alpha=int((185 + 70 * pulse) * sp.alpha / 255))
+                elif glowing:                               # условие выполнено — мягкий ореол вокруг карты
                     pulse = 0.5 + 0.5 * math.sin(self.t * 3.2 + sp.order)
                     surf.blit_hd(self.halo(), (x, y), a, s_, alpha=int((185 + 70 * pulse) * sp.alpha / 255))
                 if tilted and hasattr(surf, "blit_card3d"):           # карта поворачивается вся, в 3D
@@ -290,20 +296,25 @@ class HandView:
             sh.set_alpha(int(110 * sp.alpha / 255))
             surf.blit(sh, (x - sh.get_width() / 2 + off * 0.6, y - sh.get_height() / 2 + off))
             surf.blit(img, (x - img.get_width() / 2, y - img.get_height() / 2))
+            if lead:
+                pygame.draw.rect(surf, (130, 255, 160),
+                                 img.get_rect(center=(x, y)).inflate(6, 6), 3, border_radius=10)
 
-    def halo(self):
-        """Ореол карты: тёплое свечение, мягко гаснущее наружу (размер — карта + поля)."""
-        s = self.cache.get("halo")
+    def halo(self, color=(255, 206, 100)):
+        """Ореол карты: мягкое свечение, гаснущее наружу (размер — карта + поля)."""
+        key = ("halo", color)
+        s = self.cache.get(key)
         if s is None:
             m = 34
             s = pygame.Surface((self.cw + 2 * m, self.ch + 2 * m), pygame.SRCALPHA)
             for k in range(m, 0, -1):
                 a = int(235 * (1 - k / m) ** 1.3)
                 r = pygame.Rect(m - k, m - k, self.cw + 2 * k, self.ch + 2 * k)
-                pygame.draw.rect(s, (255, 206, 100, a), r, 2, border_radius=12 + k)
-            pygame.draw.rect(s, (255, 240, 180, 255), pygame.Rect(m - 3, m - 3, self.cw + 6, self.ch + 6), 3,
+                pygame.draw.rect(s, (*color, a), r, 2, border_radius=12 + k)
+            edge = tuple(min(255, c + 45) for c in color)
+            pygame.draw.rect(s, (*edge, 255), pygame.Rect(m - 3, m - 3, self.cw + 6, self.ch + 6), 3,
                              border_radius=13)
-            self.cache["halo"] = s
+            self.cache[key] = s
         return s
 
     def shadow(self):

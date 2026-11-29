@@ -345,6 +345,8 @@ class FaeGarden:
             u = self.spawn_plant(sid, cell, initial, op.get("bonus"), empowered=empowered, thr=thr)
             if sid == "world_tree" and self.fae() >= int(thr or 8):
                 u.growth = spec["grow"]
+            if u.growth >= spec["grow"]:                  # хватило роста уже при посадке — созревает сразу
+                u.growth = spec["grow"]
                 yield from self.mature(u)
 
     def spawn_plant(self, sid, cell, growth=0, bonus=None, *, empowered=False, thr=None):

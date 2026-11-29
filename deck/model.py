@@ -29,7 +29,7 @@ def ballista_buff_op(op):
 
 
 def can_buff_ballista(use):
-    if use.get("target") != "self":
+    if use.get("target") != "self" or use.get("no_ballista"):
         return False
     groups = [use, use.get("power") or {}, *use.get("if", [])]
     return any(ballista_buff_op(op) for group in groups for op in group.get("do", []))
@@ -292,7 +292,11 @@ def _op_phrase(op, dmg=None):
                     "counter": "Получить"}.get(t, "Наложить")
             shown = _dmg(dmg) if t == "damage" and dmg is not None else _n(n)
             head = f"{verb} {shown} {word}" if n else f"{verb} {word}"
-            return f"{head}: {_n('+' + str(per.get('k', 1)))} {per_text(per)}."
+            k = per.get("k", 1)
+            tail = f"{head}: {_n('+' + str(k) if k >= 0 else str(k))} {per_text(per)}."
+            if op.get("min") is not None:
+                tail = tail[:-1] + f" (минимум {_n(op['min'])})."
+            return tail
         word = {"damage": "урона", "block": "защиты", "bleed": "кровотечения", "burn": "горения",
                 "poison": "яда", "mark": "метки", "heal": "лечения", "counter": "контратаки",
                 "fae": "фея"}.get(t, t)
@@ -301,8 +305,15 @@ def _op_phrase(op, dmg=None):
         shown = _dmg(dmg) if t == "damage" and dmg is not None else (f"^{n:+d}" if t == "fae" else _n(n))
         head = f"{verb} {shown} {word}" if n else ""
         k = per.get("k", 1)
-        add = ("^" + f"+{k}") if t == "fae" else _n("+" + str(k))
-        tail = (f"За каждые {_n(per['div'])} фей" if per.get("div") else "За фею") + f": {add} {word}."
+        if t == "fae":
+            add = "^" + (f"+{k}" if k >= 0 else str(k))
+        else:
+            add = _n(f"+{k}" if k >= 0 else str(k))
+        tail_word = "" if t == "fae" and k < 0 else word
+        tail = (f"За каждые {_n(per['div'])} фей" if per.get("div") else "За фею") + \
+               f": {add}" + (f" {tail_word}" if tail_word else "") + "."
+        if op.get("min") is not None:
+            tail = tail[:-1] + f" (минимум {_n(op['min'])})."
         return f"{head}. {tail}" if head else tail
     if t == "damage":
         shown = _dmg(dmg) if dmg is not None else _n(n)
@@ -368,6 +379,7 @@ def _op_phrase(op, dmg=None):
         "counter": lambda: f"*Контратака* {_n(n)}.",
         "burn_card": lambda: f"*Изгнать* {_n(n)} " + ("случайную карту из руки." if n == 1 else "случайные карты из руки."),
         "strength_x2": lambda: "Удвоить *мощь*.",
+        "double_next": lambda: "Следующая атака: урон ×2.",
         "double_attacks": lambda: f"Следующие {_n(n)} карты атаки: урон ×2.",
         "collide_x2": lambda: f"*Столкновения* в этот ход {_n('×' + str(n or 2))}.",
         "thorns": lambda: f"*Шипы* {_n(n)} до конца хода.",

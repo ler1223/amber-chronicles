@@ -695,6 +695,7 @@ class BattleScreen:
         self.hv.face_tilt = lambda c, st, tilt, zoom=1.0: CF.face(c, *st, tilt=tilt, width=self.face_w(zoom))
         self._S = 1.0                      # масштаб окна (холста) — лица карт рисуются под него
         self.hv.glow = lambda c, st: bool(st[4]) and st[0]   # условие выполнено и основное играется
+        self.hv.lead_glow = lambda c, st: c.uid in getattr(self.b, "lead_discounts", ())  # «Наведение»: скидка
         self.hv.back = CF.back(battle.run.hero_id) if hasattr(battle.run, "hero_id") else None
         self.zone_t = 0.0
         self.toast = None

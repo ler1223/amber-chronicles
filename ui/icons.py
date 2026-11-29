@@ -329,6 +329,10 @@ def unit_states(u, data, combat=None):
         look = "sleep" if u.asleep else u.stun_look
         out.append((look, CONTROL_COLORS.get(look, BAD), u.stun / max(u.stun_total, 0.01),
                     f"{CONTROL_NAMES.get(look, 'Оглушение')} {u.stun:.1f} с"))
+    root = getattr(u, "ds", {}).get("root", 0)
+    if root:
+        out.append(("root", CONTROL_COLORS.get("root", BAD), 1.0,
+                    f"{CONTROL_NAMES.get('root', 'Корни')}: не двигается"))
     if u.charm_time > 0:
         out.append(("charm", (255, 120, 200), min(1.0, u.charm_time / 6), f"Очарован {u.charm_time:.1f} с"))
     if u.taunted_by is not None and u.taunt_time > 0:

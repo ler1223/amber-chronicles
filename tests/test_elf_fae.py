@@ -1228,7 +1228,7 @@ def test_early_insights_lower_the_real_thresholds():
         b.energy = 9
         c = M.Card("e_living_hedge", b.run.defs, picks=picks)
         b.hand = [c]
-        b.hero.ds["fae"] = 5
+        b.hero.ds["fae"] = 4
         finish(b.play(c, "main", next(x for x in b.c.grid.cells if b.free(x))))
         b.hero.ds["fae"] = 5
         plant = b.garden.plants[0]
@@ -1318,3 +1318,106 @@ def test_elf_tag_row_boxes_and_text_deduplication():
     assert "Пройти" in bridge_text and "другую в руке" in bridge_text
     pact = M.Card("e_forest_pact", run.defs)
     assert "Сила до конца боя" not in M.phrase(pact.d["main"], tags=pact.tags)
+
+
+def test_star_well_scales_inversely_with_fae():
+    for fae, gain in ((0, 4), (4, 3), (8, 2)):
+        b, _ = hero_battle("elf")
+        b.energy = 9
+        b.hero.ds["fae"] = fae
+        c = card(b, "e_star_well")
+        before = b.hero.ds["fae"]
+        finish(b.play(c, "main", b.hero))
+        assert b.hero.ds["fae"] - before == gain, fae
+
+
+def test_link_round_payoff_needs_two_links():
+    b, _ = hero_battle("elf")
+    b.energy = 9
+    c = card(b, "e_link_round")
+    before = b.hero.ds["fae"]
+    finish(b.play(c, "main", b.hero))
+    assert b.hero.ds["fae"] - before == 1
+    assert not b.double_next
+
+    b, _ = hero_battle("elf")
+    b.energy = 9
+    c = card(b, "e_link_round")
+    card(b, "e_link_ward")
+    card(b, "e_link_echo")
+    before = b.hero.ds["fae"]
+    before_hand = len(b.hand)
+    finish(b.play(c, "main", b.hero))
+    assert b.hero.ds["fae"] - before == 3
+    assert len(b.hand) - before_hand == 1
+    assert b.double_next
+
+
+def test_link_ward_is_stronger_with_link_and_heals():
+    b, _ = hero_battle("elf")
+    b.energy = 9
+    b.hero.hp -= 5
+    c = card(b, "e_link_ward")
+    before_hp, before_shield = b.hero.hp, b.hero.shield
+    finish(b.play(c, "main", b.hero))
+    assert b.hero.shield - before_shield == 4
+    assert b.hero.hp == before_hp
+
+    b, _ = hero_battle("elf")
+    b.energy = 9
+    b.hero.hp -= 5
+    c = card(b, "e_link_ward")
+    card(b, "e_link_round")
+    before_hp, before_shield = b.hero.hp, b.hero.shield
+    finish(b.play(c, "main", b.hero))
+    assert b.hero.shield - before_shield == 8
+    assert b.hero.hp - before_hp == 3
+
+
+def test_astral_step_is_pure_movement_and_draw():
+    run = M.Run(seed=1, hero="elf")
+    c = M.Card("e_astral_step", run.defs)
+    main = c.d["main"]
+    assert main["step"] == 1 and main["step_fae"] == 4
+    assert [o["op"] for o in main["do"]] == ["draw"]
+    assert not main.get("if") and "fae_bonus" not in main
+    assert "защит" not in M.phrase(main)
+
+    b, _ = hero_battle("elf")
+    b.energy = 9
+    c = card(b, "e_astral_step")
+    before_hand, before_shield = len(b.hand), b.hero.shield
+    spots = b.targets(c, "main")
+    assert spots
+    finish(b.play(c, "main", spots[0]))
+    assert len(b.hand) == before_hand          # карту сыграли, но одну добрали
+    assert b.hero.shield == before_shield      # защиты больше нет
+
+
+def test_empowered_hunting_vine_matures_immediately_and_roots():
+    b, _ = hero_battle("elf")
+    b.energy = 9
+    b.hero.ds["fae"] = 6
+    c = card(b, "e_hunting_vine")
+    before = {f: f.hp for f in b.foes()}
+    spots = b.targets(c, "main")
+    assert spots
+    finish(b.play(c, "main", spots[0]))
+    assert not b.garden.plants
+    assert any(f.hp < before[f] for f in b.foes())
+    assert any(f.ds["root"] > 0 for f in b.foes())
+
+
+def test_root_is_visible_and_blocks_charge():
+    from ui import icons as IC
+    b, _ = hero_battle("elf")
+    f, h = b.foes()[0], b.hero
+    f.cell = (h.cell[0] + 3, h.cell[1])
+    f.prev_cell = f.cell
+    f.intent = {"kind": "charge", "name": "Рывок", "dmg": 5,
+                "cells": [(h.cell[0] + 2, h.cell[1]), (h.cell[0] + 1, h.cell[1])]}
+    f.ds["root"] = 1
+    before = f.cell
+    finish(b.act(f))
+    assert f.cell == before
+    assert any(state[0] == "root" for state in IC.unit_states(f, ED, b.c))
