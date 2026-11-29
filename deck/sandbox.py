@@ -22,6 +22,7 @@ GRID_BOTTOM = 88
 MAX_DECK = 40
 MAX_ENEMIES = 6
 COPY_LIMIT = 3
+DECK_TARGET = 22
 DEFAULT_ENEMIES = ("old_tooth", "mosquito_swarm", "mosquito_swarm")
 HERO_PREFIX = {"merc": "m_", "hunter": "h_", "pyro": "p_", "priest": "sc_", "elf": "e_"}
 HERO_ORDER = {"merc": 0, "hunter": 1, "pyro": 2, "priest": 3, "elf": 4, "neutral": 5, "basic": 6, "other": 7}
@@ -72,14 +73,23 @@ class SandboxScreen:
         self.order = self.data["heroes"]["order"]
         self.hero_id = self.order[0]
         self.variant = self._first_variant()
-        self.deck = self._starter()
-        self.enemies = [e for e in DEFAULT_ENEMIES if e in self.data["enemies"]["enemies"]]
+        self.deck_presets = []
+        self.deck_preset = None
+        self.deck = []
+        self.boss_presets = self._boss_presets()
+        self.boss_preset = self.boss_presets[0] if self.boss_presets else None
+        self.map_id = self.boss_preset["map"] if self.boss_preset else None
+        self.fight_name = self.boss_preset["name"] if self.boss_preset else None
+        self.env = dict(self.boss_preset.get("env") or {}) if self.boss_preset else {}
+        self.enemies = list(self.boss_preset["enemies"]) if self.boss_preset else \
+            [e for e in DEFAULT_ENEMIES if e in self.data["enemies"]["enemies"]]
         self.seed = getattr(game, "seed", None) or 1
         self.mouse = (0, 0)
         self.buttons = []
         self.toast = None
         self.toast_t = 0.0
         self.W = T.SCREEN_W
+        self._build_deck_presets()
 
     def _starter(self):
         return [cid for cid in self.heroes[self.hero_id].get("starter", [])
@@ -87,6 +97,63 @@ class SandboxScreen:
 
     def _first_variant(self):
         return next(iter(self.heroes[self.hero_id].get("passives") or {}), None)
+
+    def _build_deck_presets(self):
+        defs = self.data["cards"]["cards"]
+        starter = self._starter()
+        used = set(starter)
+        names = {defs[cid].get("name", cid) for cid in starter}
+        prefix = HERO_PREFIX.get(self.hero_id, "")
+        extra = []
+        for cid, d in defs.items():
+            if not cid.startswith(prefix) or cid in used:
+                continue
+            if d.get("token") or d.get("status") or d.get("battle_only") or cid in M.BALLISTA_COMMANDS:
+                continue
+            if d.get("name", cid) in names:
+                continue
+            extra.append(cid)
+        extra.sort(key=lambda cid: (defs[cid].get("rarity", 0), defs[cid].get("cost", 0), defs[cid].get("name", "")))
+        advanced = starter + extra[:max(0, DECK_TARGET - len(starter))]
+        self.deck_presets = [
+            {"id": "start", "name": "Старт", "deck": starter, "about": "стартовая колода героя"},
+            {"id": "campaign", "name": "Поход", "deck": advanced, "about": "старт + классовые карты"},
+        ]
+        self.deck_preset = self.deck_presets[0]["id"]
+        self.deck = list(self.deck_presets[0]["deck"])
+
+    def _boss_presets(self):
+        edefs = self.data["enemies"]["enemies"]
+        out = []
+        for ci, ch in enumerate(self.data["enemies"].get("chapters") or []):
+            for fi, fl in enumerate(ch["floors"]):
+                for p in fl["pools"].get("boss", []):
+                    enemies = list(p.get("enemies") or [])
+                    if not enemies:
+                        continue
+                    boss = next((e for e in enemies if edefs.get(e, {}).get("boss")), enemies[0])
+                    maps = p.get("maps") or []
+                    out.append({"id": f"{ci}_{fi}", "name": p["name"], "map": maps[0] if maps else None,
+                                "enemies": enemies, "boss": boss, "chapter": ch["name"], "floor": fl["name"],
+                                "rule": boss_rules.RULES.get(boss, {}).get("name", ""),
+                                "env": dict(p.get("env") or {})})
+        return out
+
+    def select_deck(self, pid):
+        preset = next((p for p in self.deck_presets if p["id"] == pid), None)
+        if preset is None:
+            return
+        self.deck_preset = pid
+        self.deck = list(preset["deck"])
+        self.say(f"Колода: {preset['name']}")
+
+    def select_boss(self, preset):
+        self.boss_preset = preset
+        self.enemies = list(preset["enemies"])
+        self.map_id = preset["map"]
+        self.fight_name = preset["name"]
+        self.env = dict(preset.get("env") or {})
+        self.say(f"Босс: {preset['name']}")
 
     def say(self, text, sec=2.0):
         self.toast = text
@@ -97,13 +164,14 @@ class SandboxScreen:
             return
         self.hero_id = hid
         self.variant = self._first_variant()
-        self.deck = self._starter()
-        self.say(f"Колода: {self.heroes[hid]['name']}")
+        self._build_deck_presets()
+        self.say(f"Колода: {self.heroes[hid]['name']} · {self.deck_presets[0]['name']}")
 
     def reset(self):
-        self.deck = self._starter()
         self.variant = self._first_variant()
-        self.enemies = [e for e in DEFAULT_ENEMIES if e in self.data["enemies"]["enemies"]]
+        self._build_deck_presets()
+        if self.boss_presets:
+            self.select_boss(self.boss_presets[0])
         self.say("Полигон сброшен")
 
     def can_start(self):
@@ -132,9 +200,13 @@ class SandboxScreen:
                     self.pick_hero(payload)
                 elif action == "variant":
                     self.variant = payload
+                elif action == "deck_preset":
+                    self.select_deck(payload)
+                elif action == "boss":
+                    self.select_boss(payload)
                 elif action == "deck":
                     self.game.scene = SandboxDeckScreen(self)
-                elif action == "enemies":
+                elif action == "custom_enemies":
                     self.game.scene = SandboxEnemyScreen(self)
                 elif action == "reset":
                     self.reset()
@@ -163,7 +235,7 @@ class SandboxScreen:
         self.buttons = []
         backdrop(surf, 205, full=True)
         T.text(surf, "Тестовый бой", (sw // 2, 26), 30, T.AMBER, True, center=True)
-        T.text(surf, "Выбери героя, пассивку, колоду и противников — и проверяй механику в бою",
+        T.text(surf, "Готовая колода героя и готовый бой с боссом — выбери и жми «В бой»",
                (sw // 2, 60), 14, T.TEXT_DIM, center=True)
 
         self._draw_heroes(surf, sw)
@@ -208,76 +280,85 @@ class SandboxScreen:
 
     def _draw_deck_panel(self, surf, r):
         T.frame(surf, r, 236, accent=T.PANEL_EDGE, fill=(24, 20, 16))
-        T.text(surf, f"Колода · {len(self.deck)}", (r.x + 18, r.y + 12), 20, T.TEXT, True)
-        T.text(surf, "ЛКМ в редакторе — добавить, ПКМ — убрать", (r.x + 18, r.y + 38), 12, T.TEXT_DIM)
+        preset = next((p for p in self.deck_presets if p["id"] == self.deck_preset), None)
+        title = f"Колода · {preset['name']}" if preset else f"Колода · своя ({len(self.deck)})"
+        T.text(surf, title, (r.x + 18, r.y + 12), 20, T.TEXT, True)
+        sub = f"{preset['about']} · {len(self.deck)} карт" if preset else "Своя колода — можно менять вручную"
+        T.text(surf, sub, (r.x + 18, r.y + 38), 12, T.TEXT_DIM)
+        if self.deck_presets:
+            n = len(self.deck_presets[:2])
+            gap = 8
+            pw = (r.w - 36 - (n - 1) * gap) // max(1, n)
+            for i, p in enumerate(self.deck_presets[:2]):
+                br = pygame.Rect(r.x + 18 + i * (pw + gap), r.y + 58, pw, 32)
+                filter_button(surf, br, p["name"], self.mouse, active=self.deck_preset == p["id"])
+                self.buttons.append((br, "deck_preset", p["id"]))
         counts = Counter(self.deck)
         defs = self.data["cards"]["cards"]
         items = sorted(counts.items(), key=lambda kv: (HERO_ORDER.get(card_owner(M.Card(kv[0], defs)), 9),
                                                        defs.get(kv[0], {}).get("name", kv[0])))
         if not items:
-            T.text(surf, "Пусто — добавь карты", (r.centerx, r.y + 90), 15, T.TEXT_DIM, center=True)
+            T.text(surf, "Пусто — добавь карты", (r.centerx, r.y + 120), 15, T.TEXT_DIM, center=True)
         else:
             line_h = 19
-            rows = max(1, (r.h - 130) // line_h)
+            rows = max(1, (r.h - 196) // line_h)
             per_col = rows if len(items) > rows else len(items)
             cols = 2 if len(items) > rows else 1
             col_w = (r.w - 36) // cols
             for i, (cid, n) in enumerate(items):
                 col, row = divmod(i, per_col)
                 if col >= cols:
-                    T.text(surf, f"… ещё {len(items) - cols * per_col}", (r.x + 18, r.y + 62 + per_col * line_h),
+                    T.text(surf, f"… ещё {len(items) - cols * per_col}", (r.x + 18, r.y + 100 + per_col * line_h),
                            12, T.TEXT_DIM)
                     break
                 name = short(defs.get(cid, {}).get("name", cid), max(12, col_w // 8))
                 x = r.x + 18 + col * col_w
-                y = r.y + 62 + row * line_h
+                y = r.y + 100 + row * line_h
                 T.text(surf, f"{name} ×{n}", (x, y), 14, T.TEXT)
-        br = pygame.Rect(r.x + 18, r.bottom - 48, 210, 34)
-        button(surf, br, "Изменить колоду", self.mouse)
+        br = pygame.Rect(r.x + 18, r.bottom - 48, 230, 34)
+        button(surf, br, "Изменить вручную", self.mouse)
         self.buttons.append((br, "deck", None))
 
     def _draw_enemy_panel(self, surf, r):
         T.frame(surf, r, 236, accent=T.PANEL_EDGE, fill=(24, 20, 16))
-        T.text(surf, f"Противники · {len(self.enemies)}", (r.x + 18, r.y + 12), 20, T.TEXT, True)
-        T.text(surf, "ЛКМ — добавить, ПКМ — убрать в редакторе", (r.x + 18, r.y + 38), 12, T.TEXT_DIM)
-        counts = Counter(self.enemies)
-        edefs = self.data["enemies"]["enemies"]
-        if not counts:
-            T.text(surf, "Пусто — добавь врагов", (r.centerx, r.y + 90), 15, T.TEXT_DIM, center=True)
+        custom = self.boss_preset is None
+        title = f"Свои противники · {len(self.enemies)}" if custom else "Босс"
+        T.text(surf, title, (r.x + 18, r.y + 12), 20, T.TEXT, True)
+        T.text(surf, "Готовые бои: страж, свита и арена уже собраны" if not custom else
+               "Выбраны вручную; нажми на босса, чтобы вернуть готовый бой",
+               (r.x + 18, r.y + 38), 12, T.TEXT_DIM)
+        if not self.boss_presets:
+            T.text(surf, "Нет готовых боссов", (r.centerx, r.y + 120), 15, T.TEXT_DIM, center=True)
         else:
-            y = r.y + 62
-            for eid, n in counts.items():
-                d = edefs.get(eid, {})
-                tags = []
-                if d.get("boss"):
-                    tags.append("босс")
-                if d.get("elite"):
-                    tags.append("элита")
-                if d.get("seal_name"):
-                    tags.append(d["seal_name"])
-                if eid in boss_rules.RULES:
-                    tags.append(boss_rules.RULES[eid]["name"])
-                T.text(surf, short(d.get("name", eid), 32), (r.x + 18, y), 16, T.TEXT, True)
-                T.text(surf, f"HP {d.get('hp', '?')}" + (" · " + " · ".join(tags) if tags else ""),
-                       (r.x + 18, y + 21), 12, T.AMBER if d.get("seal_name") else T.TEXT_DIM)
-                T.text(surf, f"×{n}", (r.right - 26, y + 10), 15, T.SELECT, True, center=True)
-                y += 52
-                if y > r.bottom - 60:
+            y = r.y + 58
+            for p in self.boss_presets:
+                rr = pygame.Rect(r.x + 14, y, r.w - 28, 56)
+                selected = self.boss_preset is not None and self.boss_preset["id"] == p["id"]
+                T.frame(surf, rr, 228, accent=T.SELECT if selected else T.PANEL_EDGE,
+                        fill=(38, 30, 20) if selected else (22, 18, 14))
+                T.text(surf, short(p["name"], 34), (rr.x + 12, rr.y + 6), 16,
+                       T.TEXT if selected else T.TEXT_DIM, True)
+                T.text(surf, f"{p['chapter']} · {p['floor']} · {len(p['enemies'])} врага",
+                       (rr.x + 12, rr.y + 26), 11, T.TEXT_DIM)
+                if p["rule"]:
+                    T.text(surf, short(p["rule"], 30), (rr.x + 12, rr.y + 40), 11, T.AMBER, True)
+                self.buttons.append((rr, "boss", p))
+                y += 60
+                if y > r.bottom - 70:
                     break
-        br = pygame.Rect(r.x + 18, r.bottom - 48, 230, 34)
-        button(surf, br, "Изменить противников", self.mouse)
-        self.buttons.append((br, "enemies", None))
+        br = pygame.Rect(r.x + 18, r.bottom - 48, r.w - 36, 34)
+        label = "Свои противники…" if not custom else f"Изменить своих ({len(self.enemies)})"
+        button(surf, br, label, self.mouse)
+        self.buttons.append((br, "custom_enemies", None))
 
     def _draw_bottom(self, surf, sw, sh):
         back = pygame.Rect(30, sh - 58, 150, 42)
         seed = pygame.Rect(196, sh - 58, 210, 42)
-        reset = pygame.Rect(422, sh - 58, 130, 42)
         start = pygame.Rect(sw - 250, sh - 58, 220, 46)
         button(surf, back, "Назад (Esc)", self.mouse)
         button(surf, seed, f"Seed: {self.seed} (T)", self.mouse)
-        button(surf, reset, "Сброс (R)", self.mouse)
         button(surf, start, "В бой", self.mouse, on=self.can_start(), primary=True)
-        self.buttons += [(back, "back", None), (seed, "seed", None), (reset, "reset", None), (start, "start", None)]
+        self.buttons += [(back, "back", None), (seed, "seed", None), (start, "start", None)]
 
 
 class SandboxDeckScreen:
@@ -293,6 +374,7 @@ class SandboxDeckScreen:
         self.defs = self.data["cards"]["cards"]
         self.cards = [M.Card(cid, self.defs) for cid in self.defs]
         self.filter = "picked"
+        self.changed = False
         self.scroll = 0.0
         self.scroll_target = 0.0
         self.max_scroll = 0
@@ -341,10 +423,14 @@ class SandboxDeckScreen:
             self.say(f"«{d.get('name', cid)}» — не больше {limit}")
             return
         self.deck.append(cid)
+        self.changed = True
+        self.parent.deck_preset = None
 
     def remove(self, cid):
         if cid in self.deck:
             self.deck.remove(cid)
+            self.changed = True
+            self.parent.deck_preset = None
 
     def card_at(self, pos):
         return next((c for r, c in self.card_rects if r.collidepoint(pos)), None)
@@ -368,6 +454,8 @@ class SandboxDeckScreen:
                         self.game.scene = self.parent
                     elif action == "starter":
                         self.deck[:] = self.parent._starter()
+                        self.parent.deck_preset = self.parent.deck_presets[0]["id"]
+                        self.changed = False
                         self.say("Колода заменена стартовой")
                     return
             card = self.card_at(ev.pos)
@@ -488,6 +576,7 @@ class SandboxEnemyScreen:
         self.enemies = parent.enemies
         self.edefs = self.data["enemies"]["enemies"]
         self.filter = "picked"
+        self.changed = False
         self.scroll = 0.0
         self.scroll_target = 0.0
         self.max_scroll = 0
@@ -538,10 +627,18 @@ class SandboxEnemyScreen:
             self.say(f"«{self.edefs[eid].get('name', eid)}» — не больше {COPY_LIMIT}")
             return
         self.enemies.append(eid)
+        self.changed = True
+        self.parent.boss_preset = None
+        self.parent.map_id = None
+        self.parent.fight_name = None
 
     def remove(self, eid):
         if eid in self.enemies:
             self.enemies.remove(eid)
+            self.changed = True
+            self.parent.boss_preset = None
+            self.parent.map_id = None
+            self.parent.fight_name = None
 
     def handle(self, ev):
         if ev.type == pygame.MOUSEMOTION:
@@ -562,6 +659,10 @@ class SandboxEnemyScreen:
                         self.game.scene = self.parent
                     elif action == "clear":
                         self.enemies.clear()
+                        self.changed = True
+                        self.parent.boss_preset = None
+                        self.parent.map_id = None
+                        self.parent.fight_name = None
                         self.say("Список противников очищен")
                     return
             for r, eid in self.rows:
@@ -673,10 +774,15 @@ def build_battle(game, setup):
     run = M.Run(data=data, seed=setup.seed, hero=hero, variant=setup.variant, starter=deck)
     run.hp = run.max_hp
     maps = [e["id"] for e in game.gd.encounters if e.get("map")]
-    map_id = "slime_court" if "slime_court" in maps else (maps[0] if maps else None)
+    map_id = getattr(setup, "map_id", None)
+    if map_id not in maps:
+        map_id = "slime_court" if "slime_court" in maps else (maps[0] if maps else None)
     if map_id is None:
         return None, None, "Нет карты для тестового боя."
-    fight = {"name": "Тестовый бой", "map": map_id, "enemies": enemies,
+    fight = {"name": getattr(setup, "fight_name", None) or "Тестовый бой", "map": map_id,
+             "enemies": enemies,
              "elite": any(edefs[e].get("elite") for e in enemies),
              "boss": any(edefs[e].get("boss") for e in enemies)}
+    if getattr(setup, "env", None):
+        fight["env"] = dict(setup.env)
     return run, fight, None

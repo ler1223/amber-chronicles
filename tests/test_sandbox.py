@@ -40,7 +40,33 @@ def test_sandbox_starts_from_hero_starter_deck():
     screen = SandboxScreen(FakeGame())
     assert screen.hero_id == "merc"
     assert screen.deck == DATA["heroes"]["heroes"]["merc"]["starter"]
-    assert screen.enemies == list(DEFAULT_ENEMIES)
+    assert screen.deck_preset == "start"
+    assert screen.boss_preset is not None
+    assert screen.enemies == screen.boss_preset["enemies"]
+
+
+def test_deck_presets_exist_for_every_hero():
+    for hid in DATA["heroes"]["order"]:
+        screen = SandboxScreen(FakeGame())
+        screen.pick_hero(hid)
+        assert len(screen.deck_presets) == 2
+        start, campaign = screen.deck_presets
+        assert start["name"] == "Старт" and campaign["name"] == "Поход"
+        assert start["deck"] == DATA["heroes"]["heroes"][hid]["starter"]
+        assert len(campaign["deck"]) >= len(start["deck"])
+        assert all(cid in DATA["cards"]["cards"] for cid in campaign["deck"])
+
+
+def test_boss_presets_are_ready_floors_with_maps_and_adds():
+    screen = SandboxScreen(FakeGame())
+    assert len(screen.boss_presets) == 6
+    for preset in screen.boss_presets:
+        assert preset["map"] in {e["id"] for e in ED.encounters}
+        assert preset["enemies"] and preset["boss"] in preset["enemies"]
+        assert preset["rule"]
+    screen.select_boss(screen.boss_presets[-1])
+    assert screen.map_id == screen.boss_presets[-1]["map"]
+    assert screen.enemies == screen.boss_presets[-1]["enemies"]
 
 
 def test_build_battle_uses_chosen_deck_and_enemies():
@@ -53,6 +79,14 @@ def test_build_battle_uses_chosen_deck_and_enemies():
     assert fight["elite"] is True
     assert fight["boss"] is False
     assert fight["map"] in {e["id"] for e in ED.encounters}
+
+
+def test_build_battle_uses_preset_map_and_name():
+    config = setup(map_id="ex_kvaks_throne", fight_name="Трон Квакса")
+    _, fight, err = build_battle(FakeGame(), config)
+    assert err is None
+    assert fight["map"] == "ex_kvaks_throne"
+    assert fight["name"] == "Трон Квакса"
 
 
 def test_build_battle_marks_boss_fight():
