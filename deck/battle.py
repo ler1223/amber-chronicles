@@ -14,6 +14,7 @@ from sim.grid import DIRS8, cheb, sign
 from sim.unit import Unit
 
 from . import model as M
+from . import boss_rules
 from . import seals
 from .model import BALLISTA_CHARGES, BALLISTA_HP
 from .idols import IdolCast, Idols
@@ -132,6 +133,10 @@ class Battle:
         self.result = None
         self.log = []
         self.seals = seals.owners(self)                    # элиты с печатью (правило боя, а не проценты HP)
+        self.boss_rule_name = ""
+        self.boss_rule_state = ""
+        self.boss_rule_data = {}
+        boss_rules.setup(self)                             # правила стражей: сердце, рабы, раскол, указ…
         self.collide_k = 1
         self.played = 0                                   # основных розыгрышей за ход (синергии)
         self.turn_tags = []                               # теги сыгранных основным за ход — по порядку
@@ -741,7 +746,7 @@ class Battle:
         return cell is not None and cell.hazard == "fog"
 
     def fireproof(self, u):
-        return u is self.hero and self.mech == "heat"                    # Пиромантка не горит на своём огне
+        return (u is self.hero and self.mech == "heat") or bool(getattr(u, "fireproof", False))
 
     def _enter(self, u, p):
         cell = self.c.grid.get(p)
@@ -863,6 +868,9 @@ class Battle:
                     self.say(f"Нить: удар ушёл в {bound[0].name}", (210, 180, 240))
                     self.hurt(bound[0], v, None, "spell")
                     return
+        v = boss_rules.before_damage(self, u, v, src, kind)
+        if v <= 0:
+            return
         if kind == "shot" and self.hidden_in_fog(u):                # в тумане: выстрел вслепую — вполсилы
             v = max(1, v // 2)
         if kind == "shot" and u is self.hero and self.garden is not None and self.garden.in_wind(u.cell):
@@ -941,6 +949,7 @@ class Battle:
             for it in ph.get("enter", []):
                 self.instant(u, it)
             self.choose_intent(u)
+            boss_rules.on_phase(self, u, ph)
 
     def instant(self, u, it):
         """Действие врага без ожидания (вход в фазу): призыв, сила и щиты своим, сглаз."""
@@ -992,6 +1001,7 @@ class Battle:
         u.alive = False
         self.c.emit("death", unit=u, expire=False, rises=False)
         seals.on_enemy_death(self, u)
+        boss_rules.on_death(self, u, attacker)
         if u is self.hero:
             self.result = "defeat"
             self.say(f"{self.hero.name} пал(а)", (255, 120, 100))
@@ -1071,7 +1081,7 @@ class Battle:
             self.fx("react", unit=u, what="flare" if ex.get("dmg") else "steam")
             for x in [x for x in self.c.units if x.alive and not x.obj and x is not u and cheb(x.cell, u.cell) <= r]:
                 if ex.get("dmg"):
-                    self.hurt(x, ex["dmg"], None, "spell")
+                    self.hurt(x, ex["dmg"], None, "blast")
                 if ex.get("poison") and x.alive:
                     self.add_poison(x, ex["poison"])
             if ex.get("hazard") == "poison":
@@ -1085,7 +1095,7 @@ class Battle:
             self.say(f"{u.name}: сглаз — на ход меньше {od['hex']} карт", (200, 160, 255))
         if len(self.foes()) == 1 and u.team == ENEMY:
             self.queue.append(("last_foe", self.foes()[0]))
-        if not self.foes():
+        if not self.foes() and self.hero.alive:
             self.run_relics.observe_victory()
             self.result = "victory"
 
@@ -1175,6 +1185,7 @@ class Battle:
     def start_player_turn(self):
         self.lead_discounts.clear()
         self.turn += 1
+        boss_rules.on_player_turn(self)                    # указ королевы, возрождение половины, огонь титана…
         self.board_relics.turn_start()
         self.retained_card_discounts = {uid: discount for uid, discount in self.retained_card_discounts.items()
                                         if discount[0] >= self.turn}
@@ -2211,6 +2222,8 @@ class Battle:
         previous, relics.active_card = relics.active_card, card if mode == "main" else None
         try:
             yield from self._play(card, mode, target, free=free, auto=auto)
+            if card.uid in self.hand_relics.played:
+                boss_rules.on_card_played(self, card, mode)
         finally:
             relics.active_card = previous
 
@@ -3341,7 +3354,13 @@ class Battle:
             if self.result:
                 return
         yield from self.board_relics.end_turn()
+        boss_rules.on_player_end(self)                      # клеймо Владыки
+        if self.result:
+            return
         self.enemy_phase = True
+        boss_rules.on_enemy_phase(self)                     # лечение сердца, новые рабы
+        if self.result:
+            return
         yield from self.env_resolve()
         if self.result:
             return

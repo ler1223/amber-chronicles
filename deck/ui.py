@@ -18,7 +18,7 @@ from ui import audio, settings
 from ui.stop_scene import Scenery, chest_image, has_layers, shop_layers, shop_offers_left
 from ui import projection as P
 from ui import theme as T
-from ui.battle_view import FR, BattleView, Fx
+from ui.battle_view import FR, BattleView, Fx, fit
 from ui.elf_stars import Constellation
 from ui.field_life import FieldLife
 from ui.vfx_textures import make_textures
@@ -2353,8 +2353,11 @@ class BattleScreen:
             " · элита" if b.fight.get("elite") else ""
         seal = f" · {b.seals[0].edef.get('seal_name', 'печать')}" if getattr(b, "seals", None) else ""
         title = f"{b.fight['name']}{tag}{seal}"
+        rule = getattr(b, "boss_rule_state", "")
         w = max(sk.size(title, 21, True)[0], 200) + 36
-        r = pygame.Rect(12, 10, w, 68 if b.garden is not None else 60)
+        if rule:
+            w = max(w, min(sk.size(rule, 13, True)[0] + 36, self.W - 320))
+        r = pygame.Rect(12, 10, min(w, self.W - 300), 78 if rule else (68 if b.garden is not None else 60))
         sk.panel(surf, r, 228, accent=True)
         sk.text(surf, title, (r.x + 18, r.y + 7), 21, sk.p["title"], title=True)
         sk.text(surf, f"Этаж {self.game.run.depth} · ход {b.turn}", (r.x + 18, r.y + 35), 14, sk.p["dim"])
@@ -2363,6 +2366,8 @@ class BattleScreen:
         pygame.draw.circle(surf, (250, 206, 92), (gx + 6, r.y + 45), 6)
         pygame.draw.circle(surf, (255, 240, 170), (gx + 4, r.y + 43), 2)
         sk.text(surf, str(self.game.run.gold), (gx + 17, r.y + 35), 14, (250, 214, 120))
+        if rule:
+            sk.text(surf, fit(rule, 13, r.w - 36), (r.x + 18, r.y + 55), 13, (245, 200, 110), title=True)
         self.bag.bar(surf, self.game.run, (r.x + 6, r.bottom + 8), self.mouse, battle=self.b)   # предметы
         hr = self.help_rect
         hot = hr.collidepoint(self.mouse) or self.help_open
@@ -2878,6 +2883,8 @@ class BattleScreen:
             lines.append((f"{it['name']} — {expl}", INTENT_COL.get(it.get("kind"), sk.p["text"]), False))
         if d.get("about"):
             lines.append((d["about"], sk.p["dim"], False))
+        if d.get("boss_rule_text"):
+            lines.append((d["boss_rule_text"], (245, 200, 110), False))
         if d.get("seal_about"):
             lines.append((d["seal_about"], (245, 200, 110), False))
         self.tip_box(surf, lines, self.mouse)

@@ -11,6 +11,7 @@ import pygame
 from ui import theme as T
 
 from . import cardface as CF
+from . import boss_rules
 from . import model as M
 from .ui import backdrop, button, wide_layout
 
@@ -254,6 +255,8 @@ class SandboxScreen:
                     tags.append("элита")
                 if d.get("seal_name"):
                     tags.append(d["seal_name"])
+                if eid in boss_rules.RULES:
+                    tags.append(boss_rules.RULES[eid]["name"])
                 T.text(surf, short(d.get("name", eid), 32), (r.x + 18, y), 16, T.TEXT, True)
                 T.text(surf, f"HP {d.get('hp', '?')}" + (" · " + " · ".join(tags) if tags else ""),
                        (r.x + 18, y + 21), 12, T.AMBER if d.get("seal_name") else T.TEXT_DIM)
@@ -634,6 +637,8 @@ class SandboxEnemyScreen:
                 tags.append("элита")
             if d.get("seal_name"):
                 tags.append(d["seal_name"])
+            if eid in boss_rules.RULES:
+                tags.append(boss_rules.RULES[eid]["name"])
             line = f"HP {d.get('hp', '?')}" + (" · " + " · ".join(tags) if tags else "")
             T.text(surf, line, (r.x + 16, r.y + 28), 12, T.AMBER if d.get("seal_name") else T.TEXT_DIM)
             about = short(d.get("about", ""), max(20, (r.w - 240) // 7))
