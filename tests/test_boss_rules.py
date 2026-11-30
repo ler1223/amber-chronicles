@@ -21,6 +21,13 @@ def boss_of(b, eid):
     return next(u for u in b.foes() if u.eid == eid)
 
 
+def test_every_boss_has_a_short_rule_for_the_top_bar():
+    for eid in ("slime_king", "toad_queen", "kvaks", "overseer_groh", "crucible_titan", "forge_lord"):
+        b = battle(eid)
+        assert b.boss_rule_short, eid
+        assert b.boss_rule_name, eid
+
+
 def test_slime_king_splits_and_revives_half():
     b = battle("slime_king")
     king = boss_of(b, "slime_king")

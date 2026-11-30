@@ -33,6 +33,7 @@ RULES = {
         "name": "Деление",
         "text": "На 50% HP распадается на две половины. Погибшую половину вторая восстановит "
                 "в начале следующего хода — убейте обе в один ход.",
+        "short": "на 50% HP делится; убейте обе половины в один ход",
         "setup": "_slime_setup", "on_phase": "_slime_phase", "on_death": "_slime_death",
         "on_player_turn": "_slime_turn", "state": "_slime_state",
     },
@@ -40,6 +41,7 @@ RULES = {
         "name": "Королевский указ",
         "text": "В начале хода запрещает тип карт. Сыграть запрещённую можно, но Королева "
                 "получит щит 8 и лечение 5. В гневе запрещает два типа.",
+        "short": "запрещает тип карт; нарушишь — щит 8 и +5 HP",
         "setup": "_queen_setup", "on_player_turn": "_queen_turn",
         "on_card_played": "_queen_card", "on_death": "_queen_death", "state": "_queen_state",
     },
@@ -47,6 +49,7 @@ RULES = {
         "name": "Сердце в трясине",
         "text": "Пока Сердце Квакса живо, король получает лишь четверть урона и лечится 6 "
                 "в начале хода врагов. Разбейте сердце — трон треснет.",
+        "short": "пока живо Сердце, король получает четверть урона",
         "setup": "_kvaks_setup", "before_damage": "_kvaks_damage", "on_enemy_phase": "_kvaks_heal",
         "on_death": "_kvaks_death", "state": "_kvaks_state",
     },
@@ -54,6 +57,7 @@ RULES = {
         "name": "Живой щит",
         "text": "Пока жив хотя бы один раб-смертник, Грох не получает урон — удар принимает раб. "
                 "Рабы взрываются при смерти: используйте их против надсмотрщика.",
+        "short": "рабы принимают удар за Гроха и взрываются",
         "setup": "_groh_setup", "on_enemy_phase": "_groh_phase", "before_damage": "_groh_damage",
         "state": "_groh_state",
     },
@@ -61,6 +65,7 @@ RULES = {
         "name": "Раскалённая броня",
         "text": "Пока титан стоит в огне, он получает вдвое меньше урона. Остудите его водой "
                 "или столкните с огня — тогда урон полный.",
+        "short": "в огне получает вдвое меньше урона; остуди или сдвинь",
         "setup": "_titan_setup", "on_player_turn": "_titan_turn", "before_damage": "_titan_damage",
         "state": "_titan_state",
     },
@@ -68,6 +73,7 @@ RULES = {
         "name": "Клеймо Владыки",
         "text": "В конце каждого хода ставит клеймо. На третьем — Переплавка: 15 урона герою "
                 "и 15 HP Владыке. Защитная карта снимает одно клеймо.",
+        "short": "клеймо: 3-е — 15 урона/15 HP Владыке; защита снимает",
         "setup": "_forge_setup", "on_player_end": "_forge_end", "on_card_played": "_forge_card",
         "on_death": "_forge_death", "state": "_forge_state",
     },
@@ -104,6 +110,7 @@ def free_near(b, cell, r=2):
 
 def setup(b):
     b.boss_rule_name = ""
+    b.boss_rule_short = ""
     b.boss_rule_state = ""
     b.boss_rule_data = {}
     for u in list(b.foes()):
@@ -112,9 +119,12 @@ def setup(b):
             continue
         u.edef["boss_rule_name"] = rule["name"]
         u.edef["boss_rule_text"] = rule["text"]
+        u.edef["boss_rule_short"] = rule.get("short", rule["text"])
         if b.boss_rule_name:
             b.boss_rule_name += " · "
+            b.boss_rule_short += " · "
         b.boss_rule_name += rule["name"]
+        b.boss_rule_short += rule.get("short", rule["text"])
         if fn := rule.get("setup"):
             globals()[fn](b, u)
     refresh(b)
@@ -471,4 +481,4 @@ def _forge_death(b, u, src):
 
 
 def _forge_state(b, u):
-    return f"{b.hero.ds.get('brand', 0)}/3"
+    return f"клеймо {b.hero.ds.get('brand', 0)}/3"

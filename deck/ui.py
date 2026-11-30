@@ -2344,6 +2344,45 @@ class BattleScreen:
             if st is hov:
                 sk.text(surf, f"{st.god['name']}: {name}", (fx, top - 28), 15, col, center=True, title=True)
 
+    def mechanics_lines(self):
+        """Короткие правила элит и боссов, которые всегда видны в шапке."""
+        b = self.b
+        out = []
+        for u in getattr(b, "seals", []) or []:
+            d = u.edef or {}
+            short = d.get("seal_short") or d.get("seal_about", "")
+            if short:
+                out.append((f"Элита · {d.get('seal_name', 'Печать')}: {short}", False))
+        short = getattr(b, "boss_rule_short", "")
+        if short:
+            out.append((f"Босс · {getattr(b, 'boss_rule_name', 'Босс')}: {short}", False))
+        if not out:                                        # элита без печати: её главная фишка из описания
+            shown = 0
+            for u in b.foes():
+                d = u.edef or {}
+                if not (d.get("elite") or d.get("boss")):
+                    continue
+                text = (d.get("about_base") or d.get("about") or "").strip()
+                for prefix in ("Элита.", "Босс.", "Элита:", "Босс:"):
+                    if text.startswith(prefix):
+                        text = text[len(prefix):].strip()
+                        break
+                first = text.split(".")[0].strip()
+                if not first:
+                    continue
+                tag = "Босс" if d.get("boss") else "Элита"
+                out.append((f"{tag} · {u.name}: {first}", False))
+                shown += 1
+                if shown >= 2:
+                    break
+        state = getattr(b, "boss_rule_state", "")
+        name = getattr(b, "boss_rule_name", "")
+        if state and name and state.startswith(name + ": "):
+            state = state[len(name) + 2:]
+        if state:
+            out.append((f"Сейчас: {state}", True))
+        return out
+
     def draw_top(self, surf):
         """Слева сверху — плашка этажа: название боя, ход, золото; реликвии рядом."""
         b = self.b
@@ -2351,13 +2390,13 @@ class BattleScreen:
         last = getattr(self.game.run, "last_floor", False)
         tag = (" · босс главы" if last else " · страж лестницы") if b.fight.get("boss") else \
             " · элита" if b.fight.get("elite") else ""
-        seal = f" · {b.seals[0].edef.get('seal_name', 'печать')}" if getattr(b, "seals", None) else ""
-        title = f"{b.fight['name']}{tag}{seal}"
-        rule = getattr(b, "boss_rule_state", "")
+        title = f"{b.fight['name']}{tag}"
+        lines = self.mechanics_lines()
         w = max(sk.size(title, 21, True)[0], 200) + 36
-        if rule:
-            w = max(w, min(sk.size(rule, 13, True)[0] + 36, self.W - 320))
-        r = pygame.Rect(12, 10, min(w, self.W - 300), 78 if rule else (68 if b.garden is not None else 60))
+        for text, dim in lines:
+            w = max(w, min(sk.size(text, 13, not dim)[0] + 36, self.W - 320))
+        r = pygame.Rect(12, 10, min(w, self.W - 300),
+                        (68 if b.garden is not None else 60) + 20 * len(lines))
         sk.panel(surf, r, 228, accent=True)
         sk.text(surf, title, (r.x + 18, r.y + 7), 21, sk.p["title"], title=True)
         sk.text(surf, f"Этаж {self.game.run.depth} · ход {b.turn}", (r.x + 18, r.y + 35), 14, sk.p["dim"])
@@ -2366,8 +2405,9 @@ class BattleScreen:
         pygame.draw.circle(surf, (250, 206, 92), (gx + 6, r.y + 45), 6)
         pygame.draw.circle(surf, (255, 240, 170), (gx + 4, r.y + 43), 2)
         sk.text(surf, str(self.game.run.gold), (gx + 17, r.y + 35), 14, (250, 214, 120))
-        if rule:
-            sk.text(surf, fit(rule, 13, r.w - 36), (r.x + 18, r.y + 55), 13, (245, 200, 110), title=True)
+        for i, (text, dim) in enumerate(lines):
+            color = (205, 180, 135) if dim else (245, 200, 110)
+            sk.text(surf, fit(text, 13, r.w - 36), (r.x + 18, r.y + 55 + i * 20), 13, color, title=not dim)
         self.bag.bar(surf, self.game.run, (r.x + 6, r.bottom + 8), self.mouse, battle=self.b)   # предметы
         hr = self.help_rect
         hot = hr.collidepoint(self.mouse) or self.help_open

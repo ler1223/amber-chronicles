@@ -134,6 +134,7 @@ class Battle:
         self.log = []
         self.seals = seals.owners(self)                    # элиты с печатью (правило боя, а не проценты HP)
         self.boss_rule_name = ""
+        self.boss_rule_short = ""
         self.boss_rule_state = ""
         self.boss_rule_data = {}
         boss_rules.setup(self)                             # правила стражей: сердце, рабы, раскол, указ…

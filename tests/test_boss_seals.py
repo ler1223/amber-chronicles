@@ -33,6 +33,7 @@ def test_old_tooth_has_hunger_seal():
     owner = next(u for u in b.foes() if u.eid == "old_tooth")
     assert owner.edef["seal"] == "hunger"
     assert owner.edef["seal_name"] == "Печать голода"
+    assert owner.edef["seal_short"]
     assert any("Печать голода" in line for line, _ in b.log)
 
 
