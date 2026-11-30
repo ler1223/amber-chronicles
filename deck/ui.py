@@ -573,8 +573,9 @@ class Bag:
         r = pygame.Rect(0, 0, cols * cw + 60, 110 + visible * ch)
         r.center = (T.SCREEN_W // 2, T.SCREEN_H // 2 - 20)
         sk.panel(surf, r, 250, accent=True)
-        sk.text(surf, f"Сумка · предметов: {len(items)}", (r.centerx, r.y + 28), 24, sk.p["title"], center=True,
-                title=True)
+        sk.text(surf, f"Сумка · предметов: {len(items)}" +
+                (f"/{run.item_limit}" if getattr(run, "item_limit", None) else ""),
+                (r.centerx, r.y + 28), 24, sk.p["title"], center=True, title=True)
         sk.text(surf, "Предметы срабатывают сами, когда выполнено их условие. Закрыть — I, Esc или клик",
                 (r.centerx, r.y + 56), 13, sk.p["dim"], center=True, outline=False)
         if not items:
@@ -3432,10 +3433,10 @@ class PauseMenu:
 
 NODE_COLORS = {"battle": (200, 85, 70), "elite": (230, 150, 40), "boss": (170, 70, 210), "camp": (80, 185, 105),
                "shop": (225, 200, 80), "altar": (150, 170, 255), "chest": (235, 190, 110),
-               "workshop": (190, 160, 130)}
+               "workshop": (190, 160, 130), "tag_altar": (185, 145, 255)}
 NODE_NAMES = {"battle": "Бой", "elite": "Элита", "boss": "Страж лестницы", "camp": "Костёр", "shop": "Торговец",
-              "altar": "Алтарь", "chest": "Сундук", "workshop": "Мастерская"}
-NODE_GLYPH = {"altar": "thread", "chest": "event", "workshop": "anvil"}       # сундук — медальон находки карты похода
+              "altar": "Алтарь", "chest": "Сундук", "workshop": "Мастерская", "tag_altar": "Алтарь тегов"}
+NODE_GLYPH = {"altar": "thread", "chest": "event", "workshop": "anvil", "tag_altar": "thread"}       # сундук — медальон находки карты похода
 GOLD = (240, 200, 80)
 
 
@@ -3613,8 +3614,13 @@ class MapScreen:
         else:
             title = f"Подземелье · этаж {fl.depth}"
         hk, dk = run.scale()
+        mode = ""
+        if getattr(run, "difficulty", "easy") == "normal":
+            mode = f" · слоты {len(run.relics)}/{run.item_limit}"
+            if run.hero_id == "elf":
+                mode += f" · карты ур. {run.card_level} ({M.CARD_LEVEL_NAMES.get(run.card_level, '')})"
         sk.text(surf, title, (24, 13), 27, sk.p["title"], title=True)
-        sk.text(surf, f"Выберите путь · враги этажа: HP ×{hk:.2f}, урон ×{dk:.2f}", (26, 51), 14, sk.p["text"])
+        sk.text(surf, f"Выберите путь · враги этажа: HP ×{hk:.2f}, урон ×{dk:.2f}{mode}", (26, 51), 14, sk.p["text"])
         sk.text(surf, f"Золото · {run.gold}", (w - 26, 15), 20, GOLD, title=True, right=True)
         sk.text(surf, f"Здоровье · {run.hp}/{run.max_hp}", (w - 26, 46), 16, sk.p["text"], right=True)
         self.bag.bar(surf, run, (w - 40, 74), self.mouse, right=True)
@@ -3674,7 +3680,8 @@ class MapScreen:
         map_style.button(surf, sk, self.deck_rect, f"Колода ({len(run.deck)}) · D", self.mouse, primary=True)
         r = model_res()
         map_style.button(surf, sk, self.res_rect, f"Модели: {r}×{r} · M", self.mouse)
-        map_style.button(surf, sk, self.bag_rect, f"Сумка ({len(run.relics)}) · I", self.mouse)
+        limit = f"/{run.item_limit}" if getattr(run, "item_limit", None) else ""
+        map_style.button(surf, sk, self.bag_rect, f"Сумка ({len(run.relics)}{limit}) · I", self.mouse)
         if hover and not self.bag.open:
             self.tip(surf, fl.nodes[hover])
         if self.toast:
@@ -3726,6 +3733,8 @@ class MapScreen:
             lines.append(("Предмет на выбор: 1 из 3", T.TEXT_DIM))
         elif n["type"] == "workshop":
             lines.append(("Улучшить простое применение карты: 1 из 3", T.TEXT_DIM))
+        elif n["type"] == "tag_altar":
+            lines.append(("Наложить тег на карту: 1 из 3 карт, 1 из 3 тегов", T.TEXT_DIM))
         w = max(T.font(14).size(s)[0] for s, _ in lines) + 20
         x, y = self.pos[n["id"]]
         box = pygame.Rect(min(x + 32, self.W - w - 10), max(10, y - 20), w, len(lines) * 19 + 12)
@@ -3988,12 +3997,35 @@ class ShopScreen:
             i = next((k for k, it in enumerate(self.items) if it[0] is not None), None)
         if i is None or self.items[i][0] is None or run.gold < self.items[i][1]:
             return False
+        if getattr(run, "item_limit", None) and len(run.relics) >= run.item_limit:
+            self._replace_relic(i)
+            return False
         r, price, _ = self.items[i]
         run.gold -= price
         run.relics.append(r)
         self.toast = (f"Предмет: {r['name']}", 1.6)
         self.items[i][0] = None
         return True
+
+    def _replace_relic(self, i):
+        run = self.game.run
+        r, price, _ = self.items[i]
+        if run.gold < price:
+            self.toast = ("Не хватает золота", 1.2)
+            return
+
+        def done(old):
+            run.gold -= price
+            run.relics.remove(old)
+            run.relics.append(r)
+            self.items[i][0] = None
+            self.toast = (f"Предмет: {r['name']} (вместо «{old['name']}»)", 1.8)
+            self.game.scene = self
+
+        self.game.scene = ChoiceScreen(self.game, "Сумка полна",
+                                       f"Слотов {run.item_limit}: выберите предмет, который заменить",
+                                       [(x["name"], None, x) for x in run.relics], done,
+                                       skip=lambda: setattr(self.game, "scene", self), relics=True)
 
     def drink(self):
         run = self.game.run
@@ -4155,11 +4187,12 @@ class StarterDeckScreen:
     справа снизу — доступные карты 1 тира. Shift над картой открывает её как в забеге.
     """
 
-    def __init__(self, game, hero, variant=None):
+    def __init__(self, game, hero, variant=None, difficulty="easy"):
         self.game = game
         self.data = game.data
         self.hero = hero
         self.variant = variant
+        self.difficulty = difficulty
         self.h = self.data["heroes"]["heroes"][hero]
         self.basic = M.basic_starter(self.data, hero)
         self.pool = [M.Card(cid, self.data["cards"]["cards"]) for cid in M.tier1_pool(self.data, hero)]
@@ -4199,7 +4232,8 @@ class StarterDeckScreen:
         if not self.ready:
             return False
         self._leave()
-        self.game.start_run(self.hero, self.variant, starter=self.basic + self.selected)
+        self.game.start_run(self.hero, self.variant, starter=self.basic + self.selected,
+                            difficulty=self.difficulty)
         return True
 
     def deck_ids(self):
@@ -4385,6 +4419,8 @@ class HeroSelect:
         self.sound_rect = pygame.Rect(0, 0, 211, 38)
         self.atlas_rect = pygame.Rect(0, 0, 193, 42)
         self.sandbox_rect = pygame.Rect(0, 0, 193, 38)
+        self.diff_rect = pygame.Rect(0, 0, 193, 30)
+        self.difficulty = "easy"
         self.saved = game.has_save()
 
     def update(self, dt):
@@ -4399,6 +4435,9 @@ class HeroSelect:
                 return
             if self.sandbox_rect.collidepoint(ev.pos):
                 self.game.open_sandbox()
+                return
+            if self.diff_rect.collidepoint(ev.pos):
+                self.difficulty = "normal" if self.difficulty == "easy" else "easy"
                 return
             if self.sound_rect.collidepoint(ev.pos):
                 if getattr(self.game, "sound", None) is not None:
@@ -4428,13 +4467,15 @@ class HeroSelect:
                 self.start()
             elif ev.key == pygame.K_t:
                 self.game.open_sandbox()
+            elif ev.key == pygame.K_n:
+                self.difficulty = "normal" if self.difficulty == "easy" else "easy"
             elif ev.key == pygame.K_c and self.saved:
                 self.game.continue_run()
             elif pygame.K_1 <= ev.key <= pygame.K_9 and ev.key - pygame.K_1 < len(self.order):
                 self.pick = self.order[ev.key - pygame.K_1]
 
     def start(self):
-        self.game.open_starter(self.pick, self.variant.get(self.pick))
+        self.game.open_starter(self.pick, self.variant.get(self.pick), self.difficulty)
 
     def draw(self, surf):
         sw, sh = wide_layout(surf)
@@ -4444,12 +4485,15 @@ class HeroSelect:
         self.sound_rect.topright = (sw - 28, 24)
         self.atlas_rect.midleft = (28, sh - 39)
         self.sandbox_rect.midleft = (28, 24)
+        self.diff_rect.midleft = (28, sh - 76)
         backdrop(surf, 139, full=True)
         title = pygame.Rect(sw // 2 - 291, 15, 582, 53)
         HM.banner(surf, title, "Кто спустится в подземелье?", neutral, 29)
         HM.button(surf, self.sound_rect, f"Звук: {audio.volume_text()} · F10", self.mouse, neutral)
         HM.button(surf, self.atlas_rect, "Атлас · F2", self.mouse, neutral)
         HM.button(surf, self.sandbox_rect, "Тестовый бой · T", self.mouse, neutral)
+        HM.button(surf, self.diff_rect, f"Режим: {'Нормальный' if self.difficulty == 'normal' else 'Обычный'} · N",
+                  self.mouse, neutral)
         self.hits = []
         n = len(self.order)
         gap = 16

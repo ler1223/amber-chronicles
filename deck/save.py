@@ -22,6 +22,8 @@ def card_to(c):
         d["alt_up"] = c.alt_up
     if c.divine:
         d["divine"] = c.divine.get("id")
+    if c.added_tags:
+        d["added_tags"] = list(c.added_tags)
     if getattr(c, "relic_key", None):
         d["relic_key"] = c.relic_key
     return d
@@ -30,7 +32,7 @@ def card_to(c):
 def card_from(d, defs, gods):
     c = M.Card(d["cid"], defs, uses=d.get("uses", 0), picks=d.get("picks", []),
                insight_ready=d.get("insight_ready", False), insight_misses=d.get("insight_misses", 0),
-               uid=d.get("uid"))
+               uid=d.get("uid"), added_tags=d.get("added_tags", ()))
     if d.get("offer") is not None:
         c._offer = list(d["offer"])
     if d.get("alt_up") is not None:
@@ -50,7 +52,7 @@ def run_to(run, node=None):
     fl = run.floor
     return {
         "version": VERSION,
-        "hero": run.hero_id, "variant": run.variant,
+        "hero": run.hero_id, "variant": run.variant, "difficulty": getattr(run, "difficulty", "easy"),
         "hp": run.hp, "max_hp": run.max_hp, "gold": run.gold, "depth": run.depth, "fight": run.fight,
         "kills": run.kills, "remove_price": run.remove_price,
         "deck": [card_to(c) for c in run.deck], "defs": extra,
@@ -74,6 +76,8 @@ def run_from(data, d):
     run.rng.setstate((r[0], tuple(r[1]), r[2]))
     run.defs = dict(data["cards"]["cards"])
     run.defs.update(d.get("defs", {}))
+    run.difficulty = d.get("difficulty", "easy")
+    run.card_level_unlocked = None
     h = data["heroes"]["heroes"][d["hero"]]
     run.hero_id, run.hero, run.hero_name, run.sprite = d["hero"], h, h["name"], h["sprite"]
     run.variant = d.get("variant")

@@ -44,6 +44,7 @@ def generate(cfg, rng):
                     w.pop("altar", None)
                     w.pop("chest", None)
                     w.pop("workshop", None)
+                    w.pop("tag_altar", None)
                 if i == 1:
                     w.pop("camp", None)
                 kinds, weights = zip(*w.items())
