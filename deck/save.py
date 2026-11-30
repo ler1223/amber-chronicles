@@ -22,6 +22,8 @@ def card_to(c):
         d["alt_up"] = c.alt_up
     if c.divine:
         d["divine"] = c.divine.get("id")
+    if c.added_tags:
+        d["added_tags"] = list(c.added_tags)
     if getattr(c, "relic_key", None):
         d["relic_key"] = c.relic_key
     return d
@@ -30,7 +32,7 @@ def card_to(c):
 def card_from(d, defs, gods):
     c = M.Card(d["cid"], defs, uses=d.get("uses", 0), picks=d.get("picks", []),
                insight_ready=d.get("insight_ready", False), insight_misses=d.get("insight_misses", 0),
-               uid=d.get("uid"))
+               uid=d.get("uid"), added_tags=d.get("added_tags", ()))
     if d.get("offer") is not None:
         c._offer = list(d["offer"])
     if d.get("alt_up") is not None:

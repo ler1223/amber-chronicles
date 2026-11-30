@@ -194,6 +194,9 @@ class DescentGame:
         elif n["type"] == "altar":
             audio.set_context("camp")
             self.offer_relics(3, "Алтарь", self.to_map, source="chest")
+        elif n["type"] == "tag_altar":
+            audio.set_context("camp")
+            self.offer_tag_altar()
 
     def offer_workshop(self):
         """Мастерская: выбрать карту, затем 1 из 3 улучшений её простого применения (одно на карту)."""
@@ -215,6 +218,67 @@ class DescentGame:
                                       skip=self.offer_workshop)
         self.scene = DeckScreen(self, "Мастерская", fit, lambda: self.to_map(None), on_pick=picked,
                                 sub="Выберите карту: мастер улучшит её простое применение")
+
+    def _tag_altar_tags(self, card):
+        """3 тега, которых у карты ещё нет; хотя бы один — правило/условие."""
+        tags = [t for t in M.ALTAR_TAGS if t not in card.tag_ids]
+        self.run.rng.shuffle(tags)
+        out = []
+        priority = [t for t in tags if t in M.RULE_TAGS] or [t for t in tags if t in M.ALTAR_PRIORITY_TAGS]
+        if priority:
+            out.append(self.run.rng.choice(priority))
+        rest = [t for t in tags if t not in out]
+        self.run.rng.shuffle(rest)
+        out += rest[:3 - len(out)]
+        self.run.rng.shuffle(out)
+        return out[:3]
+
+    def _tag_altar_cards(self):
+        """3 разные карты колоды, которым можно наложить тег."""
+        seen, cards = set(), []
+        for c in self.run.deck:
+            if c.cid in seen or c.added_tags:
+                continue
+            d = c.d
+            if d.get("token") or d.get("status") or d.get("battle_only"):
+                continue
+            if not self._tag_altar_tags(c):
+                continue
+            seen.add(c.cid)
+            cards.append(c)
+        self.run.rng.shuffle(cards)
+        return cards[:3]
+
+    def offer_tag_altar(self):
+        """Алтарь тегов: 1 из 3 карт, затем 1 из 3 тегов. Эффект карты не меняется."""
+        cards = self._tag_altar_cards()
+        if not cards:
+            self.to_map("Алтарь тегов: нечего менять")
+            return
+
+        def picked(card):
+            tags = self._tag_altar_tags(card)
+            if not tags:
+                self.to_map("Алтарь тегов: у карты уже все теги")
+                return
+
+            def done(tag):
+                if card.add_tag(tag):
+                    self.to_map(f"Алтарь тегов: «{card.name}» — тег [{M.tag_label(tag)}]")
+                else:
+                    self.to_map("Алтарь тегов: этот тег уже есть")
+
+            opts = []
+            for tag in tags:
+                desc = (M.ALTAR_TAG_TEXT.get(tag) or M.TAG_INFO.get(M.tag_label(tag), "")
+                        or f"Школа карты: {M.tag_label(tag)}.")
+                opts.append((f"{M.tag_label(tag)}\n{desc}", None, tag))
+            self.scene = ChoiceScreen(self, f"Алтарь тегов: {card.name}",
+                                      "Тег-правило даёт свой эффект, остальные — школа для условий и предметов.",
+                                      opts, done, skip=lambda: self.to_map("Алтарь тегов: пропущено"))
+
+        self.scene = DeckScreen(self, "Алтарь тегов", cards, lambda: self.to_map(None), on_pick=picked,
+                                sub="Выберите карту: школа не меняет эффект, тег-правило — меняет.")
 
     def start_battle(self, fight):
         run = self.run

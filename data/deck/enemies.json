@@ -2495,7 +2495,8 @@
    "camp": 16,
    "shop": 14,
    "chest": 9,
-   "workshop": 8
+   "workshop": 8,
+   "tag_altar": 7
   },
   "hp_per_depth": 0.15,
   "dmg_per_depth": 0.1,

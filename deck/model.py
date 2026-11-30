@@ -1343,6 +1343,53 @@ TAG_INFO = {
     "Сборка": "Части оружия собираются в руке в одно оружие.",
 }
 
+# Алтарь тегов: школы + теги-правила, кроме «Уникальной».
+ALTAR_SCHOOL_TAGS = ("fire", "strike", "shot", "area", "step", "block", "push", "blood", "shout",
+                     "mark", "poison", "trap", "combo", "repeat", "pursuit", "thorns", "field", "wind")
+# Прямые правила карты: при наложении включают и правило.
+RULE_TAGS = frozenset({"retain", "exhaust", "exhaust_2", "exhaust_3", "ephemeral", "finale",
+                       "merge", "linked", "quietus", "lead", "blessing", "initiation"})
+ALTAR_RULE_TAGS = ("retain", "exhaust", "exhaust_2", "exhaust_3", "ephemeral", "finale",
+                   "merge", "linked", "quietus", "lead", "blessing", "initiation",
+                   "chain", "resonance")
+ALTAR_TAGS = ALTAR_SCHOOL_TAGS + tuple(t for t in ALTAR_RULE_TAGS if t not in ALTAR_SCHOOL_TAGS)
+# Приоритет в предложении: хотя бы один тег-правило/условие из трёх.
+ALTAR_PRIORITY_TAGS = RULE_TAGS | {"chain", "resonance"}
+ALTAR_TAG_TEXT = {
+    "fire": "Считается огненной: горение, поджог, жар.",
+    "strike": "Считается ударом вплотную.",
+    "shot": "Считается дальним выстрелом.",
+    "area": "Считается областью.",
+    "step": "Считается движением или рывком.",
+    "block": "Считается защитой.",
+    "push": "Считается толчком и столкновением.",
+    "blood": "Считается кровью и кровотечением.",
+    "shout": "Считается кличем.",
+    "mark": "Считается меткой.",
+    "poison": "Считается ядом.",
+    "trap": "Считается ловушкой или корнями.",
+    "combo": "Считается комбо и серией.",
+    "repeat": "Считается повтором.",
+    "pursuit": "Считается преследованием.",
+    "thorns": "Считается шипами или контратакой.",
+    "field": "Считается полем или зоной.",
+    "wind": "Считается ветром.",
+    "retain": "Правило: карта остаётся в руке в конце хода.",
+    "exhaust": "Правило: изгоняется после розыгрыша.",
+    "exhaust_2": "Правило: изгоняется после 2 розыгрышей.",
+    "exhaust_3": "Правило: изгоняется после 3 розыгрышей.",
+    "ephemeral": "Правило: уходит из руки в конце хода.",
+    "finale": "Правило: после розыгрыша сразу конец хода.",
+    "merge": "Правило: карта участвует в слиянии.",
+    "linked": "Правило: карта связана с парной.",
+    "quietus": "Правило: срабатывает при сбросе.",
+    "lead": "Правило: карта готовит следующую.",
+    "blessing": "Правило: карта даёт благословение.",
+    "initiation": "Правило: карта открывает инициацию.",
+    "chain": "Тег-условие: без условия карта не играет сама.",
+    "resonance": "Тег-условие: без условия карта не повторяется.",
+}
+
 
 def lookup(word, style="k"):
     """Описание выделенного слова на карте: (название, текст) или None. style «g» — тег."""
@@ -1539,7 +1586,8 @@ def alt_options(d, hero=None):
 class Card:
     _n = 0
 
-    def __init__(self, cid, defs, tier=0, uses=0, picks=None, insight_ready=False, insight_misses=0, uid=None):
+    def __init__(self, cid, defs, tier=0, uses=0, picks=None, insight_ready=False, insight_misses=0, uid=None,
+                 added_tags=()):
         if uid is None:
             Card._n += 1
             self.uid = Card._n
@@ -1558,6 +1606,7 @@ class Card:
         self.divine = None               # дар бога (data/deck/gods.json) — поверх прозрения
         self._offer = None               # какие 3 варианта прозрения из 5 предложены (выбираются один раз)
         self.alt_up = None               # Мастерская: улучшенное простое применение (одно на карту)
+        self.added_tags = tuple(added_tags)   # Алтарь тегов: теги поверх карты (эффект не меняют)
         self.preview = None              # бой: {"main": [реальный урон…], "alt": […]}; вне боя — None
         self.preview_cost = None
         self.heat_payment = False
@@ -1565,10 +1614,19 @@ class Card:
         self._temporary_rules = frozenset()
         self.graft_slots = ()           # текущий бой, по местам на рамке
 
+    def add_tag(self, tag):
+        """Алтарь: добавить карте тег-школу. Один тег на карту, эффект не меняется."""
+        tag = tag_id(tag)
+        if tag in ("unique", "unactivatable") or self.added_tags or tag in self.tag_ids:
+            return False
+        self.added_tags = tuple(sorted({*self.added_tags, tag}))
+        self._d = None
+        return True
+
     def preview_key(self):
         """Хэшируемый снимок preview для кэшей лиц карт."""
         p = self.preview or {}
-        return self.preview_cost, self.heat_payment, self.linked_spent, self.temporary_rules, self.graft_slots, tuple(
+        return self.preview_cost, self.heat_payment, self.linked_spent, self.temporary_rules, self.graft_slots, self.added_tags, tuple(
             (mode, tuple(v or ())) for mode, v in sorted(p.items()))
 
     @property
@@ -1617,6 +1675,11 @@ class Card:
                 d = dict(d, rules=[rule for rule in d.get("rules", ()) if rule != "linked"])
             if self.temporary_rules:
                 d = dict(d, rules=[*d.get("rules", ()), *sorted(self.temporary_rules)])
+            if self.added_tags:
+                d = dict(d, tags=[*d.get("tags", ()), *self.added_tags])
+                extra_rules = [t for t in self.added_tags if t in RULE_TAGS]
+                if extra_rules:
+                    d = dict(d, rules=[*d.get("rules", ()), *extra_rules])
             self._d = d
         return self._d
 

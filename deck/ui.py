@@ -3432,10 +3432,10 @@ class PauseMenu:
 
 NODE_COLORS = {"battle": (200, 85, 70), "elite": (230, 150, 40), "boss": (170, 70, 210), "camp": (80, 185, 105),
                "shop": (225, 200, 80), "altar": (150, 170, 255), "chest": (235, 190, 110),
-               "workshop": (190, 160, 130)}
+               "workshop": (190, 160, 130), "tag_altar": (185, 145, 255)}
 NODE_NAMES = {"battle": "Бой", "elite": "Элита", "boss": "Страж лестницы", "camp": "Костёр", "shop": "Торговец",
-              "altar": "Алтарь", "chest": "Сундук", "workshop": "Мастерская"}
-NODE_GLYPH = {"altar": "thread", "chest": "event", "workshop": "anvil"}       # сундук — медальон находки карты похода
+              "altar": "Алтарь", "chest": "Сундук", "workshop": "Мастерская", "tag_altar": "Алтарь тегов"}
+NODE_GLYPH = {"altar": "thread", "chest": "event", "workshop": "anvil", "tag_altar": "thread"}       # сундук — медальон находки карты похода
 GOLD = (240, 200, 80)
 
 
@@ -3726,6 +3726,8 @@ class MapScreen:
             lines.append(("Предмет на выбор: 1 из 3", T.TEXT_DIM))
         elif n["type"] == "workshop":
             lines.append(("Улучшить простое применение карты: 1 из 3", T.TEXT_DIM))
+        elif n["type"] == "tag_altar":
+            lines.append(("Наложить тег на карту: 1 из 3 карт, 1 из 3 тегов", T.TEXT_DIM))
         w = max(T.font(14).size(s)[0] for s, _ in lines) + 20
         x, y = self.pos[n["id"]]
         box = pygame.Rect(min(x + 32, self.W - w - 10), max(10, y - 20), w, len(lines) * 19 + 12)
