@@ -10,7 +10,7 @@ import random
 from . import model as M
 
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "save", "descent_run.json")
-VERSION = 1
+VERSION = 2
 
 
 def card_to(c):
@@ -47,7 +47,10 @@ def card_from(d, defs, gods):
 def run_to(run, node=None):
     """Забег → словарь для JSON."""
     base = run.data["cards"]["cards"]
-    extra = {c.cid: run.defs[c.cid] for c in run.deck if c.cid not in base and c.cid in run.defs}
+    album = getattr(run, "album", None) or run.deck
+    if not getattr(run, "uses_blisters", False):
+        album = run.deck
+    extra = {c.cid: run.defs[c.cid] for c in album + run.deck if c.cid not in base and c.cid in run.defs}
     st = run.rng.getstate()
     fl = run.floor
     return {
@@ -55,7 +58,8 @@ def run_to(run, node=None):
         "hero": run.hero_id, "variant": run.variant, "difficulty": getattr(run, "difficulty", "easy"),
         "hp": run.hp, "max_hp": run.max_hp, "gold": run.gold, "depth": run.depth, "fight": run.fight,
         "kills": run.kills, "remove_price": run.remove_price,
-        "deck": [card_to(c) for c in run.deck], "defs": extra,
+        "deck": [card_to(c) for c in run.deck], "album": [card_to(c) for c in album],
+        "blisters": list(getattr(run, "blisters", [])), "defs": extra,
         "relics": [r["id"] for r in run.relics],
         "relic_state": getattr(run, "relic_state", {}),
         "god_xp": run.god_xp, "god_picks": {g: [list(p) for p in v] for g, v in run.god_picks.items()},
@@ -77,14 +81,31 @@ def run_from(data, d):
     run.defs = dict(data["cards"]["cards"])
     run.defs.update(d.get("defs", {}))
     run.difficulty = d.get("difficulty", "easy")
-    run.card_level_unlocked = None
     h = data["heroes"]["heroes"][d["hero"]]
     run.hero_id, run.hero, run.hero_name, run.sprite = d["hero"], h, h["name"], h["sprite"]
     run.variant = d.get("variant")
     run.max_hp, run.hp = d["max_hp"], d["hp"]
     gods = data["gods"]["gods"]
-    run.deck = [card_from(c, run.defs, gods) for c in d["deck"] if c["cid"] in run.defs]
+    album = [card_from(c, run.defs, gods) for c in (d.get("album") or d.get("deck", []))
+             if c["cid"] in run.defs]
+    by_uid = {c.uid: c for c in album}
+    deck = []
+    for rec in d.get("deck", []):
+        if rec["cid"] not in run.defs:
+            continue
+        card = by_uid.get(rec.get("uid"))
+        if card is None:
+            card = card_from(rec, run.defs, gods)
+            album.append(card)
+            by_uid[card.uid] = card
+        deck.append(card)
+    run.album = list(album or deck)
+    run.deck = deck
+    run.blisters = [t for t in d.get("blisters", []) if t in M.BLISTER_INFO]
     run.normalize_ballista_deck()
+    for card in run.deck:
+        if card not in run.album:
+            run.album.append(card)
     run.fight, run.result = d.get("fight", 0), None
     run.gold, run.depth, run.kills = d["gold"], d["depth"], d.get("kills", 0)
     run.remove_price = d.get("remove_price", data["enemies"]["shop"]["remove_price"])
@@ -129,7 +150,20 @@ def exists(path=PATH):
     return bool(path) and os.path.exists(path)
 
 
+def current(path=PATH):
+    """Сохранение той же версии (старые забеги после смены формата не предлагаем)."""
+    if not path:
+        return False
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f).get("version") == VERSION
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def delete(path=PATH):
+    if not path:
+        return
     try:
         os.remove(path)
     except OSError:

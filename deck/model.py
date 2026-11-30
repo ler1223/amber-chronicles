@@ -1434,27 +1434,61 @@ def plain(s):
 # ---------- карта ----------
 
 OFFER = 3          # сколько вариантов прозрения предлагается
-INSIGHT_CHANCE = 0.05   # шанс прозрения за основное применение карты
+INSIGHT_CHANCE = 0.015  # шанс прозрения за основное применение карты
 INSIGHT_PITY = 20       # после стольких неудач — гарантированное прозрение
 
 CARD_RARITY_NAME = {0: "Базовая", 1: "Обычная", 2: "Необычная", 3: "Редкая", 4: "Легендарная"}
 CARD_RARITY_COLOR = {0: (170, 170, 170), 1: (190, 190, 170), 2: (120, 210, 170),
                      3: (120, 170, 255), 4: (235, 160, 255)}
 CARD_TIER_WEIGHTS = {1: 55, 2: 28, 3: 13, 4: 4}
-CARD_LEVEL_NAMES = {1: "Обычные", 2: "Необычные", 3: "Редкие", 4: "Финальные"}
-# Прототип нормального режима: только Эльф. Эти карты — вершина его сборки.
-ELF_FINAL_CARDS = frozenset({
-    "e_fae_crown", "e_world_tree", "e_full_moon", "e_grove_echo", "e_ancient_bark",
-    "e_mirror_carapace", "e_grove_heart", "e_forest_pact", "e_last_star", "e_eclipse",
-    "e_fae_roar", "e_fate_thread",
-})
+MIN_DECK = 12
+
+# ---------- блистеры: закрытые наборы карт (нормальный режим) ----------
+
+BLISTER_TIERS = ("basic", "rare", "epic")
+BLISTER_INFO = {
+    "basic": {
+        "name": "Базовый блистер",
+        "short": "Базовый",
+        "price": 50,
+        "odds": ((1, 70), (2, 25), (3, 5), (4, 0)),
+        "guarantees": (2,),
+        "color": (196, 146, 76),
+    },
+    "rare": {
+        "name": "Редкий блистер",
+        "short": "Редкий",
+        "price": 100,
+        "odds": ((1, 45), (2, 35), (3, 18), (4, 2)),
+        "guarantees": (3,),
+        "color": (82, 138, 238),
+    },
+    "epic": {
+        "name": "Эпический блистер",
+        "short": "Эпический",
+        "price": 200,
+        "odds": ((1, 10), (2, 35), (3, 40), (4, 15)),
+        "guarantees": (3, 2),
+        "color": (178, 92, 230),
+    },
+}
+BLISTER_CARDS = 3
 
 
-def elf_card_level(cid, d):
-    """Уровень карты для нормального Эльфа: 1–3 по редкости, 4 — финальные карты."""
-    if cid in ELF_FINAL_CARDS:
-        return 4
-    return max(1, min(4, int(d.get("rarity", 1) or 1)))
+def blister_odds_text(tier):
+    """Шансы редкости строкой для витрины и закрытого пака."""
+    info = BLISTER_INFO[tier]
+    parts = [f"{CARD_RARITY_NAME[rarity]} {weight}%" for rarity, weight in info["odds"] if weight]
+    return " · ".join(parts)
+
+
+def blister_guarantee_text(tier):
+    need = BLISTER_INFO[tier]["guarantees"]
+    words = []
+    for rarity in need:
+        word = CARD_RARITY_NAME[rarity].lower()
+        words.append(word + "+")
+    return "Гарантия: " + " и ".join(words)
 
 
 
@@ -1791,7 +1825,7 @@ class Card:
         return self.growth_next() is not None and self.ready
 
     def insight_progress(self):
-        """Заполнение полоски до гарантии (сам шанс — 5% за использование)."""
+        """Заполнение полоски до гарантии (сам шанс — 1.5% за основное применение)."""
         if self.insight_ready():
             return 1.0
         return min(1.0, self.insight_misses / INSIGHT_PITY)
@@ -1921,13 +1955,16 @@ class Run:
             chosen = (h.get("starter_by_variant") or {}).get(self.variant) or h["starter"]
         self.deck = [Card(cid, self.defs) for cid in chosen]
         self.normalize_ballista_deck()
+        if self.uses_blisters:
+            self._pad_starter()
+        self.album = list(self.deck)     # все карты забега; в колоду берётся подмножество
+        self.blisters = []               # закрытые блистеры: ["basic", "rare", "epic", ...]
         self.fight = 0                   # сколько боёв выиграно
         self.result = None
         fl = self.data["enemies"]["floor"]
         self.gold = fl["start_gold"]
         self.depth = 0
         self.floor = None
-        self.card_level_unlocked = None
         self.remove_price = self.data["enemies"]["shop"]["remove_price"]
         self.kills = 0
         self.god_xp = {}                 # Волхв: опыт богов за поход (свитки через их статуи) → уровни
@@ -1935,6 +1972,19 @@ class Run:
         self.god_pending = []            # Волхв: новые уровни, ветка выбирается после боя — [(бог, уровень)]
         self.relics = []                 # реликвии (data/deck/relics.json) — словари с id
         self.next_floor()
+
+    @property
+    def uses_blisters(self):
+        """Блистеры, альбом и колода без максимума — только нормальный режим."""
+        return self.difficulty == "normal"
+
+    def _pad_starter(self):
+        """Нормальный режим начинает с 12 карт: добираем базовые, если набор героя короче."""
+        basic = self.hero.get("basic") or {}
+        extra = [basic.get("attack"), basic.get("defense"), basic.get("movement")]
+        extra = [cid for cid in extra if cid in self.defs]
+        while len(self.deck) < MIN_DECK and extra:
+            self.deck.append(Card(extra[(len(self.deck) - 1) % len(extra)], self.defs))
 
     def normalize_ballista_deck(self):
         """Старые карты команд заменяет установка, повторные установки убирает."""
@@ -1952,6 +2002,118 @@ class Run:
                 deck.append(card)
                 seen.add(card.cid)
         self.deck = deck
+
+    def _album_ids(self):
+        return [c.cid for c in (getattr(self, "album", None) or self.deck)]
+
+    def add_blister(self, tier):
+        if tier in BLISTER_INFO:
+            self.blisters.append(tier)
+            return True
+        return False
+
+    def open_blister(self, index=None, tier=None):
+        """Вскрыть блистер: убрать из инвентаря, бросить 3 карты и положить их в альбом."""
+        if isinstance(index, str) and tier is None:
+            tier, index = index, None
+        if not self.blisters:
+            return None
+        if index is None:
+            if tier not in self.blisters:
+                return None
+            index = self.blisters.index(tier)
+        if not (0 <= index < len(self.blisters)):
+            return None
+        tier = self.blisters.pop(index)
+        cards = self.roll_blister(tier)
+        self.album.extend(cards)
+        return tier, cards
+
+    def blister_pool(self):
+        """Пул блистера: награды героя всех вариантов + нейтральные карты."""
+        neutral = list(self.data["cards"].get("neutral", []))
+        ids = list(self.hero.get("rewards", [])) + list(self.hero.get("starter", []))
+        for group in (self.hero.get("rewards_by_variant") or {}).values():
+            ids += list(group or ())
+        for group in (self.hero.get("starter_by_variant") or {}).values():
+            ids += list(group or ())
+        ids += neutral
+        out, seen = [], set()
+        for cid in ids:
+            d = self.defs.get(cid)
+            if not d or cid in seen:
+                continue
+            if d.get("category") in ("basic", "token") or int(d.get("rarity", 0) or 0) <= 0:
+                continue
+            if d.get("deck_unique") and cid in self._album_ids():
+                continue
+            seen.add(cid)
+            out.append(cid)
+        return out
+
+    def _roll_blister_card(self, tier, used):
+        by = {}
+        for cid in self.blister_pool():
+            if cid in used:
+                continue
+            by.setdefault(int(self.defs[cid].get("rarity", 1) or 1), []).append(cid)
+        if not by:
+            return None
+        odds = [(rarity, weight) for rarity, weight in BLISTER_INFO[tier]["odds"]
+                if weight > 0 and by.get(rarity)]
+        if not odds:
+            odds = [(rarity, 1) for rarity in by]
+        rarity = self.rng.choices([r for r, _ in odds], [w for _, w in odds], k=1)[0]
+        cid = self.rng.choice(by[rarity])
+        used.add(cid)
+        return cid
+
+    def _blister_guarantee(self, tier, cids):
+        """Гарантия поднимает худшие карты пачки, а не добавляет четвёртую.
+        Каждая гарантия — отдельная карта: эпик просит редкую И необычную, а не одну редкую."""
+        for need, threshold in enumerate(BLISTER_INFO[tier]["guarantees"]):
+            have = sum(1 for cid in cids if int(self.defs[cid].get("rarity", 1) or 1) >= threshold)
+            if have > need:
+                continue
+            pool = [cid for cid in self.blister_pool()
+                    if cid not in cids and int(self.defs[cid].get("rarity", 1) or 1) >= threshold]
+            if not pool:
+                continue
+            weakest = min(range(len(cids)), key=lambda i: int(self.defs[cids[i]].get("rarity", 1) or 1))
+            cids[weakest] = self.rng.choice(pool)
+        return cids
+
+    def roll_blister(self, tier):
+        """3 карты: редкость по шансам блистера, без повторов внутри пачки, затем гарантия."""
+        used = set()
+        cids = []
+        while len(cids) < BLISTER_CARDS:
+            cid = self._roll_blister_card(tier, used)
+            if cid is None:
+                break
+            cids.append(cid)
+        if not cids:
+            return []
+        cids = self._blister_guarantee(tier, cids)
+        return [Card(cid, self.defs) for cid in cids]
+
+    def add_to_deck(self, card):
+        """Альбом → колода: конкретная копия, уникальная — только одна."""
+        if not self.uses_blisters or card not in self.album or card in self.deck:
+            return False
+        if deck_limit_reached(card.cid, self.defs, (c.cid for c in self.deck)):
+            return False
+        self.deck.append(card)
+        return True
+
+    def remove_from_deck(self, card):
+        """Колода → альбом. Минимум 12 карт; максимума нет."""
+        if card not in self.deck:
+            return False
+        if len(self.deck) <= MIN_DECK:
+            return False
+        self.deck.remove(card)
+        return True
 
     @property
     def fights(self):
@@ -2028,22 +2190,13 @@ class Run:
 
     def next_floor(self):
         from .floor import Floor
-        old_level = self.card_level
         self.depth += 1
         self.floor = Floor(self.floor_cfg, self.rng, self.depth)
-        self.card_level_unlocked = self.card_level if self.card_level > old_level else None
 
     @property
     def item_limit(self):
         """Нормальный режим: не больше 6 предметов. Обычный — без лимита."""
         return 6 if self.difficulty == "normal" else None
-
-    @property
-    def card_level(self):
-        """Уровень доступных карт: у Эльфа в нормальном режиме растёт с глубиной."""
-        if self.difficulty != "normal" or self.hero_id != "elf":
-            return 4
-        return max(1, min(4, int(self.depth or 1)))
 
     def scale(self):
         """Сила врагов на этой глубине: (×HP, ×урон)."""
@@ -2070,10 +2223,8 @@ class Run:
         d = self.defs.get(cid)
         if not (d and d.get("category") not in ("basic", "token") and d.get("rarity", 1) > 0):
             return False
-        if (self.difficulty == "normal" and self.hero_id == "elf"
-                and elf_card_level(cid, d) > self.card_level):
-            return False
-        return not deck_limit_reached(cid, self.defs, (c.cid for c in self.deck))
+        owned = self._album_ids() if self.uses_blisters else (c.cid for c in self.deck)
+        return not deck_limit_reached(cid, self.defs, owned)
 
     def weighted_pick(self, pool):
         pool = [cid for cid in pool if self.rewardable(cid)]
@@ -2126,10 +2277,18 @@ class Run:
         return [Card(cid, self.defs) for cid in picks]
 
     def take(self, card):
+        if self.uses_blisters:
+            if deck_limit_reached(card.cid, self.defs, self._album_ids()):
+                return False
+            self.album.append(card)
+            return True
         if deck_limit_reached(card.cid, self.defs, (c.cid for c in self.deck)):
             return False
         self.deck.append(card)
+        if card not in self.album:
+            self.album.append(card)
         return True
 
     def insights(self):
-        return [c for c in self.deck if c.insight_ready()]
+        cards = self.album if self.uses_blisters else self.deck
+        return [c for c in cards if c.insight_ready()]

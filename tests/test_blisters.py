@@ -1,0 +1,137 @@
+"""Блистеры: три карты, шансы редкости, гарантии, альбом и колода без максимума."""
+import os
+import sys
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from deck import model as M  # noqa: E402
+
+DATA = M.load()
+
+
+def run(seed=1, hero="merc"):
+    return M.Run(data=DATA, seed=seed, hero=hero, difficulty="normal")
+
+
+def test_blister_tiers_prices_and_odds():
+    assert M.BLISTER_TIERS == ("basic", "rare", "epic")
+    assert [M.BLISTER_INFO[t]["price"] for t in M.BLISTER_TIERS] == [50, 100, 200]
+    assert M.blister_odds_text("basic") == "Обычная 70% · Необычная 25% · Редкая 5%"
+    assert "редкая+" in M.blister_guarantee_text("rare")
+    assert "редкая+" in M.blister_guarantee_text("epic")
+    assert "необычная+" in M.blister_guarantee_text("epic")
+
+
+def test_every_blister_has_three_distinct_cards_from_the_hero_pool():
+    for hero in ("merc", "hunter", "pyro", "priest", "elf"):
+        for tier in M.BLISTER_TIERS:
+            for seed in range(12):
+                r = run(seed, hero)
+                cards = r.roll_blister(tier)
+                assert len(cards) == 3
+                assert len({c.cid for c in cards}) == 3
+                assert all(c.category in ("hero", "neutral") for c in cards)
+                assert all(1 <= c.rarity <= 4 for c in cards)
+
+
+def test_guarantees_replace_the_weakest_card():
+    for tier, thresholds in (("basic", (2,)), ("rare", (3,)), ("epic", (3, 2))):
+        for seed in range(80):
+            cards = run(seed).roll_blister(tier)
+            for need, threshold in enumerate(thresholds):        # каждая гарантия — отдельная карта
+                got = sum(c.rarity >= threshold for c in cards)
+                assert got > need, (tier, seed, [(c.name, c.rarity) for c in cards])
+
+
+def test_unique_cards_do_not_repeat_in_the_album():
+    r = run()
+    unique = next(cid for cid, d in r.defs.items()
+                  if d.get("deck_unique") and d.get("category") == "neutral")
+    r.album.append(M.Card(unique, r.defs))
+    assert unique not in r.blister_pool()
+
+
+def test_open_blister_goes_to_album_not_deck():
+    r = run()
+    deck = list(r.deck)
+    r.add_blister("basic")
+    assert r.blisters == ["basic"]
+    got = r.open_blister(0)
+    assert got is not None
+    tier, cards = got
+    assert tier == "basic" and len(cards) == 3
+    assert r.blisters == []
+    assert r.deck == deck
+    assert all(c in r.album for c in cards)
+
+
+def test_deck_minimum_and_no_maximum():
+    r = run()
+    assert len(r.deck) == M.MIN_DECK
+    assert not r.remove_from_deck(r.deck[0])            # ниже минимума нельзя
+    extra = [M.Card("strike", r.defs) for _ in range(3)]
+    r.album.extend(extra)
+    assert all(r.add_to_deck(c) for c in extra)
+    assert len(r.deck) == M.MIN_DECK + 3
+    assert r.remove_from_deck(extra[0])
+    assert len(r.deck) == M.MIN_DECK + 2
+
+
+def test_unique_card_can_enter_deck_only_once():
+    r = run()
+    unique = next(cid for cid, d in r.defs.items()
+                  if d.get("deck_unique") and d.get("category") == "neutral")
+    one = M.Card(unique, r.defs)
+    two = M.Card(unique, r.defs)
+    r.album += [one, two]
+    assert r.add_to_deck(one)
+    assert not r.add_to_deck(two)
+
+
+def test_insight_is_rarer_but_still_guaranteed_at_twenty():
+    assert M.INSIGHT_CHANCE == 0.015
+    assert M.INSIGHT_PITY == 20
+
+
+def test_take_adds_to_album_in_normal_mode():
+    r = run()
+    card = M.Card("lunge", r.defs)
+    n = len(r.deck)
+    assert r.take(card)
+    assert card in r.album and len(r.deck) == n
+
+
+def test_normal_shop_and_album_screens():
+    import pygame
+    from deck.game import DescentGame
+    from deck.ui import AlbumScreen, BlisterScreen, ShopScreen
+
+    pygame.init()
+    pygame.display.set_mode((1280, 800))
+    game = DescentGame(seed=3)
+    game.start_run(hero="merc", difficulty="normal")
+    game.run.gold = 500
+    surf = pygame.Surface((1280, 800))
+
+    shop = ShopScreen(game)
+    shop.draw(surf)
+    assert shop.buy_blister("basic")
+    assert game.run.blisters == ["basic"]
+    assert not shop.buy_blister("basic")                 # по одному блистеру за визит
+    shop.draw(surf)
+
+    assert game.run.open_blister(0) is not None
+    game.scene = AlbumScreen(game, game.scene)
+    game.scene.draw(surf)
+    card = game.scene.album_rects[0][1]
+    n = len(game.run.deck)
+    assert game.run.add_to_deck(card) and len(game.run.deck) == n + 1
+    game.scene.draw(surf)
+
+    game.run.add_blister("rare")
+    packs = BlisterScreen(game, game.scene)
+    packs.draw(surf)
+    assert packs.rects
+    packs.open_pack(0)
+    assert not game.run.blisters and len(game.run.album) >= n + 4

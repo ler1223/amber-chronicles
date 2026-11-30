@@ -2517,7 +2517,7 @@ class Battle:
             yield from self.end_turn(from_finale=True)
 
     def try_insight(self, card):
-        """Прозрение: 5% за основное применение, с гарантией после 20 неудач."""
+        """Прозрение: 1.5% за основное применение, с гарантией после 20 неудач."""
         if card.growth_next() is None or card.ready:
             return
         card.insight_misses += 1

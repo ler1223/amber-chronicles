@@ -1,4 +1,4 @@
-"""Сложности: нормальный режим Эльфа — уровни карт и 6 слотов предметов."""
+"""Сложности: нормальный режим — блистеры, альбом и 6 слотов предметов; обычный — без паков."""
 import os
 import sys
 
@@ -11,49 +11,47 @@ from deck import save as SV  # noqa: E402
 DATA = M.load()
 
 
-def test_easy_mode_has_no_restrictions():
+def test_easy_mode_has_no_blister_restrictions():
     run = M.Run(data=DATA, seed=1, hero="elf", difficulty="easy")
     assert run.item_limit is None
-    assert run.card_level == 4
+    assert not run.uses_blisters
+    assert run.blisters == []
     assert run.rewardable("e_fae_crown")
-    assert M.ELF_FINAL_CARDS <= set(DATA["cards"]["cards"])
+    assert not hasattr(run, "card_level")
 
 
-def test_normal_elf_unlocks_card_levels_by_depth():
+def test_normal_mode_has_blisters_and_item_limit():
     run = M.Run(data=DATA, seed=1, hero="elf", difficulty="normal")
     assert run.depth == 1
     assert run.item_limit == 6
-    assert run.card_level == 1
-    assert run.rewardable("e_astral_step")
-    assert not run.rewardable("e_thorn_garden")
-    assert not run.rewardable("e_fae_crown")
-
-    run.depth = 3
-    assert run.card_level == 3
-    assert run.rewardable("e_thorn_garden")
-    assert not run.rewardable("e_fae_crown")
-
-    run.depth = 4
-    assert run.card_level == 4
-    assert run.rewardable("e_fae_crown")
+    assert run.uses_blisters
+    assert len(run.deck) == M.MIN_DECK
+    assert len(run.album) == M.MIN_DECK
+    assert run.rewardable("e_fae_crown")                 # уровни карт больше не гейтят пул
 
 
-def test_normal_other_hero_gets_item_limit_but_not_card_levels():
-    run = M.Run(data=DATA, seed=1, hero="merc", difficulty="normal")
-    assert run.item_limit == 6
-    assert run.card_level == 4
+def test_normal_starts_with_twelve_cards_for_every_hero():
+    for hero in ("merc", "hunter", "pyro", "priest", "elf"):
+        run = M.Run(data=DATA, seed=2, hero=hero, difficulty="normal")
+        assert len(run.deck) >= M.MIN_DECK, hero
+        assert len(run.album) == len(run.deck), hero
 
 
-def test_next_floor_reports_card_level_unlock():
+def test_next_floor_does_not_report_card_levels():
     run = M.Run(data=DATA, seed=1, hero="elf", difficulty="normal")
     run.next_floor()
     assert run.depth == 2
-    assert run.card_level_unlocked == 2
+    assert not hasattr(run, "card_level_unlocked")
 
 
-def test_difficulty_survives_save_and_load():
+def test_difficulty_and_blisters_survive_save_and_load():
     run = M.Run(data=DATA, seed=1, hero="elf", difficulty="normal")
+    run.add_blister("rare")
     payload = SV.run_to(run)
     back = SV.run_from(DATA, payload)
     assert back.difficulty == "normal"
     assert back.item_limit == 6
+    assert back.uses_blisters
+    assert back.blisters == ["rare"]
+    assert [c.uid for c in back.album] == [c.uid for c in run.album]
+    assert [c.uid for c in back.deck] == [c.uid for c in run.deck]
