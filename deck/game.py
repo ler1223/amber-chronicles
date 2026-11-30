@@ -36,6 +36,9 @@ class DescentGame:
         self.run = None
         self.pause = None                                 # меню Esc поверх небатальных экранов
         self.quit_requested = False
+        self.sandbox_active = False                       # идёт тестовый бой с полигона
+        self.sandbox_screen = None
+        self._sandbox_seed_before = None
         self.new_run()
 
     def new_run(self):
@@ -46,6 +49,16 @@ class DescentGame:
         self.frame = None
         self.pause = None
         self.scene = HeroSelect(self)
+
+    def open_sandbox(self):
+        """Полигон: выбрать героя, колоду и противников и сразу проверить бой."""
+        from .sandbox import SandboxScreen
+        if self.sandbox_screen is None:
+            self.sandbox_screen = SandboxScreen(self)
+        self.sandbox_active = False
+        self.pause = None
+        audio.set_context("menu")
+        self.scene = self.sandbox_screen
 
     def abandon_run(self):
         """Выйти из забега в выбор героя (сохранение удаляется)."""
@@ -212,6 +225,24 @@ class DescentGame:
         if b.run_relics.owned:
             self.scene.run_job(b.run_relics.opening())
 
+    def start_sandbox_battle(self, setup):
+        """Собрать тестовый забег по выбору полигона и сразу начать бой."""
+        from .sandbox import build_battle
+        run, fight, err = build_battle(self, setup)
+        if err:
+            self.sandbox_active = False
+            if hasattr(setup, "say"):
+                setup.say(err)
+            self.scene = setup
+            return
+        self.run = run
+        self._sandbox_seed_before = getattr(self, "seed", None)
+        self.seed = setup.seed
+        self.node = {"id": "sandbox", "type": "battle", "fight": fight}
+        self.sandbox_active = True
+        self.sandbox_screen = setup
+        self.start_battle(fight)
+
     def _camp(self, what):
         run = self.run
         if what == "rest":
@@ -269,6 +300,19 @@ class DescentGame:
     # ---------- после боя ----------
 
     def battle_over(self, b):
+        if self.sandbox_active:                            # полигон: не награды, а назад к выбору
+            b.finish_into_run()
+            self.sandbox_active = False
+            audio.set_context("menu")
+            self.seed = getattr(self, "_sandbox_seed_before", getattr(self, "seed", None))
+            screen = self.sandbox_screen
+            if screen is not None:
+                if hasattr(screen, "say"):
+                    screen.say("Победа" if b.result == "victory" else "Поражение", 3.0)
+                self.scene = screen
+            else:
+                self.new_run()
+            return
         b.finish_into_run()
         run = self.run
         for c in run.deck:                                 # зелёный прогноз — только в бою

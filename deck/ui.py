@@ -18,7 +18,7 @@ from ui import audio, settings
 from ui.stop_scene import Scenery, chest_image, has_layers, shop_layers, shop_offers_left
 from ui import projection as P
 from ui import theme as T
-from ui.battle_view import FR, BattleView, Fx
+from ui.battle_view import FR, BattleView, Fx, fit
 from ui.elf_stars import Constellation
 from ui.field_life import FieldLife
 from ui.vfx_textures import make_textures
@@ -2049,6 +2049,7 @@ class BattleScreen:
         if not self.ui_hidden:
             self.draw_top(surf)
             self.draw_side(surf)
+            self.draw_mechanics(surf)
         self.draw_hand(surf)
         if self.b.pending_discard:
             self.draw_discard_choice(surf)
@@ -2171,10 +2172,11 @@ class BattleScreen:
         b = self.b
         last = getattr(self.game.run, "last_floor", False)
         tag = ("босс главы" if last else "страж лестницы") if b.fight.get("boss") else             "элита" if b.fight.get("elite") else "бой"
+        seal = f" · {b.seals[0].edef.get('seal_name', 'печать')}" if getattr(b, "seals", None) else ""
         k = min(1.0, self.intro_t / 0.4)
         col = tuple(int(c * k) for c in sk.p["title"])
         sk.text(surf, b.fight["name"], (self.W // 2, self.H // 2 - 18), 40, col, center=True, title=True)
-        sk.text(surf, f"Этаж {self.game.run.depth} · {tag}", (self.W // 2, self.H // 2 + 26), 17,
+        sk.text(surf, f"Этаж {self.game.run.depth} · {tag}{seal}", (self.W // 2, self.H // 2 + 26), 17,
                 tuple(int(c * k) for c in sk.p["dim"]), center=True)
         for i in range(3):                                 # три огонька — идёт
             a = 0.5 + 0.5 * math.sin(self.intro_t * 5 - i * 0.9)
@@ -2343,6 +2345,68 @@ class BattleScreen:
             if st is hov:
                 sk.text(surf, f"{st.god['name']}: {name}", (fx, top - 28), 15, col, center=True, title=True)
 
+    def mechanics_lines(self):
+        """Короткие правила элит и боссов, которые всегда видны в шапке."""
+        b = self.b
+        out = []
+        for u in getattr(b, "seals", []) or []:
+            d = u.edef or {}
+            short = d.get("seal_short") or d.get("seal_about", "")
+            if short:
+                out.append((f"Элита · {d.get('seal_name', 'Печать')}: {short}", False))
+        short = getattr(b, "boss_rule_short", "")
+        if short:
+            out.append((f"Босс · {getattr(b, 'boss_rule_name', 'Босс')}: {short}", False))
+        if not out:                                        # элита без печати: её главная фишка из описания
+            shown = 0
+            for u in b.foes():
+                d = u.edef or {}
+                if not (d.get("elite") or d.get("boss")):
+                    continue
+                text = (d.get("about_base") or d.get("about") or "").strip()
+                for prefix in ("Элита.", "Босс.", "Элита:", "Босс:"):
+                    if text.startswith(prefix):
+                        text = text[len(prefix):].strip()
+                        break
+                first = text.split(".")[0].strip()
+                if not first:
+                    continue
+                tag = "Босс" if d.get("boss") else "Элита"
+                out.append((f"{tag} · {u.name}: {first}", False))
+                shown += 1
+                if shown >= 2:
+                    break
+        state = getattr(b, "boss_rule_state", "")
+        name = getattr(b, "boss_rule_name", "")
+        if state and name and state.startswith(name + ": "):
+            state = state[len(name) + 2:]
+        if state:
+            out.append((f"Сейчас: {state}", True))
+        return out
+
+    def draw_mechanics(self, surf):
+        """Отдельная плашка по центру сверху: главная особенность элиты/босса."""
+        lines = self.mechanics_lines()
+        if not lines:
+            return
+        sk = self.skin
+        max_w = max(320, min(760, self.W - 560))
+        wrapped = []
+        for text, dim in lines:
+            parts = T.wrap(text, 14, max_w - 36)
+            wrapped.append((parts, dim))
+        widths = [sk.size(p, 14, not dim)[0] for parts, dim in wrapped for p in parts]
+        w = min(max_w, max(widths) + 40) if widths else max_w
+        h = sum(len(parts) * 20 for parts, _ in wrapped) + 14
+        r = pygame.Rect((self.W - w) // 2, 84, w, h)
+        sk.panel(surf, r, 236, accent=True)
+        y = r.y + 8
+        for parts, dim in wrapped:
+            for part in parts:
+                color = (205, 180, 135) if dim else (245, 200, 110)
+                sk.text(surf, part, (r.centerx, y), 14, color, center=True, title=not dim)
+                y += 20
+
     def draw_top(self, surf):
         """Слева сверху — плашка этажа: название боя, ход, золото; реликвии рядом."""
         b = self.b
@@ -2352,7 +2416,7 @@ class BattleScreen:
             " · элита" if b.fight.get("elite") else ""
         title = f"{b.fight['name']}{tag}"
         w = max(sk.size(title, 21, True)[0], 200) + 36
-        r = pygame.Rect(12, 10, w, 68 if b.garden is not None else 60)
+        r = pygame.Rect(12, 10, min(w, self.W - 300), 68 if b.garden is not None else 60)
         sk.panel(surf, r, 228, accent=True)
         sk.text(surf, title, (r.x + 18, r.y + 7), 21, sk.p["title"], title=True)
         sk.text(surf, f"Этаж {self.game.run.depth} · ход {b.turn}", (r.x + 18, r.y + 35), 14, sk.p["dim"])
@@ -2876,6 +2940,10 @@ class BattleScreen:
             lines.append((f"{it['name']} — {expl}", INTENT_COL.get(it.get("kind"), sk.p["text"]), False))
         if d.get("about"):
             lines.append((d["about"], sk.p["dim"], False))
+        if d.get("boss_rule_text"):
+            lines.append((d["boss_rule_text"], (245, 200, 110), False))
+        if d.get("seal_about"):
+            lines.append((d["seal_about"], (245, 200, 110), False))
         self.tip_box(surf, lines, self.mouse)
 
     def draw_help(self, surf):
@@ -4316,6 +4384,7 @@ class HeroSelect:
         self.cont = pygame.Rect(0, 0, 264, 42)
         self.sound_rect = pygame.Rect(0, 0, 211, 38)
         self.atlas_rect = pygame.Rect(0, 0, 193, 42)
+        self.sandbox_rect = pygame.Rect(0, 0, 193, 38)
         self.saved = game.has_save()
 
     def update(self, dt):
@@ -4327,6 +4396,9 @@ class HeroSelect:
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             if self.atlas_rect.collidepoint(ev.pos):
                 self.game.open_atlas()
+                return
+            if self.sandbox_rect.collidepoint(ev.pos):
+                self.game.open_sandbox()
                 return
             if self.sound_rect.collidepoint(ev.pos):
                 if getattr(self.game, "sound", None) is not None:
@@ -4354,6 +4426,8 @@ class HeroSelect:
                 self.game.open_pause()
             elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self.start()
+            elif ev.key == pygame.K_t:
+                self.game.open_sandbox()
             elif ev.key == pygame.K_c and self.saved:
                 self.game.continue_run()
             elif pygame.K_1 <= ev.key <= pygame.K_9 and ev.key - pygame.K_1 < len(self.order):
@@ -4369,11 +4443,13 @@ class HeroSelect:
         self.cont.midright = (sw - 28, sh - 39)
         self.sound_rect.topright = (sw - 28, 24)
         self.atlas_rect.midleft = (28, sh - 39)
+        self.sandbox_rect.midleft = (28, 24)
         backdrop(surf, 139, full=True)
         title = pygame.Rect(sw // 2 - 291, 15, 582, 53)
         HM.banner(surf, title, "Кто спустится в подземелье?", neutral, 29)
         HM.button(surf, self.sound_rect, f"Звук: {audio.volume_text()} · F10", self.mouse, neutral)
         HM.button(surf, self.atlas_rect, "Атлас · F2", self.mouse, neutral)
+        HM.button(surf, self.sandbox_rect, "Тестовый бой · T", self.mouse, neutral)
         self.hits = []
         n = len(self.order)
         gap = 16
