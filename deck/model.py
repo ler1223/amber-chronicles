@@ -1441,6 +1441,21 @@ CARD_RARITY_NAME = {0: "Базовая", 1: "Обычная", 2: "Необычн
 CARD_RARITY_COLOR = {0: (170, 170, 170), 1: (190, 190, 170), 2: (120, 210, 170),
                      3: (120, 170, 255), 4: (235, 160, 255)}
 CARD_TIER_WEIGHTS = {1: 55, 2: 28, 3: 13, 4: 4}
+CARD_LEVEL_NAMES = {1: "Обычные", 2: "Необычные", 3: "Редкие", 4: "Финальные"}
+# Прототип нормального режима: только Эльф. Эти карты — вершина его сборки.
+ELF_FINAL_CARDS = frozenset({
+    "e_fae_crown", "e_world_tree", "e_full_moon", "e_grove_echo", "e_ancient_bark",
+    "e_mirror_carapace", "e_grove_heart", "e_forest_pact", "e_last_star", "e_eclipse",
+    "e_fae_roar", "e_fate_thread",
+})
+
+
+def elf_card_level(cid, d):
+    """Уровень карты для нормального Эльфа: 1–3 по редкости, 4 — финальные карты."""
+    if cid in ELF_FINAL_CARDS:
+        return 4
+    return max(1, min(4, int(d.get("rarity", 1) or 1)))
+
 
 
 def _bless_use(u, god):
@@ -1887,9 +1902,10 @@ def deck_limit_reached(cid, defs, deck_ids):
 class Run:
     """Забег прототипа: герой, его HP и колода, номер боя."""
 
-    def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None):
+    def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy"):
         """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт)."""
         self.data = data or load()
+        self.difficulty = difficulty
         self.rng = random.Random(seed)
         self.defs = dict(self.data["cards"]["cards"])   # свой словарь: Волхву в него пишутся созданные свитки
         h = self.data["heroes"]["heroes"][hero]
@@ -1911,6 +1927,7 @@ class Run:
         self.gold = fl["start_gold"]
         self.depth = 0
         self.floor = None
+        self.card_level_unlocked = None
         self.remove_price = self.data["enemies"]["shop"]["remove_price"]
         self.kills = 0
         self.god_xp = {}                 # Волхв: опыт богов за поход (свитки через их статуи) → уровни
@@ -2011,8 +2028,22 @@ class Run:
 
     def next_floor(self):
         from .floor import Floor
+        old_level = self.card_level
         self.depth += 1
         self.floor = Floor(self.floor_cfg, self.rng, self.depth)
+        self.card_level_unlocked = self.card_level if self.card_level > old_level else None
+
+    @property
+    def item_limit(self):
+        """Нормальный режим: не больше 6 предметов. Обычный — без лимита."""
+        return 6 if self.difficulty == "normal" else None
+
+    @property
+    def card_level(self):
+        """Уровень доступных карт: у Эльфа в нормальном режиме растёт с глубиной."""
+        if self.difficulty != "normal" or self.hero_id != "elf":
+            return 4
+        return max(1, min(4, int(self.depth or 1)))
 
     def scale(self):
         """Сила врагов на этой глубине: (×HP, ×урон)."""
@@ -2037,8 +2068,12 @@ class Run:
 
     def rewardable(self, cid):
         d = self.defs.get(cid)
-        return (bool(d) and d.get("category") not in ("basic", "token") and d.get("rarity", 1) > 0
-                and not deck_limit_reached(cid, self.defs, (c.cid for c in self.deck)))
+        if not (d and d.get("category") not in ("basic", "token") and d.get("rarity", 1) > 0):
+            return False
+        if (self.difficulty == "normal" and self.hero_id == "elf"
+                and elf_card_level(cid, d) > self.card_level):
+            return False
+        return not deck_limit_reached(cid, self.defs, (c.cid for c in self.deck))
 
     def weighted_pick(self, pool):
         pool = [cid for cid in pool if self.rewardable(cid)]

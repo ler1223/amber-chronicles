@@ -83,23 +83,24 @@ class DescentGame:
         opts.append(("Настройки", "settings"))
         self.pause = PauseMenu(self, opts)
 
-    def start_run(self, hero="merc", variant=None, starter=None):
-        self.run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant, starter=starter)
+    def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy"):
+        self.run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant, starter=starter,
+                         difficulty=difficulty)
         self.node = None
         self.to_map()
 
-    def open_starter(self, hero, variant=None):
+    def open_starter(self, hero, variant=None, difficulty="easy"):
         """Выбор стартовой колоды: 6 базовых + 4 карты первого тира.
 
         Жрец и Эльф — исключения: у них своя готовая колода и своя механика,
         поэтому экран сборки им не показывается.
         """
         if (self.data["heroes"]["heroes"].get(hero) or {}).get("mechanic") in ("idols", "fae"):
-            self.start_run(hero, variant)
+            self.start_run(hero, variant, difficulty=difficulty)
             return
         from .ui import StarterDeckScreen
         audio.set_context("menu")
-        self.scene = StarterDeckScreen(self, hero, variant)
+        self.scene = StarterDeckScreen(self, hero, variant, difficulty=difficulty)
 
     # ---------- сохранение забега ----------
 
@@ -154,10 +155,16 @@ class DescentGame:
 
     def to_map(self, toast=None):
         self.autosave()
+        run = self.run
+        note = getattr(run, "card_level_unlocked", None) if run is not None else None
+        if note:
+            run.card_level_unlocked = None
+            msg = f"Открыт уровень карт {note}: {M.CARD_LEVEL_NAMES.get(note, '')}"
+            toast = f"{toast}. {msg}" if toast else msg
         audio.set_context(self.map_context())
         self.scene = MapScreen(self)
         if toast:
-            self.scene.toast = (toast, 3.0)
+            self.scene.toast = (toast, 4.0)
 
     def hero_img(self, sprite=None, k=0.7):
         from ui.sprites import res
@@ -472,7 +479,9 @@ class DescentGame:
 
     def _show_card_reward(self, offer):
         run = self.run
-        self.scene = ChoiceScreen(self, "Победа!", f"+{self._gold} золота · HP {run.hp}/{run.max_hp} (между боями "
+        lvl = (f" · карты ур. {run.card_level}" if getattr(run, "difficulty", "easy") == "normal"
+               and run.hero_id == "elf" else "")
+        self.scene = ChoiceScreen(self, f"Победа!{lvl}", f"+{self._gold} золота · HP {run.hp}/{run.max_hp} (между боями "
                                   "не восстанавливается). Возьмите карту в колоду:", [("", c, c) for c in offer],
                                   self._took, skip=lambda: self._took(None), back=self.frame)
 
@@ -540,8 +549,21 @@ class DescentGame:
             return
 
         def took(r):
-            run.relics.append(r)
-            then(f"Предмет: {r['name']}")
+            run = self.run
+            limit = getattr(run, "item_limit", None)
+            if limit is None or len(run.relics) < limit:
+                run.relics.append(r)
+                then(f"Предмет: {r['name']}")
+                return
+
+            def replace(old):
+                run.relics.remove(old)
+                run.relics.append(r)
+                then(f"Предмет: {r['name']} (вместо «{old['name']}»)")
+            self.scene = ChoiceScreen(self, "Сумка полна",
+                                      f"Слотов {limit}: выберите предмет, который заменить",
+                                      [(x["name"], None, x) for x in run.relics], replace,
+                                      skip=lambda: then(None), relics=True)
         sub =("Сильный предмет с минусом — до конца забега" if source == "boss" else
                "Предмет лежит в сумке до конца забега и срабатывает при условии · I — сумка")
         self.scene = ChoiceScreen(self, title, sub,

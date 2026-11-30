@@ -52,7 +52,7 @@ def run_to(run, node=None):
     fl = run.floor
     return {
         "version": VERSION,
-        "hero": run.hero_id, "variant": run.variant,
+        "hero": run.hero_id, "variant": run.variant, "difficulty": getattr(run, "difficulty", "easy"),
         "hp": run.hp, "max_hp": run.max_hp, "gold": run.gold, "depth": run.depth, "fight": run.fight,
         "kills": run.kills, "remove_price": run.remove_price,
         "deck": [card_to(c) for c in run.deck], "defs": extra,
@@ -76,6 +76,8 @@ def run_from(data, d):
     run.rng.setstate((r[0], tuple(r[1]), r[2]))
     run.defs = dict(data["cards"]["cards"])
     run.defs.update(d.get("defs", {}))
+    run.difficulty = d.get("difficulty", "easy")
+    run.card_level_unlocked = None
     h = data["heroes"]["heroes"][d["hero"]]
     run.hero_id, run.hero, run.hero_name, run.sprite = d["hero"], h, h["name"], h["sprite"]
     run.variant = d.get("variant")
