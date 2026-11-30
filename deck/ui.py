@@ -2049,6 +2049,7 @@ class BattleScreen:
         if not self.ui_hidden:
             self.draw_top(surf)
             self.draw_side(surf)
+            self.draw_mechanics(surf)
         self.draw_hand(surf)
         if self.b.pending_discard:
             self.draw_discard_choice(surf)
@@ -2383,6 +2384,29 @@ class BattleScreen:
             out.append((f"Сейчас: {state}", True))
         return out
 
+    def draw_mechanics(self, surf):
+        """Отдельная плашка по центру сверху: главная особенность элиты/босса."""
+        lines = self.mechanics_lines()
+        if not lines:
+            return
+        sk = self.skin
+        max_w = max(320, min(760, self.W - 560))
+        wrapped = []
+        for text, dim in lines:
+            parts = T.wrap(text, 14, max_w - 36)
+            wrapped.append((parts, dim))
+        widths = [sk.size(p, 14, not dim)[0] for parts, dim in wrapped for p in parts]
+        w = min(max_w, max(widths) + 40) if widths else max_w
+        h = sum(len(parts) * 20 for parts, _ in wrapped) + 14
+        r = pygame.Rect((self.W - w) // 2, 84, w, h)
+        sk.panel(surf, r, 236, accent=True)
+        y = r.y + 8
+        for parts, dim in wrapped:
+            for part in parts:
+                color = (205, 180, 135) if dim else (245, 200, 110)
+                sk.text(surf, part, (r.centerx, y), 14, color, center=True, title=not dim)
+                y += 20
+
     def draw_top(self, surf):
         """Слева сверху — плашка этажа: название боя, ход, золото; реликвии рядом."""
         b = self.b
@@ -2391,12 +2415,8 @@ class BattleScreen:
         tag = (" · босс главы" if last else " · страж лестницы") if b.fight.get("boss") else \
             " · элита" if b.fight.get("elite") else ""
         title = f"{b.fight['name']}{tag}"
-        lines = self.mechanics_lines()
         w = max(sk.size(title, 21, True)[0], 200) + 36
-        for text, dim in lines:
-            w = max(w, min(sk.size(text, 13, not dim)[0] + 36, self.W - 320))
-        r = pygame.Rect(12, 10, min(w, self.W - 300),
-                        (68 if b.garden is not None else 60) + 20 * len(lines))
+        r = pygame.Rect(12, 10, min(w, self.W - 300), 68 if b.garden is not None else 60)
         sk.panel(surf, r, 228, accent=True)
         sk.text(surf, title, (r.x + 18, r.y + 7), 21, sk.p["title"], title=True)
         sk.text(surf, f"Этаж {self.game.run.depth} · ход {b.turn}", (r.x + 18, r.y + 35), 14, sk.p["dim"])
@@ -2405,9 +2425,6 @@ class BattleScreen:
         pygame.draw.circle(surf, (250, 206, 92), (gx + 6, r.y + 45), 6)
         pygame.draw.circle(surf, (255, 240, 170), (gx + 4, r.y + 43), 2)
         sk.text(surf, str(self.game.run.gold), (gx + 17, r.y + 35), 14, (250, 214, 120))
-        for i, (text, dim) in enumerate(lines):
-            color = (205, 180, 135) if dim else (245, 200, 110)
-            sk.text(surf, fit(text, 13, r.w - 36), (r.x + 18, r.y + 55 + i * 20), 13, color, title=not dim)
         self.bag.bar(surf, self.game.run, (r.x + 6, r.bottom + 8), self.mouse, battle=self.b)   # предметы
         hr = self.help_rect
         hot = hr.collidepoint(self.mouse) or self.help_open
