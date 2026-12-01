@@ -129,7 +129,7 @@ def p_ward(card):
         _block(level, i, 4)
 
     return [
-        _branch("Крепче", card, strong),
+        _branch("Крепкий щит", card, strong),
         _branch("Щит в окружении", card, around),
         _branch("Пламенный ответ", card, thorns),
         _branch("Дымная стойка", card, smoke),
@@ -249,9 +249,9 @@ def p_meteor(card):
         _burn(level, i, 1)
 
     return [
-        _branch("Тяжелее", card, heavy),
-        _branch("По горящему", card, burning),
-        _branch("Шире", card, wide),
+        _branch("Тяжёлый метеор", card, heavy),
+        _branch("Пепельный след", card, burning),
+        _branch("Широкий обвал", card, wide),
         _branch("Обвал жара", card, charged),
         _branch("Последний метеор", card, last, exhaust=True),
     ]
