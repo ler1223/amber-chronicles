@@ -104,6 +104,7 @@ def run_from(data, d):
         deck.append(card)
     run.album = list(album or deck)
     run.deck = deck
+    run._mark_heat_payment(run.album)
     run.blisters = [t for t in d.get("blisters", []) if t in M.BLISTER_INFO]
     run.deck_presets = {str(k): list(v) for k, v in d.get("deck_presets", {}).items()}
     run.new_cards = set(d.get("new_cards", []))

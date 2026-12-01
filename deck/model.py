@@ -2010,6 +2010,7 @@ class Run:
         if self.uses_blisters:
             self._pad_starter()
         self.album = list(self.deck)     # все карты забега; в колоду берётся подмножество
+        self._mark_heat_payment(self.album)
         self.blisters = []               # закрытые блистеры: ["basic", "rare", "epic", ...]
         self.deck_presets = {}           # сохранённые наборы колоды: {"a": [uid, ...], "b": [...]}
         self.new_cards = set()           # uid карт из свежих блистеров — для метки NEW в альбоме
@@ -2061,6 +2062,12 @@ class Run:
     def _album_ids(self):
         return [c.cid for c in (getattr(self, "album", None) or self.deck)]
 
+    def _mark_heat_payment(self, cards):
+        """Пиромантка платит жаром за любые карты, включая нейтральные и базовые."""
+        if self.hero_id == "pyro":
+            for card in cards:
+                card.heat_payment = True
+
     def add_blister(self, tier):
         if tier in BLISTER_INFO:
             self.blisters.append(tier)
@@ -2082,6 +2089,7 @@ class Run:
         tier = self.blisters.pop(index)
         cards = self.roll_blister(tier)
         self.album.extend(cards)
+        self._mark_heat_payment(cards)
         self.new_cards.update(c.uid for c in cards)
         return tier, cards
 
@@ -2159,6 +2167,7 @@ class Run:
             return False
         if deck_limit_reached(card.cid, self.defs, (c.cid for c in self.deck)):
             return False
+        self._mark_heat_payment([card])
         self.deck.append(card)
         return True
 
@@ -2187,6 +2196,7 @@ class Run:
         cards = [by_uid[uid] for uid in uids if uid in by_uid]
         if len(cards) != len(uids) or len(cards) < MIN_DECK:
             return False
+        self._mark_heat_payment(cards)
         self.deck = cards
         return True
 
@@ -2384,6 +2394,7 @@ class Run:
         return [Card(cid, self.defs) for cid in picks]
 
     def take(self, card):
+        self._mark_heat_payment([card])
         if self.uses_blisters:
             if deck_limit_reached(card.cid, self.defs, self._album_ids()):
                 return False
