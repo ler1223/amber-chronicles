@@ -137,7 +137,7 @@ def sun(n, frames, seed=0, pal="light"):
         rays = spikes * np.exp(-d / 0.78) * np.clip((d - 0.26) / 0.2, 0, 1)
         f = core * (1.0 + 0.05 * np.sin(phase * 2)) + halo * 0.55 + rays * 0.95
         f *= 0.9 + 0.1 * rng.random((n, n))
-        out.append(bake(np.clip(f, 0, 1), pal))
+        out.append(bake(np.clip(f, 0, 1), pal, opacity=2.6))
     return out
 
 
