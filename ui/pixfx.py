@@ -33,6 +33,7 @@ RECIPES = {
     "core": (lambda s: S.core(9, 4, s), True),                               # голова огненного снаряда
     "core_big": (lambda s: S.core(17, 4, s), True),                          # метеор
     "orb_big": (lambda s: S.orb(24, 6, s), True),
+    "sun": (lambda s: S.sun(58, 8, s), True),                                # солнечное ядро
     "ember": (lambda s: S.cloud(12, 5, s, pal="fire", rise=0.8), False),   # клуб жара за снарядом
     "spark": (lambda s: S.blast(22, 6, s, smoke=False), False),            # попадание огнём
     "blast_s": (lambda s: S.blast(36, 8, s), False),

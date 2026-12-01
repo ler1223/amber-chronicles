@@ -317,6 +317,7 @@ class Inspector:
                 ty = min(mouse[1] + 20, T.SCREEN_H - 120)
                 self._panel(surf, tx, ty, info[0], info[1], (255, 240, 180), hot=True)
         self.draw_made(surf, made, r, mouse)
+        self.draw_tags(surf, r)
         if self.stack:                                                  # открыта созданная карта — путь назад
             prev = self.stack[-1][0]
             label = f"← Назад: {prev.name}"
@@ -329,15 +330,39 @@ class Inspector:
         else:
             self.back_rect = None
         hint = ("наведите на выделенное слово — описание · клик по карте слева — открыть" +
-                (" · ПКМ или Backspace — назад" if self.stack else "") + " · Shift, Esc или клик мимо — закрыть"
+                (" · ПКМ или Backspace — назад" if self.stack else "") +
+                " · Shift — все теги · Esc или клик мимо — закрыть"
                 if self.pinned and made else
-                "наведите на выделенное слово — описание · ПКМ или Backspace — назад · Shift, Esc — закрыть"
+                "наведите на выделенное слово — описание · ПКМ или Backspace — назад"
+                " · Shift — все теги · Esc — закрыть"
                 if self.stack else
-                "наведите на выделенное слово — описание · Shift, Esc или клик мимо — закрыть" if self.pinned else
-                "отпустите — закрыть · Shift — закрепить и читать слова")
+                "наведите на выделенное слово — описание · Shift — все теги · Esc или клик мимо — закрыть"
+                if self.pinned else
+                "отпустите — закрыть · Shift — закрепить, читать слова и теги")
         if self.card.levels:
             hint = "колесо или клик по кружку — уровень (цена в жаре) · " + hint
         T.text(surf, hint, (16, T.SCREEN_H - 26), 13, (210, 200, 180), shadow=True)
+
+    def draw_tags(self, surf, r):
+        """Shift в просмотре: слева — все теги карты, включая скрытые за «+N»."""
+        if not shift_held():
+            return
+        from . import model as M
+        tags = list(dict.fromkeys(self.card.tags)) or ["Нет тегов"]
+        x = 10
+        limit = min((mr.left for mr, _ in self.made_rects), default=r.x - 26)
+        w = max(120, min(210, limit - x - 12))
+        line_h = 21
+        box = pygame.Rect(x, r.y, w, min(42 + line_h * len(tags), T.SCREEN_H - r.y - 22))
+        pygame.draw.rect(surf, (12, 11, 15), box, border_radius=7)
+        pygame.draw.rect(surf, (92, 80, 64), box, 1, border_radius=7)
+        title_text(surf, "ВСЕ ТЕГИ", (x + 12, r.y + 8), 18, (255, 216, 140))
+        for i, tag in enumerate(tags):
+            y = r.y + 36 + i * line_h
+            if y + line_h > box.bottom:
+                break
+            rule = tag != "Нет тегов" and M.tag_id(tag) in M.RULE_TAGS
+            T.text(surf, f"• {tag}", (x + 12, y), 15, (255, 170, 120) if rule else (150, 205, 255))
 
     def draw_made(self, surf, made, r, mouse):
         """Слева от карты — карты, которые она создаёт: подпись «Создаёт», клик — открыть."""
@@ -364,11 +389,13 @@ class Inspector:
 
 
 def reading_event(screen, ev, card_under):
-    """Shift над картой — закрепить чтение (Inspector); Shift/Esc/клик мимо — закрыть. True — событие съедено."""
+    """Shift над картой — закрепить чтение (Inspector); пока Shift зажат, слева видны все теги.
+    Закрыть — Esc или клик мимо. True — событие съедено."""
     r = getattr(screen, "reading", None)
     if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
         if r is not None:
-            screen.reading = None
+            r.pinned = True
+            r.mouse = screen.mouse
         else:
             c = card_under()
             if c is not None:
@@ -1613,10 +1640,8 @@ class BattleScreen:
                     self.select(card, self.hv.mode(card.uid))
             self.press = None
         elif ev.type == pygame.KEYDOWN:
-            if ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):          # Shift — закрепить чтение / закрыть
-                if self.inspect is not None and self.inspect.pinned:
-                    self.inspect = None
-                elif self.inspect is not None:
+            if ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):          # Shift — закрепить чтение и показать все теги
+                if self.inspect is not None:
                     self.inspect.pinned = True
                     self.inspect.mouse = self.mouse
                     self.press = None

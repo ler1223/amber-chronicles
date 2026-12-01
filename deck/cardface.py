@@ -389,7 +389,7 @@ def _levels(s, card, rect, heat, lit=(), k=1.0, boxes=None):
     ok = heat is None or L["heat"] <= heat
     top = cy + round(pr * 1.25) + round(5 * k)
     tr = pygame.Rect(rect.x, top, rect.w, rect.bottom - top)
-    txt = phrase(L["main"], lit=lit, preview=(card.preview or {}).get("main"))
+    txt = phrase(L["main"], card.d.get("exhaust"), lit=lit, preview=(card.preview or {}).get("main"))
     size = round(21 * k)
     while size > round(9 * k) and rich(_MEASURE, txt, tr, size, (0, 0, 0)) > tr.h:
         size -= 1

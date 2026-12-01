@@ -26644,7 +26644,7 @@
         "n": 10
        }
       ],
-      "vfx": "meteor",
+      "vfx": "_sun_core",
       "shake": 1
      }
     },
@@ -26664,7 +26664,7 @@
         "n": 3
        }
       ],
-      "vfx": "meteor",
+      "vfx": "_sun_core",
       "shake": 1
      }
     },
@@ -26688,7 +26688,7 @@
         "n": 1
        }
       ],
-      "vfx": "meteor",
+      "vfx": "_sun_core",
       "shake": 1
      }
     }
@@ -26703,7 +26703,7 @@
       "n": 10
      }
     ],
-    "vfx": "meteor",
+    "vfx": "_sun_core",
     "shake": 1
    },
    "unique": true,
@@ -26727,7 +26727,7 @@
             "n": 13
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -26747,7 +26747,7 @@
             "n": 4
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -26776,7 +26776,7 @@
             "insight": 1
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         }
@@ -26797,7 +26797,7 @@
             "n": 6
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -26817,7 +26817,7 @@
             "n": 2
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -26841,7 +26841,7 @@
             "n": 1
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         }
@@ -26868,7 +26868,7 @@
             "n": 2
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -26892,7 +26892,7 @@
             "n": 3
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -26925,7 +26925,7 @@
             "insight": 1
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         }
@@ -26947,7 +26947,7 @@
             "n": 10
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -26967,7 +26967,7 @@
             "n": 3
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -26991,7 +26991,7 @@
             "n": 1
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         }
@@ -27017,7 +27017,7 @@
             "n": 2
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -27041,7 +27041,7 @@
             "n": 2
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         },
@@ -27069,7 +27069,7 @@
             "n": 2
            }
           ],
-          "vfx": "meteor",
+          "vfx": "_sun_core",
           "shake": 1
          }
         }

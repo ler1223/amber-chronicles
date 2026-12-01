@@ -18,7 +18,10 @@ VFX = {
     "p_czn_rising_dragon": "e_flame_breath",   # Восходящий дракон: огненное дыхание
     "p_czn_call_response": "fan_flames",   # Зов и ответ: ответная вспышка пламени
     "p_czn_encore": "e_fireball",          # На бис: повторный огненный снаряд
+    "p_sun": "_sun_core",                  # Солнечное ядро: пиксельное солнце в центре площади
 }
+
+FORCE = {"p_sun"}                          # уже стоявший meteor — это канал ульты, а не каст карты
 
 OFFENSIVE = {"damage", "body_slam", "burn", "ignite", "detonate", "burn_all",
              "chain", "splash", "aoe_adjacent", "aoe_radius", "all_foes",
@@ -36,22 +39,22 @@ def offensive(x):
     return False
 
 
-def fix(main, vfx):
-    if main and offensive(main) and not main.get("vfx"):
+def fix(main, vfx, force=False):
+    if main and (force or (offensive(main) and not main.get("vfx"))):
         main["vfx"] = vfx
 
 
-def fix_card(card, vfx):
+def fix_card(card, vfx, force=False):
     if not vfx:
         return
-    fix(card.get("main"), vfx)
+    fix(card.get("main"), vfx, force)
     for level in card.get("levels") or []:
-        fix(level.get("main"), vfx)
+        fix(level.get("main"), vfx, force)
     for tier in card.get("growth") or []:
         for option in tier.get("options") or []:
-            fix(option.get("main"), vfx)
+            fix(option.get("main"), vfx, force)
             for level in option.get("levels") or []:
-                fix(level.get("main"), vfx)
+                fix(level.get("main"), vfx, force)
 
 
 def main():
@@ -63,7 +66,7 @@ def main():
         if not card:
             continue
         before = json.dumps(card, ensure_ascii=False, sort_keys=True)
-        fix_card(card, vfx)
+        fix_card(card, vfx, force=cid in FORCE)
         after = json.dumps(card, ensure_ascii=False, sort_keys=True)
         if after != before:
             changed += 1

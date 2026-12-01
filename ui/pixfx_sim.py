@@ -120,6 +120,27 @@ def core(n, frames, seed=0, pal="fire"):
     return out
 
 
+def sun(n, frames, seed=0, pal="light"):
+    """Пиксельное солнце: горячее ядро, корона и двенадцать лучей. Петля для «Солнечного ядра»."""
+    rng = np.random.default_rng(seed)
+    Y, X = np.mgrid[0:n, 0:n]
+    c = (n - 1) / 2
+    dx, dy = (X - c) / (n / 2), (Y - c) / (n / 2)
+    d = np.sqrt(dx * dx + dy * dy)
+    ang = np.arctan2(dy, dx)
+    out = []
+    for t in range(frames):
+        phase = t / frames * np.pi * 2
+        core = np.clip(1.05 - d * 2.15, 0, 1) ** 0.62
+        halo = np.exp(-(d / 0.58) ** 2) * 0.5
+        spikes = np.maximum(0.0, np.cos(ang * 12 + 0.16 * np.sin(phase))) ** 14
+        rays = spikes * np.exp(-d / 0.78) * np.clip((d - 0.26) / 0.2, 0, 1)
+        f = core * (1.0 + 0.05 * np.sin(phase * 2)) + halo * 0.55 + rays * 0.95
+        f *= 0.9 + 0.1 * rng.random((n, n))
+        out.append(bake(np.clip(f, 0, 1), pal))
+    return out
+
+
 def blast(n, frames, seed=0, pal="fire", smoke=True):
     """Взрыв: вспышка, ударная волна по кругу, обломки по дугам, дым остаётся и оседает."""
     rng = np.random.default_rng(seed)

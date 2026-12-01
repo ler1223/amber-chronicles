@@ -386,6 +386,8 @@ class PixelPilot:
     def skill(self, u, sk, spec, ctx, color, far, radius, tier, sid=None):
         """Навык огня или льда: свой снаряд и удар. Возвращает время до удара или None (не стихия пилота)."""
         from ui.pix_weapons import WEAPON_SKILLS
+        if sid == "_sun_core":
+            return self._sun_core(u, sk, ctx, radius, tier)
         if sk and sk.get("channel"):
             return 0.0                         # канал рисует channel_tick, а не разовый удар
         if self.on and sid in WEAPON_SKILLS:
@@ -460,6 +462,35 @@ class PixelPilot:
         S.hold_units([w for w in self.view.combat.units if w.cell in cells], 3.0)
         s = 1.0 + 0.14 * tier
         return S.squall(g[0], g[1], area, radius, s)      # без снаряда: шквал с неба (туча собралась при касте)
+
+    def _sun_core(self, u, sk, ctx, radius, tier):
+        """Солнечное ядро: над центром площади загорается пиксельное солнце, лучи и жар; затем — огненный удар."""
+        V, S = self.view.vfx, self.spells
+        g = ctx.get("target_ground") or ctx.get("target")
+        pos = P.unproject(*g) if g else None
+        if pos is None:
+            return 0.0
+        x, y = pos
+        area = self._area(ctx)
+        cells = {c for _, c in area}
+        S.hold_cells(cells, 0.62, "fire")
+        S.hold_units([w for w in self.view.combat.units
+                      if w.cell in cells and w.alive and getattr(w, "team", None) != getattr(u, "team", None)], 0.62)
+        s = 1.0 + 0.14 * tier
+        self._at("sun", g, lift=0.5, scale=(1.45 + 0.45 * radius) * s, ttl=1.0, fade=0.3)
+        self._light((g[0], g[1] - 36), FIRE_LIGHT, 190 + 80 * radius, 2.1, 1.0)
+        V.screen_fx(flash=0.16, color=FIRE_LIGHT)
+        n = 34
+        ang = S.rng.uniform(0, math.tau, n)
+        sp = S.rng.uniform(0.7, 2.2, n)
+        S.ps.spawn(n, (x, y, 0.06), (np.cos(ang) * sp, np.sin(ang) * sp, np.full(n, 1.1)),
+                   life=0.8, temp=1.0, cool=0.6, drag=1.3, size=1.4, pal="fire", smoke=None)
+
+        def burst():
+            S.fire_hit_ground((x, y, 0.0), (0.0, 1.0, 0.0), area, big=True, radius=radius)
+            V.screen_fx(flash=0.2, color=FIRE_LIGHT)
+        V.after(0.62, burst)
+        return 0.62
 
     def _area(self, ctx, skip=None):
         """Клетки площади навыка: [(центр клетки на земле, клетка)], кроме skip."""
@@ -650,7 +681,7 @@ class PixelPilot:
         if not self.on or not sid:
             return False
         from ui.pix_weapons import WEAPON_SKILLS
-        if sid in ("flashpoint", "blizzard") or sid in WEAPON_SKILLS:
+        if sid in ("flashpoint", "blizzard", "_sun_core") or sid in WEAPON_SKILLS:
             return True
         sk = sk or self.view.data.skills.get(sid)
         return bool(sk) and family(sk) is None

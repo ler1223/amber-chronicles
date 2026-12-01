@@ -10449,6 +10449,16 @@
     "speed": 1900
    },
    "impact": "pierce_hit"
+  },
+  "_sun_core": {
+   "release": "cast_release",
+   "impact": "meteor_impact",
+   "scale": 1.15,
+   "color": [
+    255,
+    205,
+    90
+   ]
   }
  },
  "defaults": {
