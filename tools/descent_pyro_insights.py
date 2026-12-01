@@ -1,7 +1,7 @@
 """Пилотные прозрения Пиромантки: 6 базовых карт.
 
-Правило пилота: цена в жаре не меняется; сила покупается условием, изгнанием или
-сжиганием карты из руки. Потеря HP остаётся только у отдельных тематических карт,
+Правило пилота: цена в жаре может расти; сила покупается жаром, условием, изгнанием
+или сжиганием карты из руки. Потеря HP остаётся только у отдельных тематических карт,
 не в массовом пуле.
 
 Запуск: python tools/descent_pyro_insights.py
@@ -61,8 +61,8 @@ def _branch(label, card, mutate, *, exhaust=False):
     return option
 
 
-def _burn_card(level, _i, n=1):
-    _main_do(level["main"]).append({"op": "burn_card", "n": n})
+def _heat_cost(level, _i, n=1):
+    level["heat"] = max(0, level.get("heat", 0) + n)
 
 
 def _damage(level, _i, n=2):
@@ -92,7 +92,7 @@ def p_bolt(card):
         _add_if(level["main"], {"k": "series", "n": 2}, plus=4, do=[{"op": "draw", "n": 1}])
 
     def charged(level, i):
-        _burn_card(level, i, 1)
+        _heat_cost(level, i, 1)
         _damage(level, i, 2)
 
     def last(level, i):
@@ -103,7 +103,7 @@ def p_bolt(card):
         _branch("Раскалённая стрела", card, hot),
         _branch("Пепельный след", card, ash),
         _branch("Залп", card, volley),
-        _branch("Пепельный заряд", card, charged),
+        _branch("Тлеющий заряд", card, charged),
         _branch("Последний уголь", card, last, exhaust=True),
     ]
 
@@ -154,7 +154,7 @@ def p_stride(card):
         _block(level, i, 4)
 
     def hot(level, i):
-        _burn_card(level, i, 1)
+        _heat_cost(level, i, 1)
         level["main"]["step"] = level["main"].get("step", 1) + 1
 
     return [
@@ -162,7 +162,7 @@ def p_stride(card):
         _branch("Жаркий след", card, trail),
         _branch("Шаг в серию", card, series),
         _branch("Дымный шаг", card, smoke),
-        _branch("Пепельный шаг", card, hot),
+        _branch("Горячий шаг", card, hot),
     ]
 
 
@@ -182,7 +182,7 @@ def p_fireball(card):
         _damage(level, i, -1)
 
     def charged(level, i):
-        _burn_card(level, i, 1)
+        _heat_cost(level, i, 1)
         _damage(level, i, 2)
 
     def last(level, i):
@@ -193,7 +193,7 @@ def p_fireball(card):
         _branch("Раскалённое ядро", card, core),
         _branch("Пепельный след", card, ash),
         _branch("Широкий разрыв", card, wide),
-        _branch("Пепельный заряд", card, charged),
+        _branch("Тлеющий заряд", card, charged),
         _branch("Последний уголёк", card, last, exhaust=True),
     ]
 
@@ -241,7 +241,7 @@ def p_meteor(card):
         _damage(level, i, -2)
 
     def charged(level, i):
-        _burn_card(level, i, 1)
+        _heat_cost(level, i, 1)
         _damage(level, i, 3)
 
     def last(level, i):
@@ -252,7 +252,7 @@ def p_meteor(card):
         _branch("Тяжелее", card, heavy),
         _branch("По горящему", card, burning),
         _branch("Шире", card, wide),
-        _branch("Пепельный обвал", card, charged),
+        _branch("Обвал жара", card, charged),
         _branch("Последний метеор", card, last, exhaust=True),
     ]
 

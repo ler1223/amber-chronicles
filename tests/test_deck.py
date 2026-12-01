@@ -50,7 +50,9 @@ def test_cards_have_main_and_free_alt_and_insights():
             assert "cost" not in v or v["cost"] >= d["cost"] or any(
                 o.get("op") == "lose_hp" for o in v.get("main", {}).get("do", ())), cid
             for L1, L2 in zip(d.get("levels", []), v.get("levels", [])):
-                assert L1["heat"] == L2["heat"], cid
+                # цена в жаре может расти; удешевление — только с платой жизнью
+                assert L2["heat"] >= L1["heat"] or any(
+                    o.get("op") == "lose_hp" for o in (L2.get("main") or {}).get("do", ())), cid
     s = M.Card("strike", run.defs)
     assert not s.insight_ready()
     s.ready = True

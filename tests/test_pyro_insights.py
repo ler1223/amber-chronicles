@@ -33,6 +33,16 @@ def test_pilot_levels_match_base_tiers():
                 assert level.get("main", {}).get("target")
 
 
+def test_heat_is_used_as_a_price():
+    for cid in ("p_bolt", "p_stride", "p_fireball", "p_meteor"):
+        card = DATA["cards"]["cards"][cid]
+        base = card["levels"]
+        assert any(
+            any(level["heat"] > base_level["heat"] for level, base_level in zip(option["levels"], base))
+            for option in card["growth"][0]["options"]
+        ), cid
+
+
 def test_pilot_branches_are_playable_and_avoid_hp_cost():
     for cid in PILOT:
         for pick in range(5):

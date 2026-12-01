@@ -387,7 +387,7 @@ class DescentGame:
                 card.choose(k)
                 self.to_map(f"Прозрение у костра: «{card.name}» — {opts[k][0]}")
             self.scene = ChoiceScreen(self, f"Прозрение: {card.name}",
-                                      f"«{card.name}» получит одну из трёх ветвей. Цена не меняется.",
+                                      f"«{card.name}» получит одну из трёх ветвей. Цена может вырасти.",
                                       [(label, c, k) for k, (label, c) in enumerate(opts)], done,
                                       skip=lambda: self.enter_again_camp(), back=self.frame)
         self.scene = DeckScreen(self, "Прозрение у костра", cards, lambda: self.enter_again_camp(), on_pick=picked,
@@ -642,7 +642,7 @@ class DescentGame:
         opts = card.options()                              # 3 случайных из 5 вариантов (как эпифании)
         self.scene = ChoiceScreen(self, f"Прозрение: {card.name}",
                                   f"Прозрение сработало за {card.uses} основных применений — какой она станет? "
-                                  "(цена не меняется)",
+                                  "(цена может вырасти)",
                                   [(label, c, k) for k, (label, c) in enumerate(opts)],
                                   lambda k: (card.choose(k), self._next_insight()), back=self.frame)
 

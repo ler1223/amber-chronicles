@@ -5450,10 +5450,10 @@
        ]
       },
       {
-       "label": "Пепельный заряд",
+       "label": "Тлеющий заряд",
        "levels": [
         {
-         "heat": 1,
+         "heat": 2,
          "main": {
           "target": "enemy",
           "range": 5,
@@ -5463,17 +5463,13 @@
            {
             "op": "damage",
             "n": 6
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "e_fireball"
          }
         },
         {
-         "heat": 2,
+         "heat": 3,
          "main": {
           "target": "enemy",
           "range": 5,
@@ -5487,17 +5483,13 @@
            {
             "op": "burn",
             "n": 2
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "e_flame_breath"
          }
         },
         {
-         "heat": 3,
+         "heat": 4,
          "main": {
           "target": "enemy",
           "range": 5,
@@ -5515,10 +5507,6 @@
            {
             "op": "ignite",
             "n": 0
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "fireball"
@@ -6349,23 +6337,18 @@
        ]
       },
       {
-       "label": "Пепельный шаг",
+       "label": "Горячий шаг",
        "levels": [
         {
-         "heat": 1,
+         "heat": 2,
          "main": {
           "target": "cell_step",
           "step": 3,
-          "do": [
-           {
-            "op": "burn_card",
-            "n": 1
-           }
-          ]
+          "do": []
          }
         },
         {
-         "heat": 2,
+         "heat": 3,
          "main": {
           "target": "cell_step",
           "step": 4,
@@ -6373,17 +6356,13 @@
            {
             "op": "block",
             "n": 3
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "blink"
          }
         },
         {
-         "heat": 3,
+         "heat": 4,
          "main": {
           "target": "cell_step",
           "step": 5,
@@ -6396,10 +6375,6 @@
               "n": 2
              }
             ]
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "flashover"
@@ -6708,10 +6683,10 @@
        ]
       },
       {
-       "label": "Пепельный заряд",
+       "label": "Тлеющий заряд",
        "levels": [
         {
-         "heat": 1,
+         "heat": 2,
          "main": {
           "target": "area",
           "range": 5,
@@ -6720,17 +6695,13 @@
            {
             "op": "damage",
             "n": 5
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "fire_bomb"
          }
         },
         {
-         "heat": 2,
+         "heat": 3,
          "main": {
           "target": "area",
           "range": 5,
@@ -6743,17 +6714,13 @@
            {
             "op": "burn",
             "n": 2
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "fireball"
          }
         },
         {
-         "heat": 3,
+         "heat": 4,
          "main": {
           "target": "area",
           "range": 5,
@@ -6769,10 +6736,6 @@
            },
            {
             "op": "ignite",
-            "n": 1
-           },
-           {
-            "op": "burn_card",
             "n": 1
            }
           ],
@@ -8261,10 +8224,10 @@
        ]
       },
       {
-       "label": "Пепельный обвал",
+       "label": "Обвал жара",
        "levels": [
         {
-         "heat": 2,
+         "heat": 3,
          "main": {
           "target": "area",
           "range": 6,
@@ -8273,17 +8236,13 @@
            {
             "op": "damage",
             "n": 11
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "e_meteor"
          }
         },
         {
-         "heat": 3,
+         "heat": 4,
          "main": {
           "target": "area",
           "range": 6,
@@ -8296,17 +8255,13 @@
            {
             "op": "burn",
             "n": 3
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "meteor"
          }
         },
         {
-         "heat": 4,
+         "heat": 5,
          "main": {
           "target": "area",
           "range": 6,
@@ -8319,10 +8274,6 @@
            {
             "op": "ignite",
             "n": 2
-           },
-           {
-            "op": "burn_card",
-            "n": 1
            }
           ],
           "vfx": "meteor",
