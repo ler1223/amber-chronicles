@@ -3995,11 +3995,10 @@ def _pack_art(tier, run, size):
     # рамка и тиснение
     pygame.draw.rect(body, (*accent, 255), (6, 6, w - 12, h - 12), max(1, w // 80), border_radius=12)
     pygame.draw.rect(body, (255, 238, 190, 120), (11, 11, w - 22, h - 22), 1, border_radius=9)
-    # полоска отрыва
+    # Рифление запаянного края входит в сам рисунок пака.
     strip = pygame.Rect(10, 9, w - 20, max(12, h // 16))
-    pygame.draw.rect(body, (236, 225, 196, 238), strip, border_radius=6)
-    for x in range(strip.x + 8, strip.right - 4, max(12, w // 12)):
-        pygame.draw.circle(body, (*_mix_color(accent, (30, 24, 18), .45), 255), (x, strip.centery), 2)
+    for x in range(strip.left, strip.right, max(3, w // 50)):
+        pygame.draw.line(body, accent, (x, strip.top), (x + 1, strip.bottom))
     # верхние надписи
     T.text(body, "СПУСК", (w // 2, strip.bottom + max(5, h // 55)), max(9, w // 13), (255, 232, 176),
            True, center=True, shadow=True)
@@ -4024,32 +4023,27 @@ def _pack_art(tier, run, size):
     return body
 
 
-def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255, tear=0):
+def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255, tear=0, direction=1, flight=0, cap_top=None):
     dest, body = BA.target(surf, r)
     shadow = BA.shadow((body.w, max(16, body.h // 11)))
     if alpha != 255:
         shadow = shadow.copy()
         shadow.set_alpha(alpha)
     dest.blit(shadow, shadow.get_rect(center=(body.centerx, body.bottom - 2)))
-    if not BA.blit(surf, "pack_" + tier, r, alpha):
+    image = BA.scaled("pack_" + tier, body.size)
+    procedural = image is None
+    if procedural:
         image = _pack_art(tier, run, body.size)
+    if tear:
+        cap_y = body.y if cap_top is None else BA.target(surf, r.move(0, cap_top - r.y))[1].y
+        BA.draw_torn(dest, image, body, tear, direction, flight, cap_y, alpha)
+    else:
         if alpha < 255:
             image = image.copy()
             image.set_alpha(alpha)
         dest.blit(image, body)
-        return
-
-    strip = pygame.Rect(0, 0, round(r.w * .92), max(6, round(r.h * .042)))
-    strip.midtop = (r.centerx + round(r.w * .55 * tear), r.y + round(r.h * .08 - 72 * tear))
-    strip_alpha = round(alpha * (1 - tear))
-    if strip_alpha and not BA.blit(surf, "pack_tear_strip", strip, strip_alpha):
-        dest_strip, bounds = BA.target(surf, strip)
-        ribbon = pygame.Surface(bounds.size, pygame.SRCALPHA)
-        ribbon.fill((189, 166, 119, strip_alpha))
-        pygame.draw.line(ribbon, (240, 218, 172, strip_alpha), (0, 0), (bounds.w, 0))
-        dest_strip.blit(ribbon, bounds)
-    if hot:
-        phase = tear if tear else (pygame.time.get_ticks() % 1600) / 850
+    if hot and not tear:
+        phase = (pygame.time.get_ticks() % 1600) / 850
         if phase < 1:
             # Две узкие грани пересекают только середину фольги.
             x = r.x + round(r.w * (.18 + .63 * phase))
@@ -4059,7 +4053,7 @@ def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255, tear=0):
             pygame.draw.polygon(film, (255, 242, 205, 40), [(bounds.w - 1, 0), (bounds.w - 1, bounds.h // 4),
                                 (1, bounds.h - 1), (0, bounds.h * 3 // 4)])
             native.blit(film, bounds)
-    if alpha == 255:
+    if alpha == 255 and not procedural:
         T.text(surf, f"{M.BLISTER_CARDS} КАРТЫ", (r.centerx, r.y + round(r.h * .85)),
                max(10, r.w // 14), (255, 238, 199), True, center=True, shadow=True)
 
@@ -4474,13 +4468,17 @@ class BlisterOpeningScreen:
         self.collected = []
         self.mouse = (0, 0)
         self.pack_rect = pygame.Rect(0, 0, 280, 390)
+        self.tear = 0.0
+        self.direction = 1
+        self.grip_x = None
+        self.grip_start = 0.0
         self.card_rect = pygame.Rect(0, 0, 204, 306)
         self.done_rect = pygame.Rect(0, 0, 230, 46)
         self.toast = None
 
     def update(self, dt):
         self.t += dt
-        if self.stage == "opening" and self.t >= .85:
+        if self.stage == "opening" and self.t >= self._snap_time() + .53:
             self.stage, self.t = "show", 0.0
         elif self.stage == "leaving" and self.t >= .26:
             if self.index < len(self.cards):
@@ -4501,12 +4499,40 @@ class BlisterOpeningScreen:
     def _flip_time(self):
         return .30 if self.cards[self.index].rarity == 4 else .22
 
+    def _snap_time(self):
+        return .32 * (1 - self.tear)
+
+    def _pull(self, x):
+        if self.grip_x is None:
+            return
+        far_edge = self.pack_rect.right if self.direction == 1 else self.pack_rect.left
+        span = max(self.pack_rect.w * .35, abs(far_edge - self.grip_x))
+        delta = (x - self.grip_x) * self.direction / span
+        self.tear = min(1.0, max(self.tear, self.grip_start + delta * (1 - self.grip_start)))
+        if self.tear >= .88:
+            self.grip_x = None
+            self.stage, self.t = "opening", 0.0
+
     def handle(self, ev):
         if ev.type == pygame.MOUSEMOTION:
             self.mouse = ev.pos
+            if self.stage == "closed":
+                self._pull(ev.pos[0])
+        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+            if self.stage == "closed":
+                self._pull(ev.pos[0])
+            self.grip_x = None
+        elif ev.type == pygame.WINDOWFOCUSLOST:
+            self.grip_x = None
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            if self.stage == "closed" and self.pack_rect.collidepoint(ev.pos):
-                self.stage, self.t = "opening", 0.0
+            if self.stage == "closed":
+                grip = self.pack_rect.inflate(20, 0)
+                grip.y -= round(self.pack_rect.h * .16 * self.tear)
+                grip.height = self.pack_rect.y + round(self.pack_rect.h * .24) - grip.y
+                if grip.collidepoint(ev.pos):
+                    self.grip_x, self.grip_start = ev.pos[0], self.tear
+                    if not self.tear:
+                        self.direction = 1 if self.grip_x <= grip.centerx else -1
                 return
             if self.stage == "opening":
                 self.stage, self.t = "show", 0.0
@@ -4520,6 +4546,7 @@ class BlisterOpeningScreen:
         elif ev.type == pygame.KEYDOWN:
             if ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                 if self.stage == "closed":
+                    self.grip_x = None
                     self.stage, self.t = "opening", 0.0
                 elif self.stage == "opening":
                     self.stage, self.t = "show", 0.0
@@ -4549,23 +4576,35 @@ class BlisterOpeningScreen:
         self.card_rect.center = (cx, 396)
         if self.stage == "closed":
             hot = self.pack_rect.collidepoint(self.mouse)
-            draw_blister_pack(surf, self.pack_rect, self.tier, self.game.run, hot=hot)
-            T.text(surf, "Щёлкните по паку, чтобы оторвать полоску", (cx, h - 108), 18,
+            draw_blister_pack(surf, self.pack_rect, self.tier, self.game.run, hot=hot,
+                              tear=self.tear, direction=self.direction)
+            if not self.tear:
+                seam_y = self.pack_rect.y + round(self.pack_rect.h * BA.SEAM)
+                for x, sign in ((self.pack_rect.left, 1), (self.pack_rect.right - 1, -1)):
+                    pygame.draw.lines(surf, (244, 215, 164), False,
+                                      [(x, seam_y - 3), (x + sign * 6, seam_y), (x, seam_y + 3)], 2)
+            prompt = "Зажмите верхний угол и потяните вдоль шва"
+            if self.tear:
+                prompt = "Тяните вправо" if self.direction == 1 else "Тяните влево"
+            T.text(surf, prompt, (cx, h - 108), 18,
                    T.AMBER, True, center=True, shadow=True)
+            T.text(surf, "Пробел — вскрыть", (cx, h - 78), 14, T.TEXT, center=True, shadow=True)
             return
         if self.stage == "opening":
-            tear = min(1.0, self.t / .36)
-            release = max(0.0, min(1.0, (self.t - .32) / .53))
+            tear = min(1.0, self.tear + self.t / .32)
+            elapsed = max(0.0, self.t - self._snap_time())
+            flight = min(1.0, elapsed / .34)
+            release = min(1.0, elapsed / .53)
             ease = release * release * (3 - 2 * release)
-            shake = round(math.sin(self.t * 56) * 4 * (1 - tear))
-            pack = self.pack_rect.move(shake, round((self.card_rect.h + 30) * ease))
+            pack = self.pack_rect.move(0, round((self.card_rect.h + 30) * ease))
             previous = surf.get_clip()
-            draw_blister_pack(surf, pack, self.tier, self.game.run, hot=True, tear=tear,
-                              alpha=round(255 * min(1.0, (1 - ease) * 2)))
-            # Только вышедшая из горловины часть рубашки видна поверх обёртки.
-            surf.set_clip(surf.get_clip().clip(pygame.Rect(0, 0, w, pack.top)))
-            self._back(surf, self.card_rect.move(0, round(36 * (1 - ease))), 1)
-            surf.set_clip(previous)
+            if elapsed:
+                mouth = pack.y + round(pack.h * (BA.SEAM + .02))
+                surf.set_clip(previous.clip(pygame.Rect(0, 0, w, mouth)))
+                self._back(surf, self.card_rect.move(0, round(60 * (1 - ease))), 1)
+                surf.set_clip(previous)
+            draw_blister_pack(surf, pack, self.tier, self.game.run, tear=tear, direction=self.direction,
+                              flight=flight, cap_top=self.pack_rect.y, alpha=round(255 * min(1.0, (1 - ease) * 2)))
             return
         if self.stage in ("show", "leaving"):
             card = self.cards[self.index]

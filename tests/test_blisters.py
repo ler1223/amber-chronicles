@@ -174,7 +174,7 @@ def test_opening_without_optional_art_on_wide_canvas(monkeypatch, tmp_path):
         packs.handle(click(packs.rects[0][0]))
         opening = game.scene
         opening.draw(canvas)
-        opening.handle(click(opening.pack_rect))
+        opening.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
         opening.update(.56)
         opening.draw(canvas)
         opening.update(.3)
@@ -192,3 +192,46 @@ def test_opening_without_optional_art_on_wide_canvas(monkeypatch, tmp_path):
         opening.draw(canvas)
         assert opening.stage == "done" and opening.collected == opening.cards
         assert canvas.get_rect().contains(opening.done_rect)
+
+
+def test_foil_tear_tracks_drag_and_resumes_from_either_side():
+    import pygame
+    from deck.game import DescentGame
+    from deck.ui import BlisterOpeningScreen
+
+    pygame.init()
+    screen = pygame.display.set_mode((1280, 800))
+    game = DescentGame(seed=8)
+    game.start_run(hero="merc", difficulty="normal")
+    cards = game.run.roll_blister("rare")
+    for direction in (1, -1):
+        opening = BlisterOpeningScreen(game, "rare", cards)
+        opening.draw(screen)
+        r = opening.pack_rect
+        x = r.left + 5 if direction == 1 else r.right - 5
+        y = r.top + 28
+
+        def pointer(kind, pos):
+            opening.handle(pygame.event.Event(kind, pos=pos, button=1))
+
+        pointer(pygame.MOUSEBUTTONDOWN, r.center)
+        pointer(pygame.MOUSEMOTION, (x, y))
+        assert opening.tear == 0
+        pointer(pygame.MOUSEBUTTONDOWN, (x, y))
+        mid = (x + direction * r.w // 2, y)
+        pointer(pygame.MOUSEMOTION, mid)
+        assert opening.stage == "closed" and .4 < opening.tear < .6
+        pointer(pygame.MOUSEBUTTONUP, mid)
+        held = opening.tear
+        far = (x + direction * r.w, y)
+        pointer(pygame.MOUSEMOTION, far)
+        opening.update(1)
+        opening.draw(screen)
+        assert opening.stage == "closed" and opening.tear == held
+        pointer(pygame.MOUSEBUTTONDOWN, mid)
+        pointer(pygame.MOUSEBUTTONUP, far)
+        assert opening.stage == "opening"
+        opening.update(.1)
+        opening.draw(screen)
+        opening.update(.5)
+        assert opening.stage == "show" and opening.index == 0

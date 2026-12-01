@@ -87,3 +87,60 @@ def shadow(size):
         pygame.draw.ellipse(image, (12, 8, 6, 12 + i * 12),
                             (inset, i, w - inset * 2, max(1, h - i * 2)))
     return image
+
+
+SEAM = .14  # Высота запаянного верха относительно всей обёртки.
+
+
+@lru_cache(maxsize=8)
+def torn_parts(image):
+    """Две взаимодополняющие части исходного рисунка и тонкий срез внутренней фольги."""
+    w, h = image.get_size()
+    teeth = (0, 2, -1, 1, -3, 0, 3, 1, -2, 0, 2, -1)
+    cap_h = min(h, max(1, round(h * (SEAM + .025))))
+    cap = image.subsurface((0, 0, w, cap_h)).copy()
+    body = image.copy()
+    edge = pygame.Surface((w, cap_h), pygame.SRCALPHA)
+    for x in range(w):
+        pos = x / w * 32
+        i = int(pos)
+        tooth = teeth[i % len(teeth)] + (pos - i) * (teeth[(i + 1) % len(teeth)] - teeth[i % len(teeth)])
+        cut = min(cap_h - 1, max(0, round(h * SEAM + tooth * w / 280)))
+        cap.fill((0, 0, 0, 0), (x, cut, 1, cap_h - cut))
+        body.fill((0, 0, 0, 0), (x, 0, 1, cut))
+        a = image.get_at((x, cut)).a
+        edge.set_at((x, cut), (237, 214, 172, a))
+    return body, cap, edge
+
+
+def draw_torn(dest, image, bounds, progress, direction, flight, cap_y, alpha):
+    body, cap, edge = torn_parts(image)
+    if alpha < 255:
+        body = body.copy()
+        body.set_alpha(alpha)
+    dest.blit(body, bounds)
+    width = round(bounds.w * progress)
+    start = 0 if direction == 1 else bounds.w - width
+    if alpha and width:
+        lip = edge
+        if alpha < 255:
+            lip = edge.copy()
+            lip.set_alpha(alpha)
+        dest.blit(lip, (bounds.x + start, bounds.y), (start, 0, width, edge.get_height()))
+    if flight >= 1:
+        return
+    if flight:
+        cap = cap.copy()
+        cap.set_alpha(round(255 * (1 - flight ** 2)))
+    # Свободный угол поднимается, а у конца надрыва фольга всё ещё прикреплена.
+    # Узкие срезы повторяют изгиб вместе с рифлением и орнаментом.
+    step = max(1, bounds.w // 110)
+    strips = []
+    for x in range(0, bounds.w, step):
+        u = x / bounds.w if direction == 1 else 1 - x / bounds.w
+        lift = max(0, progress - u) ** 1.4
+        dx = round(direction * bounds.w * (.06 * lift + .64 * flight))
+        dy = round(bounds.h * (.14 * lift + .23 * flight - .08 * flight ** 2))
+        strips.append((cap, (bounds.x + x + dx, cap_y - dy),
+                       (x, 0, min(step, bounds.w - x), cap.get_height())))
+    dest.blits(strips, doreturn=False)
