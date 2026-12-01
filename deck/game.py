@@ -7,7 +7,7 @@ import pygame
 from sim import expedition as X
 from sim.data import GameData
 
-from ui import audio, theme as T
+from ui import audio, settings, theme as T
 from . import cardface as CF
 from . import model as M
 from .battle import Battle
@@ -39,6 +39,9 @@ class DescentGame:
         self.sandbox_active = False                       # идёт тестовый бой с полигона
         self.sandbox_screen = None
         self._sandbox_seed_before = None
+        self.boss_rush_active = False
+        self.boss_rush_fights = []
+        self.boss_rush_index = 0
         self.new_run()
 
     def new_run(self):
@@ -48,6 +51,9 @@ class DescentGame:
         self.node = None
         self.frame = None
         self.pause = None
+        self.boss_rush_active = False
+        self.boss_rush_fights = []
+        self.boss_rush_index = 0
         self.scene = HeroSelect(self)
 
     def open_sandbox(self):
@@ -89,12 +95,46 @@ class DescentGame:
         self.node = None
         self.to_map()
 
+    def start_boss_rush(self, hero="merc", variant=None, difficulty="normal"):
+        """Испытание: все стражи подряд с готовой колодой, без карт и магазина."""
+        fights = M.boss_rush_fights(self.data)
+        if not fights:
+            self.new_run()
+            return
+        starter = M.campaign_deck(self.data, hero, variant)
+        run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant, starter=starter,
+                    difficulty=difficulty)
+        run.album = list(run.deck)
+        run.hp = run.max_hp
+        run.boss_rush = True
+        self.run = run
+        self.node = None
+        self.pause = None
+        self.boss_rush_active = True
+        self.boss_rush_fights = fights
+        self.boss_rush_index = 0
+        audio.set_context("boss")
+        self.start_boss_rush_fight(0)
+
+    def start_boss_rush_fight(self, index):
+        if not self.boss_rush_active or not (0 <= index < len(self.boss_rush_fights)):
+            return
+        self.boss_rush_index = index
+        self.run.depth = index + 1
+        fight = self.boss_rush_fights[index]
+        self.node = {"id": f"boss_rush_{index}", "type": "boss", "fight": fight}
+        self.start_battle(fight)
+
     def open_starter(self, hero, variant=None, difficulty="easy"):
         """Выбор стартовой колоды: 6 базовых + 4 карты первого тира.
 
         Жрец и Эльф — исключения: у них своя готовая колода и своя механика,
         поэтому экран сборки им не показывается.
         """
+        if difficulty == "normal" and not settings.SETTINGS.get("descent_normal_intro"):
+            from .ui import NormalModeIntro
+            self.scene = NormalModeIntro(self, hero, variant, difficulty)
+            return
         if (self.data["heroes"]["heroes"].get(hero) or {}).get("mechanic") in ("idols", "fae"):
             self.start_run(hero, variant, difficulty=difficulty)
             return
@@ -137,7 +177,7 @@ class DescentGame:
     def end_run(self):
         """Забег кончился (гибель или победа) — сохранение стирается."""
         audio.set_context("end")
-        if self.save_path:
+        if self.save_path and not self.boss_rush_active:
             from . import save as SV
             SV.delete(self.save_path)
 
@@ -295,7 +335,8 @@ class DescentGame:
         run = self.run
         self.pause = None                                 # в бою пауза-выход недоступна
         audio.set_context("boss" if (self.node or {}).get("type") == "boss" else "battle")
-        b = Battle(self.gd, run, fight, seed=(self.seed or 0) * 1000 + run.depth * 50 + len(run.floor.path))
+        step = self.boss_rush_index if self.boss_rush_active else len(run.floor.path)
+        b = Battle(self.gd, run, fight, seed=(self.seed or 0) * 1000 + run.depth * 50 + step)
         self.scene = BattleScreen(self, b)
         if b.run_relics.owned:
             self.scene.run_job(b.run_relics.opening())
@@ -431,6 +472,47 @@ class DescentGame:
                 self.scene = screen
             else:
                 self.new_run()
+            return
+        if self.boss_rush_active:
+            b.finish_into_run()
+            run = self.run
+            for c in run.deck:
+                c.preview = None
+                c.preview_cost = None
+            defeated = self.boss_rush_index + 1
+            total = len(self.boss_rush_fights)
+            if b.result != "victory":
+                self.end_run()
+                self.boss_rush_active = False
+                self.scene = EndScreen(self, False, [
+                    f"Побеждено стражей: {self.boss_rush_index} из {total}.",
+                    f"Пал на «{b.fight['name']}».",
+                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"],
+                    title="Boss rush прерван")
+                return
+            run.fight += 1
+            if defeated >= total:
+                self.end_run()
+                self.boss_rush_active = False
+                self.scene = EndScreen(self, True, [
+                    f"Побеждено стражей: {total} из {total}.",
+                    f"Герой: {run.hero_name} · HP {run.hp}/{run.max_hp}.",
+                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"],
+                    title="Boss rush пройден!")
+                return
+            heal = max(1, round(run.max_hp * 0.30))
+            run.hp = min(run.max_hp, run.hp + heal)
+            next_fight = self.boss_rush_fights[defeated]
+            label = f"В бой: {next_fight['name']}"
+
+            def next_boss(_=None):
+                self.start_boss_rush_fight(defeated)
+
+            self.scene = ChoiceScreen(
+                self, "Страж повержен",
+                f"{defeated} из {total} · HP {run.hp}/{run.max_hp} · отдых +{heal}. "
+                f"Следующий: {next_fight['name']}",
+                [(label, None, None)], next_boss)
             return
         b.finish_into_run()
         run = self.run

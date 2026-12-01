@@ -4,6 +4,7 @@ import json
 import os
 import random
 import re
+from collections import Counter
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "deck")
 BALLISTA_HP = 12
@@ -83,6 +84,22 @@ def card_reactions(d, event):
     if event == "hand_turn_end" and d.get("grow_end"):
         return ({"op": "temper_card", "n": int(d["grow_end"].get("n", 1))},)
     return ()
+
+
+def boss_rush_fights(data):
+    """Все стражи глав по порядку — для испытания «Boss rush»."""
+    out = []
+    for chapter in data["enemies"].get("chapters") or []:
+        for floor in chapter.get("floors") or []:
+            for pool in (floor.get("pools") or {}).get("boss") or []:
+                enemies = list(pool.get("enemies") or [])
+                if not enemies:
+                    continue
+                maps = pool.get("maps") or []
+                out.append({"name": pool["name"], "map": maps[0] if maps else None, "enemies": enemies,
+                            "boss": True, "elite": False, "env": dict(pool.get("env") or {}),
+                            "chapter": chapter.get("name", ""), "floor": floor.get("name", "")})
+    return out
 
 
 def load():
@@ -1927,6 +1944,41 @@ def tier1_pool(data, hero_id):
     return out
 
 
+def campaign_deck(data, hero_id, variant=None, target=22):
+    """Готовая колода для испытаний: старт героя + классовые карты до target."""
+    cards = data["cards"]["cards"]
+    h = data["heroes"]["heroes"][hero_id]
+    starter = list((h.get("starter_by_variant") or {}).get(variant) or h.get("starter") or [])
+    used = set(starter)
+    names = {cards[cid].get("name") for cid in starter if cid in cards}
+    prefix = hero_prefix(hero_id)
+    extra = []
+    for cid, d in cards.items():
+        if not cid.startswith(prefix) or cid in used:
+            continue
+        if d.get("category") in ("basic", "token") or d.get("token") or d.get("status") or d.get("battle_only"):
+            continue
+        if cid in BALLISTA_COMMANDS or d.get("name") in names:
+            continue
+        extra.append(cid)
+    extra.sort(key=lambda cid: (cards[cid].get("rarity", 0), cards[cid].get("cost", 0),
+                                cards[cid].get("name", "")))
+    out = starter + extra[:max(0, target - len(starter))]
+    if len(out) < target:
+        for cid in data["cards"].get("neutral", []):
+            if len(out) >= target:
+                break
+            d = cards.get(cid)
+            if not d or cid in used or d.get("token") or d.get("status") or d.get("battle_only"):
+                continue
+            if d.get("category") in ("basic", "token") or d.get("name") in names:
+                continue
+            out.append(cid)
+            used.add(cid)
+            names.add(d.get("name"))
+    return out
+
+
 def deck_limit_reached(cid, defs, deck_ids):
     return bool(defs.get(cid, {}).get("deck_unique") and cid in deck_ids)
 
@@ -1959,6 +2011,9 @@ class Run:
             self._pad_starter()
         self.album = list(self.deck)     # все карты забега; в колоду берётся подмножество
         self.blisters = []               # закрытые блистеры: ["basic", "rare", "epic", ...]
+        self.deck_presets = {}           # сохранённые наборы колоды: {"a": [uid, ...], "b": [...]}
+        self.new_cards = set()           # uid карт из свежих блистеров — для метки NEW в альбоме
+        self.boss_rush = False           # испытание: бойцы не масштабируются по глубине
         self.fight = 0                   # сколько боёв выиграно
         self.result = None
         fl = self.data["enemies"]["floor"]
@@ -2027,6 +2082,7 @@ class Run:
         tier = self.blisters.pop(index)
         cards = self.roll_blister(tier)
         self.album.extend(cards)
+        self.new_cards.update(c.uid for c in cards)
         return tier, cards
 
     def blister_pool(self):
@@ -2115,6 +2171,55 @@ class Run:
         self.deck.remove(card)
         return True
 
+    def save_deck_preset(self, slot):
+        """Запомнить текущую колоду как пресет (копии — по uid)."""
+        if not self.uses_blisters:
+            return False
+        self.deck_presets[str(slot)] = [c.uid for c in self.deck]
+        return True
+
+    def load_deck_preset(self, slot):
+        """Вернуть колоду из пресета, если все копии ещё в альбоме и их хватает."""
+        uids = self.deck_presets.get(str(slot))
+        if not uids:
+            return False
+        by_uid = {c.uid: c for c in self.album}
+        cards = [by_uid[uid] for uid in uids if uid in by_uid]
+        if len(cards) != len(uids) or len(cards) < MIN_DECK:
+            return False
+        self.deck = cards
+        return True
+
+    def deck_stats(self):
+        """Сводка колоды для экрана сборки: цена, типы, теги и предупреждения."""
+        cards = list(self.deck)
+        costs = [c.cost if isinstance(c.cost, int) else 0 for c in cards]
+        types = Counter(c.d.get("type", "skill") for c in cards)
+        tags = Counter(tag for c in cards for tag in c.tag_ids)
+        warnings = []
+        if len(cards) < MIN_DECK:
+            warnings.append("мало карт")
+        if not tags.get("block"):
+            warnings.append("нет защиты")
+        if not types.get("attack"):
+            warnings.append("нет атак")
+        expensive = sum(1 for cost in costs if cost >= 3)
+        if cards and expensive > max(2, len(cards) // 3):
+            warnings.append("много дорогих")
+        if len(cards) > 24:
+            warnings.append("колода раздута")
+        top_tags = [(tag_label(tag), n) for tag, n in tags.most_common(6)
+                    if tag not in ("unique", "exhaust", "retain", "merge")][:3]
+        return {
+            "count": len(cards),
+            "average": (sum(costs) / len(costs)) if costs else 0.0,
+            "types": types,
+            "tags": tags,
+            "top_tags": top_tags,
+            "warnings": warnings,
+            "costs": Counter(costs),
+        }
+
     @property
     def fights(self):
         """Готовые бои из данных (тесты и примеры)."""
@@ -2200,6 +2305,8 @@ class Run:
 
     def scale(self):
         """Сила врагов на этой глубине: (×HP, ×урон)."""
+        if getattr(self, "boss_rush", False):
+            return 1.0, 1.0
         fl = self.floor_cfg
         d = max(0, self.depth - 1)
         curve = fl.get("difficulty_by_depth", ())

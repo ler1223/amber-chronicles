@@ -3264,10 +3264,11 @@ class GodBranchScreen:
 
 
 class EndScreen:
-    def __init__(self, game, won, text):
+    def __init__(self, game, won, text, title=None):
         self.game = game
         self.won = won
         self.text = text
+        self.title = title
         self.mouse = (0, 0)
         self.btn = pygame.Rect(T.SCREEN_W // 2 - 130, 420, 260, 56)
 
@@ -3289,7 +3290,8 @@ class EndScreen:
         cx = sw // 2
         self.btn.center = (cx, 448)
         name = getattr(getattr(self.game, "run", None), "hero_name", "Герой")
-        T.text(surf, "Глава пройдена!" if self.won else f"{name} пал(а)", (cx, 220), 40,
+        title = self.title or ("Глава пройдена!" if self.won else f"{name} пал(а)")
+        T.text(surf, title, (cx, 220), 40,
                (150, 230, 140) if self.won else (255, 120, 100), True, center=True, shadow=True)
         for i, line in enumerate(self.text):
             T.text(surf, line, (cx, 290 + i * 26), 17, T.TEXT_DIM, center=True)
@@ -4714,6 +4716,9 @@ class AlbumScreen:
         self.filter = "all"
         self.kind = "all"
         self.rarity = 0
+        self.search = ""
+        self.search_active = False
+        self.search_rect = pygame.Rect(0, 0, 180, 24)
         self.toast = None
         self.toast_t = 0.0
         self.reading = None
@@ -4721,6 +4726,8 @@ class AlbumScreen:
         self.album_rects = []
         self.deck_rects = []
         self.filter_rects = []
+        self.preset_rects = []
+        self.stats = None
         self.back_rect = pygame.Rect(T.SCREEN_W // 2 - 110, T.SCREEN_H - 56, 220, 44)
         self.pack_rect = pygame.Rect(T.SCREEN_W // 2 - 390, T.SCREEN_H - 56, 250, 44)
 
@@ -4744,6 +4751,10 @@ class AlbumScreen:
             cards = [c for c in cards if c.d.get("type") == self.kind]
         if self.rarity:
             cards = [c for c in cards if c.rarity == self.rarity]
+        term = self.search.strip().lower()
+        if term:
+            cards = [c for c in cards if term in c.name.lower() or
+                     any(term in M.tag_label(tag).lower() for tag in c.tag_ids)]
         return sorted(cards, key=lambda c: (c.name, c.rarity, c.tier, c.uid))
 
     def _panels(self, w):
@@ -4765,7 +4776,7 @@ class AlbumScreen:
         gap = 8
         per_a = max(1, (album_panel.w - 20 + gap) // (card_w + gap))
         content_a = pygame.Rect(album_panel.x + 10, album_panel.y + 76, album_panel.w - 20, album_panel.h - 86)
-        content_d = pygame.Rect(deck_panel.x + 10, deck_panel.y + 50, deck_panel.w - 20, deck_panel.h - 60)
+        content_d = pygame.Rect(deck_panel.x + 10, deck_panel.y + 82, deck_panel.w - 20, deck_panel.h - 168)
         album = self.available()
         deck = sorted(self.game.run.deck, key=lambda c: (c.name, c.rarity, c.tier, c.uid))
         rows_a = -(-len(album) // per_a)
@@ -4805,6 +4816,16 @@ class AlbumScreen:
                 self.scroll_deck -= ev.y * 90
             else:
                 self.scroll_album -= ev.y * 90
+        elif ev.type == pygame.KEYDOWN and self.search_active:
+            if ev.key == pygame.K_ESCAPE:
+                self.search = ""
+                self.search_active = False
+            elif ev.key == pygame.K_RETURN:
+                self.search_active = False
+            elif ev.key == pygame.K_BACKSPACE:
+                self.search = self.search[:-1]
+            elif ev.unicode and ev.unicode.isprintable() and len(self.search) < 18:
+                self.search += ev.unicode
         elif ev.type == pygame.KEYDOWN:
             if ev.key in (pygame.K_ESCAPE, pygame.K_d):
                 self.game.scene = self.back or self.game.scene
@@ -4818,12 +4839,30 @@ class AlbumScreen:
             elif ev.key == pygame.K_r:
                 self.rarity = (self.rarity + 1) % 5
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            if self.search_rect.collidepoint(ev.pos):
+                self.search_active = not self.search_active
+                return
+            if self.search_active:
+                self.search_active = False
+                return
             if self.back_rect.collidepoint(ev.pos):
                 self.game.scene = self.back or self.game.scene
                 return
             if self.pack_rect.collidepoint(ev.pos):
                 self.game.open_blisters()
                 return
+            for r, action, slot in self.preset_rects:
+                if r.collidepoint(ev.pos):
+                    if action == "save":
+                        self.game.run.save_deck_preset(slot)
+                        self.game.autosave()
+                        self.say(f"Колода сохранена в пресет {slot.upper()}")
+                    elif self.game.run.load_deck_preset(slot):
+                        self.game.autosave()
+                        self.say(f"Колода взята из пресета {slot.upper()}")
+                    else:
+                        self.say("Пресет пуст или в нём меньше 12 карт")
+                    return
             for r, kind, value in self.filter_rects:
                 if r.collidepoint(ev.pos):
                     if kind == "filter":
@@ -4836,6 +4875,7 @@ class AlbumScreen:
             for r, c in self.album_rects:
                 if r.collidepoint(ev.pos):
                     if self.game.run.add_to_deck(c):
+                        self.game.run.new_cards.discard(c.uid)
                         self.game.autosave()
                     else:
                         self.say("Уникальная карта уже в колоде")
@@ -4865,10 +4905,18 @@ class AlbumScreen:
                18, (175, 215, 245), True)
         T.text(surf, f"показано {len(self.available())}", (self.album_panel.x + 150, self.album_panel.y + 12),
                12, T.TEXT_DIM)
-        T.text(surf, f"Колода · {len(run.deck)}", (self.deck_panel.x + 14, self.deck_panel.y + 10), 18,
+        self._draw_search(surf)
+        self.stats = run.deck_stats()
+        T.text(surf, f"Колода · {self.stats['count']}", (self.deck_panel.x + 14, self.deck_panel.y + 8), 18,
                T.AMBER, True)
-        T.text(surf, "клик по строке — убрать", (self.deck_panel.x + 14, self.deck_panel.y + 32), 11,
+        T.text(surf, "клик по строке — убрать", (self.deck_panel.right - 132, self.deck_panel.y + 12), 11,
                T.TEXT_DIM)
+        T.text(surf, f"ср. {self.stats['average']:.1f} · атаки {self.stats['types'].get('attack', 0)}"
+                     f" · защита {self.stats['tags'].get('block', 0)}"
+                     f" · силы {self.stats['types'].get('power', 0)}",
+               (self.deck_panel.x + 14, self.deck_panel.y + 31), 11, T.TEXT_DIM)
+        self._draw_presets(surf)
+        self._draw_deck_stats(surf)
         self._filters(surf)
         under = self.card_under()
         if under is not None:
@@ -4911,6 +4959,61 @@ class AlbumScreen:
         order = [key for key, _ in kinds]
         self.filter_rects.append((r, "kind", order[(order.index(self.kind) + 1) % len(order)]))
 
+    def _draw_search(self, surf):
+        r = pygame.Rect(self.album_panel.right - 192, self.album_panel.y + 6, 182, 24)
+        self.search_rect = r
+        T.frame(surf, r, 238, accent=T.SELECT if self.search_active else (95, 84, 66),
+                fill=(30, 25, 20), corners=False)
+        text = self.search or "Поиск по имени или тегу"
+        if self.search_active:
+            text += "|"
+        T.text(surf, text, (r.x + 8, r.y + 4), 12,
+               T.TEXT if self.search or self.search_active else T.TEXT_DIM)
+
+    def _draw_presets(self, surf):
+        self.preset_rects = []
+        x, y = self.deck_panel.x + 10, self.deck_panel.y + 52
+        for slot in ("a", "b"):
+            for action, label in (("save", f"Сохр. {slot.upper()}"), ("load", f"Взять {slot.upper()}")):
+                r = pygame.Rect(x, y, 88, 22)
+                saved = slot in self.game.run.deck_presets
+                button(surf, r, label, self.mouse, primary=saved and action == "load",
+                       accent=(170, 150, 100))
+                self.preset_rects.append((r, action, slot))
+                x += 94
+
+    def _draw_deck_stats(self, surf):
+        s = self.stats or {"costs": {}, "warnings": [], "top_tags": []}
+        panel = self.deck_panel
+        footer = panel.bottom - 80
+        pygame.draw.line(surf, (75, 62, 45), (panel.x + 10, footer), (panel.right - 10, footer))
+        T.text(surf, f"Стоимость · ср. {s.get('average', 0):.1f}", (panel.x + 14, footer + 5), 11,
+               T.TEXT_DIM)
+        counts = []
+        for cost in range(5):
+            counts.append(s["costs"].get(cost, 0))
+        counts.append(sum(n for cost, n in s["costs"].items() if cost >= 5))
+        top = max(counts) or 1
+        bx = panel.x + 14
+        for cost, n in enumerate(counts):
+            h = max(2, round(24 * n / top)) if n else 2
+            r = pygame.Rect(bx + cost * 30, footer + 44 - h, 20, h)
+            pygame.draw.rect(surf, (190, 150, 80) if n else (55, 46, 35), r)
+            T.text(surf, str(cost) if cost < 5 else "5+", (r.centerx, footer + 47), 9, T.TEXT_DIM,
+                   center=True)
+        warnings = s.get("warnings") or []
+        if warnings:
+            line = "⚠ " + " · ".join(warnings[:2])
+            color = (240, 150, 110)
+        elif s.get("top_tags"):
+            line = "Теги: " + " · ".join(f"{name} {n}" for name, n in s["top_tags"])
+            color = T.TEXT_DIM
+        else:
+            line = "Добавьте карты в колоду"
+            color = T.TEXT_DIM
+        for k, ln in enumerate(T.wrap(line, 11, panel.w - 28)[:1]):
+            T.text(surf, ln, (panel.x + 14, panel.bottom - 20 + k * 12), 11, color)
+
     def _draw_grid(self, surf, rects, clip_rect):
         surf.set_clip(clip_rect)
         for r, c in rects:
@@ -4918,6 +5021,10 @@ class AlbumScreen:
                 continue
             hot = r.collidepoint(self.mouse)
             CF.blit_card(surf, r, c, hot=hot)
+            if c.uid in self.game.run.new_cards:
+                badge = pygame.Rect(r.right - 38, r.y + 4, 34, 15)
+                T.frame(surf, badge, 242, accent=(255, 220, 120), fill=(105, 70, 25), corners=False)
+                T.text(surf, "NEW", badge.center, 9, (255, 240, 190), True, center=True)
             T.text(surf, c.rarity_name, (r.centerx, r.bottom + 3), 10,
                    M.CARD_RARITY_COLOR.get(c.rarity, T.TEXT_DIM), center=True)
             if c.growth_next() is not None:
@@ -5200,6 +5307,68 @@ class StarterDeckScreen:
             self.reading.draw(surf, self.reading.mouse or self.mouse)
 
 
+class NormalModeIntro:
+    """Короткое объяснение нормального режима: золото → блистеры → альбом → колода."""
+
+    ROWS = (
+        ("Золото", "Обычный бой даёт золото; карточной награды после него больше нет."),
+        ("Блистеры", "Элита даёт редкий блистер, страж — эпический. Ещё паки продаёт торговец."),
+        ("Вскрытие", "Закрытые блистеры открываются отдельной кнопкой · B, когда удобно."),
+        ("Альбом", "Вскрытые карты попадают в альбом. В колоду берутся конкретные копии вручную."),
+        ("Колода", "Минимум 12 карт, максимума нет. Собирай колоду под следующего противника."),
+        ("Костёр", "Костёр даёт отдых или прозрение карты; магазин продаёт паки и предметы."),
+    )
+
+    def __init__(self, game, hero, variant=None, difficulty="normal"):
+        self.game = game
+        self.hero = hero
+        self.variant = variant
+        self.difficulty = difficulty
+        self.mouse = (0, 0)
+        self.btn = pygame.Rect(T.SCREEN_W // 2 - 120, T.SCREEN_H - 82, 240, 46)
+
+    def update(self, dt):
+        pass
+
+    def done(self):
+        from ui import settings
+        settings.SETTINGS["descent_normal_intro"] = True
+        if getattr(self.game, "save_settings", True):
+            settings.save()
+        self.game.open_starter(self.hero, self.variant, self.difficulty)
+
+    def handle(self, ev):
+        if ev.type == pygame.MOUSEMOTION:
+            self.mouse = ev.pos
+        elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
+            self.done()
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.btn.collidepoint(ev.pos):
+            self.done()
+
+    def draw(self, surf):
+        sw, sh = wide_layout(surf)
+        backdrop(surf, 208)
+        cx = sw // 2
+        T.text(surf, "Нормальный режим", (cx, 54), 36, T.AMBER, True, center=True, shadow=True)
+        T.text(surf, "Блистеры, альбом и своя колода", (cx, 96), 17, T.TEXT_DIM, center=True)
+        panel = pygame.Rect(cx - 390, 132, 780, 450)
+        T.frame(surf, panel, 240, accent=(190, 165, 110), fill=(24, 20, 16))
+        y = panel.y + 24
+        for i, (head, text) in enumerate(self.ROWS):
+            circle = (panel.x + 34, y + 17)
+            pygame.draw.circle(surf, (52, 40, 25), circle, 15)
+            pygame.draw.circle(surf, (210, 175, 105), circle, 15, 1)
+            T.text(surf, str(i + 1), circle, 14, (255, 225, 160), True, center=True)
+            T.text(surf, head, (panel.x + 62, y), 17, T.AMBER, True)
+            for k, line in enumerate(T.wrap(text, 15, panel.w - 96)[:2]):
+                T.text(surf, line, (panel.x + 62, y + 23 + k * 19), 14, T.TEXT)
+            y += 67
+        T.text(surf, "Это короткое объяснение показывается один раз.", (cx, panel.bottom - 24), 12,
+               T.TEXT_DIM, center=True)
+        self.btn.center = (cx, sh - 56)
+        button(surf, self.btn, "Понятно", self.mouse, primary=True)
+
+
 class HeroSelect:
     """Выбор героя перед спуском: у каждого своя механика; у Охотницы — ещё и пассивка на выбор."""
 
@@ -5217,6 +5386,7 @@ class HeroSelect:
         self.sound_rect = pygame.Rect(0, 0, 211, 38)
         self.atlas_rect = pygame.Rect(0, 0, 193, 42)
         self.sandbox_rect = pygame.Rect(0, 0, 193, 38)
+        self.rush_rect = pygame.Rect(0, 0, 260, 30)
         self.diff_rect = pygame.Rect(0, 0, 193, 30)
         self.difficulty = "easy"
         self.saved = game.has_save()
@@ -5233,6 +5403,9 @@ class HeroSelect:
                 return
             if self.sandbox_rect.collidepoint(ev.pos):
                 self.game.open_sandbox()
+                return
+            if self.rush_rect.collidepoint(ev.pos):
+                self.start_rush()
                 return
             if self.diff_rect.collidepoint(ev.pos):
                 self.difficulty = "normal" if self.difficulty == "easy" else "easy"
@@ -5265,6 +5438,8 @@ class HeroSelect:
                 self.start()
             elif ev.key == pygame.K_t:
                 self.game.open_sandbox()
+            elif ev.key == pygame.K_r:
+                self.start_rush()
             elif ev.key == pygame.K_n:
                 self.difficulty = "normal" if self.difficulty == "easy" else "easy"
             elif ev.key == pygame.K_c and self.saved:
@@ -5275,6 +5450,9 @@ class HeroSelect:
     def start(self):
         self.game.open_starter(self.pick, self.variant.get(self.pick), self.difficulty)
 
+    def start_rush(self):
+        self.game.start_boss_rush(self.pick, self.variant.get(self.pick), self.difficulty)
+
     def draw(self, surf):
         sw, sh = wide_layout(surf)
         neutral = HM.skin("merc")
@@ -5283,6 +5461,7 @@ class HeroSelect:
         self.sound_rect.topright = (sw - 28, 24)
         self.atlas_rect.midleft = (28, sh - 39)
         self.sandbox_rect.midleft = (28, 24)
+        self.rush_rect.midbottom = (sw // 2, sh - 64)
         self.diff_rect.midleft = (28, sh - 76)
         backdrop(surf, 139, full=True)
         title = pygame.Rect(sw // 2 - 291, 15, 582, 53)
@@ -5351,6 +5530,7 @@ class HeroSelect:
         label = f"Начать спуск: {h['name']}"
         if h.get("passives"):
             label += f" · {h['passives'][self.variant[self.pick]]['name']}"
+        HM.button(surf, self.rush_rect, "Boss rush: все стражи · R", self.mouse, neutral)
         HM.button(surf, self.go, label, self.mouse, HM.skin(self.pick), primary=True)
         if self.saved:                                     # сохранённый забег — продолжить
             HM.button(surf, self.cont, "Продолжить забег (C)", self.mouse, neutral)

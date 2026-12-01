@@ -133,6 +133,17 @@ def test_normal_shop_and_album_screens():
     assert game.run.add_to_deck(card) and len(game.run.deck) == n + 1
     game.scene.draw(surf)
     assert game.scene.deck_rects and game.scene.deck_rects[0][0].w > 300
+    save_rect = next(r for r, action, slot in game.scene.preset_rects
+                     if action == "save" and slot == "a")
+    game.scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=save_rect.center))
+    assert game.run.deck_presets["a"]
+    free = game.scene.available()
+    if free:
+        probe = free[0]
+        game.scene.search = probe.name[:3]
+        assert all(probe.name[:3].lower() in c.name.lower() or
+                   any(probe.name[:3].lower() in M.tag_label(t).lower() for t in c.tag_ids)
+                   for c in game.scene.available())
 
     game.run.add_blister("rare")
     packs = BlisterScreen(game, game.scene)

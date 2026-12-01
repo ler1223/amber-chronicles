@@ -54,7 +54,8 @@ DEFAULTS = {"music_volume": 0.35, "music_muted": False,
             "sprite_res": 32, "elf_theme": "grove", "descent_font": "underdog",
             "fx_style": "pixel", "autocast_start": "default", "battle_speed": 1,
             "fx_alpha": 1.0, "text_status": True, "text_skills": True, "text_numbers": True,
-            "gl_safe_upload": False, "battle_rounds": False}
+            "gl_safe_upload": False, "battle_rounds": False,
+            "descent_normal_intro": False}
 STYLES = next(o[2] for o in OPTIONS if o[0] == "fx_style")
 
 
@@ -79,6 +80,8 @@ def load(path=None):
         for key, _, values, _ in OPTIONS:
             if d.get(key) in values:
                 SETTINGS[key] = d[key]
+        if isinstance(d.get("descent_normal_intro"), bool):
+            SETTINGS["descent_normal_intro"] = d["descent_normal_intro"]
         if isinstance(d.get("battle_speed"), int) and not isinstance(d["battle_speed"], bool):
             SETTINGS["battle_speed"] = d["battle_speed"]     # скорость боя: индекс в config.speeds, без пункта меню
     except (OSError, ValueError):

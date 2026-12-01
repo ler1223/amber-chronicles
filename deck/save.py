@@ -59,7 +59,9 @@ def run_to(run, node=None):
         "hp": run.hp, "max_hp": run.max_hp, "gold": run.gold, "depth": run.depth, "fight": run.fight,
         "kills": run.kills, "remove_price": run.remove_price,
         "deck": [card_to(c) for c in run.deck], "album": [card_to(c) for c in album],
-        "blisters": list(getattr(run, "blisters", [])), "defs": extra,
+        "blisters": list(getattr(run, "blisters", [])),
+        "deck_presets": {str(k): list(v) for k, v in getattr(run, "deck_presets", {}).items()},
+        "new_cards": sorted(getattr(run, "new_cards", set())), "defs": extra,
         "relics": [r["id"] for r in run.relics],
         "relic_state": getattr(run, "relic_state", {}),
         "god_xp": run.god_xp, "god_picks": {g: [list(p) for p in v] for g, v in run.god_picks.items()},
@@ -81,6 +83,7 @@ def run_from(data, d):
     run.defs = dict(data["cards"]["cards"])
     run.defs.update(d.get("defs", {}))
     run.difficulty = d.get("difficulty", "easy")
+    run.boss_rush = False
     h = data["heroes"]["heroes"][d["hero"]]
     run.hero_id, run.hero, run.hero_name, run.sprite = d["hero"], h, h["name"], h["sprite"]
     run.variant = d.get("variant")
@@ -102,6 +105,8 @@ def run_from(data, d):
     run.album = list(album or deck)
     run.deck = deck
     run.blisters = [t for t in d.get("blisters", []) if t in M.BLISTER_INFO]
+    run.deck_presets = {str(k): list(v) for k, v in d.get("deck_presets", {}).items()}
+    run.new_cards = set(d.get("new_cards", []))
     run.normalize_ballista_deck()
     for card in run.deck:
         if card not in run.album:
