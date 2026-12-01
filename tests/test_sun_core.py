@@ -46,6 +46,7 @@ def test_sun_core_recipe_and_pixels_exist():
     frames = S.sun(24, 2, 0)
     assert len(frames) == 2
     assert any(frame[..., 3].any() for frame in frames)
+    assert frames[0][12, 12, 3] == 255          # ядро солнца непрозрачное
 
 
 def test_sun_core_pixel_path_runs():
@@ -61,6 +62,7 @@ def test_sun_core_pixel_path_runs():
     spec, _ = scene.view.skill_spec("_sun_core", sk)
     assert spec["impact"] == "meteor_impact"
     assert scene.view.pix.skill(hero, sk, spec, ctx, (255, 200, 80), True, 1, 0, "_sun_core") == 0.62
+    scene.view.pix.spells.sun_burst(500, 330, 1.05, 1.9)   # взрыв в воздухе, не от земли
 
 
 def test_exhaust_insight_is_shown_in_level_text():

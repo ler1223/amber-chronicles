@@ -131,13 +131,14 @@ def sun(n, frames, seed=0, pal="light"):
     out = []
     for t in range(frames):
         phase = t / frames * np.pi * 2
-        core = np.clip(1.05 - d * 2.15, 0, 1) ** 0.62
+        core = np.clip((0.46 - d) / 0.12, 0, 1)
         halo = np.exp(-(d / 0.58) ** 2) * 0.5
-        spikes = np.maximum(0.0, np.cos(ang * 12 + 0.16 * np.sin(phase))) ** 14
-        rays = spikes * np.exp(-d / 0.78) * np.clip((d - 0.26) / 0.2, 0, 1)
-        f = core * (1.0 + 0.05 * np.sin(phase * 2)) + halo * 0.55 + rays * 0.95
+        spikes = np.maximum(0.0, np.cos(ang * 12 + 0.16 * np.sin(phase))) ** 10
+        rays = spikes * np.exp(-d / 0.8) * np.clip((d - 0.3) / 0.2, 0, 1)
+        f = core * (1.2 + 0.05 * np.sin(phase * 2)) + halo * 0.55 + rays * 1.0
         f *= 0.9 + 0.1 * rng.random((n, n))
-        out.append(bake(np.clip(f, 0, 1), pal, opacity=2.6))
+        alpha = np.maximum(np.where(d < 0.4, 1.0, 0.0), np.clip(f * 2.2, 0, 1))
+        out.append(bake(np.clip(f, 0, 1), pal, alpha=alpha))
     return out
 
 

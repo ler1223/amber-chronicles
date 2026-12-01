@@ -477,7 +477,7 @@ class PixelPilot:
         S.hold_units([w for w in self.view.combat.units
                       if w.cell in cells and w.alive and getattr(w, "team", None) != getattr(u, "team", None)], 0.62)
         s = 1.0 + 0.14 * tier
-        self._at("sun", g, lift=0.5, scale=(1.45 + 0.45 * radius) * s, ttl=1.0, fade=0.3)
+        self._at("sun", g, lift=0.5, scale=(1.45 + 0.45 * radius) * s, ttl=0.72, fade=0.12)
         self._light((g[0], g[1] - 36), FIRE_LIGHT, 190 + 80 * radius, 2.1, 1.0)
         V.screen_fx(flash=0.16, color=FIRE_LIGHT)
         n = 34
@@ -487,8 +487,9 @@ class PixelPilot:
                    life=0.8, temp=1.0, cool=0.6, drag=1.3, size=1.4, pal="fire", smoke=None)
 
         def burst():
-            S.fire_hit_ground((x, y, 0.0), (0.0, 1.0, 0.0), area, big=True, radius=radius)
-            V.screen_fx(flash=0.2, color=FIRE_LIGHT)
+            S.sun_burst(x, y, 1.05, 1.9 + 0.35 * radius)
+            self._light((g[0], g[1] - 40), FIRE_LIGHT, 240 + 90 * radius, 2.4, 0.9)
+            V.screen_fx(flash=0.26, hitstop=0.04, shake=6 + 3 * radius, color=FIRE_LIGHT)
         V.after(0.62, burst)
         return 0.62
 
