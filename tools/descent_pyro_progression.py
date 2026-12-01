@@ -1,9 +1,8 @@
-"""Прогрессирующие прозрения Пиромантки: бонус ветки растёт с уровнем жары.
+"""Прогрессирующие прозрения Пиромантки: только цифры, без усиления на 3-м уровне.
 
-Правило: если ветка добавляет числовой бонус, на 1/2/3 уровне он идёт по
-кривой (урон +2/+3/+5, горение +1/+2/+3, щит +3/+4/+6 и т.д.), а не одним
-и тем же числом. На последнем уровне ветка получает тематический райдер
-(поджог, уязвимость, шипы), который заодно добавляет карте тег.
+Правило: бонус ветки растёт с уровнем жары по кривой (урон +2/+3/+5,
+горение +1/+2/+3, щит +3/+4/+6 и т.д.). Никаких новых эффектов на 3-м
+уровне: ветки различаются набором цифр, ценой в жаре и тегами.
 
 Запуск:
     python tools/descent_pyro_progression.py --dry   # только отчёт
@@ -41,27 +40,22 @@ CURVES = {
 NUM_OPS = {"damage", "burn", "block", "vulnerable", "weak", "mark", "draw",
            "thorns", "counter", "heal", "pull", "push"}
 
-RIDER_ORDER = ("damage", "burn", "block", "draw", "vulnerable", "weak",
-               "mark", "plus", "pull", "push", "heal", "thorns", "counter")
-
-RIDER_CANDIDATES = {
-    "damage": ("burn", "vulnerable", "weak"),
-    "plus": ("mark", "burn", "vulnerable"),
-    "burn": ("vulnerable", "weak", "mark"),
-    "block": ("counter", "thorns", "block"),
-    "draw": ("draw", "damage", "block"),
-    "vulnerable": ("burn", "weak", "mark"),
-    "weak": ("burn", "vulnerable", "mark"),
-    "mark": ("mark", "damage", "burn"),
-    "pull": ("burn", "vulnerable", "weak"),
-    "push": ("burn", "vulnerable", "weak"),
-    "heal": ("block", "counter", "draw"),
-    "thorns": ("damage", "block", "burn"),
-    "counter": ("damage", "block", "burn"),
+# Ветки, которые покупают форму (радиус/дальность) ценой +1 жара.
+PRICE = {
+    ("p_oil", "Дым"): 1,                 # контроль сверх уязвимости и горения
+    ("p_oil", "Длинный след"): 1,        # большая площадь
+    ("p_grenade", "Дальний жар"): 1,     # большая площадь
+    ("p_keg", "Дальний жар"): 1,         # дальше бросок
 }
 
-SAFE_TARGETS = {"self", "none", "hand_retain", "hand_other",
-                "cell_any", "cell_step", "cell_dash"}
+
+def strip_riders(x):
+    """Убрать старые качественные усиления 3-го уровня, если они остались в данных."""
+    if isinstance(x, dict):
+        return {k: strip_riders(v) for k, v in x.items() if k != "insight"}
+    if isinstance(x, list):
+        return [strip_riders(v) for v in x if not (isinstance(v, dict) and v.get("insight"))]
+    return x
 
 
 def entries(main):
@@ -71,7 +65,7 @@ def entries(main):
     def walk_do(do, prefix=""):
         for op in do or []:
             if op.get("insight"):
-                continue             # райдер прозрения не участвует в кривой
+                continue
             kind = op.get("op")
             if kind in NUM_OPS and isinstance(op.get("n"), int):
                 out.append((prefix + kind, op, "n"))
@@ -125,126 +119,21 @@ def distribute(main, key, diff):
     return True
 
 
-def op_types(main):
-    found = set()
-
-    def walk(x):
-        if isinstance(x, dict):
-            if x.get("op"):
-                found.add(x["op"])
-            for value in x.values():
-                if isinstance(value, (dict, list)):
-                    walk(value)
-        elif isinstance(x, list):
-            for value in x:
-                walk(value)
-
-    walk(main)
-    return found
-
-
-def has_condition(main):
-    return bool(main.get("if")) or any(
-        op.get("if") for op in main.get("do") or [] if isinstance(op, dict))
-
-
-def condition_kinds(main):
-    kinds = set()
-    for cond in main.get("if") or []:
-        kind = (cond.get("when") or {}).get("k")
-        if kind:
-            kinds.add(kind)
-    return kinds
-
-
-def signature(op):
-    if op.get("op") == "aoe_adjacent":
-        sub = (op.get("do") or [{}])[0]
-        return ("aoe", sub.get("op"))
-    return (op.get("op"),)
-
-
-def signatures(main):
-    return {signature(op) for op in main.get("do") or []}
-
-
-def rider_op(kind, target):
-    """Один тематический райдер; для себя/руки/клетки — только безопасные эффекты."""
-    if target in SAFE_TARGETS:
-        if kind in ("burn", "vulnerable", "weak"):
-            return {"op": "aoe_adjacent", "do": [{"op": kind, "n": 1}]}
-        if kind in ("damage", "draw", "mark", "pull", "push", "heal"):
-            return {"op": "block", "n": 2}
-        if kind == "block":
-            return {"op": "counter", "n": 1}
-        if kind == "counter":
-            return {"op": "thorns", "n": 1}
-        if kind == "thorns":
-            return {"op": "counter", "n": 1}
-        return None
-    return {
-        "damage": {"op": "damage", "n": 2},
-        "burn": {"op": "burn", "n": 1},
-        "vulnerable": {"op": "vulnerable", "n": 1},
-        "weak": {"op": "weak", "n": 1},
-        "mark": {"op": "mark", "n": 2},
-        "draw": {"op": "draw", "n": 1},
-        "block": {"op": "counter", "n": 1},
-        "counter": {"op": "counter", "n": 1},
-        "thorns": {"op": "thorns", "n": 1},
-        "heal": {"op": "block", "n": 2},
-        "pull": {"op": "burn", "n": 1},
-        "push": {"op": "burn", "n": 1},
-    }.get(kind)
-
-
-def add_rider(option, base_levels, scaled, log, cid, label):
-    if not scaled:
-        return
-    levels = option["levels"]
-    last, prev = levels[-1]["main"], levels[-2]["main"]
-    base_last, base_prev = base_levels[-1]["main"], base_levels[-2]["main"]
-    if any(isinstance(op, dict) and op.get("insight") for op in last.get("do") or []):
-        return                       # райдер уже стоит
-    branch_new = (op_types(last) - op_types(prev)) - (op_types(base_last) - op_types(base_prev))
-    if branch_new:
-        return                       # на 3-м уровне уже есть качественный апгрейд ветки
-    if has_condition(last) and not has_condition(prev) and not (
-            has_condition(base_last) and not has_condition(base_prev)):
-        return
-    normalized = {key.rsplit("_", 1)[-1] for key in scaled}
-    role = next((k for k in RIDER_ORDER if k in normalized), None)
-    conds = condition_kinds(last) - condition_kinds(base_last)
-    if "series" in conds:
-        role = "draw"
-    elif "burning" in conds:
-        role = "mark"
-    if not role:
-        return
-    target = last.get("target")
-    seen = {signature(op) for op in last.get("do") or []}
-    for kind in RIDER_CANDIDATES.get(role, (role,)):
-        rider = rider_op(kind, target)
-        if rider and signature(rider) not in seen:
-            rider["insight"] = 1
-            last.setdefault("do", []).append(rider)
-            log.append(("rider", cid, label, role, rider))
-            return
-
-
 def process(cid, card, base_levels, log):
     for tier in card.get("growth") or []:
         for option in tier.get("options") or []:
             levels = option.get("levels") or []
             if len(levels) < 2 or len(levels) != len(base_levels):
                 continue
+            for level in levels:
+                if level.get("main"):
+                    level["main"] = strip_riders(level["main"])
             first = sums(levels[0].get("main") or {})
             base_first = sums(base_levels[0].get("main") or {})
-            deltas = {k: first[k] - base_first[k] for k in first}
-            positive = {k: v for k, v in deltas.items() if v > 0}
-            if not positive:
+            positive = {k: first[k] - base_first[k] for k in first if first[k] - base_first[k] > 0}
+            extra = PRICE.get((cid, option.get("label")), 0)
+            if not positive and not extra:
                 continue
-            scaled = {k: v for k, v in positive.items() if curve_for(k, v, len(levels))}
             changes = []
             for i, level in enumerate(levels):
                 main = level.get("main") or {}
@@ -257,16 +146,19 @@ def process(cid, card, base_levels, log):
                     if not curve or current[key] - base[key] <= 0:
                         continue
                     if i and prev_current[key] - prev_base[key] <= 0:
-                        continue         # бонус появился только на этом уровне — это райдер
+                        continue
                     target = base[key] + curve[i]
                     diff = target - current[key]
                     if diff > 0:
                         distribute(main, key, diff)
                         changes.append((key, i, current[key], current[key] + diff))
+            if extra:
+                for i, level in enumerate(levels):
+                    if level.get("heat") == base_levels[i].get("heat"):
+                        level["heat"] += extra
+                        changes.append(("heat", i, level["heat"] - extra, level["heat"]))
             if changes:
-                log.append(("scale", cid, option.get("label"), changes))
-            if scaled:
-                add_rider(option, base_levels, scaled, log, cid, option.get("label"))
+                log.append((cid, option.get("label"), changes))
 
 
 def main():
@@ -286,17 +178,10 @@ def main():
         process(cid, card, base_levels, log)
 
     if args.dry:
-        for row in log:
-            if row[0] == "scale":
-                _, cid, label, changes = row
-                print(cid, "|", label, "|", ", ".join(
-                    f"{key}[{i}] {old}->{new}" for key, i, old, new in changes))
-            else:
-                _, cid, label, role, rider = row
-                print(cid, "|", label, "| райдер", role, "->",
-                      json.dumps(rider, ensure_ascii=False))
-    print(f"Изменено записей: {len([r for r in log if r[0] == 'scale'])} кривых, "
-          f"{len([r for r in log if r[0] == 'rider'])} райдеров")
+        for cid, label, changes in log:
+            print(cid, "|", label, "|", ", ".join(
+                f"{key}[{i}] {old}->{new}" for key, i, old, new in changes))
+    print(f"Обновлено веток: {len(log)}")
     if args.dry:
         return
     with open(PATH, "w", encoding="utf-8", newline="\r\n") as f:

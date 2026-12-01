@@ -5243,11 +5243,6 @@
            {
             "op": "ignite",
             "n": 0
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "fireball"
@@ -5329,11 +5324,6 @@
            {
             "op": "ignite",
             "n": 0
-           },
-           {
-            "op": "mark",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "fireball",
@@ -5437,11 +5427,6 @@
            {
             "op": "ignite",
             "n": 0
-           },
-           {
-            "op": "draw",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "fireball",
@@ -5522,11 +5507,6 @@
            {
             "op": "ignite",
             "n": 0
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "fireball"
@@ -5596,11 +5576,6 @@
            {
             "op": "ignite",
             "n": 0
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "fireball"
@@ -5739,11 +5714,6 @@
            {
             "op": "thorns",
             "n": 4
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "faith_shield"
@@ -5818,11 +5788,6 @@
            {
             "op": "thorns",
             "n": 4
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "faith_shield",
@@ -5892,11 +5857,6 @@
            {
             "op": "thorns",
             "n": 8
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "faith_shield"
@@ -5972,16 +5932,6 @@
               "n": 2
              }
             ]
-           },
-           {
-            "op": "aoe_adjacent",
-            "do": [
-             {
-              "op": "burn",
-              "n": 1
-             }
-            ],
-            "insight": 1
            }
           ],
           "vfx": "faith_shield"
@@ -6030,11 +5980,6 @@
            {
             "op": "thorns",
             "n": 4
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "faith_shield"
@@ -6244,16 +6189,6 @@
               "n": 2
              }
             ]
-           },
-           {
-            "op": "aoe_adjacent",
-            "do": [
-             {
-              "op": "vulnerable",
-              "n": 1
-             }
-            ],
-            "insight": 1
            }
           ],
           "vfx": "flashover"
@@ -6329,11 +6264,6 @@
               "n": 2
              }
             ]
-           },
-           {
-            "op": "block",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "flashover",
@@ -6404,11 +6334,6 @@
            {
             "op": "block",
             "n": 8
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "flashover"
@@ -6609,11 +6534,6 @@
            {
             "op": "ignite",
             "n": 1
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_meteor"
@@ -6692,11 +6612,6 @@
            {
             "op": "ignite",
             "n": 1
-           },
-           {
-            "op": "mark",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "e_meteor",
@@ -6829,11 +6744,6 @@
            {
             "op": "ignite",
             "n": 1
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_meteor"
@@ -6900,11 +6810,6 @@
            {
             "op": "ignite",
             "n": 1
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_meteor"
@@ -7144,11 +7049,6 @@
            {
             "op": "block",
             "n": 8
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "flashover"
@@ -7225,11 +7125,6 @@
             "n": 3,
             "r": 5,
             "clear": true
-           },
-           {
-            "op": "block",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "flashover",
@@ -7438,11 +7333,6 @@
            {
             "op": "ignite",
             "n": 1
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "lava_vent"
@@ -7605,11 +7495,6 @@
            {
             "op": "ignite",
             "n": 1
-           },
-           {
-            "op": "draw",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "lava_vent",
@@ -7688,11 +7573,6 @@
            {
             "op": "block",
             "n": 6
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "lava_vent"
@@ -8200,11 +8080,6 @@
            {
             "op": "ignite",
             "n": 2
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_meteor",
@@ -8280,11 +8155,6 @@
            {
             "op": "ignite",
             "n": 2
-           },
-           {
-            "op": "mark",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "e_meteor",
@@ -8411,11 +8281,6 @@
            {
             "op": "ignite",
             "n": 2
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_meteor",
@@ -8483,11 +8348,6 @@
            {
             "op": "burn",
             "n": 3
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_meteor",
@@ -8851,11 +8711,6 @@
            {
             "op": "vulnerable",
             "n": 2
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "judgment"
@@ -8935,11 +8790,6 @@
            {
             "op": "vulnerable",
             "n": 2
-           },
-           {
-            "op": "mark",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "judgment",
@@ -9028,11 +8878,6 @@
            {
             "op": "vulnerable",
             "n": 2
-           },
-           {
-            "op": "draw",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "judgment",
@@ -9115,11 +8960,6 @@
            {
             "op": "mark",
             "n": 4
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "judgment"
@@ -9271,11 +9111,6 @@
            {
             "op": "burn",
             "n": 7
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "cinder_field"
@@ -9438,11 +9273,6 @@
            {
             "op": "burn",
             "n": 4
-           },
-           {
-            "op": "draw",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "cinder_field",
@@ -9521,11 +9351,6 @@
            {
             "op": "block",
             "n": 6
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "cinder_field"
@@ -10574,11 +10399,6 @@
            {
             "op": "burn_all",
             "n": 5
-           },
-           {
-            "op": "block",
-            "n": 2,
-            "insight": 1
            }
           ],
           "if": [
@@ -10664,11 +10484,6 @@
            {
             "op": "block",
             "n": 6
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "flashover"
@@ -10803,11 +10618,6 @@
            {
             "op": "burn",
             "n": 4
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_flame_breath"
@@ -10859,11 +10669,6 @@
            {
             "op": "burn",
             "n": 2
-           },
-           {
-            "op": "mark",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "e_flame_breath",
@@ -10924,11 +10729,6 @@
            {
             "op": "burn",
             "n": 2
-           },
-           {
-            "op": "draw",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_flame_breath",
@@ -10989,11 +10789,6 @@
            {
             "op": "push",
             "n": 2
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_flame_breath"
@@ -15296,11 +15091,6 @@
               "n": 3
              }
             ]
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "flame_wall"
@@ -15464,16 +15254,6 @@
               "n": 2
              }
             ]
-           },
-           {
-            "op": "aoe_adjacent",
-            "do": [
-             {
-              "op": "vulnerable",
-              "n": 1
-             }
-            ],
-            "insight": 1
            }
           ],
           "vfx": "flame_wall"
@@ -15535,11 +15315,6 @@
            {
             "op": "fort",
             "n": 1
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "flame_wall"
@@ -15597,11 +15372,6 @@
            {
             "op": "fort",
             "n": 1
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "frost_guard"
@@ -15789,11 +15559,6 @@
            {
             "op": "fort",
             "n": 1
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "flashover"
@@ -15910,11 +15675,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "flashover"
@@ -16112,11 +15872,6 @@
            {
             "op": "block",
             "n": 6
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "phoenix"
@@ -16303,16 +16058,6 @@
               "n": 4
              }
             ]
-           },
-           {
-            "op": "aoe_adjacent",
-            "do": [
-             {
-              "op": "vulnerable",
-              "n": 1
-             }
-            ],
-            "insight": 1
            }
           ],
           "vfx": "phoenix"
@@ -16374,11 +16119,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "block",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "phoenix"
@@ -21155,11 +20895,6 @@
             "op": "chain",
             "n": 8,
             "jumps": 3
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "thunderstorm"
@@ -21234,11 +20969,6 @@
            {
             "op": "burn",
             "n": 4
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "thunderstorm"
@@ -21314,11 +21044,6 @@
            {
             "op": "vulnerable",
             "n": 3
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "thunderstorm"
@@ -21394,11 +21119,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "thunderstorm"
@@ -21629,11 +21349,6 @@
            {
             "op": "burn",
             "n": 6
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "grenade",
@@ -21646,7 +21361,7 @@
        "label": "Дальний жар",
        "levels": [
         {
-         "heat": 1,
+         "heat": 2,
          "main": {
           "target": "area",
           "range": 5,
@@ -21665,7 +21380,7 @@
          }
         },
         {
-         "heat": 2,
+         "heat": 3,
          "main": {
           "target": "area",
           "range": 5,
@@ -21684,7 +21399,7 @@
          }
         },
         {
-         "heat": 3,
+         "heat": 4,
          "main": {
           "target": "area",
           "range": 5,
@@ -21773,11 +21488,6 @@
            {
             "op": "weak",
             "n": 2
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "grenade",
@@ -21930,11 +21640,6 @@
            {
             "op": "vulnerable",
             "n": 3
-           },
-           {
-            "op": "weak",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "grenade",
@@ -22099,11 +21804,6 @@
            {
             "op": "burn",
             "n": 7
-           },
-           {
-            "op": "weak",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "oil_flask"
@@ -22115,29 +21815,6 @@
        "label": "Дым",
        "levels": [
         {
-         "heat": 1,
-         "main": {
-          "target": "area",
-          "range": 5,
-          "radius": 1,
-          "do": [
-           {
-            "op": "vulnerable",
-            "n": 1
-           },
-           {
-            "op": "burn",
-            "n": 1
-           },
-           {
-            "op": "weak",
-            "n": 1
-           }
-          ],
-          "vfx": "oil_flask"
-         }
-        },
-        {
          "heat": 2,
          "main": {
           "target": "area",
@@ -22146,11 +21823,11 @@
           "do": [
            {
             "op": "vulnerable",
-            "n": 2
+            "n": 1
            },
            {
             "op": "burn",
-            "n": 2
+            "n": 1
            },
            {
             "op": "weak",
@@ -22162,6 +21839,29 @@
         },
         {
          "heat": 3,
+         "main": {
+          "target": "area",
+          "range": 5,
+          "radius": 1,
+          "do": [
+           {
+            "op": "vulnerable",
+            "n": 2
+           },
+           {
+            "op": "burn",
+            "n": 2
+           },
+           {
+            "op": "weak",
+            "n": 1
+           }
+          ],
+          "vfx": "oil_flask"
+         }
+        },
+        {
+         "heat": 4,
          "main": {
           "target": "area",
           "range": 5,
@@ -22178,11 +21878,6 @@
            {
             "op": "weak",
             "n": 2
-           },
-           {
-            "op": "mark",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "oil_flask"
@@ -22195,25 +21890,6 @@
        "label": "Длинный след",
        "levels": [
         {
-         "heat": 1,
-         "main": {
-          "target": "area",
-          "range": 5,
-          "radius": 2,
-          "do": [
-           {
-            "op": "vulnerable",
-            "n": 1
-           },
-           {
-            "op": "burn",
-            "n": 1
-           }
-          ],
-          "vfx": "oil_flask"
-         }
-        },
-        {
          "heat": 2,
          "main": {
           "target": "area",
@@ -22222,6 +21898,25 @@
           "do": [
            {
             "op": "vulnerable",
+            "n": 1
+           },
+           {
+            "op": "burn",
+            "n": 1
+           }
+          ],
+          "vfx": "oil_flask"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "area",
+          "range": 5,
+          "radius": 2,
+          "do": [
+           {
+            "op": "vulnerable",
             "n": 2
            },
            {
@@ -22233,7 +21928,7 @@
          }
         },
         {
-         "heat": 3,
+         "heat": 4,
          "main": {
           "target": "area",
           "range": 5,
@@ -22321,11 +22016,6 @@
            {
             "op": "damage",
             "n": 8
-           },
-           {
-            "op": "weak",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "oil_flask"
@@ -22401,11 +22091,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "damage",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "oil_flask"
@@ -22616,11 +22301,6 @@
            {
             "op": "block",
             "n": 6
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "fuse"
@@ -22688,11 +22368,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "block",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "fuse"
@@ -24043,11 +23718,6 @@
            {
             "op": "block",
             "n": 8
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "flashpoint"
@@ -24285,11 +23955,6 @@
            {
             "op": "heal",
             "n": 6
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "flashpoint"
@@ -24454,11 +24119,6 @@
            {
             "op": "burn_all",
             "n": 1
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_flame_breath"
@@ -24594,11 +24254,6 @@
            {
             "op": "burn",
             "n": 4
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_flame_breath"
@@ -24675,11 +24330,6 @@
            {
             "op": "pull",
             "n": 3
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_flame_breath"
@@ -24921,11 +24571,6 @@
            {
             "op": "ignite",
             "n": 1
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "powder_keg",
@@ -25066,11 +24711,6 @@
            {
             "op": "vulnerable",
             "n": 4
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "powder_keg",
@@ -25147,11 +24787,6 @@
            {
             "op": "weak",
             "n": 3
-           },
-           {
-            "op": "burn",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "powder_keg",
@@ -25165,7 +24800,7 @@
        "label": "Дальний жар",
        "levels": [
         {
-         "heat": 2,
+         "heat": 3,
          "main": {
           "target": "area",
           "range": 6,
@@ -25184,7 +24819,7 @@
          }
         },
         {
-         "heat": 3,
+         "heat": 4,
          "main": {
           "target": "area",
           "range": 6,
@@ -25203,7 +24838,7 @@
          }
         },
         {
-         "heat": 4,
+         "heat": 5,
          "main": {
           "target": "area",
           "range": 6,
@@ -25331,11 +24966,6 @@
            {
             "op": "damage",
             "n": 4
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "barrel_rain"
@@ -25424,11 +25054,6 @@
            {
             "op": "vulnerable",
             "n": 2
-           },
-           {
-            "op": "weak",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "barrel_rain"
@@ -25525,11 +25150,6 @@
            {
             "op": "weak",
             "n": 2
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "barrel_rain"
@@ -25699,11 +25319,6 @@
            {
             "op": "burn",
             "n": 6
-           },
-           {
-            "op": "weak",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "volatile_mix",
@@ -25788,11 +25403,6 @@
            {
             "op": "damage",
             "n": 10
-           },
-           {
-            "op": "weak",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "volatile_mix",
@@ -25878,11 +25488,6 @@
            {
             "op": "weak",
             "n": 2
-           },
-           {
-            "op": "mark",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "volatile_mix",
@@ -25968,11 +25573,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "damage",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "volatile_mix",
@@ -26242,11 +25842,6 @@
            {
             "op": "fort",
             "n": 1
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "ash_veil"
@@ -26413,11 +26008,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "ash_veil"
@@ -26521,16 +26111,6 @@
               "n": 4
              }
             ]
-           },
-           {
-            "op": "aoe_adjacent",
-            "do": [
-             {
-              "op": "vulnerable",
-              "n": 1
-             }
-            ],
-            "insight": 1
            }
           ],
           "vfx": "ash_veil"
@@ -26775,11 +26355,6 @@
            {
             "op": "ignite",
             "n": 1
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "_sun_core",
@@ -26924,11 +26499,6 @@
            {
             "op": "vulnerable",
             "n": 4
-           },
-           {
-            "op": "weak",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "_sun_core",
@@ -27254,11 +26824,6 @@
            {
             "op": "burn",
             "n": 3
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "geyser"
@@ -27424,11 +26989,6 @@
            {
             "op": "weak",
             "n": 2
-           },
-           {
-            "op": "vulnerable",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "geyser"
@@ -27512,11 +27072,6 @@
            {
             "op": "vulnerable",
             "n": 3
-           },
-           {
-            "op": "weak",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "geyser"
@@ -27917,16 +27472,6 @@
               "n": 4
              }
             ]
-           },
-           {
-            "op": "aoe_adjacent",
-            "do": [
-             {
-              "op": "vulnerable",
-              "n": 1
-             }
-            ],
-            "insight": 1
            }
           ],
           "vfx": "powder_plate"
@@ -28219,11 +27764,6 @@
            {
             "op": "heat",
             "n": 2
-           },
-           {
-            "op": "block",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "flashover"
@@ -48597,11 +48137,6 @@
            {
             "op": "block",
             "n": 5
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "e_raise"
@@ -48801,11 +48336,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "block",
-            "n": 2,
-            "insight": 1
            }
           ],
           "vfx": "e_raise"
@@ -49389,11 +48919,6 @@
            {
             "op": "create_retain",
             "n": 1
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "ash_veil"
@@ -49467,11 +48992,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "ash_veil"
@@ -49778,11 +49298,6 @@
            {
             "op": "grant_retain",
             "n": 1
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "ash_veil"
@@ -49852,11 +49367,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "ash_veil"
@@ -50152,11 +49662,6 @@
             "op": "retain_rewards",
             "n": 1,
             "block": 2
-           },
-           {
-            "op": "thorns",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "powder_plate"
@@ -50227,11 +49732,6 @@
            {
             "op": "draw",
             "n": 2
-           },
-           {
-            "op": "counter",
-            "n": 1,
-            "insight": 1
            }
           ],
           "vfx": "powder_plate"
