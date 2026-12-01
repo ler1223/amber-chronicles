@@ -3760,7 +3760,7 @@ class MapScreen:
             for e in f["enemies"]:
                 counts[edefs[e]["name"]] = counts.get(edefs[e]["name"], 0) + 1
             lines += [(f"{k} ×{v}" if v > 1 else k, T.TEXT_DIM) for k, v in counts.items()]
-            lo, hi = run.floor_cfg["gold"][n["type"]]
+            lo, hi = run.gold_range(n["type"])
             if run.uses_blisters:
                 trophy = (" · редкий блистер" if n["type"] == "elite" else
                           " · эпический блистер" if n["type"] == "boss" else "")
