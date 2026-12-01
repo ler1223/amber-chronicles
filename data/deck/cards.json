@@ -6137,7 +6137,8 @@
              }
             ]
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         },
         {
@@ -10100,7 +10101,8 @@
         "op": "burn_all",
         "n": 2
        }
-      ]
+      ],
+      "vfx": "flashover"
      }
     },
     {
@@ -10117,7 +10119,8 @@
         "op": "burn_all",
         "n": 3
        }
-      ]
+      ],
+      "vfx": "flashover"
      }
     },
     {
@@ -10134,7 +10137,8 @@
         "op": "burn_all",
         "n": 5
        }
-      ]
+      ],
+      "vfx": "flashover"
      }
     }
    ],
@@ -10154,7 +10158,8 @@
       "op": "burn_all",
       "n": 2
      }
-    ]
+    ],
+    "vfx": "flashover"
    },
    "growth": [
     {
@@ -10177,7 +10182,8 @@
             "op": "burn_all",
             "n": 3
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         },
         {
@@ -10194,7 +10200,8 @@
             "op": "burn_all",
             "n": 4
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         },
         {
@@ -10211,7 +10218,8 @@
             "op": "burn_all",
             "n": 7
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         }
        ]
@@ -10243,7 +10251,8 @@
             },
             "repeat": 1
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         },
         {
@@ -10270,7 +10279,8 @@
             },
             "repeat": 1
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         },
         {
@@ -10297,7 +10307,8 @@
             },
             "repeat": 1
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         }
        ]
@@ -10333,7 +10344,8 @@
              }
             ]
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         },
         {
@@ -10364,7 +10376,8 @@
              }
             ]
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         },
         {
@@ -10395,7 +10408,8 @@
              }
             ]
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         }
        ]
@@ -10421,7 +10435,8 @@
             "op": "block",
             "n": 3
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         },
         {
@@ -10442,7 +10457,8 @@
             "op": "block",
             "n": 3
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         },
         {
@@ -10463,7 +10479,8 @@
             "op": "block",
             "n": 3
            }
-          ]
+          ],
+          "vfx": "flashover"
          }
         }
        ]
@@ -35909,7 +35926,8 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       },
       {
@@ -35929,7 +35947,8 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       },
       {
@@ -35952,7 +35971,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       },
       {
@@ -35976,7 +35996,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       },
       {
@@ -36000,7 +36021,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       }
      ]
@@ -36021,7 +36043,8 @@
       "op": "draw",
       "n": 1
      }
-    ]
+    ],
+    "vfx": "e_fireball"
    },
    "category": "hero",
    "rarity": 2,
@@ -36190,7 +36213,8 @@
            "k": 1
           }
          }
-        ]
+        ],
+        "vfx": "e_gravity"
        }
       },
       {
@@ -36214,7 +36238,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_gravity"
        }
       },
       {
@@ -36237,7 +36262,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "e_gravity"
        }
       },
       {
@@ -36261,7 +36287,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_gravity"
        }
       },
       {
@@ -36285,7 +36312,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_gravity"
        }
       }
      ]
@@ -36306,7 +36334,8 @@
        "k": 1
       }
      }
-    ]
+    ],
+    "vfx": "e_gravity"
    },
    "category": "hero",
    "rarity": 2,
@@ -36659,7 +36688,8 @@
       "op": "damage",
       "n": 3
      }
-    ]
+    ],
+    "vfx": "e_flame_breath"
    },
    "growth": [
     {
@@ -36685,7 +36715,8 @@
           "op": "damage",
           "n": 4
          }
-        ]
+        ],
+        "vfx": "e_flame_breath"
        }
       },
       {
@@ -36713,7 +36744,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_flame_breath"
        }
       },
       {
@@ -36740,7 +36772,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "e_flame_breath"
        }
       },
       {
@@ -36768,7 +36801,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_flame_breath"
        }
       },
       {
@@ -36796,7 +36830,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_flame_breath"
        }
       }
      ]
@@ -36989,7 +37024,8 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "fan_flames"
        }
       },
       {
@@ -37009,7 +37045,8 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "fan_flames"
        }
       },
       {
@@ -37032,7 +37069,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "fan_flames"
        }
       },
       {
@@ -37056,7 +37094,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "fan_flames"
        }
       },
       {
@@ -37080,7 +37119,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "fan_flames"
        }
       }
      ]
@@ -37101,7 +37141,8 @@
       "op": "draw",
       "n": 1
      }
-    ]
+    ],
+    "vfx": "fan_flames"
    },
    "category": "hero",
    "rarity": 2,
@@ -37151,7 +37192,8 @@
       },
       "repeat": 1
      }
-    ]
+    ],
+    "vfx": "e_fireball"
    },
    "growth": [
     {
@@ -37178,7 +37220,8 @@
           },
           "repeat": 1
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       },
       {
@@ -37207,7 +37250,8 @@
           },
           "repeat": 1
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       },
       {
@@ -37235,7 +37279,8 @@
           },
           "repeat": 1
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       },
       {
@@ -37264,7 +37309,8 @@
           },
           "repeat": 1
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       },
       {
@@ -37293,7 +37339,8 @@
           },
           "repeat": 1
          }
-        ]
+        ],
+        "vfx": "e_fireball"
        }
       }
      ]
