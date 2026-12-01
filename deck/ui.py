@@ -4703,7 +4703,7 @@ class BlisterOpeningScreen:
 
 
 class AlbumScreen:
-    """Альбом и колода: слева все карты, справа выбранные; колода без максимума."""
+    """Альбом и колода: крупные карты слева, компактный список колоды справа, постоянный просмотр."""
 
     def __init__(self, game, back=None):
         self.game = game
@@ -4717,6 +4717,7 @@ class AlbumScreen:
         self.toast = None
         self.toast_t = 0.0
         self.reading = None
+        self.preview_card = None
         self.album_rects = []
         self.deck_rects = []
         self.filter_rects = []
@@ -4746,40 +4747,49 @@ class AlbumScreen:
         return sorted(cards, key=lambda c: (c.name, c.rarity, c.tier, c.uid))
 
     def _panels(self, w):
-        top, bottom = 128, T.SCREEN_H - 76
-        left = 24
-        left_w = max(420, round((w - 72) * .61))
-        right = left + left_w + 18
-        right_w = max(300, w - right - 24)
-        return pygame.Rect(left, top, left_w, bottom - top), pygame.Rect(right, top, right_w, bottom - top)
+        top, bottom = 124, T.SCREEN_H - 70
+        margin, gap = 20, 12
+        if w < 1500:
+            preview_w, deck_w, card_w = 300, 400, 160
+        else:
+            preview_w, deck_w, card_w = 340, 440, 180
+        album_w = max(420, w - margin * 2 - gap * 2 - preview_w - deck_w)
+        album = pygame.Rect(margin, top, album_w, bottom - top)
+        deck = pygame.Rect(album.right + gap, top, deck_w, bottom - top)
+        preview = pygame.Rect(deck.right + gap, top, preview_w, bottom - top)
+        return album, deck, preview, card_w
 
     def _layout(self, w):
-        album_panel, deck_panel = self._panels(w)
-        card_w = 102 if w < 1500 else 116
+        album_panel, deck_panel, preview_panel, card_w = self._panels(w)
         card_h = round(card_w * CF.FH / CF.FW)
         gap = 8
-        per_a = max(1, (album_panel.w - 22) // (card_w + gap))
-        per_d = max(1, (deck_panel.w - 22) // (card_w + gap))
+        per_a = max(1, (album_panel.w - 20 + gap) // (card_w + gap))
         content_a = pygame.Rect(album_panel.x + 10, album_panel.y + 76, album_panel.w - 20, album_panel.h - 86)
         content_d = pygame.Rect(deck_panel.x + 10, deck_panel.y + 50, deck_panel.w - 20, deck_panel.h - 60)
         album = self.available()
         deck = sorted(self.game.run.deck, key=lambda c: (c.name, c.rarity, c.tier, c.uid))
         rows_a = -(-len(album) // per_a)
-        rows_d = -(-len(deck) // per_d)
-        self.scroll_album = max(0, min(self.scroll_album, max(0, rows_a * (card_h + 22) - content_a.h)))
-        self.scroll_deck = max(0, min(self.scroll_deck, max(0, rows_d * (card_h + 22) - content_d.h)))
+        row_h = 64
+        self.scroll_album = max(0, min(self.scroll_album, max(0, rows_a * (card_h + 20) - content_a.h)))
+        self.scroll_deck = max(0, min(self.scroll_deck, max(0, len(deck) * row_h - content_d.h)))
         album_rects = [(pygame.Rect(content_a.x + (i % per_a) * (card_w + gap),
-                                    content_a.y + (i // per_a) * (card_h + 22) - self.scroll_album,
+                                    content_a.y + (i // per_a) * (card_h + 20) - self.scroll_album,
                                     card_w, card_h), c) for i, c in enumerate(album)]
-        deck_rects = [(pygame.Rect(content_d.x + (i % per_d) * (card_w + gap),
-                                   content_d.y + (i // per_d) * (card_h + 22) - self.scroll_deck,
-                                   card_w, card_h), c) for i, c in enumerate(deck)]
-        return album_panel, deck_panel, content_a, content_d, album_rects, deck_rects
+        deck_rects = [(pygame.Rect(content_d.x, content_d.y + i * row_h - self.scroll_deck,
+                                   content_d.w, row_h - 4), c) for i, c in enumerate(deck)]
+        self.content_a, self.content_d, self.preview_panel = content_a, content_d, preview_panel
+        self.card_w, self.card_h = card_w, card_h
+        return album_panel, deck_panel, preview_panel, content_a, content_d, album_rects, deck_rects
 
     def card_under(self):
-        for r, c in self.album_rects + self.deck_rects:
-            if r.collidepoint(self.mouse):
-                return c
+        if getattr(self, "content_a", None) and self.content_a.collidepoint(self.mouse):
+            for r, c in self.album_rects:
+                if r.collidepoint(self.mouse):
+                    return c
+        if getattr(self, "content_d", None) and self.content_d.collidepoint(self.mouse):
+            for r, c in self.deck_rects:
+                if r.collidepoint(self.mouse):
+                    return c
         return None
 
     def handle(self, ev):
@@ -4788,6 +4798,8 @@ class AlbumScreen:
         if ev.type == pygame.MOUSEMOTION:
             self.mouse = ev.pos
         elif ev.type == pygame.MOUSEWHEEL:
+            if getattr(self, "preview_panel", None) is not None and self.preview_panel.collidepoint(self.mouse):
+                return
             over_deck = getattr(self, "deck_panel", None) is not None and self.deck_panel.collidepoint(self.mouse)
             if over_deck:
                 self.scroll_deck -= ev.y * 90
@@ -4839,14 +4851,14 @@ class AlbumScreen:
     def draw(self, surf):
         run = self.game.run
         self.W = wide_layout(surf)[0]
-        self.album_panel, self.deck_panel, content_a, content_d, self.album_rects, self.deck_rects = \
-            self._layout(self.W)
+        self.album_panel, self.deck_panel, self.preview_panel, content_a, content_d, self.album_rects, \
+            self.deck_rects = self._layout(self.W)
         backdrop(surf, 215)
-        T.text(surf, "Альбом", (self.W // 2, 30), 29, T.AMBER, True, center=True, shadow=True)
+        T.text(surf, "Альбом", (self.W // 2, 26), 29, T.AMBER, True, center=True, shadow=True)
         T.text(surf, f"{run.hero_name} · в колоде {len(run.deck)} · минимум {M.MIN_DECK} · максимум не ограничен",
-               (self.W // 2, 64), 14, T.TEXT_DIM, center=True)
-        T.text(surf, "Клик по карте альбома — взять копию в колоду · клик по карте колоды — убрать",
-               (self.W // 2, 88), 13, (185, 205, 220), center=True)
+               (self.W // 2, 58), 14, T.TEXT_DIM, center=True)
+        T.text(surf, "Наведите на карту — крупный просмотр · клик по альбому — взять · клик по колоде — убрать",
+               (self.W // 2, 82), 13, (185, 205, 220), center=True)
         T.frame(surf, self.album_panel, 235, accent=(150, 195, 235), fill=(20, 18, 16))
         T.frame(surf, self.deck_panel, 235, accent=T.AMBER, fill=(22, 18, 15))
         T.text(surf, f"Альбом · {len(run.album)}", (self.album_panel.x + 14, self.album_panel.y + 10),
@@ -4855,59 +4867,113 @@ class AlbumScreen:
                12, T.TEXT_DIM)
         T.text(surf, f"Колода · {len(run.deck)}", (self.deck_panel.x + 14, self.deck_panel.y + 10), 18,
                T.AMBER, True)
+        T.text(surf, "клик по строке — убрать", (self.deck_panel.x + 14, self.deck_panel.y + 32), 11,
+               T.TEXT_DIM)
         self._filters(surf)
+        under = self.card_under()
+        if under is not None:
+            self.preview_card = under
         if not run.album:
             T.text(surf, "Альбом пуст", content_a.center, 16, T.TEXT_DIM, center=True)
         if not run.deck:
             T.text(surf, "Колода пуста", content_d.center, 16, T.TEXT_DIM, center=True)
-        self._draw_grid(surf, self.album_rects, content_a, in_deck=False)
-        self._draw_grid(surf, self.deck_rects, content_d, in_deck=True)
+        self._draw_grid(surf, self.album_rects, content_a)
+        self._draw_deck_list(surf, self.deck_rects, content_d)
+        self._draw_preview(surf, run)
         if self.toast:
-            T.text(surf, self.toast, (self.W // 2, T.SCREEN_H - 96), 16, (255, 185, 135), True,
+            T.text(surf, self.toast, (self.W // 2, 108), 15, (255, 185, 135), True,
                    center=True, shadow=True)
-        self.pack_rect = pygame.Rect(self.W // 2 - 390, T.SCREEN_H - 56, 250, 44)
-        self.back_rect = pygame.Rect(self.W // 2 - 110, T.SCREEN_H - 56, 220, 44)
+        self.pack_rect = pygame.Rect(self.W // 2 - 390, T.SCREEN_H - 54, 250, 42)
+        self.back_rect = pygame.Rect(self.W // 2 - 110, T.SCREEN_H - 54, 220, 42)
         button(surf, self.pack_rect, f"Блистеры ({len(run.blisters)}) · B", self.mouse)
         button(surf, self.back_rect, "Назад (Esc)", self.mouse, primary=True)
         if self.reading is not None:
             self.reading.draw(surf, self.reading.mouse or self.mouse)
 
     def _filters(self, surf):
-        x, y = self.album_panel.x + 12, self.album_panel.y + 40
+        x, y = self.album_panel.x + 10, self.album_panel.y + 40
         labels = (("all", "Все"), ("hero", "Герой"), ("neutral", "Нейтрал"))
         self.filter_rects = []
         for key, label in labels:
-            r = pygame.Rect(x, y, 76, 26)
+            r = pygame.Rect(x, y, 68, 26)
             button(surf, r, label, self.mouse, primary=self.filter == key, accent=(150, 200, 240))
             self.filter_rects.append((r, "filter", key))
-            x += 82
-        names = ["все", "обычная", "необычная", "редкая", "легендарная"]
-        r = pygame.Rect(x + 8, y, 186, 26)
-        button(surf, r, f"Редкость: {names[self.rarity]}", self.mouse, primary=bool(self.rarity),
+            x += 74
+        names = ["все", "обыч.", "необыч.", "редкая", "легенд."]
+        r = pygame.Rect(x + 4, y, 160, 26)
+        button(surf, r, f"Редк.: {names[self.rarity]}", self.mouse, primary=bool(self.rarity),
                accent=(150, 200, 240))
         self.filter_rects.append((r, "rarity", (self.rarity + 1) % 5))
         kinds = (("all", "все"), ("attack", "атака"), ("skill", "умение"), ("power", "сила"))
-        r = pygame.Rect(x + 202, y, 132, 26)
+        r = pygame.Rect(x + 170, y, 96, 26)
         button(surf, r, "Тип: " + dict(kinds)[self.kind], self.mouse, primary=self.kind != "all",
                accent=(150, 200, 240))
         order = [key for key, _ in kinds]
         self.filter_rects.append((r, "kind", order[(order.index(self.kind) + 1) % len(order)]))
 
-    def _draw_grid(self, surf, rects, clip_rect, in_deck):
+    def _draw_grid(self, surf, rects, clip_rect):
         surf.set_clip(clip_rect)
         for r, c in rects:
             if r.bottom < clip_rect.top or r.top > clip_rect.bottom:
                 continue
             hot = r.collidepoint(self.mouse)
             CF.blit_card(surf, r, c, hot=hot)
-            T.text(surf, c.rarity_name, (r.centerx, r.bottom + 3), 9,
+            T.text(surf, c.rarity_name, (r.centerx, r.bottom + 3), 10,
                    M.CARD_RARITY_COLOR.get(c.rarity, T.TEXT_DIM), center=True)
             if c.growth_next() is not None:
                 pct = c.insight_progress()
-                bar = pygame.Rect(r.x + 4, r.bottom + 14, r.w - 8, 3)
+                bar = pygame.Rect(r.x + 4, r.bottom + 15, r.w - 8, 3)
                 pygame.draw.rect(surf, (45, 38, 30), bar)
                 pygame.draw.rect(surf, (255, 210, 120), (bar.x, bar.y, round(bar.w * pct), bar.h))
         surf.set_clip(None)
+
+    def _draw_deck_list(self, surf, rects, clip_rect):
+        surf.set_clip(clip_rect)
+        for r, c in rects:
+            if r.bottom < clip_rect.top or r.top > clip_rect.bottom:
+                continue
+            hot = r.collidepoint(self.mouse)
+            T.frame(surf, r, 242 if hot else 220, accent=T.AMBER if hot else (92, 74, 48),
+                    fill=(40, 31, 22) if hot else (26, 22, 18), corners=False)
+            thumb = pygame.Rect(r.x + 6, r.y + 4, 36, 54)
+            CF.blit_card(surf, thumb, c)
+            tx = r.x + 50
+            tw = r.w - 62
+            lines = T.wrap(c.name, 14, tw, True)[:2]
+            for k, line in enumerate(lines):
+                T.text(surf, line, (tx, r.y + 5 + k * 17), 14, T.TEXT, True)
+            meta = f"{c.rarity_name} · {c.cost_label}"
+            T.text(surf, meta, (tx, r.bottom - 19), 11,
+                   M.CARD_RARITY_COLOR.get(c.rarity, T.TEXT_DIM))
+            if c.growth_next() is not None:
+                pct = c.insight_progress()
+                bar = pygame.Rect(tx, r.bottom - 6, tw, 2)
+                pygame.draw.rect(surf, (45, 38, 30), bar)
+                pygame.draw.rect(surf, (255, 210, 120), (bar.x, bar.y, round(bar.w * pct), bar.h))
+        surf.set_clip(None)
+
+    def _draw_preview(self, surf, run):
+        panel = self.preview_panel
+        T.frame(surf, panel, 235, accent=(190, 170, 120), fill=(24, 20, 16))
+        T.text(surf, "Просмотр", (panel.centerx, panel.y + 12), 17, T.AMBER, True, center=True)
+        card = self.preview_card
+        if card is None:
+            T.text(surf, "Наведите на карту", (panel.centerx, panel.centery - 10), 15, T.TEXT_DIM,
+                   center=True)
+            T.text(surf, "текст будет крупным", (panel.centerx, panel.centery + 14), 12, T.TEXT_DIM,
+                   center=True)
+            return
+        max_w = panel.w - 28
+        max_h = panel.h - 92
+        w = min(max_w, round(max_h * CF.FW / CF.FH))
+        h = round(w * CF.FH / CF.FW)
+        r = pygame.Rect(0, 0, w, h)
+        r.centerx = panel.centerx
+        r.y = panel.y + 42
+        CF.blit_card(surf, r, card)
+        in_deck = card in run.deck
+        hint = "клик — убрать из колоды" if in_deck else "клик — взять в колоду"
+        T.text(surf, hint, (panel.centerx, panel.bottom - 24), 12, (210, 220, 190), center=True)
 
 
 class StarterDeckScreen:

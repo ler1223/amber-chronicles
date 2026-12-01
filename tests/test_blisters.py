@@ -125,9 +125,14 @@ def test_normal_shop_and_album_screens():
     game.scene = AlbumScreen(game, game.scene)
     game.scene.draw(surf)
     card = game.scene.album_rects[0][1]
+    assert game.scene.album_rects[0][0].w >= 150              # карты крупнее, текст читается
+    game.scene.mouse = game.scene.album_rects[0][0].center
+    game.scene.draw(surf)
+    assert game.scene.preview_card is card
     n = len(game.run.deck)
     assert game.run.add_to_deck(card) and len(game.run.deck) == n + 1
     game.scene.draw(surf)
+    assert game.scene.deck_rects and game.scene.deck_rects[0][0].w > 300
 
     game.run.add_blister("rare")
     packs = BlisterScreen(game, game.scene)
