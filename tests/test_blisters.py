@@ -134,4 +134,14 @@ def test_normal_shop_and_album_screens():
     packs.draw(surf)
     assert packs.rects
     packs.open_pack(0)
+    opening = game.scene
     assert not game.run.blisters and len(game.run.album) >= n + 4
+    opening.stage, opening.t = "show", .3
+    opening.draw(surf)
+    for _ in range(3):
+        opening.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                         pos=opening.card_rect.center))
+        opening.update(.3)
+        opening.update(.3)
+        opening.draw(surf)
+    assert opening.stage == "done" and len(opening.collected) == 3
