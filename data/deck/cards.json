@@ -5186,7 +5186,7 @@
      "uses": 4,
      "options": [
       {
-       "label": "Острее",
+       "label": "Раскалённая стрела",
        "levels": [
         {
          "heat": 1,
@@ -5214,7 +5214,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 9
+            "n": 8
            },
            {
             "op": "burn",
@@ -5234,7 +5234,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 14
+            "n": 11
            },
            {
             "op": "burn",
@@ -5251,7 +5251,7 @@
        ]
       },
       {
-       "label": "По горящему",
+       "label": "Пепельный след",
        "levels": [
         {
          "heat": 1,
@@ -5272,7 +5272,7 @@
             "when": {
              "k": "burning"
             },
-            "plus": 4
+            "plus": 5
            }
           ]
          }
@@ -5300,7 +5300,7 @@
             "when": {
              "k": "burning"
             },
-            "plus": 4
+            "plus": 5
            }
           ]
          }
@@ -5332,7 +5332,7 @@
             "when": {
              "k": "burning"
             },
-            "plus": 4
+            "plus": 5
            }
           ]
          }
@@ -5340,7 +5340,7 @@
        ]
       },
       {
-       "label": "В серии",
+       "label": "Залп",
        "levels": [
         {
          "heat": 1,
@@ -5362,7 +5362,13 @@
              "k": "series",
              "n": 2
             },
-            "plus": 5
+            "plus": 4,
+            "do": [
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
            }
           ]
          }
@@ -5391,7 +5397,13 @@
              "k": "series",
              "n": 2
             },
-            "plus": 5
+            "plus": 4,
+            "do": [
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
            }
           ]
          }
@@ -5424,7 +5436,13 @@
              "k": "series",
              "n": 2
             },
-            "plus": 5
+            "plus": 4,
+            "do": [
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
            }
           ]
          }
@@ -5432,7 +5450,7 @@
        ]
       },
       {
-       "label": "Отбросить пламенем",
+       "label": "Пепельный заряд",
        "levels": [
         {
          "heat": 1,
@@ -5444,10 +5462,10 @@
           "do": [
            {
             "op": "damage",
-            "n": 4
+            "n": 6
            },
            {
-            "op": "push",
+            "op": "burn_card",
             "n": 1
            }
           ],
@@ -5464,14 +5482,14 @@
           "do": [
            {
             "op": "damage",
-            "n": 7
+            "n": 9
            },
            {
             "op": "burn",
             "n": 2
            },
            {
-            "op": "push",
+            "op": "burn_card",
             "n": 1
            }
           ],
@@ -5488,7 +5506,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 10
+            "n": 12
            },
            {
             "op": "burn",
@@ -5499,7 +5517,7 @@
             "n": 0
            },
            {
-            "op": "push",
+            "op": "burn_card",
             "n": 1
            }
           ],
@@ -5509,16 +5527,74 @@
        ]
       },
       {
-       "label": "Отклик",
-       "chain": {
-        "when": {
-         "k": "resonance",
-         "tag": "Огонь",
-         "n": 2
+       "label": "Последний уголь",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "enemy",
+          "range": 5,
+          "los": true,
+          "ranged": true,
+          "do": [
+           {
+            "op": "damage",
+            "n": 7
+           },
+           {
+            "op": "burn",
+            "n": 1
+           }
+          ],
+          "vfx": "e_fireball"
+         }
         },
-        "once": "turn",
-        "repeat": 1
-       }
+        {
+         "heat": 2,
+         "main": {
+          "target": "enemy",
+          "range": 5,
+          "los": true,
+          "ranged": true,
+          "do": [
+           {
+            "op": "damage",
+            "n": 10
+           },
+           {
+            "op": "burn",
+            "n": 3
+           }
+          ],
+          "vfx": "e_flame_breath"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "enemy",
+          "range": 5,
+          "los": true,
+          "ranged": true,
+          "do": [
+           {
+            "op": "damage",
+            "n": 13
+           },
+           {
+            "op": "burn",
+            "n": 4
+           },
+           {
+            "op": "ignite",
+            "n": 0
+           }
+          ],
+          "vfx": "fireball"
+         }
+        }
+       ],
+       "exhaust": true
       }
      ]
     }
@@ -5619,7 +5695,7 @@
           "do": [
            {
             "op": "block",
-            "n": 5
+            "n": 6
            }
           ],
           "vfx": "ash_veil"
@@ -5645,11 +5721,11 @@
           "do": [
            {
             "op": "block",
-            "n": 11
+            "n": 10
            },
            {
             "op": "thorns",
-            "n": 5
+            "n": 4
            }
           ],
           "vfx": "faith_shield"
@@ -5658,7 +5734,7 @@
        ]
       },
       {
-       "label": "В окружении",
+       "label": "Щит в окружении",
        "levels": [
         {
          "heat": 1,
@@ -5745,7 +5821,7 @@
        ]
       },
       {
-       "label": "В серии",
+       "label": "Пламенный ответ",
        "levels": [
         {
          "heat": 1,
@@ -5755,100 +5831,10 @@
            {
             "op": "block",
             "n": 4
-           }
-          ],
-          "vfx": "ash_veil",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "do": [
-             {
-              "op": "draw",
-              "n": 1
-             }
-            ]
-           }
-          ]
-         }
-        },
-        {
-         "heat": 2,
-         "main": {
-          "target": "self",
-          "do": [
-           {
-            "op": "block",
-            "n": 7
-           }
-          ],
-          "vfx": "reactive_armor",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "do": [
-             {
-              "op": "draw",
-              "n": 1
-             }
-            ]
-           }
-          ]
-         }
-        },
-        {
-         "heat": 3,
-         "main": {
-          "target": "self",
-          "do": [
-           {
-            "op": "block",
-            "n": 8
            },
            {
             "op": "thorns",
-            "n": 4
-           }
-          ],
-          "vfx": "faith_shield",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "do": [
-             {
-              "op": "draw",
-              "n": 1
-             }
-            ]
-           }
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "label": "С добором",
-       "levels": [
-        {
-         "heat": 1,
-         "main": {
-          "target": "self",
-          "do": [
-           {
-            "op": "block",
-            "n": 4
-           },
-           {
-            "op": "draw",
-            "n": 1
+            "n": 2
            }
           ],
           "vfx": "ash_veil"
@@ -5864,8 +5850,8 @@
             "n": 7
            },
            {
-            "op": "draw",
-            "n": 1
+            "op": "thorns",
+            "n": 2
            }
           ],
           "vfx": "reactive_armor"
@@ -5882,11 +5868,7 @@
            },
            {
             "op": "thorns",
-            "n": 4
-           },
-           {
-            "op": "draw",
-            "n": 1
+            "n": 6
            }
           ],
           "vfx": "faith_shield"
@@ -5895,11 +5877,128 @@
        ]
       },
       {
-       "label": "Задел",
-       "keep": {
-        "k": "series",
-        "n": 3
-       }
+       "label": "Дымная стойка",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "block",
+            "n": 3
+           },
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "weak",
+              "n": 1
+             }
+            ]
+           }
+          ],
+          "vfx": "ash_veil"
+         }
+        },
+        {
+         "heat": 2,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "block",
+            "n": 6
+           },
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "weak",
+              "n": 1
+             }
+            ]
+           }
+          ],
+          "vfx": "reactive_armor"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "block",
+            "n": 7
+           },
+           {
+            "op": "thorns",
+            "n": 4
+           },
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "weak",
+              "n": 1
+             }
+            ]
+           }
+          ],
+          "vfx": "faith_shield"
+         }
+        }
+       ]
+      },
+      {
+       "label": "Пепельный бастион",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "block",
+            "n": 8
+           }
+          ],
+          "vfx": "ash_veil"
+         }
+        },
+        {
+         "heat": 2,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "block",
+            "n": 11
+           }
+          ],
+          "vfx": "reactive_armor"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "block",
+            "n": 12
+           },
+           {
+            "op": "thorns",
+            "n": 4
+           }
+          ],
+          "vfx": "faith_shield"
+         }
+        }
+       ],
+       "exhaust": true
       }
      ]
     }
@@ -5987,7 +6086,7 @@
      "uses": 4,
      "options": [
       {
-       "label": "Сильнее",
+       "label": "Лёгкий шаг",
        "levels": [
         {
          "heat": 1,
@@ -6001,55 +6100,212 @@
          "heat": 2,
          "main": {
           "target": "cell_step",
+          "step": 4,
+          "do": [
+           {
+            "op": "block",
+            "n": 3
+           }
+          ],
+          "vfx": "blink"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "cell_step",
+          "step": 5,
+          "do": [
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ],
+          "vfx": "flashover"
+         }
+        }
+       ]
+      },
+      {
+       "label": "Жаркий след",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "cell_step",
+          "step": 2,
+          "do": [
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "burn",
+              "n": 1
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "heat": 2,
+         "main": {
+          "target": "cell_step",
           "step": 3,
+          "do": [
+           {
+            "op": "block",
+            "n": 3
+           },
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "burn",
+              "n": 1
+             }
+            ]
+           }
+          ],
+          "vfx": "blink"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "cell_step",
+          "step": 4,
+          "do": [
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           },
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "burn",
+              "n": 1
+             }
+            ]
+           }
+          ],
+          "vfx": "flashover"
+         }
+        }
+       ]
+      },
+      {
+       "label": "Шаг в серию",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "cell_step",
+          "step": 2,
+          "do": [],
+          "if": [
+           {
+            "when": {
+             "k": "series",
+             "n": 2
+            },
+            "do": [
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "heat": 2,
+         "main": {
+          "target": "cell_step",
+          "step": 3,
+          "do": [
+           {
+            "op": "block",
+            "n": 3
+           }
+          ],
+          "vfx": "blink",
+          "if": [
+           {
+            "when": {
+             "k": "series",
+             "n": 2
+            },
+            "do": [
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "cell_step",
+          "step": 4,
+          "do": [
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ],
+          "vfx": "flashover",
+          "if": [
+           {
+            "when": {
+             "k": "series",
+             "n": 2
+            },
+            "do": [
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "label": "Дымный шаг",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "cell_step",
+          "step": 2,
           "do": [
            {
             "op": "block",
             "n": 4
            }
-          ],
-          "vfx": "blink"
-         }
-        },
-        {
-         "heat": 3,
-         "main": {
-          "target": "cell_step",
-          "step": 4,
-          "do": [
-           {
-            "op": "aoe_adjacent",
-            "do": [
-             {
-              "op": "burn",
-              "n": 3
-             }
-            ]
-           }
-          ],
-          "vfx": "flashover"
-         }
-        }
-       ]
-      },
-      {
-       "label": "Резонанс огня",
-       "levels": [
-        {
-         "heat": 1,
-         "main": {
-          "target": "cell_step",
-          "step": 2,
-          "do": [],
-          "if": [
-           {
-            "when": {
-             "k": "resonance",
-             "tag": "Огонь",
-             "n": 2
-            },
-            "repeat": 1
-           }
           ]
          }
         },
@@ -6061,170 +6317,7 @@
           "do": [
            {
             "op": "block",
-            "n": 3
-           }
-          ],
-          "vfx": "blink",
-          "if": [
-           {
-            "when": {
-             "k": "resonance",
-             "tag": "Огонь",
-             "n": 2
-            },
-            "repeat": 1
-           }
-          ]
-         }
-        },
-        {
-         "heat": 3,
-         "main": {
-          "target": "cell_step",
-          "step": 4,
-          "do": [
-           {
-            "op": "aoe_adjacent",
-            "do": [
-             {
-              "op": "burn",
-              "n": 2
-             }
-            ]
-           }
-          ],
-          "vfx": "flashover",
-          "if": [
-           {
-            "when": {
-             "k": "resonance",
-             "tag": "Огонь",
-             "n": 2
-            },
-            "repeat": 1
-           }
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "label": "В серии",
-       "levels": [
-        {
-         "heat": 1,
-         "main": {
-          "target": "cell_step",
-          "step": 2,
-          "do": [],
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "do": [
-             {
-              "op": "draw",
-              "n": 1
-             }
-            ]
-           }
-          ]
-         }
-        },
-        {
-         "heat": 2,
-         "main": {
-          "target": "cell_step",
-          "step": 3,
-          "do": [
-           {
-            "op": "block",
-            "n": 3
-           }
-          ],
-          "vfx": "blink",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "do": [
-             {
-              "op": "draw",
-              "n": 1
-             }
-            ]
-           }
-          ]
-         }
-        },
-        {
-         "heat": 3,
-         "main": {
-          "target": "cell_step",
-          "step": 4,
-          "do": [
-           {
-            "op": "aoe_adjacent",
-            "do": [
-             {
-              "op": "burn",
-              "n": 2
-             }
-            ]
-           }
-          ],
-          "vfx": "flashover",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "do": [
-             {
-              "op": "draw",
-              "n": 1
-             }
-            ]
-           }
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "label": "С шипами",
-       "levels": [
-        {
-         "heat": 1,
-         "main": {
-          "target": "cell_step",
-          "step": 2,
-          "do": [
-           {
-            "op": "thorns",
-            "n": 2
-           }
-          ]
-         }
-        },
-        {
-         "heat": 2,
-         "main": {
-          "target": "cell_step",
-          "step": 3,
-          "do": [
-           {
-            "op": "block",
-            "n": 3
-           },
-           {
-            "op": "thorns",
-            "n": 2
+            "n": 7
            }
           ],
           "vfx": "blink"
@@ -6246,8 +6339,8 @@
             ]
            },
            {
-            "op": "thorns",
-            "n": 2
+            "op": "block",
+            "n": 4
            }
           ],
           "vfx": "flashover"
@@ -6256,11 +6349,63 @@
        ]
       },
       {
-       "label": "Задел",
-       "keep": {
-        "k": "series",
-        "n": 3
-       }
+       "label": "Пепельный шаг",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "cell_step",
+          "step": 3,
+          "do": [
+           {
+            "op": "burn_card",
+            "n": 1
+           }
+          ]
+         }
+        },
+        {
+         "heat": 2,
+         "main": {
+          "target": "cell_step",
+          "step": 4,
+          "do": [
+           {
+            "op": "block",
+            "n": 3
+           },
+           {
+            "op": "burn_card",
+            "n": 1
+           }
+          ],
+          "vfx": "blink"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "cell_step",
+          "step": 5,
+          "do": [
+           {
+            "op": "aoe_adjacent",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           },
+           {
+            "op": "burn_card",
+            "n": 1
+           }
+          ],
+          "vfx": "flashover"
+         }
+        }
+       ]
       }
      ]
     }
@@ -6353,7 +6498,7 @@
      "uses": 3,
      "options": [
       {
-       "label": "Острее",
+       "label": "Раскалённое ядро",
        "levels": [
         {
          "heat": 1,
@@ -6364,7 +6509,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 4
+            "n": 5
            }
           ],
           "vfx": "fire_bomb"
@@ -6398,7 +6543,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 12
+            "n": 11
            },
            {
             "op": "burn",
@@ -6415,7 +6560,7 @@
        ]
       },
       {
-       "label": "По горящему",
+       "label": "Пепельный след",
        "levels": [
         {
          "heat": 1,
@@ -6435,7 +6580,7 @@
             "when": {
              "k": "burning"
             },
-            "plus": 4
+            "plus": 5
            }
           ]
          }
@@ -6462,7 +6607,7 @@
             "when": {
              "k": "burning"
             },
-            "plus": 4
+            "plus": 5
            }
           ]
          }
@@ -6493,7 +6638,7 @@
             "when": {
              "k": "burning"
             },
-            "plus": 4
+            "plus": 5
            }
           ]
          }
@@ -6501,30 +6646,21 @@
        ]
       },
       {
-       "label": "В серии",
+       "label": "Широкий разрыв",
        "levels": [
         {
          "heat": 1,
          "main": {
           "target": "area",
           "range": 5,
-          "radius": 1,
+          "radius": 2,
           "do": [
            {
             "op": "damage",
-            "n": 3
+            "n": 2
            }
           ],
-          "vfx": "fire_bomb",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "plus": 4
-           }
-          ]
+          "vfx": "fire_bomb"
          }
         },
         {
@@ -6532,27 +6668,18 @@
          "main": {
           "target": "area",
           "range": 5,
-          "radius": 1,
+          "radius": 2,
           "do": [
            {
             "op": "damage",
-            "n": 6
+            "n": 5
            },
            {
             "op": "burn",
             "n": 2
            }
           ],
-          "vfx": "fireball",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "plus": 4
-           }
-          ]
+          "vfx": "fireball"
          }
         },
         {
@@ -6560,11 +6687,11 @@
          "main": {
           "target": "area",
           "range": 5,
-          "radius": 1,
+          "radius": 2,
           "do": [
            {
             "op": "damage",
-            "n": 9
+            "n": 8
            },
            {
             "op": "burn",
@@ -6575,22 +6702,13 @@
             "n": 1
            }
           ],
-          "vfx": "e_meteor",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "plus": 4
-           }
-          ]
+          "vfx": "e_meteor"
          }
         }
        ]
       },
       {
-       "label": "Отбросить пламенем",
+       "label": "Пепельный заряд",
        "levels": [
         {
          "heat": 1,
@@ -6601,10 +6719,10 @@
           "do": [
            {
             "op": "damage",
-            "n": 3
+            "n": 5
            },
            {
-            "op": "push",
+            "op": "burn_card",
             "n": 1
            }
           ],
@@ -6620,14 +6738,14 @@
           "do": [
            {
             "op": "damage",
-            "n": 6
+            "n": 8
            },
            {
             "op": "burn",
             "n": 2
            },
            {
-            "op": "push",
+            "op": "burn_card",
             "n": 1
            }
           ],
@@ -6643,7 +6761,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 9
+            "n": 11
            },
            {
             "op": "burn",
@@ -6654,7 +6772,7 @@
             "n": 1
            },
            {
-            "op": "push",
+            "op": "burn_card",
             "n": 1
            }
           ],
@@ -6664,16 +6782,71 @@
        ]
       },
       {
-       "label": "Отклик",
-       "chain": {
-        "when": {
-         "k": "resonance",
-         "tag": "Огонь",
-         "n": 2
+       "label": "Последний уголёк",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "area",
+          "range": 5,
+          "radius": 1,
+          "do": [
+           {
+            "op": "damage",
+            "n": 6
+           },
+           {
+            "op": "burn",
+            "n": 1
+           }
+          ],
+          "vfx": "fire_bomb"
+         }
         },
-        "once": "turn",
-        "repeat": 1
-       }
+        {
+         "heat": 2,
+         "main": {
+          "target": "area",
+          "range": 5,
+          "radius": 1,
+          "do": [
+           {
+            "op": "damage",
+            "n": 9
+           },
+           {
+            "op": "burn",
+            "n": 3
+           }
+          ],
+          "vfx": "fireball"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "area",
+          "range": 5,
+          "radius": 1,
+          "do": [
+           {
+            "op": "damage",
+            "n": 12
+           },
+           {
+            "op": "burn",
+            "n": 4
+           },
+           {
+            "op": "ignite",
+            "n": 1
+           }
+          ],
+          "vfx": "e_meteor"
+         }
+        }
+       ],
+       "exhaust": true
       }
      ]
     }
@@ -6758,7 +6931,103 @@
      "uses": 3,
      "options": [
       {
-       "label": "Сильнее",
+       "label": "Вспышка",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "detonate",
+            "n": 2,
+            "r": 4
+           }
+          ],
+          "vfx": "fan_flames"
+         }
+        },
+        {
+         "heat": 2,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "detonate",
+            "n": 3,
+            "r": 4
+           }
+          ],
+          "vfx": "flashpoint"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "detonate",
+            "n": 4,
+            "r": 5,
+            "clear": true
+           }
+          ],
+          "vfx": "flashover"
+         }
+        }
+       ]
+      },
+      {
+       "label": "Широкий взрыв",
+       "levels": [
+        {
+         "heat": 1,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "detonate",
+            "n": 1,
+            "r": 5
+           }
+          ],
+          "vfx": "fan_flames"
+         }
+        },
+        {
+         "heat": 2,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "detonate",
+            "n": 2,
+            "r": 5
+           }
+          ],
+          "vfx": "flashpoint"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "self",
+          "do": [
+           {
+            "op": "detonate",
+            "n": 3,
+            "r": 6,
+            "clear": true
+           }
+          ],
+          "vfx": "flashover"
+         }
+        }
+       ]
+      },
+      {
+       "label": "Дым после вспышки",
        "levels": [
         {
          "heat": 1,
@@ -6772,7 +7041,7 @@
            },
            {
             "op": "block",
-            "n": 3
+            "n": 4
            }
           ],
           "vfx": "fan_flames"
@@ -6790,7 +7059,7 @@
            },
            {
             "op": "block",
-            "n": 3
+            "n": 6
            }
           ],
           "vfx": "flashpoint"
@@ -6809,7 +7078,7 @@
            },
            {
             "op": "block",
-            "n": 3
+            "n": 8
            }
           ],
           "vfx": "flashover"
@@ -6818,7 +7087,7 @@
        ]
       },
       {
-       "label": "Резонанс огня",
+       "label": "В серию",
        "levels": [
         {
          "heat": 1,
@@ -6835,11 +7104,15 @@
           "if": [
            {
             "when": {
-             "k": "resonance",
-             "tag": "Огонь",
+             "k": "series",
              "n": 2
             },
-            "repeat": 1
+            "do": [
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
            }
           ]
          }
@@ -6859,11 +7132,15 @@
           "if": [
            {
             "when": {
-             "k": "resonance",
-             "tag": "Огонь",
+             "k": "series",
              "n": 2
             },
-            "repeat": 1
+            "do": [
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
            }
           ]
          }
@@ -6884,11 +7161,15 @@
           "if": [
            {
             "when": {
-             "k": "resonance",
-             "tag": "Огонь",
+             "k": "series",
              "n": 2
             },
-            "repeat": 1
+            "do": [
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
            }
           ]
          }
@@ -6896,111 +7177,17 @@
        ]
       },
       {
-       "label": "В серии",
+       "label": "Последняя вспышка",
        "levels": [
         {
          "heat": 1,
-         "main": {
-          "target": "self",
-          "do": [
-           {
-            "op": "detonate",
-            "n": 1,
-            "r": 4
-           }
-          ],
-          "vfx": "fan_flames",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "do": [
-             {
-              "op": "draw",
-              "n": 1
-             }
-            ]
-           }
-          ]
-         }
-        },
-        {
-         "heat": 2,
-         "main": {
-          "target": "self",
-          "do": [
-           {
-            "op": "detonate",
-            "n": 2,
-            "r": 4
-           }
-          ],
-          "vfx": "flashpoint",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "do": [
-             {
-              "op": "draw",
-              "n": 1
-             }
-            ]
-           }
-          ]
-         }
-        },
-        {
-         "heat": 3,
          "main": {
           "target": "self",
           "do": [
            {
             "op": "detonate",
             "n": 3,
-            "r": 5,
-            "clear": true
-           }
-          ],
-          "vfx": "flashover",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "do": [
-             {
-              "op": "draw",
-              "n": 1
-             }
-            ]
-           }
-          ]
-         }
-        }
-       ]
-      },
-      {
-       "label": "С защитой",
-       "levels": [
-        {
-         "heat": 1,
-         "main": {
-          "target": "self",
-          "do": [
-           {
-            "op": "detonate",
-            "n": 1,
             "r": 4
-           },
-           {
-            "op": "block",
-            "n": 3
            }
           ],
           "vfx": "fan_flames"
@@ -7013,12 +7200,8 @@
           "do": [
            {
             "op": "detonate",
-            "n": 2,
+            "n": 4,
             "r": 4
-           },
-           {
-            "op": "block",
-            "n": 3
            }
           ],
           "vfx": "flashpoint"
@@ -7031,26 +7214,16 @@
           "do": [
            {
             "op": "detonate",
-            "n": 3,
+            "n": 5,
             "r": 5,
             "clear": true
-           },
-           {
-            "op": "block",
-            "n": 3
            }
           ],
           "vfx": "flashover"
          }
         }
-       ]
-      },
-      {
-       "label": "Задел",
-       "keep": {
-        "k": "series",
-        "n": 3
-       }
+       ],
+       "exhaust": true
       }
      ]
     }
@@ -7887,7 +8060,7 @@
      "uses": 3,
      "options": [
       {
-       "label": "Острее",
+       "label": "Тяжелее",
        "levels": [
         {
          "heat": 2,
@@ -7898,7 +8071,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 11
+            "n": 10
            }
           ],
           "vfx": "e_meteor"
@@ -7913,11 +8086,11 @@
           "do": [
            {
             "op": "damage",
-            "n": 16
+            "n": 14
            },
            {
             "op": "burn",
-            "n": 4
+            "n": 3
            }
           ],
           "vfx": "meteor"
@@ -7932,7 +8105,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 19
+            "n": 16
            },
            {
             "op": "ignite",
@@ -7966,7 +8139,7 @@
             "when": {
              "k": "burning"
             },
-            "plus": 4
+            "plus": 6
            }
           ]
          }
@@ -7993,7 +8166,7 @@
             "when": {
              "k": "burning"
             },
-            "plus": 4
+            "plus": 6
            }
           ]
          }
@@ -8021,7 +8194,7 @@
             "when": {
              "k": "burning"
             },
-            "plus": 4
+            "plus": 6
            }
           ]
          }
@@ -8029,62 +8202,10 @@
        ]
       },
       {
-       "label": "В серии",
+       "label": "Шире",
        "levels": [
         {
          "heat": 2,
-         "main": {
-          "target": "area",
-          "range": 6,
-          "radius": 1,
-          "do": [
-           {
-            "op": "damage",
-            "n": 8
-           }
-          ],
-          "vfx": "e_meteor",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "plus": 7
-           }
-          ]
-         }
-        },
-        {
-         "heat": 3,
-         "main": {
-          "target": "area",
-          "range": 6,
-          "radius": 1,
-          "do": [
-           {
-            "op": "damage",
-            "n": 12
-           },
-           {
-            "op": "burn",
-            "n": 3
-           }
-          ],
-          "vfx": "meteor",
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "plus": 7
-           }
-          ]
-         }
-        },
-        {
-         "heat": 4,
          "main": {
           "target": "area",
           "range": 6,
@@ -8092,7 +8213,41 @@
           "do": [
            {
             "op": "damage",
-            "n": 14
+            "n": 6
+           }
+          ],
+          "vfx": "e_meteor"
+         }
+        },
+        {
+         "heat": 3,
+         "main": {
+          "target": "area",
+          "range": 6,
+          "radius": 2,
+          "do": [
+           {
+            "op": "damage",
+            "n": 10
+           },
+           {
+            "op": "burn",
+            "n": 3
+           }
+          ],
+          "vfx": "meteor"
+         }
+        },
+        {
+         "heat": 4,
+         "main": {
+          "target": "area",
+          "range": 6,
+          "radius": 3,
+          "do": [
+           {
+            "op": "damage",
+            "n": 12
            },
            {
             "op": "ignite",
@@ -8100,22 +8255,13 @@
            }
           ],
           "vfx": "meteor",
-          "shake": 1,
-          "if": [
-           {
-            "when": {
-             "k": "series",
-             "n": 2
-            },
-            "plus": 7
-           }
-          ]
+          "shake": 1
          }
         }
        ]
       },
       {
-       "label": "Отбросить пламенем",
+       "label": "Пепельный обвал",
        "levels": [
         {
          "heat": 2,
@@ -8126,10 +8272,10 @@
           "do": [
            {
             "op": "damage",
-            "n": 8
+            "n": 11
            },
            {
-            "op": "push",
+            "op": "burn_card",
             "n": 1
            }
           ],
@@ -8145,14 +8291,14 @@
           "do": [
            {
             "op": "damage",
-            "n": 12
+            "n": 15
            },
            {
             "op": "burn",
             "n": 3
            },
            {
-            "op": "push",
+            "op": "burn_card",
             "n": 1
            }
           ],
@@ -8168,14 +8314,14 @@
           "do": [
            {
             "op": "damage",
-            "n": 14
+            "n": 17
            },
            {
             "op": "ignite",
             "n": 2
            },
            {
-            "op": "push",
+            "op": "burn_card",
             "n": 1
            }
           ],
@@ -8186,16 +8332,72 @@
        ]
       },
       {
-       "label": "Отклик",
-       "chain": {
-        "when": {
-         "k": "resonance",
-         "tag": "Огонь",
-         "n": 2
+       "label": "Последний метеор",
+       "levels": [
+        {
+         "heat": 2,
+         "main": {
+          "target": "area",
+          "range": 6,
+          "radius": 1,
+          "do": [
+           {
+            "op": "damage",
+            "n": 13
+           },
+           {
+            "op": "burn",
+            "n": 1
+           }
+          ],
+          "vfx": "e_meteor"
+         }
         },
-        "once": "turn",
-        "repeat": 1
-       }
+        {
+         "heat": 3,
+         "main": {
+          "target": "area",
+          "range": 6,
+          "radius": 1,
+          "do": [
+           {
+            "op": "damage",
+            "n": 17
+           },
+           {
+            "op": "burn",
+            "n": 4
+           }
+          ],
+          "vfx": "meteor"
+         }
+        },
+        {
+         "heat": 4,
+         "main": {
+          "target": "area",
+          "range": 6,
+          "radius": 2,
+          "do": [
+           {
+            "op": "damage",
+            "n": 19
+           },
+           {
+            "op": "ignite",
+            "n": 2
+           },
+           {
+            "op": "burn",
+            "n": 1
+           }
+          ],
+          "vfx": "meteor",
+          "shake": 1
+         }
+        }
+       ],
+       "exhaust": true
       }
      ]
     }
@@ -67311,7 +67513,6 @@
    "type": "skill",
    "main": {
     "target": "self",
-
     "no_ballista": true,
     "do": [
      {
@@ -67333,7 +67534,6 @@
        "name": "Лунный клинок: Клинок зари",
        "main": {
         "target": "self",
-
         "no_ballista": true,
         "do": [
          {
@@ -67348,7 +67548,6 @@
        "name": "Лунный клинок: Лунная сталь",
        "main": {
         "target": "self",
-
         "no_ballista": true,
         "do": [
          {
@@ -67367,7 +67566,6 @@
        "name": "Лунный клинок: Двойной клинок",
        "main": {
         "target": "self",
-
         "no_ballista": true,
         "do": [
          {
@@ -67386,7 +67584,6 @@
        "name": "Лунный клинок: Клинок фей",
        "main": {
         "target": "self",
-
         "no_ballista": true,
         "do": [
          {
@@ -67405,7 +67602,6 @@
        "name": "Лунный клинок: Клинок охоты",
        "main": {
         "target": "self",
-
         "no_ballista": true,
         "do": [
          {
