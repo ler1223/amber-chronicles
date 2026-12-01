@@ -6077,7 +6077,8 @@
      "main": {
       "target": "cell_step",
       "step": 2,
-      "do": []
+      "do": [],
+      "vfx": "blink"
      }
     },
     {
@@ -6136,7 +6137,8 @@
          "main": {
           "target": "cell_step",
           "step": 3,
-          "do": []
+          "do": [],
+          "vfx": "blink"
          }
         },
         {
@@ -6281,7 +6283,8 @@
              }
             ]
            }
-          ]
+          ],
+          "vfx": "blink"
          }
         },
         {
@@ -6365,7 +6368,8 @@
             "op": "block",
             "n": 4
            }
-          ]
+          ],
+          "vfx": "blink"
          }
         },
         {
@@ -6420,7 +6424,8 @@
          "main": {
           "target": "cell_step",
           "step": 3,
-          "do": []
+          "do": [],
+          "vfx": "blink"
          }
         },
         {
@@ -6465,7 +6470,8 @@
    "main": {
     "target": "cell_step",
     "step": 2,
-    "do": []
+    "do": [],
+    "vfx": "blink"
    },
    "category": "basic",
    "basic_role": "movement",
@@ -8111,7 +8117,7 @@
         "n": 3
        }
       ],
-      "vfx": "meteor"
+      "vfx": "e_meteor"
      }
     },
     {
@@ -8130,7 +8136,7 @@
         "n": 2
        }
       ],
-      "vfx": "meteor",
+      "vfx": "e_meteor",
       "shake": 1
      }
     }
@@ -8177,7 +8183,7 @@
             "n": 3
            }
           ],
-          "vfx": "meteor"
+          "vfx": "e_meteor"
          }
         },
         {
@@ -8201,7 +8207,7 @@
             "insight": 1
            }
           ],
-          "vfx": "meteor",
+          "vfx": "e_meteor",
           "shake": 1
          }
         }
@@ -8249,7 +8255,7 @@
             "n": 3
            }
           ],
-          "vfx": "meteor",
+          "vfx": "e_meteor",
           "if": [
            {
             "when": {
@@ -8281,7 +8287,7 @@
             "insight": 1
            }
           ],
-          "vfx": "meteor",
+          "vfx": "e_meteor",
           "shake": 1,
           "if": [
            {
@@ -8329,7 +8335,7 @@
             "n": 3
            }
           ],
-          "vfx": "meteor"
+          "vfx": "e_meteor"
          }
         },
         {
@@ -8348,7 +8354,7 @@
             "n": 2
            }
           ],
-          "vfx": "meteor",
+          "vfx": "e_meteor",
           "shake": 1
          }
         }
@@ -8388,7 +8394,7 @@
             "n": 3
            }
           ],
-          "vfx": "meteor"
+          "vfx": "e_meteor"
          }
         },
         {
@@ -8412,7 +8418,7 @@
             "insight": 1
            }
           ],
-          "vfx": "meteor",
+          "vfx": "e_meteor",
           "shake": 1
          }
         }
@@ -8456,7 +8462,7 @@
             "n": 5
            }
           ],
-          "vfx": "meteor"
+          "vfx": "e_meteor"
          }
         },
         {
@@ -8484,7 +8490,7 @@
             "insight": 1
            }
           ],
-          "vfx": "meteor",
+          "vfx": "e_meteor",
           "shake": 1
          }
         }
@@ -36538,7 +36544,8 @@
       "op": "draw",
       "n": 2
      }
-    ]
+    ],
+    "vfx": "fuse"
    },
    "alt": {
     "target": "none",
@@ -36557,7 +36564,8 @@
           "op": "draw",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       },
       {
@@ -36570,7 +36578,8 @@
           "op": "draw",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       },
       {
@@ -36586,7 +36595,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       },
       {
@@ -36603,7 +36613,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       },
       {
@@ -36620,7 +36631,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       }
      ]
@@ -37337,7 +37349,8 @@
       "op": "energy",
       "n": 1
      }
-    ]
+    ],
+    "vfx": "fuse"
    },
    "growth": [
     {
@@ -37356,7 +37369,8 @@
           "op": "energy",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       },
       {
@@ -37373,7 +37387,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       },
       {
@@ -37393,7 +37408,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       },
       {
@@ -37414,7 +37430,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       },
       {
@@ -37431,7 +37448,8 @@
           "op": "energy",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "fuse"
        }
       }
      ]
@@ -48496,7 +48514,8 @@
       ],
       "pool_name": "Огненные духи"
      }
-    ]
+    ],
+    "vfx": "e_raise"
    },
    "alt": {
     "target": "none",
@@ -48531,7 +48550,8 @@
             "op": "block",
             "n": 2
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         },
         {
@@ -48554,7 +48574,8 @@
             "op": "block",
             "n": 3
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         },
         {
@@ -48582,7 +48603,8 @@
             "n": 1,
             "insight": 1
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         }
        ]
@@ -48601,7 +48623,8 @@
             "card": "t_spirit_ember",
             "cname": "Дух угля"
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         },
         {
@@ -48621,7 +48644,8 @@
             "distinct": true,
             "first": "t_spirit_ember"
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         },
         {
@@ -48635,7 +48659,8 @@
             "card": "t_spirit_ember",
             "cname": "Дух угля"
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         }
        ]
@@ -48659,7 +48684,8 @@
             ],
             "pool_name": "Огненные духи"
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         },
         {
@@ -48679,7 +48705,8 @@
             "pool_name": "Огненные духи",
             "distinct": true
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         },
         {
@@ -48699,7 +48726,8 @@
             "pool_name": "Огненные духи",
             "same": true
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         }
        ]
@@ -48726,7 +48754,8 @@
             "op": "draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         },
         {
@@ -48749,7 +48778,8 @@
             "op": "draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         },
         {
@@ -48777,7 +48807,8 @@
             "n": 2,
             "insight": 1
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         }
        ]
@@ -48806,7 +48837,8 @@
         ],
         "pool_name": "Огненные духи"
        }
-      ]
+      ],
+      "vfx": "e_raise"
      }
     },
     {
@@ -48825,7 +48857,8 @@
         "pool_name": "Огненные духи",
         "distinct": true
        }
-      ]
+      ],
+      "vfx": "e_raise"
      }
     },
     {
@@ -48844,7 +48877,8 @@
         "pool_name": "Огненные духи",
         "same": true
        }
-      ]
+      ],
+      "vfx": "e_raise"
      }
     }
    ]
@@ -48886,7 +48920,8 @@
        }
       ]
      }
-    ]
+    ],
+    "vfx": "e_raise"
    },
    "alt": {
     "target": "none",
@@ -48930,7 +48965,8 @@
              }
             ]
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         }
        ]
@@ -48967,7 +49003,8 @@
              }
             ]
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         }
        ]
@@ -49000,7 +49037,8 @@
              }
             ]
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         }
        ]
@@ -49040,7 +49078,8 @@
              }
             ]
            }
-          ]
+          ],
+          "vfx": "e_raise"
          }
         }
        ]
@@ -49082,7 +49121,8 @@
          }
         ]
        }
-      ]
+      ],
+      "vfx": "e_raise"
      }
     }
    ]
@@ -49111,7 +49151,8 @@
       }
      }
     ],
-    "los": true
+    "los": true,
+    "vfx": "e_lash"
    },
    "alt": {
     "target": "none",
@@ -49142,7 +49183,8 @@
             }
            }
           ],
-          "los": true
+          "los": true,
+          "vfx": "e_lash"
          }
         }
        ]
@@ -49169,7 +49211,8 @@
             "n": 0
            }
           ],
-          "los": true
+          "los": true,
+          "vfx": "e_lash"
          }
         }
        ]
@@ -49192,7 +49235,8 @@
             }
            }
           ],
-          "los": true
+          "los": true,
+          "vfx": "e_lash"
          }
         }
        ]
@@ -49219,7 +49263,8 @@
             "n": 1
            }
           ],
-          "los": true
+          "los": true,
+          "vfx": "e_lash"
          }
         }
        ]
@@ -49248,7 +49293,8 @@
         }
        }
       ],
-      "los": true
+      "los": true,
+      "vfx": "e_lash"
      }
     }
    ]
@@ -49275,7 +49321,8 @@
       "op": "trigger_retain",
       "n": 1
      }
-    ]
+    ],
+    "vfx": "ash_veil"
    },
    "alt": {
     "target": "none",
@@ -49304,7 +49351,8 @@
             "op": "trigger_retain",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49321,7 +49369,8 @@
             "op": "trigger_retain",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49346,7 +49395,8 @@
             "n": 1,
             "insight": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         }
        ]
@@ -49371,7 +49421,8 @@
             "op": "draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49392,7 +49443,8 @@
             "op": "draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49421,7 +49473,8 @@
             "n": 1,
             "insight": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         }
        ]
@@ -49446,7 +49499,8 @@
             "op": "next_draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49467,7 +49521,8 @@
             "op": "next_draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49491,7 +49546,8 @@
             "op": "next_draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         }
        ]
@@ -49516,7 +49572,8 @@
             "op": "fort",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49537,7 +49594,8 @@
             "op": "fort",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49561,7 +49619,8 @@
             "op": "fort",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         }
        ]
@@ -49588,7 +49647,8 @@
         "op": "trigger_retain",
         "n": 1
        }
-      ]
+      ],
+      "vfx": "ash_veil"
      }
     },
     {
@@ -49605,7 +49665,8 @@
         "op": "trigger_retain",
         "n": 1
        }
-      ]
+      ],
+      "vfx": "ash_veil"
      }
     },
     {
@@ -49625,7 +49686,8 @@
         "op": "create_retain",
         "n": 1
        }
-      ]
+      ],
+      "vfx": "ash_veil"
      }
     }
    ]
@@ -49652,7 +49714,8 @@
       "op": "grant_retain",
       "n": 0
      }
-    ]
+    ],
+    "vfx": "ash_veil"
    },
    "alt": {
     "target": "none",
@@ -49681,7 +49744,8 @@
             "op": "grant_retain",
             "n": 0
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49698,7 +49762,8 @@
             "op": "grant_retain",
             "n": 0
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49719,7 +49784,8 @@
             "n": 1,
             "insight": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         }
        ]
@@ -49744,7 +49810,8 @@
             "op": "draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49765,7 +49832,8 @@
             "op": "draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49790,7 +49858,8 @@
             "n": 1,
             "insight": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         }
        ]
@@ -49815,7 +49884,8 @@
             "op": "next_draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49836,7 +49906,8 @@
             "op": "next_draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49856,7 +49927,8 @@
             "op": "next_draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         }
        ]
@@ -49881,7 +49953,8 @@
             "op": "fort",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49902,7 +49975,8 @@
             "op": "fort",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         },
         {
@@ -49922,7 +49996,8 @@
             "op": "fort",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "ash_veil"
          }
         }
        ]
@@ -49949,7 +50024,8 @@
         "op": "grant_retain",
         "n": 0
        }
-      ]
+      ],
+      "vfx": "ash_veil"
      }
     },
     {
@@ -49966,7 +50042,8 @@
         "op": "grant_retain",
         "n": 0
        }
-      ]
+      ],
+      "vfx": "ash_veil"
      }
     },
     {
@@ -49982,7 +50059,8 @@
         "op": "grant_retain",
         "n": 1
        }
-      ]
+      ],
+      "vfx": "ash_veil"
      }
     }
    ]
@@ -50009,7 +50087,8 @@
       "op": "retain_rewards",
       "n": 1
      }
-    ]
+    ],
+    "vfx": "powder_plate"
    },
    "alt": {
     "target": "none",
@@ -50038,7 +50117,8 @@
             "op": "retain_rewards",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         },
         {
@@ -50055,7 +50135,8 @@
             "n": 0,
             "block": 2
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         },
         {
@@ -50077,7 +50158,8 @@
             "n": 1,
             "insight": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         }
        ]
@@ -50102,7 +50184,8 @@
             "op": "draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         },
         {
@@ -50123,7 +50206,8 @@
             "op": "draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         },
         {
@@ -50149,7 +50233,8 @@
             "n": 1,
             "insight": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         }
        ]
@@ -50174,7 +50259,8 @@
             "op": "next_draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         },
         {
@@ -50195,7 +50281,8 @@
             "op": "next_draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         },
         {
@@ -50216,7 +50303,8 @@
             "op": "next_draw",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         }
        ]
@@ -50241,7 +50329,8 @@
             "op": "fort",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         },
         {
@@ -50262,7 +50351,8 @@
             "op": "fort",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         },
         {
@@ -50283,7 +50373,8 @@
             "op": "fort",
             "n": 1
            }
-          ]
+          ],
+          "vfx": "powder_plate"
          }
         }
        ]
@@ -50310,7 +50401,8 @@
         "op": "retain_rewards",
         "n": 1
        }
-      ]
+      ],
+      "vfx": "powder_plate"
      }
     },
     {
@@ -50327,7 +50419,8 @@
         "n": 0,
         "block": 2
        }
-      ]
+      ],
+      "vfx": "powder_plate"
      }
     },
     {
@@ -50344,7 +50437,8 @@
         "n": 1,
         "block": 2
        }
-      ]
+      ],
+      "vfx": "powder_plate"
      }
     }
    ]

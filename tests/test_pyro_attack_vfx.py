@@ -11,6 +11,7 @@ import deck.model as M  # noqa: E402
 
 DATA = M.load()
 VFX = json.load(open(os.path.join(ROOT, "data", "vfx.json"), encoding="utf-8"))["skills"]
+SKILLS = json.load(open(os.path.join(ROOT, "data", "skills.json"), encoding="utf-8"))
 
 OFFENSIVE = {"damage", "body_slam", "burn", "ignite", "detonate", "burn_all",
              "chain", "splash", "aoe_adjacent", "aoe_radius", "all_foes",
@@ -73,3 +74,22 @@ def test_pyro_vfx_has_recipe():
             vfx = main.get("vfx")
             if vfx:
                 assert vfx in VFX, (cid, vfx)
+
+
+def test_every_pyro_stage_has_animated_vfx():
+    for cid, card in pyro_cards().items():
+        for main in mains(card):
+            vfx = main.get("vfx")
+            assert vfx, (cid, main.get("target"))
+            assert vfx in VFX, (cid, vfx)
+            assert not SKILLS.get(vfx, {}).get("channel"), (cid, vfx)
+
+
+def test_meteor_stages_use_ready_meteor_not_ultimate_channel():
+    for main in mains(pyro_cards()["p_meteor"]):
+        assert main["vfx"] == "e_meteor"
+
+
+def test_furnace_draft_uses_pull_animation():
+    for main in mains(pyro_cards()["p_furnace_draft"]):
+        assert main["vfx"] == "e_lash"
