@@ -10,7 +10,7 @@ import pygame  # noqa: E402
 from deck import model as M  # noqa: E402
 from deck import save as SV  # noqa: E402
 from deck.game import DescentGame  # noqa: E402
-from deck.ui import BattleScreen, ChoiceScreen, EndScreen, NormalModeIntro, StarterDeckScreen  # noqa: E402
+from deck.ui import BattleScreen, ChoiceScreen, EndScreen, MapScreen, NormalModeIntro  # noqa: E402
 
 DATA = M.load()
 pygame.init()
@@ -103,4 +103,16 @@ def test_normal_intro_shows_once_then_starter():
     assert isinstance(game.scene, NormalModeIntro)
     game.scene.done()
     assert settings.SETTINGS["descent_normal_intro"] is True
-    assert isinstance(game.scene, StarterDeckScreen)
+    assert isinstance(game.scene, MapScreen) and game.run is not None
+
+
+def test_normal_mode_starts_with_ready_deck_for_all_heroes():
+    from ui import settings
+
+    settings.SETTINGS["descent_normal_intro"] = True
+    game = DescentGame(seed=7)
+    for hero in ("merc", "hunter", "pyro", "priest", "elf"):
+        game.open_starter(hero, difficulty="normal")
+        assert isinstance(game.scene, MapScreen), hero
+        assert game.run is not None and game.run.hero_id == hero
+        assert len(game.run.deck) >= 12, hero

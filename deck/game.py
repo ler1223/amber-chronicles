@@ -126,14 +126,17 @@ class DescentGame:
         self.start_battle(fight)
 
     def open_starter(self, hero, variant=None, difficulty="easy"):
-        """Выбор стартовой колоды: 6 базовых + 4 карты первого тира.
+        """Выбор стартовой колоды: 6 базовых + 4 карты первого тира (обычный режим).
 
-        Жрец и Эльф — исключения: у них своя готовая колода и своя механика,
-        поэтому экран сборки им не показывается.
+        В нормальном режиме стартовая колода выдаётся сразу, без экрана сборки.
+        Жрец и Эльф и в обычном режиме идут со своей готовой колодой.
         """
         if difficulty == "normal" and not settings.SETTINGS.get("descent_normal_intro"):
             from .ui import NormalModeIntro
             self.scene = NormalModeIntro(self, hero, variant, difficulty)
+            return
+        if difficulty == "normal":                         # нормальный режим: стартовая колода сразу, без сборки
+            self.start_run(hero, variant, difficulty="normal")
             return
         if (self.data["heroes"]["heroes"].get(hero) or {}).get("mechanic") in ("idols", "fae"):
             self.start_run(hero, variant, difficulty=difficulty)
