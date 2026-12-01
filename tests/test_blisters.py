@@ -145,3 +145,50 @@ def test_normal_shop_and_album_screens():
         opening.update(.3)
         opening.draw(surf)
     assert opening.stage == "done" and len(opening.collected) == 3
+
+
+def test_opening_without_optional_art_on_wide_canvas(monkeypatch, tmp_path):
+    import pygame
+    from deck import blister_art, gfx
+    from deck.game import DescentGame
+    from deck.ui import BlisterScreen
+
+    pygame.init()
+    pygame.display.set_mode((1, 1))
+    monkeypatch.setattr(blister_art, "DIR", tmp_path)
+    # Чистый каталог должен использоваться даже после прогрева обычных экранов.
+    for name in ("source", "scaled", "table", "card_back"):
+        monkeypatch.setattr(blister_art, name, getattr(blister_art, name).__wrapped__)
+    game = DescentGame(seed=8)
+    monkeypatch.setattr(game, "autosave", lambda: None)
+    game.start_run(hero="merc", difficulty="normal")
+    game.run.add_blister("epic")
+    packs = BlisterScreen(game)
+    canvas = gfx.Canvas(pygame.Surface((1920, 900)))
+
+    def click(rect):
+        return pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=rect.center)
+
+    with gfx.native(canvas):
+        packs.draw(canvas)
+        packs.handle(click(packs.rects[0][0]))
+        opening = game.scene
+        opening.draw(canvas)
+        opening.handle(click(opening.pack_rect))
+        opening.update(.56)
+        opening.draw(canvas)
+        opening.update(.3)
+        assert opening.stage == "show"
+        assert [c.rarity for c in opening.cards] == sorted(c.rarity for c in opening.cards)
+        for i in range(3):
+            opening.draw(canvas)
+            opening.handle(click(opening.card_rect))
+            assert opening.stage == "show" and opening.index == i
+            opening.update(.31)
+            opening.draw(canvas)
+            opening.handle(click(opening.card_rect))
+            opening.handle(click(opening.card_rect))
+            opening.update(.27)
+        opening.draw(canvas)
+        assert opening.stage == "done" and opening.collected == opening.cards
+        assert canvas.get_rect().contains(opening.done_rect)

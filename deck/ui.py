@@ -23,6 +23,7 @@ from ui.elf_stars import Constellation
 from ui.field_life import FieldLife
 from ui.vfx_textures import make_textures
 
+from . import blister_art as BA
 from . import cardface as CF
 from . import elf_ui as ELF
 from . import hero_menu_art as HM
@@ -3683,7 +3684,9 @@ class MapScreen:
         surf.blit(img, (x - img.get_width() // 2, y + 10 - img.get_height() + bob))
         self.draw_deck_strip(surf)
         if run.uses_blisters:
-            map_style.button(surf, sk, self.pack_rect, f"Блистеры ({len(run.blisters)}) · B", self.mouse)
+            map_style.button(surf, sk, self.pack_rect, f"Блистеры ({len(run.blisters)}) · B", self.mouse,
+                             primary=bool(run.blisters))
+            BA.blit(surf, "icon_blister", pygame.Rect(self.pack_rect.x + 9, self.pack_rect.y + 8, 28, 28))
         deck_label = (f"Альбом ({len(run.album)}) · D" if run.uses_blisters
                       else f"Колода ({len(run.deck)}) · D")
         map_style.button(surf, sk, self.deck_rect, deck_label, self.mouse, primary=True)
@@ -4021,30 +4024,70 @@ def _pack_art(tier, run, size):
     return body
 
 
-def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255):
-    """Нарисовать блистер в прямоугольник r."""
-    if hot:
-        glow = pygame.Surface((r.w + 16, r.h + 16), pygame.SRCALPHA)
-        pygame.draw.rect(glow, (*M.BLISTER_INFO[tier]["color"], 110), glow.get_rect(), border_radius=18)
-        surf.blit(glow, (r.x - 8, r.y - 8))
-    img = _pack_art(tier, run, (max(1, r.w), max(1, r.h)))
-    if alpha < 255:
-        img = img.copy()
-        img.set_alpha(alpha)
-    surf.blit(img, r.topleft)
-
-
-def _draw_card_back(surf, r, run, alpha=255):
-    back = CF.back(run.hero_id)
-    if back is None:
-        T.frame(surf, r, 235, accent=(140, 120, 85), fill=(34, 28, 22))
-        T.text(surf, "СПУСК", r.center, max(10, r.w // 8), (230, 205, 150), True, center=True)
+def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255, tear=0):
+    dest, body = BA.target(surf, r)
+    shadow = BA.shadow((body.w, max(16, body.h // 11)))
+    if alpha != 255:
+        shadow = shadow.copy()
+        shadow.set_alpha(alpha)
+    dest.blit(shadow, shadow.get_rect(center=(body.centerx, body.bottom - 2)))
+    if not BA.blit(surf, "pack_" + tier, r, alpha):
+        image = _pack_art(tier, run, body.size)
+        if alpha < 255:
+            image = image.copy()
+            image.set_alpha(alpha)
+        dest.blit(image, body)
         return
-    img = pygame.transform.smoothscale(back, (max(1, r.w), max(1, r.h)))
-    if alpha < 255:
-        img = img.copy()
-        img.set_alpha(alpha)
-    surf.blit(img, r.topleft)
+
+    strip = pygame.Rect(0, 0, round(r.w * .92), max(6, round(r.h * .042)))
+    strip.midtop = (r.centerx + round(r.w * .55 * tear), r.y + round(r.h * .08 - 72 * tear))
+    strip_alpha = round(alpha * (1 - tear))
+    if strip_alpha and not BA.blit(surf, "pack_tear_strip", strip, strip_alpha):
+        dest_strip, bounds = BA.target(surf, strip)
+        ribbon = pygame.Surface(bounds.size, pygame.SRCALPHA)
+        ribbon.fill((189, 166, 119, strip_alpha))
+        pygame.draw.line(ribbon, (240, 218, 172, strip_alpha), (0, 0), (bounds.w, 0))
+        dest_strip.blit(ribbon, bounds)
+    if hot:
+        phase = tear if tear else (pygame.time.get_ticks() % 1600) / 850
+        if phase < 1:
+            # Две узкие грани пересекают только середину фольги.
+            x = r.x + round(r.w * (.18 + .63 * phase))
+            glint = pygame.Rect(x, r.y + round(r.h * .17), max(5, r.w // 12), round(r.h * .57))
+            native, bounds = BA.target(surf, glint)
+            film = pygame.Surface(bounds.size, pygame.SRCALPHA)
+            pygame.draw.polygon(film, (255, 242, 205, 40), [(bounds.w - 1, 0), (bounds.w - 1, bounds.h // 4),
+                                (1, bounds.h - 1), (0, bounds.h * 3 // 4)])
+            native.blit(film, bounds)
+    if alpha == 255:
+        T.text(surf, f"{M.BLISTER_CARDS} КАРТЫ", (r.centerx, r.y + round(r.h * .85)),
+               max(10, r.w // 14), (255, 238, 199), True, center=True, shadow=True)
+
+
+def _blister_table(surf, w, h, dim):
+    if not BA.blit(surf, "bg_pack_table", pygame.Rect(0, 0, w, h)):
+        backdrop(surf, dim)
+
+
+def _pack_label(surf, panel, tier, hot, price=None, sold=False, affordable=True):
+    info = M.BLISTER_INFO[tier]
+    accent = _mix_color(info["color"], (255, 240, 211), .38)
+    T.frame(surf, panel, 242 if hot else 228, accent=accent, fill=(28, 24, 26), corners=False)
+    cx, y = panel.centerx, panel.y
+    T.text(surf, info["short"], (cx, y + 18), 21, accent, True, center=True)
+    for i, (rarity, chance) in enumerate(info["odds"]):
+        if chance:
+            col = _mix_color(M.CARD_RARITY_COLOR[rarity], (255, 250, 230), .23)
+            x = cx + (1 if i % 2 else -1) * (panel.w // 4 - 1)
+            T.text(surf, f"{M.CARD_RARITY_NAME[rarity]} {chance}%", (x, y + 43 + 17 * (i // 2)),
+                   14 if panel.w >= 232 else 12, col, center=True)
+    lines = T.wrap(M.blister_guarantee_text(tier), 13, panel.w - 14)
+    for i, line in enumerate(lines):
+        T.text(surf, line, (cx, y + 84 + 15 * i), 13, T.TEXT, center=True)
+    if price is not None:
+        color = T.TEXT_DIM if sold else T.AMBER if affordable else (220, 145, 130)
+        T.text(surf, "Продано" if sold else f"{price} золота", (cx, panel.bottom - 17), 16,
+               color, True, center=True)
 
 
 class ShopScreen:
@@ -4264,21 +4307,16 @@ class ShopScreen:
         if self.normal:
             for i, (tier, price) in enumerate(self.blisters):
                 place = i - (n - 1) / 2
-                top = min(462, T.SCREEN_H - ch - 56) - round(abs(place) * 33) + move_y
-                r = pygame.Rect(round(offers_center + place * distance - cw / 2), top, cw, ch)
+                pw = min(cw - 24, 178)
+                r = pygame.Rect(0, 0, pw, round(pw * 720 / 512))
+                r.midbottom = (round(offers_center + place * distance), 570 + move_y)
+                panel = pygame.Rect(r.centerx - cw // 2, r.bottom + 12, cw, 142)
+                offer = r.union(panel)
                 sold = tier in self.sold
-                hot = r.collidepoint(self.mouse) and not sold
-                for k, ln in enumerate(T.wrap(M.blister_odds_text(tier), 10, cw - 8)[:2]):
-                    T.text(surf, ln, (r.centerx, r.top - 26 + 13 * k), 10, (200, 215, 230), center=True)
+                hot = offer.collidepoint(self.mouse) and not sold
                 draw_blister_pack(surf, r, tier, run, hot=hot, alpha=100 if sold else 255)
-                price_box = pygame.Rect(r.centerx - 62, r.bottom + 5, 124, 25)
-                T.frame(surf, price_box, 230, accent=style.trim, fill=style.bottom, corners=False)
-                T.text(surf, "продано" if sold else f"{price} золота", price_box.center, 15,
-                       T.TEXT_DIM if sold else (style.accent if run.gold >= price else (200, 110, 100)),
-                       True, center=True)
-                T.text(surf, M.blister_guarantee_text(tier), (r.centerx, r.bottom + 46), 10,
-                       (160, 215, 165), center=True)
-                self.pack_rects.append((r, tier))
+                _pack_label(surf, panel, tier, hot, price, sold, affordable=run.gold >= price)
+                self.pack_rects.append((offer, tier))
         else:
             for i, (card, price) in enumerate(self.stock):
                 place = i - (n - 1) / 2
@@ -4328,21 +4366,12 @@ class ShopScreen:
             T.frame(surf, tip, 242, accent=style.trim, fill=style.bottom)
             for k, ln in enumerate(lines):
                 T.text(surf, ln, (tip.x + 14, tip.y + 10 + 18 * k), 14, T.TEXT)
-        hot_pack = next((tier for r, tier in self.pack_rects
-                         if r.collidepoint(self.mouse) and tier not in self.sold), None)
-        if hot_pack is not None:
-            lines = [M.blister_odds_text(hot_pack), M.blister_guarantee_text(hot_pack)]
-            tip = pygame.Rect(min(sw - 380, self.mouse[0] + 18), min(T.SCREEN_H - 90, self.mouse[1] + 18),
-                              360, 72)
-            T.frame(surf, tip, 242, accent=style.trim, fill=style.bottom)
-            T.text(surf, lines[0], (tip.x + 12, tip.y + 10), 12, T.TEXT, True)
-            T.text(surf, lines[1], (tip.x + 12, tip.y + 32), 12, (160, 215, 165))
-            T.text(surf, "3 карты, без повторов внутри пачки", (tip.x + 12, tip.y + 50), 11, T.TEXT_DIM)
         self.bag.bar(surf, run, (sw - 40, 84), self.mouse, right=True)
         button(surf, self.leave_rect, "Уйти (Esc)", self.mouse, primary=True, accent=style.accent)
         self.bag.draw(surf, run)
         if self.toast:
-            T.text(surf, self.toast[0], (cx, 337), 18, (255, 190, 135), True, center=True, shadow=True)
+            T.text(surf, self.toast[0], (cx, 214 if self.normal else 337), 18, (255, 190, 135),
+                   True, center=True, shadow=True)
         if getattr(self, "reading", None) is not None:
             self.reading.draw(surf, self.reading.mouse or self.mouse)
 
@@ -4365,43 +4394,41 @@ class BlisterScreen:
     def draw(self, surf):
         run = self.game.run
         self.W = wide_layout(surf)[0]
-        backdrop(surf, 215)
+        _blister_table(surf, self.W, T.SCREEN_H, 215)
         T.text(surf, "Блистеры", (self.W // 2, 32), 30, T.AMBER, True, center=True, shadow=True)
         T.text(surf, "Купите у торговца или получите с элиты и стража. Карты видны после вскрытия.",
-               (self.W // 2, 67), 15, T.TEXT_DIM, center=True)
+               (self.W // 2, 67), 15, T.TEXT, center=True, shadow=True)
         self.back_rect.center = (self.W // 2, T.SCREEN_H - 40)
+        self.rects = []
         if not run.blisters:
             T.text(surf, "Закрытых блистеров нет", (self.W // 2, 330), 24, T.TEXT, True, center=True)
             T.text(surf, "Загляните к торговцу или победите элиту / стража", (self.W // 2, 366), 16,
                    T.TEXT_DIM, center=True)
         else:
-            cw, ch = (196, 274) if self.W < 1500 else (224, 314)
-            gap = 24
-            per = max(1, (self.W - 80) // (cw + gap))
+            cw, ch = (196, 276) if self.W < 1500 else (224, 315)
+            step = cw + 78
+            per = min(len(run.blisters), max(1, (self.W - 80) // step))
             rows = -(-len(run.blisters) // per)
-            top = 112
-            view_h = T.SCREEN_H - 180 - top
-            self.max_scroll = max(0, rows * (ch + 96) - view_h)
-            self.scroll = max(0, min(self.scroll, getattr(self, "max_scroll", 0)))
-            x0 = (self.W - per * (cw + gap) + gap) // 2
-            clip = pygame.Rect(0, top - 8, self.W, view_h + 12)
-            surf.set_clip(clip)
-            self.rects = []
+            row_h = ch + 146
+            clip = pygame.Rect(0, 96, self.W, T.SCREEN_H - 180)
+            self.max_scroll = max(0, rows * row_h - clip.h)
+            self.scroll = max(0, min(self.scroll, self.max_scroll))
+            top = clip.top + max(8, (clip.h - rows * row_h) // 2)
+            previous_clip = surf.get_clip()
+            surf.set_clip(clip.clip(previous_clip))
             for i, tier in enumerate(run.blisters):
-                r = pygame.Rect(x0 + (i % per) * (cw + gap),
-                                top + (i // per) * (ch + 96) - self.scroll, cw, ch)
-                if r.bottom < clip.top or r.top > clip.bottom:
+                count = min(per, len(run.blisters) - (i // per) * per)
+                cx = self.W // 2 + round((i % per - (count - 1) / 2) * step)
+                r = pygame.Rect(cx - cw // 2, top + (i // per) * row_h - self.scroll, cw, ch)
+                panel = pygame.Rect(r.x - 20, r.bottom + 14, cw + 40, 108)
+                visible = r.union(panel).clip(clip)
+                if not visible:
                     continue
-                hot = r.collidepoint(self.mouse)
+                hot = visible.collidepoint(self.mouse)
                 draw_blister_pack(surf, r, tier, run, hot=hot)
-                info = M.BLISTER_INFO[tier]
-                T.text(surf, info["name"], (r.centerx, r.bottom + 8), 17, T.AMBER, True, center=True)
-                for k, ln in enumerate(T.wrap(M.blister_odds_text(tier), 11, cw - 8)[:2]):
-                    T.text(surf, ln, (r.centerx, r.bottom + 32 + 13 * k), 11, T.TEXT_DIM, center=True)
-                T.text(surf, M.blister_guarantee_text(tier), (r.centerx, r.bottom + 62), 11,
-                       (150, 210, 160), center=True)
-                self.rects.append((r, i))
-            surf.set_clip(None)
+                _pack_label(surf, panel, tier, hot)
+                self.rects.append((visible, i))
+            surf.set_clip(previous_clip)
         button(surf, self.back_rect, "Назад (Esc)", self.mouse)
         if self.toast:
             T.text(surf, self.toast, (self.W // 2, T.SCREEN_H - 92), 17, (255, 190, 135), True,
@@ -4441,7 +4468,7 @@ class BlisterOpeningScreen:
         self.tier = tier
         self.cards = sorted(cards, key=lambda c: (c.rarity, c.uid))
         self.return_scene = return_scene
-        self.stage = "closed"
+        self.stage = "closed" if self.cards else "done"
         self.t = 0.0
         self.index = 0
         self.collected = []
@@ -4468,8 +4495,11 @@ class BlisterOpeningScreen:
         self.game.scene = self.return_scene or self.game.scene
 
     def take_current(self):
-        if self.stage == "show":
+        if self.stage == "show" and self.t >= self._flip_time():
             self.stage, self.t = "leaving", 0.0
+
+    def _flip_time(self):
+        return .30 if self.cards[self.index].rarity == 4 else .22
 
     def handle(self, ev):
         if ev.type == pygame.MOUSEMOTION:
@@ -4507,39 +4537,42 @@ class BlisterOpeningScreen:
 
     def draw(self, surf):
         w, h = wide_layout(surf)
-        backdrop(surf, 205)
+        _blister_table(surf, w, h, 205)
         info = M.BLISTER_INFO[self.tier]
         T.text(surf, f"Вскрытие · {info['name']}", (w // 2, 30), 27, T.AMBER, True, center=True, shadow=True)
         T.text(surf, f"{M.blister_odds_text(self.tier)} · {M.blister_guarantee_text(self.tier)}",
-               (w // 2, 62), 13, T.TEXT_DIM, center=True)
+               (w // 2, 62), 14, T.TEXT, center=True, shadow=True)
         cx = w // 2
+        self.pack_rect = pygame.Rect(cx - 140, 198, 280, 394)
+        cw = 252 if w < 1500 else 280
+        self.card_rect = pygame.Rect(0, 0, cw, round(cw * CF.FH / CF.FW))
+        self.card_rect.center = (cx, 396)
         if self.stage == "closed":
-            self.pack_rect = pygame.Rect(cx - 140, 120, 280, 390)
             hot = self.pack_rect.collidepoint(self.mouse)
             draw_blister_pack(surf, self.pack_rect, self.tier, self.game.run, hot=hot)
-            T.text(surf, "Щёлкните по паку, чтобы оторвать полоску", (cx, 548), 18, T.AMBER, True, center=True)
-            T.text(surf, "Карты будут выходить по одной", (cx, 578), 14, T.TEXT_DIM, center=True)
-            return
-        if self.stage == "opening" and self.t < .55:
-            self.pack_rect = pygame.Rect(cx - 140, 120, 280, 390)
-            shake = math.sin(self.t * 34) * (8 * max(0.0, .55 - self.t))
-            draw_blister_pack(surf, self.pack_rect.move(round(shake), 0), self.tier, self.game.run, hot=True)
-            sx = self.pack_rect.x + round(self.pack_rect.w * min(1.0, self.t / .55))
-            pygame.draw.line(surf, (255, 245, 205), (sx, self.pack_rect.y + 12),
-                             (sx - 80, self.pack_rect.bottom - 12), 4)
+            T.text(surf, "Щёлкните по паку, чтобы оторвать полоску", (cx, h - 108), 18,
+                   T.AMBER, True, center=True, shadow=True)
             return
         if self.stage == "opening":
-            p = min(1.0, max(0.0, (self.t - .55) / .3))
-            self._card_frame(surf, self.cards[0], cx, w, p, back=True)
-            T.text(surf, "Первая карта…", (cx, h - 100), 14, T.TEXT_DIM, center=True)
+            tear = min(1.0, self.t / .36)
+            release = max(0.0, min(1.0, (self.t - .32) / .53))
+            ease = release * release * (3 - 2 * release)
+            shake = round(math.sin(self.t * 56) * 4 * (1 - tear))
+            pack = self.pack_rect.move(shake, round((self.card_rect.h + 30) * ease))
+            previous = surf.get_clip()
+            draw_blister_pack(surf, pack, self.tier, self.game.run, hot=True, tear=tear,
+                              alpha=round(255 * min(1.0, (1 - ease) * 2)))
+            # Только вышедшая из горловины часть рубашки видна поверх обёртки.
+            surf.set_clip(surf.get_clip().clip(pygame.Rect(0, 0, w, pack.top)))
+            self._back(surf, self.card_rect.move(0, round(36 * (1 - ease))), 1)
+            surf.set_clip(previous)
             return
         if self.stage in ("show", "leaving"):
             card = self.cards[self.index]
-            p = min(1.0, self.t / .24) if self.stage == "show" else 1.0
-            self._card_frame(surf, card, cx, w, p, leaving=self.stage == "leaving")
+            self._card_frame(surf, card)
             if self.stage == "show":
                 label = f"Карта {self.index + 1} из {len(self.cards)}"
-                T.text(surf, label, (cx, 160), 17, T.AMBER, True, center=True)
+                T.text(surf, label, (cx, 142), 17, T.AMBER, True, center=True)
                 T.text(surf, "Щёлкните по карте — она уйдёт в альбом", (cx, h - 100), 15,
                        (210, 225, 190), center=True)
                 if card is self.cards[-1] and card.rarity >= max(info["guarantees"]):
@@ -4549,35 +4582,52 @@ class BlisterOpeningScreen:
         elif self.stage != "closed":
             self._thumbnails(surf, h)
 
-    def _card_frame(self, surf, card, cx, w, p, back=False, leaving=False):
-        cw = 204 if w < 1500 else 224
-        ch = round(cw * CF.FH / CF.FW)
-        scale = .82 + .18 * min(1.0, p)
-        rect = pygame.Rect(0, 0, round(cw * scale), round(ch * scale))
-        rect.center = (cx, 388)
-        if back:
-            _draw_card_back(surf, rect, self.game.run, alpha=round(255 * p))
+    def _back(self, surf, rect, width):
+        dest, bounds = BA.target(surf, rect)
+        back = BA.card_back(self.game.run.hero_id, bounds.size)
+        size = (max(2, round(bounds.w * width)), bounds.h)
+        if back is None:
+            r = pygame.Rect(0, 0, *size)
+            r.center = bounds.center
+            T.frame(dest, r, 235, accent=(140, 120, 85), fill=(34, 28, 22), corners=False)
             return
-        self.card_rect = pygame.Rect(0, 0, cw, ch)
-        self.card_rect.center = (cx, 388)
-        alpha = 255
-        draw_rect = rect
-        if leaving:
+        image = back if size == bounds.size else pygame.transform.scale(back, size)
+        dest.blit(image, image.get_rect(center=bounds.center))
+
+    def _card_frame(self, surf, card):
+        rect = self.card_rect
+        if self.stage == "leaving":
             q = min(1.0, self.t / .26)
-            draw_rect = rect.move(0, -round(70 * q))
-            alpha = round(255 * (1 - q))
-        if card.rarity >= 3 or card is self.cards[-1]:
-            glow = pygame.Surface((draw_rect.w + 46, draw_rect.h + 46), pygame.SRCALPHA)
-            for k in range(4):
-                pygame.draw.ellipse(glow, (255, 220, 120, 24 - k * 5),
-                                    (k * 8, k * 8, glow.get_width() - k * 16,
-                                     glow.get_height() - k * 16), 6)
-            surf.blit(glow, (draw_rect.x - 23, draw_rect.y - 23))
-            self._sparkles(surf, draw_rect)
-        CF.blit_card(surf, draw_rect, card, hot=not leaving and draw_rect.collidepoint(self.mouse),
-                     alpha=alpha)
-        T.text(surf, card.rarity_name, (draw_rect.centerx, draw_rect.bottom + 12), 15,
-               M.CARD_RARITY_COLOR.get(card.rarity, T.TEXT_DIM), True, center=True)
+            CF.blit_card(surf, rect.move(-round(118 * q), round(62 * q)), card, alpha=round(255 * (1 - q)))
+            return
+        duration = self._flip_time()
+        p = min(1.0, self.t / duration)
+        if self.index:
+            rect = rect.move(0, round(30 * (1 - p)))
+        # Золотая карта задерживается ребром перед вспышкой.
+        hold = .08 if card.rarity == 4 else 0
+        turn = max(0, min(.5, self.t / .22)) + max(0, (self.t - .11 - hold) / .22)
+        width = abs(math.cos(math.pi * min(1, turn)))
+        if turn <= .5:
+            self._back(surf, rect, width)
+            return
+        if p < 1:
+            dest, bounds = BA.target(surf, rect)
+            face = CF.face(card, width=bounds.w)
+            image = pygame.transform.scale(face, (max(2, round(bounds.w * width)), bounds.h))
+            dest.blit(image, image.get_rect(center=bounds.center))
+            return
+        age = self.t - duration
+        if age < .28:
+            fx = pygame.Rect(0, 0, round(rect.h * 1.65), rect.h + 56)
+            fx.center = rect.center
+            strength = (65, 138, 220, 255)[card.rarity - 1]
+            BA.blit(surf, "fx_rarity_sheet", fx, round(strength * (1 - age / .28)), cell=card.rarity - 1)
+        CF.blit_card(surf, rect, card, hot=rect.collidepoint(self.mouse))
+        if age < .28:
+            self._sparkles(surf, rect, card.rarity, age / .28)
+        T.text(surf, card.rarity_name, (rect.centerx, rect.bottom + 19), 16,
+               M.CARD_RARITY_COLOR.get(card.rarity, T.TEXT_DIM), True, center=True, shadow=True)
 
     def _thumbnails(self, surf, h):
         if not self.collected:
@@ -4603,16 +4653,14 @@ class BlisterOpeningScreen:
         self.done_rect = pygame.Rect(cx - 115, h - 76, 230, 46)
         button(surf, self.done_rect, "Готово", self.mouse, primary=True)
 
-    def _sparkles(self, surf, r):
-        t = self.t
-        for i in range(12):
-            a = i * 2.399 + t * .9
-            x = r.centerx + math.cos(a) * (r.w * .58 + (i % 3) * 6)
-            y = r.centery + math.sin(a) * (r.h * .55 + (i % 4) * 5)
-            if r.inflate(90, 90).collidepoint((x, y)):
-                size = 2 + (i % 3)
-                col = (255, 236, 168) if i % 2 else (210, 240, 255)
-                pygame.draw.circle(surf, col, (round(x), round(y)), size)
+    def _sparkles(self, surf, r, rarity, p):
+        for i in range((2, 6, 12, 18)[rarity - 1]):
+            side = 1 if i % 2 else -1
+            x = r.centerx + side * (r.w / 2 + 6 + (12 + i % 5 * 4) * p)
+            y = r.y + r.h * ((i * .382 + .16) % 1) - 16 * p
+            length = max(1, round((2 + rarity) * (1 - p)))
+            color = (245, 190, 100) if rarity == 4 and i % 3 else M.CARD_RARITY_COLOR[rarity]
+            pygame.draw.line(surf, color, (round(x), round(y)), (round(x + side * length), round(y - length)), 2)
 
 
 class AlbumScreen:
