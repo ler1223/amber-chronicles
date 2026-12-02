@@ -37,7 +37,7 @@ def test_normal_starts_with_twelve_cards_for_every_hero():
         assert len(run.album) == len(run.deck), hero
 
 
-def test_normal_mode_doubles_gold_rewards():
+def test_normal_mode_quadruples_gold_rewards():
     normal = M.Run(data=DATA, seed=1, hero="elf", difficulty="normal")
     easy = M.Run(data=DATA, seed=1, hero="elf", difficulty="easy")
     class LowRoll:
@@ -47,8 +47,8 @@ def test_normal_mode_doubles_gold_rewards():
     normal.rng = LowRoll()
     easy.rng = LowRoll()
     for kind in ("battle", "elite", "boss"):
-        assert normal.gold_range(kind) == tuple(v * 2 for v in easy.gold_range(kind))
-        assert normal.gold_for(kind) == easy.gold_for(kind) * 2
+        assert normal.gold_range(kind) == tuple(v * M.Run.NORMAL_GOLD_MULT for v in easy.gold_range(kind))
+        assert normal.gold_for(kind) == easy.gold_for(kind) * M.Run.NORMAL_GOLD_MULT
 
 
 def test_next_floor_does_not_report_card_levels():

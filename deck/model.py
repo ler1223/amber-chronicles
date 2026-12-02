@@ -2328,10 +2328,13 @@ class Run:
             return hp + fl["hp_per_depth"] * extra, dmg + fl["dmg_per_depth"] * extra
         return 1 + fl["hp_per_depth"] * d, 1 + fl["dmg_per_depth"] * d
 
+    NORMAL_GOLD_MULT = 4
+
     def gold_range(self, kind):
-        """Диапазон золота за узел; в нормальном режиме награда вдвое больше."""
+        """Диапазон золота за узел; в нормальном режиме награда вчетверо больше."""
         lo, hi = self.floor_cfg["gold"].get(kind, [10, 15])
-        return (lo * 2, hi * 2) if self.uses_blisters else (lo, hi)
+        mult = self.NORMAL_GOLD_MULT if self.uses_blisters else 1
+        return lo * mult, hi * mult
 
     def gold_for(self, kind):
         lo, hi = self.gold_range(kind)
