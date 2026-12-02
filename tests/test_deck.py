@@ -719,7 +719,7 @@ def test_cards_and_mechanics_emit_effects():
     foe = b.foes()[0]
     put(b, foe, (h.cell[0] + 2, h.cell[1]))
     seen = []
-    for lv in (0, 1, 2):                                                       # уровни — разные эффекты
+    for lv in (0, 1, 2):                                                       # уровни — один образ стрелы
         h.ds["heat"] = 6
         foe.hp = foe.max_hp
         c = card(b, "p_bolt")
@@ -728,7 +728,7 @@ def test_cards_and_mechanics_emit_effects():
         b.c.events.clear()
         finish(b.play(c, "main", foe))
         seen += fx_of(b)[0]
-    assert len(set(seen)) == 3
+    assert set(seen) == {"_fire_arrow"} and len(seen) == 3
     h.ds["heat"] = 11
     b.c.events.clear()
     finish(b.end_turn())
