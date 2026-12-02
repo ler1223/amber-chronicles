@@ -10833,7 +10833,8 @@
    ],
    "main": {
     "target": "none",
-    "do": []
+    "do": [],
+    "vfx": "shield_bash"
    },
    "echo": {
     "on": "hit",
@@ -10964,7 +10965,8 @@
    ],
    "main": {
     "target": "none",
-    "do": []
+    "do": [],
+    "vfx": "power_strike"
    },
    "echo": {
     "on": "near",
@@ -11109,7 +11111,8 @@
    ],
    "main": {
     "target": "none",
-    "do": []
+    "do": [],
+    "vfx": "war_song"
    },
    "echo": {
     "on": "kill",
@@ -34857,7 +34860,8 @@
       "op": "block",
       "n": 4
      }
-    ]
+    ],
+    "vfx": "shield_bash"
    },
    "growth": [
     {
@@ -34877,7 +34881,8 @@
           "op": "block",
           "n": 5
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -34899,7 +34904,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -34916,7 +34922,8 @@
           "op": "block",
           "n": 7
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -34938,7 +34945,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -34960,7 +34968,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       }
      ]
@@ -35007,7 +35016,8 @@
       "op": "block",
       "n": 6
      }
-    ]
+    ],
+    "vfx": "shield_bash"
    },
    "growth": [
     {
@@ -35027,7 +35037,8 @@
           "op": "block",
           "n": 8
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -35049,7 +35060,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -35066,7 +35078,8 @@
           "op": "block",
           "n": 9
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -35088,7 +35101,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -35110,7 +35124,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       }
      ]
@@ -35156,7 +35171,8 @@
        "n": 4
       }
      ]
-    }
+    },
+    "vfx": "taunt"
    },
    "alt": {
     "target": "none",
@@ -35183,7 +35199,8 @@
            "n": 5
           }
          ]
-        }
+        },
+        "vfx": "taunt"
        }
       },
       {
@@ -35209,7 +35226,8 @@
            "n": 4
           }
          ]
-        }
+        },
+        "vfx": "taunt"
        }
       },
       {
@@ -35234,7 +35252,8 @@
            "n": 4
           }
          ]
-        }
+        },
+        "vfx": "taunt"
        }
       },
       {
@@ -35260,7 +35279,8 @@
            "n": 4
           }
          ]
-        }
+        },
+        "vfx": "taunt"
        }
       },
       {
@@ -35286,7 +35306,8 @@
            "n": 4
           }
          ]
-        }
+        },
+        "vfx": "taunt"
        }
       }
      ]
@@ -35328,7 +35349,8 @@
       "op": "block",
       "n": 3
      }
-    ]
+    ],
+    "vfx": "shield_bash"
    },
    "alt": {
     "target": "none",
@@ -35351,7 +35373,8 @@
           "op": "block",
           "n": 4
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -35372,7 +35395,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -35388,7 +35412,8 @@
           "op": "block",
           "n": 6
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -35409,7 +35434,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -35430,7 +35456,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       }
      ]
@@ -35477,7 +35504,8 @@
        }
       ]
      }
-    ]
+    ],
+    "vfx": "whirlwind"
    },
    "alt": {
     "target": "none",
@@ -35505,7 +35533,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "whirlwind"
        }
       },
       {
@@ -35531,7 +35560,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "whirlwind"
        }
       },
       {
@@ -35541,7 +35571,7 @@
         "do": [
          {
           "op": "block",
-          "n": 11
+          "n": 10
          },
          {
           "op": "aoe_adjacent",
@@ -35551,8 +35581,13 @@
             "n": 1
            }
           ]
+         },
+         {
+          "op": "fort",
+          "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -35578,7 +35613,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "whirlwind"
        }
       },
       {
@@ -35604,7 +35640,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "whirlwind"
        }
       }
      ]
@@ -35651,7 +35688,8 @@
       "op": "draw",
       "n": 1
      }
-    ]
+    ],
+    "vfx": "war_song"
    },
    "growth": [
     {
@@ -35670,7 +35708,8 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       },
       {
@@ -35687,7 +35726,8 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       },
       {
@@ -35703,7 +35743,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       },
       {
@@ -35724,7 +35765,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       },
       {
@@ -35745,7 +35787,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       }
      ]
@@ -35789,7 +35832,8 @@
       "op": "vulnerable",
       "n": 2
      }
-    ]
+    ],
+    "vfx": "e_avalanche"
    },
    "alt": {
     "target": "none",
@@ -35814,7 +35858,8 @@
           "op": "vulnerable",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "e_avalanche"
        }
       },
       {
@@ -35837,7 +35882,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_avalanche"
        }
       },
       {
@@ -35855,7 +35901,8 @@
           "op": "vulnerable",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "e_avalanche"
        }
       },
       {
@@ -35878,7 +35925,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_avalanche"
        }
       },
       {
@@ -35901,7 +35949,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_avalanche"
        }
       }
      ]
@@ -35944,7 +35993,8 @@
       "op": "counter",
       "n": 2
      }
-    ]
+    ],
+    "vfx": "e_frost_ward"
    },
    "alt": {
     "target": "none",
@@ -35967,7 +36017,8 @@
           "op": "counter",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "e_frost_ward"
        }
       },
       {
@@ -35988,7 +36039,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_frost_ward"
        }
       },
       {
@@ -35998,13 +36050,14 @@
         "do": [
          {
           "op": "block",
-          "n": 11
+          "n": 10
          },
          {
           "op": "counter",
-          "n": 2
+          "n": 3
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -36025,7 +36078,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_frost_ward"
        }
       },
       {
@@ -36046,7 +36100,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "e_frost_ward"
        }
       }
      ]
@@ -43864,7 +43919,8 @@
        }
       ]
      }
-    ]
+    ],
+    "vfx": "shield_wall"
    },
    "growth": [
     {
@@ -43893,7 +43949,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -43924,7 +43981,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -43950,7 +44008,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -43981,7 +44040,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -44012,7 +44072,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       }
      ]
@@ -44062,7 +44123,8 @@
        }
       ]
      }
-    ]
+    ],
+    "vfx": "ram_collapse"
    },
    "growth": [
     {
@@ -44091,7 +44153,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44122,7 +44185,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44152,7 +44216,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44183,7 +44248,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44214,7 +44280,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       }
      ]
@@ -44266,7 +44333,8 @@
        }
       ]
      }
-    ]
+    ],
+    "vfx": "shield_wall"
    },
    "retain": true,
    "growth": [
@@ -44299,7 +44367,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -44333,7 +44402,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -44362,7 +44432,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -44396,7 +44467,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -44430,7 +44502,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       }
      ]
@@ -44474,7 +44547,8 @@
       "op": "push",
       "n": 2
      }
-    ]
+    ],
+    "vfx": "ram_collapse"
    },
    "growth": [
     {
@@ -44497,7 +44571,8 @@
           "op": "push",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44522,7 +44597,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44546,7 +44622,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44567,7 +44644,8 @@
           "op": "push",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44592,7 +44670,8 @@
           "op": "momentum",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       }
      ]
@@ -44637,7 +44716,8 @@
       "op": "vulnerable",
       "n": 1
      }
-    ]
+    ],
+    "vfx": "ram_collapse"
    },
    "alt": {
     "target": "none",
@@ -44669,7 +44749,8 @@
           "op": "vulnerable",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44699,7 +44780,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44728,7 +44810,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44754,7 +44837,8 @@
           "op": "vulnerable",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       },
       {
@@ -44784,7 +44868,8 @@
           "op": "momentum",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "ram_collapse"
        }
       }
      ]
@@ -44822,7 +44907,8 @@
       "op": "bleed",
       "n": 2
      }
-    ]
+    ],
+    "vfx": "blood_strike"
    },
    "alt": {
     "target": "none",
@@ -44846,7 +44932,8 @@
           "op": "bleed",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       },
       {
@@ -44868,7 +44955,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       },
       {
@@ -44889,7 +44977,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       },
       {
@@ -44911,7 +45000,8 @@
           "op": "push",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       },
       {
@@ -44933,7 +45023,8 @@
           "op": "momentum",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       }
      ]
@@ -44987,7 +45078,8 @@
        }
       ]
      }
-    ]
+    ],
+    "vfx": "shield_wall"
    },
    "retain": true,
    "growth": [
@@ -45020,7 +45112,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -45054,7 +45147,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -45083,7 +45177,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -45117,7 +45212,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -45151,7 +45247,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       }
      ]
@@ -45207,7 +45304,8 @@
        }
       ]
      }
-    ]
+    ],
+    "vfx": "shield_wall"
    },
    "growth": [
     {
@@ -45242,7 +45340,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -45279,7 +45378,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -45311,7 +45411,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -45348,7 +45449,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -45385,7 +45487,8 @@
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       }
      ]
@@ -45422,7 +45525,8 @@
       "n": 4,
       "tag": "Толчок"
      }
-    ]
+    ],
+    "vfx": "war_song"
    },
    "alt": {
     "target": "none",
@@ -45446,7 +45550,8 @@
           "n": 5,
           "tag": "Толчок"
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       },
       {
@@ -45464,7 +45569,8 @@
           "n": 4,
           "tag": "Толчок"
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       },
       {
@@ -45485,7 +45591,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       },
       {
@@ -45507,7 +45614,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       },
       {
@@ -45529,7 +45637,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "war_song"
        }
       }
      ]
@@ -45574,7 +45683,8 @@
       "op": "draw",
       "n": 1
      }
-    ]
+    ],
+    "vfx": "blood_strike"
    },
    "growth": [
     {
@@ -45598,7 +45708,8 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       },
       {
@@ -45620,7 +45731,8 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       },
       {
@@ -45645,7 +45757,8 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       },
       {
@@ -45671,7 +45784,8 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       },
       {
@@ -45697,7 +45811,8 @@
           "op": "energy",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "blood_strike"
        }
       }
      ]
@@ -47402,7 +47517,8 @@
       "op": "stance",
       "id": "ready"
      }
-    ]
+    ],
+    "vfx": "shield_wall"
    },
    "alt": {
     "target": "none",
@@ -47430,7 +47546,8 @@
           "op": "stance",
           "id": "ready"
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47450,7 +47567,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47470,7 +47588,8 @@
           "op": "counter",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47490,7 +47609,8 @@
           "op": "fort",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47520,7 +47640,8 @@
       "op": "stance",
       "id": "knight"
      }
-    ]
+    ],
+    "vfx": "shield_wall"
    },
    "alt": {
     "target": "none",
@@ -47546,7 +47667,8 @@
           "op": "block",
           "n": 2
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47562,7 +47684,8 @@
           "op": "momentum",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47578,7 +47701,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47594,7 +47718,8 @@
           "op": "counter",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47628,7 +47753,8 @@
       "op": "block",
       "n": 3
      }
-    ]
+    ],
+    "vfx": "shield_wall"
    },
    "alt": {
     "target": "none",
@@ -47656,7 +47782,8 @@
           "op": "block",
           "n": 4
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47676,7 +47803,8 @@
           "op": "fort",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47696,7 +47824,8 @@
           "op": "counter",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -47716,7 +47845,8 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "vfx": "shield_wall"
        }
       },
       {
@@ -70455,6 +70585,38 @@
      "mod": "hunter_chain"
     },
     "vfx": "barrage"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "growth": [],
+   "no_insight": true
+  },
+  "m_up_press": {
+   "name": "Натиск",
+   "type": "power",
+   "cost": 2,
+   "rarity": 2,
+   "category": "hero",
+   "art": "gift_giant_slayer",
+   "ill": [
+    "croc_legend",
+    0.5,
+    0.63,
+    0.55
+   ],
+   "tags": [
+    "Удар",
+    "Толчок"
+   ],
+   "main": {
+    "target": "self",
+    "do": [],
+    "power": {
+     "mod": "merc_press"
+    },
+    "vfx": "e_war_cry"
    },
    "alt": {
     "target": "none",

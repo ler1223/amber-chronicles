@@ -121,6 +121,9 @@ def test_step_reach_and_push_collision():
     for u in b.foes():
         put(b, u, (0, 5 - b.foes().index(u)))
     put(b, foe, (wall_x, 2))
+    press = card(b, "m_up_press")
+    b.energy = 9
+    finish(b.play(press, "main", h))
     ram = card(b, "shield_ram")
     b.energy = 3
     hp = foe.hp
@@ -981,6 +984,8 @@ def test_merc_catalog_reactions_return_empower_temper_and_conditions():
     assert M.Card("war_cry", run.defs).d["alt"]["target"] == "none"            # без простого
     for cid in dict.fromkeys(run.hero["starter"] + run.hero["rewards"]):        # подсветка условий — у любой карты
         for k in [None] + list(range(5)):
+            if k is not None and not (run.defs[cid].get("growth") or []):
+                continue
             b.lit(M.Card(cid, run.defs, picks=[] if k is None else [k]))
     b.hand = [counter]
     put(b, foe, (h.cell[0] + 1, h.cell[1]))

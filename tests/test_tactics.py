@@ -103,9 +103,9 @@ def test_non_attack_chain_waits_for_player_target():
 def test_merc_press_and_pyro_ash_decks():
     data = M.load()
     merc = M.Run(data=data, seed=23, hero="merc")
-    assert merc.variant == "press"
-    assert {"m_bulldoze", "m_ring"} <= {c.cid for c in merc.deck}
-    assert "Натиск" == merc.hero["passives"]["press"]["name"]
+    assert merc.variant is None
+    assert "passives" not in merc.hero
+    assert "m_up_press" in merc.hero["rewards"]
 
     pyro = M.Run(data=data, seed=24, hero="pyro")
     assert pyro.variant == "ash"
@@ -121,6 +121,10 @@ def test_merc_push_builds_momentum():
     put(h, (2, 2))
     put(foe, (3, 2))
     foe.hp = foe.max_hp = 99
+    up = M.Card("m_up_press", run.defs)
+    b.hand = [up]
+    b.energy = 9
+    finish(b.play(up, "main", h))
     card = M.Card("m_bulldoze", run.defs)
     b.hand = [card]
     b.energy = 9

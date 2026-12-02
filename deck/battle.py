@@ -1143,7 +1143,7 @@ class Battle:
                 return
             if not self.free(nxt, exclude=tgt):
                 left = n - k + 1
-                dmg = COLLIDE * left * self.collide_k + (2 if self.variant == "press" and src is self.hero
+                dmg = COLLIDE * left * self.collide_k + (2 if self.has_mod("merc_press") and src is self.hero
                                                           and tgt is not self.hero else 0)
                 other = next((v for v in self.c.units if v.alive and v.cell == nxt and v is not tgt), None)
                 self.c.emit("collision", unit=tgt, amount=dmg)
@@ -2931,7 +2931,7 @@ class Battle:
                     yield from self.board_relics.after_push(ctx.get("card"), tgt, start)
                 if op.get("burn_on_move") and tgt.alive and tgt.cell != start:
                     self.add_burn(tgt, op["burn_on_move"])
-                if k == "push" and src is h and self.variant == "press":
+                if k == "push" and src is h and self.has_mod("merc_press"):
                     src.ds["momentum"] = min(self.hero_def.get("momentum_max", 5), src.ds["momentum"] + 1)
             elif k == "retreat" and tgt is not None:                       # отскок от цели
                 if src is h and self.stance == "knight" and not self.enemy_phase:
