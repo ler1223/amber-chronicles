@@ -42,7 +42,7 @@ def test_cards_have_main_and_free_alt_and_insights():
         c = M.Card(cid, run.defs)
         assert c.text("main") or d.get("react"), cid                         # реакция — только откликом
         assert c.text("alt") or c.d["alt"]["target"] == "none", cid           # простое — не у всех
-        if d.get("token") or d.get("battle_only") or d.get("status") or d.get("meaning"):
+        if d.get("token") or d.get("battle_only") or d.get("status") or d.get("meaning") or d.get("no_insight"):
             continue
         assert len(d["growth"]) == 1 and len(d["growth"][0]["options"]) == 5, cid   # прозрение: 5 вариантов
         for v in d["growth"][0]["options"]:
@@ -533,28 +533,40 @@ def test_merc_momentum_steps_add_damage_and_reset():
     assert h.ds["momentum"] == 0 or not h.alive                                # в конце хода гаснет
 
 
-def test_hunter_passives_range_mark_quiver():
-    b, _ = hero_battle("hunter", "range")
-    assert len(b.hand) == 5
+def play_upgrade(b, cid):
+    c = card(b, cid)
+    b.energy = 9
+    finish(b.play(c, "main", b.hero))
+    return c
+
+
+def test_hunter_upgrade_cards_replace_passives():
+    b, _ = hero_battle("hunter")
+    assert b.variant is None
     h = b.hero
     foe = b.foes()[0]
     put(b, foe, (h.cell[0] + 6, h.cell[1]))
     for u in b.foes()[1:]:
         put(b, u, (0, 0))
+    play_upgrade(b, "h_up_range")
     shot = card(b, "h_shot")
     hp = foe.hp
     if b.los(h.cell, foe.cell):
         finish(b.play(shot, "main", foe))
         assert hp - foe.hp == 5 + 3                                            # 6 клеток: +3 за дистанцию
-    b2, _ = hero_battle("hunter", "mark")
+
+    b2, _ = hero_battle("hunter")
+    play_upgrade(b2, "h_up_mark")
     prey = b2.prey
     assert prey is not None and prey in b2.foes()
     e = b2.energy
     b2.hurt(prey, 999, b2.hero)
     assert b2.prey is not prey and b2.energy == e + 1                          # метка перешла, +энергия
-    b3, _ = hero_battle("hunter", "quiver")
-    assert len(b3.hand) == 6
-    assert any(c.cid == "arrow" for c in b3.hand)                              # стрела в руке с первого хода
+
+    b3, _ = hero_battle("hunter")
+    play_upgrade(b3, "h_up_quiver")
+    finish(b3.end_turn())
+    assert any(c.cid == "arrow" for c in b3.hand)                              # стрела в руке
     arrow = next(c for c in b3.hand if c.cid == "arrow")
     assert arrow.cost == 0 and arrow.d.get("token")
     finish(b3.end_turn())
@@ -1666,19 +1678,21 @@ def test_priest_every_god_every_meaning():
 
 
 def test_hero_select_variant_click():
-    """Выбор героя: клик по пассивке Охотницы и по пантеону Жреца выбирает вариант (а не только героя)."""
+    """Выбор героя: у Охотницы пассивок больше нет, у Жреца пантеон по-прежнему кликается."""
     import pygame
     from deck.game import DescentGame
     from deck.ui import HeroSelect
     from tests.test_expedition_ui import SCREEN
     g = DescentGame(seed=1)
+    assert "passives" not in g.data["heroes"]["heroes"]["hunter"]
     sc = HeroSelect(g)
     sc.draw(SCREEN)
-    for hid, pid in (("hunter", "quiver"), ("priest", "forge")):
-        r = next(r for r, w in sc.hits if w == ("variant", hid, pid))
-        sc.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=r.center))
-        assert sc.pick == hid and sc.variant[hid] == pid
-        sc.draw(SCREEN)
+    assert not any(w[0] == "variant" and w[1] == "hunter" for _, w in sc.hits)
+    hid, pid = "priest", "forge"
+    r = next(r for r, w in sc.hits if w == ("variant", hid, pid))
+    sc.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=r.center))
+    assert sc.pick == hid and sc.variant[hid] == pid
+    sc.draw(SCREEN)
 
 
 def test_hero_select_opens_sound_panel():

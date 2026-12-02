@@ -120,8 +120,6 @@ class Battle:
             self.hero.ds["heat"] = self.hero_def.get("heat_start", 2)
         if self.mech == "fae":
             self.hero.ds["fae"] = 0
-        if self.mech == "hunter" and self.variant == "mark":
-            self.mark_prey()
         self.draw_pile = [card for card in run.deck if card.cid not in M.BALLISTA_COMMANDS]
         for card in self.draw_pile:
             card.graft_slots = ()
@@ -1255,7 +1253,7 @@ class Battle:
         yield from self.power_fire("turn")
         if self.garden is not None:
             yield from self.garden.turn_start()
-        if self.mech == "hunter" and self.variant == "quiver":           # Колчан: стрела в руку
+        if self.mech == "hunter" and self.has_mod("hunter_quiver"):      # Колчан: стрела в руку
             self.add_tokens("arrow", 1)
         yield from self.react_card_events()
         self.lead_discounts = {c.uid for c in self.hand if "lead" in M.card_rules(c.d) and self.rng.random() < 0.5}
@@ -1931,7 +1929,7 @@ class Battle:
                 try:
                     yield from self.play(c, "main", target, free=True)
                     yield from self.items.fire("chain", card=c)
-                    if self.mech == "hunter" and self.variant == "chain" and self.chain_drawn < 2:
+                    if self.mech == "hunter" and self.has_mod("hunter_chain") and self.chain_drawn < 2:
                         self.chain_drawn += 1
                         self.draw(1)
                         self.say("Цепная реакция: карта", (180, 255, 190))
@@ -2485,6 +2483,10 @@ class Battle:
             self.items.turn_types.append("power")
             self.say(f"Сила: {card.name} — до конца боя", (210, 170, 255))
             self.fx("power", unit=h, uid=card.uid, name=card.name)
+            if (u.get("power") or {}).get("mod") == "hunter_mark":
+                self.mark_prey()
+                if self.prey is not None:
+                    self.say(f"Добыча — {self.prey.name}", (255, 220, 120))
         elif card.d.get("token") or exhausted or exhaust_limit == 1:
             yield from self.exhaust_card(card)
         elif t != "copy_hand" and (command_installation is None or command_installation.alive):
@@ -2700,7 +2702,7 @@ class Battle:
         if op.get("far") and d >= op["far"]["d"]:
             n += op["far"]["bonus"]
         if ctx.get("ranged"):
-            if self.mech == "hunter" and self.variant == "range":
+            if self.mech == "hunter" and self.has_mod("hunter_range"):
                 n += min(4, max(0, d - 3))
             n += ds["ranged_bonus"]
             if ds["focus"]:

@@ -28,7 +28,7 @@ def hero_cards(hero):
             continue
         if d.get("category") in ("basic", "token"):
             continue
-        if d.get("token") or d.get("status") or d.get("battle_only"):
+        if d.get("token") or d.get("status") or d.get("battle_only") or d.get("no_insight"):
             continue
         yield cid, d
 

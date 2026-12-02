@@ -2819,14 +2819,21 @@ class BattleScreen:
             sk.pips(surf, r.x + 14, r.y + 30, mx, ds["momentum"], w=(r.w - 28 - 4 * (mx - 1)) / mx, h=10, gap=4)
             return r.y
         if b.mech == "hunter":
-            p = b.hero_def["passives"].get(b.variant, {})
-            lines = [(p.get("name", ""), sk.p["title"])]
-            if b.variant == "mark" and b.prey is not None:
+            lines = []
+            for mod, label in (("hunter_range", "Дальний выстрел"),
+                               ("hunter_mark", "Метка добычи"),
+                               ("hunter_quiver", "Колчан"),
+                               ("hunter_chain", "Цепная реакция")):
+                if b.has_mod(mod):
+                    lines.append((label, sk.p["title"]))
+            if b.prey is not None:
                 lines.append((f"Добыча: {b.prey.name}", (255, 220, 120)))
             if ds["ranged_bonus"]:
                 lines.append((f"Азарт: дальние +{ds['ranged_bonus']}", sk.p["text"]))
             if ds["focus"]:
                 lines.append(("Следующий выстрел ×2", (255, 220, 120)))
+            if not lines:
+                lines = [("Охотница", sk.p["title"])]
         elif b.mech == "heat":
             hd = b.hero_def
             lines = [("Жар: " + ("ПЕРЕГРЕВ в конце хода!" if ds["heat"] > hd.get("overheat", 8)
@@ -5395,7 +5402,7 @@ class NormalModeIntro:
 
 
 class HeroSelect:
-    """Выбор героя перед спуском: у каждого своя механика; у Охотницы — ещё и пассивка на выбор."""
+    """Выбор героя перед спуском: у каждого своя механика; у Охотницы стиль задают карты-улучшения."""
 
     def __init__(self, game):
         self.game = game

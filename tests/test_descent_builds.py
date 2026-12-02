@@ -14,26 +14,23 @@ def put(u, cell):
     u.cell = u.prev_cell = tuple(cell)
 
 
-def test_hunter_variants_have_distinct_decks_and_core_rewards():
+def test_hunter_has_one_starter_and_upgrade_cards():
     data = M.load()
-    decks = {}
-    for variant in ("range", "mark", "quiver"):
-        run = M.Run(data=data, seed=1, hero="hunter", variant=variant)
-        decks[variant] = [c.cid for c in run.deck]
-        assert len(run.deck) == 11
-        core = set(run.hero["rewards_by_variant"][variant])
-        offers = [c.cid for c in run.reward_offer()]
-        assert len(offers) == 3
-        neutral = set(data["cards"].get("neutral", []))
-        assert all(cid in run.hero["rewards"] or cid in neutral for cid in offers)
-        assert sum(cid in core for cid in offers) == 2          # 2 карты школы + 1 свободная
-    assert decks["range"] != decks["mark"] != decks["quiver"]
-    assert "h_mark_burst" in decks["mark"] and "h_rapid" in decks["quiver"]
+    run = M.Run(data=data, seed=1, hero="hunter")
+    assert len(run.deck) == 12
+    assert "h_marking" in {c.cid for c in run.deck}             # база: метка добычи
+    assert "passives" not in run.hero and "rewards_by_variant" not in run.hero
+    for cid in ("h_up_range", "h_up_mark", "h_up_quiver", "h_up_chain"):
+        assert cid in run.hero["rewards"]
+    offers = [c.cid for c in run.reward_offer()]
+    assert len(offers) == 3
+    neutral = set(data["cards"].get("neutral", []))
+    assert all(cid in run.hero["rewards"] or cid in neutral for cid in offers)
 
 
 def test_mark_burst_scales_with_marks_and_has_tags():
     data = M.load()
-    run = M.Run(data=data, seed=2, hero="hunter", variant="mark")
+    run = M.Run(data=data, seed=2, hero="hunter")
     b = Battle(ED, run, run.fights[0], seed=2)
     h, foe = b.hero, b.foes()[0]
     b.prey = None
@@ -72,7 +69,7 @@ def test_all_new_hunter_cards_can_be_played():
            "h_dmg_ritual", "h_dmg_execute")
     new += tuple(cid for cid in data["cards"]["cards"] if cid.startswith("h_rng_"))
     for cid in new:
-        run = M.Run(data=data, seed=4, hero="hunter", variant="mark")
+        run = M.Run(data=data, seed=4, hero="hunter")
         b = Battle(ED, run, run.fights[0], seed=4)
         h, foe = b.hero, b.foes()[0]
         put(h, (2, 2))
@@ -90,7 +87,7 @@ def test_all_new_hunter_cards_can_be_played():
 
 def test_chain_auto_plays_resonance_card():
     data = M.load()
-    run = M.Run(data=data, seed=6, hero="hunter", variant="quiver")
+    run = M.Run(data=data, seed=6, hero="hunter")
     b = Battle(ED, run, run.fights[0], seed=6)
     h, foe = b.hero, b.foes()[0]
     b.prey = None
@@ -108,27 +105,29 @@ def test_chain_auto_plays_resonance_card():
     assert hp - foe.hp == 5 and card not in b.hand
 
 
-def test_quiver_rewards_guarantee_arrow_cards():
+def test_hunter_upgrade_cards_are_unique_powers():
     data = M.load()
-    run = M.Run(data=data, seed=7, hero="hunter", variant="quiver")
-    creators = {"h_fill", "h_master_quiver", "h_arrow_well"}
-    for _ in range(12):
-        offers = {c.cid for c in run.reward_offer()}
-        assert offers & creators, offers
+    defs = data["cards"]["cards"]
+    for cid, mod in (("h_up_range", "hunter_range"), ("h_up_mark", "hunter_mark"),
+                     ("h_up_quiver", "hunter_quiver"), ("h_up_chain", "hunter_chain")):
+        assert defs[cid]["type"] == "power"
+        assert defs[cid]["main"]["power"]["mod"] == mod
+        assert defs[cid]["no_insight"]
 
 
-def test_chain_variant_cascades_from_two_shots():
+def test_chain_upgrade_cascades_from_two_shots():
     data = M.load()
-    run = M.Run(data=data, seed=11, hero="hunter", variant="chain")
-    assert len(run.deck) == 11
-    assert {"h_chain_1", "h_chain_2", "h_chain_3", "h_chain_draw", "h_chain_guard"} <= {c.cid for c in run.deck}
-    assert "h_chain_mark" in data["heroes"]["heroes"]["hunter"]["rewards_by_variant"]["chain"]
+    run = M.Run(data=data, seed=11, hero="hunter")
     b = Battle(ED, run, run.fights[0], seed=11)
     h, foe = b.hero, b.foes()[0]
     b.prey = None
     put(h, (2, 2))
     put(foe, (4, 2))
     foe.hp = foe.max_hp = 999
+    up = M.Card("h_up_chain", run.defs)
+    b.hand.append(up)
+    b.energy = 9
+    finish(b.play(up, "main", b.hero))
     for cid in ("h_shot", "h_shot", "h_chain_1", "h_chain_2", "h_chain_3", "h_chain_finish",
                 "h_chain_guard", "h_chain_mark"):
         b.hand.append(M.Card(cid, run.defs))
@@ -162,7 +161,7 @@ def test_resonance_text_is_short_and_does_not_repeat_tag_description():
 
 def test_chain_quiver_item_buffs_chain_damage():
     data = M.load()
-    run = M.Run(data=data, seed=12, hero="hunter", variant="chain")
+    run = M.Run(data=data, seed=12, hero="hunter")
     run.relics = [dict(data["relics"]["relics"]["chain_quiver"], id="chain_quiver")]
     b = Battle(ED, run, run.fights[0], seed=12)
     h, foe = b.hero, b.foes()[0]
@@ -181,7 +180,7 @@ def test_chain_quiver_item_buffs_chain_damage():
 def test_tag_items_passively_buff_cards():
     data = M.load()
     rel = data["relics"]["relics"]
-    run = M.Run(data=data, seed=9, hero="hunter", variant="mark")
+    run = M.Run(data=data, seed=9, hero="hunter")
     run.relics = [dict(rel["shot_eye"], id="shot_eye")]
     b = Battle(ED, run, run.fights[0], seed=9)
     h, foe = b.hero, b.foes()[0]
@@ -199,7 +198,7 @@ def test_tag_items_passively_buff_cards():
 
 def test_arrow_well_creates_free_shots():
     data = M.load()
-    run = M.Run(data=data, seed=8, hero="hunter", variant="quiver")
+    run = M.Run(data=data, seed=8, hero="hunter")
     b = Battle(ED, run, run.fights[0], seed=8)
     card = M.Card("h_arrow_well", run.defs)
     b.hand.append(card)
