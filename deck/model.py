@@ -151,6 +151,8 @@ def _op_text(op):
         "bleed": lambda: f"кровотечение {n}",
         "fracture": lambda: f"Надлом {n}",
         "clear_fracture": lambda: "потратить Надлом",
+        "clear_evasion": lambda: "потратить Уворот",
+        "evasion": lambda: f"Уворот {n}",
         "spend_momentum": lambda: f"потратить до {n} Разгона: +{op.get('strength', 1)} Мощи за каждый",
         "tlen_exhaust": lambda: op.get("text") or "изгнать весь «Тлен»",
         "tlen_discard": lambda: f"сбросить {n} «Тлен»",
@@ -240,8 +242,8 @@ def _low(s):
 def _op_phrase(op, dmg=None):
     t = op["op"]
     n = op.get("n")
-    if op.get("text") and t == "damage":
-        return op["text"]
+    if op.get("text") and t != "tlen_exhaust":
+        return op["text"] if op["text"].endswith(".") else op["text"] + "."
     if t == "fracture":
         return f"Наложить *Надлом* {_n(n)}."
     if t == "clear_fracture":
@@ -408,7 +410,9 @@ def _op_phrase(op, dmg=None):
     if t == "splash":
         return f"*Осколки*: врагам рядом с целью по {_n(n)} урона."
     if t == "evasion":
-        return f"Следующий выстрел по вам слабее на {_n(n)}."
+        return f"Следующая атака по вам слабее на {_n(n)}."
+    if t == "clear_evasion":
+        return "Потратить *Уворот*."
     if t == "blueprint":
         return "Части — в колоду и сброс."
     if t == "execute_below":
@@ -691,7 +695,8 @@ COND_NAMES = {"series": "Серия", "after": "Вслед за", "resonance": "
               "fae_before": "Феи до карты", "second_fae": "Второе применение",
               "hand_max": "Мало карт в руке", "garden": "Сад на поле",
               "position": "Позиция", "fae_max": "Нет фей", "tlen": "Тлен в руке",
-              "rhythm": "После [Ритм]", "rhythm_attack": "После [Ритм]-атаки"}
+              "rhythm": "После [Ритм]", "rhythm_attack": "После [Ритм]-атаки",
+              "evasion": "Есть Уворот", "no_adjacent": "Без врагов вплотную"}
 # условия, которым нужна цель (проверяются по цели удара)
 TARGET_CONDS = {"adjacent", "far", "wall", "burning", "wet", "poisoned", "marked", "wounded", "stunned", "weakened",
                 "guarded", "vulnerable", "bleeding", "rooted", "full_hp", "fracture"}
@@ -1240,6 +1245,7 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("созда", "Создать", "Временные карты в руку: играются как обычные, после розыгрыша — Изгнание; в колоду не "
                          "попадают."),
     ("молни", "Молния", "Перескакивает с цели на ближайших врагов (до 3 клеток между ними)."),
+    ("уворот", "Уворот", "Одноразово: следующая атака по вам слабее на N; если урон падает до 0 — промах. Не щит."),
     ("надлом", "Надлом", "Стаки на враге. Столкновение со стеной, краем или юнитом наносит +N урона и тратит 1 стак."),
     ("по надломленному", "По надломленному", "Условие: на цели есть Надлом."),
     ("тлен", "Тлен", "Неактивируемая карта с Сохранением: занимает руку, пока её не сбросят или не изгонят пейоффом."),

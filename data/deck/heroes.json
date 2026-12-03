@@ -261,7 +261,12 @@
     "h_sniper_fate",
     "h_sniper_double",
     "h_sniper_allin",
-    "h_ballista"
+    "h_ballista",
+    "h_ev_slip",
+    "h_ev_riposte",
+    "h_ev_bloodtrail",
+    "h_ev_trophy",
+    "h_ev_patience"
    ],
    "hand": 5,
    "basic": {

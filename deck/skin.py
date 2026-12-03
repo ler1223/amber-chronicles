@@ -52,7 +52,7 @@ ICON_FALLBACK = {
     "s_stun": "Толчок", "s_strength": "Удар", "s_thorns": "Шипы", "s_momentum": "Шаг", "s_rage": "Кровь",
     "s_heat": "Огонь", "s_frost": "Защита", "s_mark": "Метка", "s_veil": "Ловушка", "s_focus": "Метка",
     "s_shield": "Защита", "s_bleed": "Кровь", "s_counter": "Шипы", "s_power": "Клич",
-    "s_fracture": "Толчок",
+    "s_fracture": "Толчок", "s_evasion": "Шаг",
 }
 _cache = {}
 _imgs = {}

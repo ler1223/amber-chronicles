@@ -261,6 +261,8 @@ class Battle:
             st["bleed"] = float(ds["bleed"])
         if ds.get("fracture"):
             st["fracture"] = float(ds["fracture"])
+        if ds.get("evasion"):
+            st["evasion"] = float(ds["evasion"])
         if ds.get("veil"):                                  # туман — как «в тени» экспедиции: значок и полупрозрачность
             u.buffs["stealth"] = [1.0, 1.0]
         else:
@@ -880,10 +882,10 @@ class Battle:
         if kind == "shot" and u is self.hero and self.garden is not None and self.garden.in_wind(u.cell):
             v = max(1, v // 2)
             self.say("Ветреная зона: выстрел ослаблен", (170, 215, 255))
-        if kind == "shot" and u is self.hero and u.ds.get("evasion", 0) > 0:
+        if kind in ("melee", "shot", "spell", "collision", "trap") and u is self.hero and u.ds.get("evasion", 0) > 0:
             v = max(0, v - u.ds["evasion"])
             u.ds["evasion"] = 0
-            self.say("Мираж: выстрел ушёл в сторону", (190, 225, 255))
+            self.say("Уворот: атака ушла в сторону", (190, 225, 255))
         ed = u.edef or {}
         if ed.get("armor") and kind in ("melee", "shot", "spell", "collision", "trap"):   # броня: −N от удара
             v = max(0, v - ed["armor"])
@@ -1841,6 +1843,10 @@ class Battle:
             return n >= c.get("n", 1)
         if k == "rhythm_attack":
             return self.rhythm_card is not None and self.rhythm_card.d.get("type") == "attack"
+        if k == "evasion":
+            return h.ds.get("evasion", 0) > 0
+        if k == "no_adjacent":
+            return all(cheb(f.cell, h.cell) > 1 for f in self.foes())
         if k == "shielded":
             return h.shield >= c["n"]
         if k == "hurt":
@@ -3123,6 +3129,12 @@ class Battle:
                     self.hurt(f, self.attack_value(h, n), h, "spell")
             elif k == "evasion":
                 src.ds["evasion"] = max(src.ds.get("evasion", 0), n)
+                self.fx("status", unit=src, el="evasion")
+                self.say(f"Уворот {src.ds['evasion']}", (190, 225, 255))
+                self._icons(src)
+            elif k == "clear_evasion":
+                src.ds["evasion"] = 0
+                self._icons(src)
             elif k == "blueprint" and self.garden is not None and ctx.get("card") is not None:
                 self.garden.make_parts(ctx["card"])
             elif k == "execute_below" and tgt is not None and tgt.alive:

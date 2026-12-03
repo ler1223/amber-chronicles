@@ -142,7 +142,7 @@ def test_chain_upgrade_cascades_from_two_shots():
     assert b.played >= 8
     assert b.chain_drawn == 2                              # пассивка Цепной реакции
     assert len(b.hand) >= 6                                # большая рука после каскада
-    assert h.shield > 0                                   # защитная цепочка сыграла сама
+    assert h.ds["evasion"] > 0                            # защитная цепочка сыграла сама
     assert any(c.cid == "h_chain_mark" for c in b.used + b.hand)  # мост тоже сработал
     hand_uids = {c.uid for c in b.hand}
     used_uids = {c.uid for c in b.used}

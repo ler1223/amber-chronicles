@@ -9951,13 +9951,17 @@
    ],
    "main": {
     "target": "cell_step",
-    "step": 2,
     "do": [
      {
-      "op": "block",
+      "op": "evasion",
       "n": 3
+     },
+     {
+      "op": "draw",
+      "n": 1
      }
     ],
+    "step": 2,
     "vfx": "leap_back"
    },
    "alt": {
@@ -9969,40 +9973,70 @@
      "uses": 3,
      "options": [
       {
-       "label": "Быстрый шаг",
+       "label": "Заметать следы",
        "main": {
         "target": "cell_step",
-        "step": 2,
         "do": [
          {
-          "op": "block",
+          "op": "evasion",
           "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 2
          }
         ],
+        "step": 2,
         "vfx": "leap_back"
        }
       },
       {
-       "label": "В окружении",
+       "label": "Второй изгиб",
        "main": {
         "target": "cell_step",
-        "step": 2,
         "do": [
          {
-          "op": "block",
+          "op": "evasion",
           "n": 3
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
          }
         ],
+        "step": 2,
+        "vfx": "leap_back"
+       }
+      },
+      {
+       "label": "Петля",
+       "main": {
+        "target": "cell_step",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 3
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "step": 2,
         "vfx": "leap_back",
         "if": [
          {
           "when": {
-           "k": "surrounded"
+           "k": "no_adjacent"
           },
           "do": [
            {
-            "op": "block",
-            "n": 4
+            "op": "evasion",
+            "n": 2
            }
           ]
          }
@@ -10010,22 +10044,26 @@
        }
       },
       {
-       "label": "Продолжение",
+       "label": "Подальше",
        "main": {
         "target": "cell_step",
-        "step": 2,
         "do": [
          {
-          "op": "block",
+          "op": "evasion",
           "n": 3
+         },
+         {
+          "op": "draw",
+          "n": 1
          }
         ],
+        "step": 2,
         "vfx": "leap_back",
         "if": [
          {
           "when": {
-           "k": "series",
-           "n": 2
+           "k": "after",
+           "tag": "Метка"
           },
           "do": [
            {
@@ -10038,36 +10076,24 @@
        }
       },
       {
-       "label": "Перекат",
-       "name": "Перекат",
+       "label": "Метка на тропе",
        "main": {
         "target": "cell_step",
-        "step": 3,
         "do": [
          {
-          "op": "block",
+          "op": "evasion",
           "n": 3
-         }
-        ],
-        "vfx": "leap_back"
-       }
-      },
-      {
-       "label": "Тень охотника",
-       "name": "Тень охотника",
-       "main": {
-        "target": "cell_step",
-        "step": 2,
-        "do": [
-         {
-          "op": "block",
-          "n": 4
          },
          {
           "op": "draw",
           "n": 1
+         },
+         {
+          "op": "evasion",
+          "n": 1
          }
         ],
+        "step": 2,
         "vfx": "leap_back"
        }
       }
@@ -10084,7 +10110,10 @@
     "repeat": 1
    },
    "category": "hero",
-   "rarity": 3
+   "rarity": 3,
+   "tags": [
+    "Шаг"
+   ]
   },
   "p_blaze": {
    "name": "Пожар",
@@ -14677,49 +14706,74 @@
     "target": "self",
     "do": [
      {
-      "op": "block",
-      "n": 7
+      "op": "evasion",
+      "n": 5
      },
      {
-      "op": "fort",
+      "op": "draw",
       "n": 1
      }
     ],
-    "vfx": "vanish"
+    "vfx": "vanish",
+    "if": [
+     {
+      "when": {
+       "k": "no_adjacent"
+      },
+      "do": [
+       {
+        "op": "evasion",
+        "n": 2
+       }
+      ]
+     }
+    ]
    },
    "growth": [
     {
      "uses": 3,
      "options": [
       {
-       "label": "Собранность",
+       "label": "Тихий шаг",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 10
-         },
-         {
-          "op": "fort",
-          "n": 1
-         }
-        ],
-        "vfx": "vanish"
-       }
-      },
-      {
-       "label": "Затаиться",
-       "name": "Затаиться",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "block",
+          "op": "evasion",
           "n": 7
          },
          {
-          "op": "fort",
+          "op": "draw",
+          "n": 2
+         }
+        ],
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 3
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Второй вдох",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 5
+         },
+         {
+          "op": "draw",
           "n": 1
          },
          {
@@ -14727,68 +14781,145 @@
           "n": 1
          }
         ],
-        "vfx": "vanish"
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
        }
       },
       {
-       "label": "Колючие заросли",
-       "name": "Колючие заросли",
+       "label": "Ложный шорох",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 7
+          "op": "evasion",
+          "n": 5
          },
          {
-          "op": "fort",
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Один в чаще",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 5
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Метка на ветру",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 5
+         },
+         {
+          "op": "draw",
           "n": 1
          },
          {
-          "op": "thorns",
-          "n": 3
+          "op": "evasion",
+          "n": 1
          }
         ],
-        "vfx": "vanish"
-       }
-      },
-      {
-       "label": "Уйти в заросли",
-       "name": "Уйти в заросли",
-       "main": {
-        "target": "cell_step",
-        "step": 2,
-        "do": [
+        "vfx": "vanish",
+        "if": [
          {
-          "op": "block",
-          "n": 6
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
          }
-        ],
-        "vfx": "vanish"
-       }
-      },
-      {
-       "label": "Выжидать",
-       "name": "Выжидать",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "block",
-          "n": 7
-         },
-         {
-          "op": "focus"
-         }
-        ],
-        "vfx": "vanish"
+        ]
        }
       }
      ]
     }
    ],
    "category": "hero",
-   "rarity": 1
+   "rarity": 1,
+   "tags": []
   },
   "h_herbs": {
    "ill": [
@@ -14810,57 +14941,34 @@
     "do": [
      {
       "op": "heal",
-      "n": 6
+      "n": 4
      },
      {
       "op": "draw",
       "n": 1
      }
     ],
-    "vfx": "healing_potion"
+    "vfx": "healing_potion",
+    "if": [
+     {
+      "when": {
+       "k": "no_adjacent"
+      },
+      "do": [
+       {
+        "op": "heal",
+        "n": 3
+       }
+      ]
+     }
+    ]
    },
    "growth": [
     {
      "uses": 3,
      "options": [
       {
-       "label": "Выжидание",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "heal",
-          "n": 9
-         },
-         {
-          "op": "draw",
-          "n": 1
-         }
-        ],
-        "vfx": "healing_potion"
-       }
-      },
-      {
-       "label": "С повязкой",
-       "name": "Травы и повязка",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "heal",
-          "n": 6
-         },
-         {
-          "op": "block",
-          "n": 5
-         }
-        ],
-        "vfx": "healing_potion"
-       }
-      },
-      {
-       "label": "Отвар",
-       "name": "Отвар",
+       "label": "Крепкий отвар",
        "main": {
         "target": "self",
         "do": [
@@ -14873,53 +14981,179 @@
           "n": 2
          }
         ],
-        "vfx": "healing_potion"
+        "vfx": "healing_potion",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "heal",
+            "n": 4
+           }
+          ]
+         }
+        ]
        }
       },
       {
-       "label": "Очищение",
-       "name": "Очищающий настой",
+       "label": "Сбор трав",
        "main": {
         "target": "self",
         "do": [
          {
           "op": "heal",
-          "n": 6
+          "n": 4
          },
          {
-          "op": "cleanse"
+          "op": "draw",
+          "n": 1
          },
          {
           "op": "draw",
           "n": 1
          }
         ],
-        "vfx": "healing_potion"
+        "vfx": "healing_potion",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "heal",
+            "n": 3
+           }
+          ]
+         }
+        ]
        }
       },
       {
-       "label": "Бодрость",
-       "name": "Бодрящий настой",
+       "label": "Повязка",
        "main": {
         "target": "self",
         "do": [
          {
           "op": "heal",
-          "n": 5
+          "n": 4
          },
          {
-          "op": "energy",
+          "op": "draw",
           "n": 1
          }
         ],
-        "vfx": "healing_potion"
+        "vfx": "healing_potion",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "heal",
+            "n": 3
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Лесная аптека",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "heal",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "healing_potion",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "heal",
+            "n": 3
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Травы и метка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "heal",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "evasion",
+          "n": 1
+         }
+        ],
+        "vfx": "healing_potion",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "heal",
+            "n": 3
+           }
+          ]
+         }
+        ]
        }
       }
      ]
     }
    ],
    "category": "hero",
-   "rarity": 1
+   "rarity": 1,
+   "tags": []
   },
   "p_barrier": {
    "ill": [
@@ -30524,53 +30758,48 @@
     "target": "self",
     "do": [
      {
-      "op": "block",
-      "n": 5
+      "op": "evasion",
+      "n": 4
      },
      {
       "op": "draw",
       "n": 1
      }
     ],
-    "vfx": "vanish"
+    "vfx": "vanish",
+    "if": [
+     {
+      "when": {
+       "k": "after",
+       "tag": "Цепочка"
+      },
+      "do": [
+       {
+        "op": "draw",
+        "n": 1
+       }
+      ]
+     }
+    ]
    },
    "alt": {
     "target": "none",
     "do": []
    },
    "tags": [
-    "Цепочка",
-    "Защита"
+    "Цепочка"
    ],
    "growth": [
     {
      "uses": 3,
      "options": [
       {
-       "label": "Прочнее",
+       "label": "Тень глубже",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 7
-         },
-         {
-          "op": "draw",
-          "n": 1
-         }
-        ],
-        "vfx": "vanish"
-       }
-      },
-      {
-       "label": "Передышка",
-       "name": "Тень и дыхание",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "block",
+          "op": "evasion",
           "n": 5
          },
          {
@@ -30578,69 +30807,176 @@
           "n": 2
          }
         ],
-        "vfx": "vanish"
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Цепочка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 2
+           }
+          ]
+         }
+        ]
        }
       },
       {
-       "label": "Добыча",
-       "name": "Тень и метка",
+       "label": "Цепь тянется",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 5
+          "op": "evasion",
+          "n": 4
          },
          {
           "op": "draw",
           "n": 1
          },
          {
-          "op": "mark",
+          "op": "draw",
           "n": 1
          }
         ],
-        "vfx": "vanish"
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Цепочка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
        }
       },
       {
-       "label": "Второе дыхание",
-       "name": "Тень и дыхание",
+       "label": "Шаг в сторону",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 5
+          "op": "evasion",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Цепочка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Без свидетелей",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Цепочка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Ответ из тени",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 4
          },
          {
           "op": "draw",
           "n": 1
          },
          {
-          "op": "energy",
+          "op": "evasion",
           "n": 1
          }
         ],
-        "vfx": "vanish"
-       }
-      },
-      {
-       "label": "Насквозь",
-       "name": "Тень и брешь",
-       "main": {
-        "target": "self",
-        "do": [
+        "vfx": "vanish",
+        "if": [
          {
-          "op": "block",
-          "n": 5
-         },
-         {
-          "op": "vulnerable",
-          "n": 1
+          "when": {
+           "k": "after",
+           "tag": "Цепочка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
          }
-        ],
-        "vfx": "vanish"
+        ]
        }
       }
      ]
@@ -40360,8 +40696,8 @@
     "target": "self",
     "do": [
      {
-      "op": "block",
-      "n": 6
+      "op": "evasion",
+      "n": 4
      },
      {
       "op": "counter",
@@ -40376,34 +40712,33 @@
    },
    "growth": [
     {
-     "uses": 4,
+     "uses": 3,
      "options": [
       {
-       "label": "Разведка",
+       "label": "Холодный расчёт",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 8
+          "op": "evasion",
+          "n": 5
          },
          {
           "op": "counter",
-          "n": 2
+          "n": 3
          }
         ],
         "vfx": "vanish"
        }
       },
       {
-       "label": "Второй взгляд",
-       "name": "Дыхание",
+       "label": "Манёвр и выстрел",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 6
+          "op": "evasion",
+          "n": 4
          },
          {
           "op": "counter",
@@ -40418,60 +40753,81 @@
        }
       },
       {
-       "label": "Укрытие",
+       "label": "Тень и клинок",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 9
+          "op": "evasion",
+          "n": 4
          },
          {
           "op": "counter",
           "n": 2
          }
         ],
-        "vfx": "vanish"
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
        }
       },
       {
-       "label": "Цель замечена",
-       "name": "Метка",
+       "label": "Без дистанции",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 6
+          "op": "evasion",
+          "n": 4
          },
          {
           "op": "counter",
           "n": 2
-         },
-         {
-          "op": "mark",
-          "n": 1
          }
         ],
-        "vfx": "vanish"
+        "vfx": "vanish",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
        }
       },
       {
-       "label": "Собранность",
-       "name": "Второе дыхание",
+       "label": "Ответный шаг",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 6
+          "op": "evasion",
+          "n": 4
          },
          {
           "op": "counter",
           "n": 2
          },
          {
-          "op": "energy",
+          "op": "evasion",
           "n": 1
          }
         ],
@@ -40485,7 +40841,6 @@
    "basic_role": "defense",
    "rarity": 3,
    "tags": [
-    "Защита",
     "Клич"
    ],
    "owner": "hunter",
@@ -42946,8 +43301,8 @@
     "target": "self",
     "do": [
      {
-      "op": "block",
-      "n": 6
+      "op": "heal",
+      "n": 4
      },
      {
       "op": "draw",
@@ -42962,16 +43317,16 @@
    },
    "growth": [
     {
-     "uses": 4,
+     "uses": 3,
      "options": [
       {
-       "label": "Собранность",
+       "label": "Глубокий вдох",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 8
+          "op": "heal",
+          "n": 5
          },
          {
           "op": "draw",
@@ -42982,56 +43337,20 @@
        }
       },
       {
-       "label": "Второй взгляд",
-       "name": "Дыхание",
+       "label": "Травяной сбор",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 6
-         },
-         {
-          "op": "draw",
-          "n": 3
-         }
-        ],
-        "vfx": "focus"
-       }
-      },
-      {
-       "label": "Затаиться",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "block",
-          "n": 9
-         },
-         {
-          "op": "draw",
-          "n": 2
-         }
-        ],
-        "vfx": "focus"
-       }
-      },
-      {
-       "label": "Добыча",
-       "name": "Метка",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "block",
-          "n": 6
+          "op": "heal",
+          "n": 4
          },
          {
           "op": "draw",
           "n": 2
          },
          {
-          "op": "mark",
+          "op": "draw",
           "n": 1
          }
         ],
@@ -43039,21 +43358,81 @@
        }
       },
       {
-       "label": "Второе дыхание",
-       "name": "Второе дыхание",
+       "label": "Второй глоток",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "block",
-          "n": 6
+          "op": "heal",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 2
+         }
+        ],
+        "vfx": "focus",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "В тишине",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "heal",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 2
+         }
+        ],
+        "vfx": "focus",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Покой и метка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "heal",
+          "n": 4
          },
          {
           "op": "draw",
           "n": 2
          },
          {
-          "op": "energy",
+          "op": "evasion",
           "n": 1
          }
         ],
@@ -43067,7 +43446,6 @@
    "basic_role": "defense",
    "rarity": 2,
    "tags": [
-    "Защита",
     "Комбо"
    ],
    "owner": "hunter",
@@ -78397,6 +78775,965 @@
           ]
          }
         ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "h_ev_slip": {
+   "ill": [
+    "croc_legend",
+    0.437,
+    0.57,
+    0.65
+   ],
+   "art": "gift_bog_roots",
+   "name": "Скользнуть",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "cell_step",
+    "do": [
+     {
+      "op": "evasion",
+      "n": 4
+     },
+     {
+      "op": "draw",
+      "n": 1
+     }
+    ],
+    "step": 1,
+    "vfx": "leap_back"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Шаг"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "hunter",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Скольжение",
+       "main": {
+        "target": "cell_step",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 5
+         },
+         {
+          "op": "draw",
+          "n": 2
+         }
+        ],
+        "step": 1,
+        "vfx": "leap_back"
+       }
+      },
+      {
+       "label": "Второй шаг",
+       "main": {
+        "target": "cell_step",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "step": 1,
+        "vfx": "leap_back"
+       }
+      },
+      {
+       "label": "Тень на бегу",
+       "main": {
+        "target": "cell_step",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "step": 1,
+        "vfx": "leap_back",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Прочь от стрел",
+       "main": {
+        "target": "cell_step",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "step": 1,
+        "vfx": "leap_back",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Метка на бегу",
+       "main": {
+        "target": "cell_step",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "evasion",
+          "n": 1
+         }
+        ],
+        "step": 1,
+        "vfx": "leap_back"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "h_ev_riposte": {
+   "ill": [
+    "archer_ambush",
+    0.824,
+    0.63,
+    0.45
+   ],
+   "art": "item_bow",
+   "name": "Ответная стрела",
+   "cost": 1,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 5
+     }
+    ],
+    "range": 5,
+    "vfx": "aimed_shot",
+    "if": [
+     {
+      "when": {
+       "k": "evasion"
+      },
+      "plus": 4,
+      "do": [
+       {
+        "op": "clear_evasion"
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Выстрел"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "hunter",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Резкий ответ",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 7
+         }
+        ],
+        "range": 5,
+        "vfx": "aimed_shot",
+        "if": [
+         {
+          "when": {
+           "k": "evasion"
+          },
+          "plus": 5,
+          "do": [
+           {
+            "op": "clear_evasion"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Двойной ответ",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "aimed_shot",
+        "if": [
+         {
+          "when": {
+           "k": "evasion"
+          },
+          "plus": 4,
+          "do": [
+           {
+            "op": "clear_evasion"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Ответ и шаг",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         }
+        ],
+        "range": 5,
+        "vfx": "aimed_shot",
+        "if": [
+         {
+          "when": {
+           "k": "evasion"
+          },
+          "plus": 4,
+          "do": [
+           {
+            "op": "clear_evasion"
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Ответ в упор",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         }
+        ],
+        "range": 5,
+        "vfx": "aimed_shot",
+        "if": [
+         {
+          "when": {
+           "k": "evasion"
+          },
+          "plus": 4,
+          "do": [
+           {
+            "op": "clear_evasion"
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Ответ по метке",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "evasion",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "aimed_shot",
+        "if": [
+         {
+          "when": {
+           "k": "evasion"
+          },
+          "plus": 4,
+          "do": [
+           {
+            "op": "clear_evasion"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "h_ev_bloodtrail": {
+   "ill": [
+    "archer_ambush",
+    0.831,
+    0.63,
+    0.45
+   ],
+   "art": "item_bow",
+   "name": "Кровавая тропа",
+   "cost": 1,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "heal",
+      "n": 3,
+      "when": {
+       "k": "marked"
+      },
+      "text": "По помеченному: лечение 3."
+     },
+     {
+      "op": "damage",
+      "n": 5
+     }
+    ],
+    "range": 5,
+    "vfx": "blood_strike"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Выстрел",
+    "Метка"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "hunter",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Кровавый след",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "heal",
+          "n": 4,
+          "when": {
+           "k": "marked"
+          },
+          "text": "По помеченному: лечение 3."
+         },
+         {
+          "op": "damage",
+          "n": 7
+         }
+        ],
+        "range": 5,
+        "vfx": "blood_strike"
+       }
+      },
+      {
+       "label": "Тропа глубже",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "heal",
+          "n": 3,
+          "when": {
+           "k": "marked"
+          },
+          "text": "По помеченному: лечение 3."
+         },
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "blood_strike"
+       }
+      },
+      {
+       "label": "Выстрел и лечение",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "heal",
+          "n": 3,
+          "when": {
+           "k": "marked"
+          },
+          "text": "По помеченному: лечение 3."
+         },
+         {
+          "op": "damage",
+          "n": 5
+         }
+        ],
+        "range": 5,
+        "vfx": "blood_strike",
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "По ране",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "heal",
+          "n": 3,
+          "when": {
+           "k": "marked"
+          },
+          "text": "По помеченному: лечение 3."
+         },
+         {
+          "op": "damage",
+          "n": 5
+         }
+        ],
+        "range": 5,
+        "vfx": "blood_strike",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Метка и кровь",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "heal",
+          "n": 3,
+          "when": {
+           "k": "marked"
+          },
+          "text": "По помеченному: лечение 3."
+         },
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "evasion",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "blood_strike"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "h_ev_trophy": {
+   "ill": [
+    "ferryman",
+    0.59,
+    0.56,
+    0.5
+   ],
+   "art": "gift_prey",
+   "name": "Трофейная добыча",
+   "cost": 2,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "war_song",
+    "power": {
+     "on": "kill",
+     "do": [
+      {
+       "op": "heal",
+       "n": 3
+      },
+      {
+       "op": "draw",
+       "n": 1
+      }
+     ]
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Клич"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "hunter",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Богатый трофей",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "war_song",
+        "power": {
+         "on": "kill",
+         "do": [
+          {
+           "op": "heal",
+           "n": 4
+          },
+          {
+           "op": "draw",
+           "n": 2
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Трофей и карта",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "war_song",
+        "power": {
+         "on": "kill",
+         "do": [
+          {
+           "op": "heal",
+           "n": 3
+          },
+          {
+           "op": "draw",
+           "n": 1
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Трофей и сила",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "war_song",
+        "power": {
+         "on": "kill",
+         "do": [
+          {
+           "op": "heal",
+           "n": 3
+          },
+          {
+           "op": "draw",
+           "n": 1
+          }
+         ]
+        },
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Охотничий пир",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "war_song",
+        "power": {
+         "on": "kill",
+         "do": [
+          {
+           "op": "heal",
+           "n": 3
+          },
+          {
+           "op": "draw",
+           "n": 1
+          }
+         ]
+        },
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Трофей и метка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 1
+         }
+        ],
+        "vfx": "war_song",
+        "power": {
+         "on": "kill",
+         "do": [
+          {
+           "op": "heal",
+           "n": 3
+          },
+          {
+           "op": "draw",
+           "n": 1
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "h_ev_patience": {
+   "ill": [
+    "plague_village",
+    0.585,
+    0.52,
+    0.7
+   ],
+   "art": "gift_deep_focus",
+   "name": "Терпение охотника",
+   "cost": 2,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "focus",
+    "power": {
+     "on": "end",
+     "when": {
+      "k": "evasion"
+     },
+     "do": [
+      {
+       "op": "heal",
+       "n": 3
+      }
+     ]
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Клич"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "hunter",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Долгое терпение",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "focus",
+        "power": {
+         "on": "end",
+         "when": {
+          "k": "evasion"
+         },
+         "do": [
+          {
+           "op": "heal",
+           "n": 4
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Терпение и карта",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "focus",
+        "power": {
+         "on": "end",
+         "when": {
+          "k": "evasion"
+         },
+         "do": [
+          {
+           "op": "heal",
+           "n": 3
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Терпение и метка",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "focus",
+        "power": {
+         "on": "end",
+         "when": {
+          "k": "evasion"
+         },
+         "do": [
+          {
+           "op": "heal",
+           "n": 3
+          }
+         ]
+        },
+        "if": [
+         {
+          "when": {
+           "k": "no_adjacent"
+          },
+          "do": [
+           {
+            "op": "evasion",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Хищная выдержка",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "focus",
+        "power": {
+         "on": "end",
+         "when": {
+          "k": "evasion"
+         },
+         "do": [
+          {
+           "op": "heal",
+           "n": 3
+          }
+         ]
+        },
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Метка"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Терпение и шаг",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 1
+         }
+        ],
+        "vfx": "focus",
+        "power": {
+         "on": "end",
+         "when": {
+          "k": "evasion"
+         },
+         "do": [
+          {
+           "op": "heal",
+           "n": 3
+          }
+         ]
+        }
        }
       }
      ]

@@ -2270,6 +2270,7 @@ class BattleScreen:
               ("mark", "s_mark", (255, 215, 110), "Метка"),
               ("bleed", "s_bleed", (235, 70, 70), "Кровотечение"), ("counter", "s_counter", (255, 210, 150), "Контратака"),
               ("fracture", "s_fracture", (230, 190, 140), "Надлом"),
+              ("evasion", "s_evasion", (190, 225, 255), "Уворот"),
               ("hunt", "s_mark", (255, 170, 90), "Преследование")]
 
     def intent_value(self, u, it):

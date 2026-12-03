@@ -95,7 +95,7 @@ def test_new_hunter_cards_play():
     b, h, foe, card, _ = battle("hunter", "h_trail")
     target = b.targets(card, "main")[0]
     finish(b.play(card, "main", target))
-    assert h.shield == 3 and card not in b.hand
+    assert h.ds["evasion"] == 3 and card not in b.hand
 
 
 def test_blood_moon_triggers_on_mark():
