@@ -145,11 +145,10 @@ def paragraph(surf, text, rect, size, color, *, minimum=None, center=False):
     return rect.y + len(shown) * step, complete
 
 
-def tooltip(surf, title, text, style, mouse, screen):
+def tooltip(surf, title, text, style, anchor, screen):
     lines = T.wrap(text, 15, 304)
     step = T.font(15).get_height() + 2
-    rect = pygame.Rect(mouse[0] + 16, mouse[1] + 16, 336, 47 + len(lines) * step)
-    rect.clamp_ip(screen.inflate(-24, -24))
+    rect = T.tooltip_box(anchor, (336, 47 + len(lines) * step), screen.inflate(-24, -24))
     style.panel(surf, rect, 255, accent=True)
     style.text(surf, title, (rect.x + 15, rect.y + 11), 16, title=True)
     for i, line in enumerate(lines):

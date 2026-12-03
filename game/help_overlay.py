@@ -122,15 +122,12 @@ class HelpOverlay:
         pg = self.pages[self.i]
         w = 820
         lines = [ln for t in pg["text"] for ln in T.wrap(t, 17, w - 48)]
-        h = 92 + 25 * len(lines)
+        h = 86 + 22 * len(lines)
         r = pygame.Rect((T.SCREEN_W - w) // 2, T.SCREEN_H - h - 96, w, h)
-        box = pygame.Surface(r.size, pygame.SRCALPHA)
-        pygame.draw.rect(box, (14, 17, 26, 238), box.get_rect(), border_radius=12)
-        pygame.draw.rect(box, (*GOLD, 200), box.get_rect(), 2, border_radius=12)
-        surf.blit(box, r)
+        T.frame(surf, r, 245, accent=T.AMBER)
         T.text(surf, pg["title"], (r.x + 24, r.y + 16), 22, GOLD, True)
         T.text(surf, f"Справка · {self.i + 1}/{len(self.pages)}", (r.right - 150, r.y + 20), 14, T.TEXT_DIM)
         for k, ln in enumerate(lines):
-            T.text(surf, ln, (r.x + 24, r.y + 54 + 25 * k), 17, (236, 232, 222))
+            T.text(surf, ln, (r.x + 24, r.y + 50 + 22 * k), 17, (236, 232, 222))
         T.text(surf, "Пробел — дальше · Backspace — назад · Esc — закрыть", (r.x + 24, r.bottom - 28), 14,
                (255, 230, 160))

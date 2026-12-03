@@ -48,10 +48,7 @@ class CampBackdrop:
         self.draw_ui(ui)
 
     def panel(self, surf, rect, alpha=170):
-        shade = pygame.Surface(rect.size, pygame.SRCALPHA)
-        pygame.draw.rect(shade, (14, 16, 22, alpha), shade.get_rect(), border_radius=12)
-        pygame.draw.rect(shade, (*T.PANEL_EDGE, 200), shade.get_rect(), 1, border_radius=12)
-        surf.blit(shade, rect)
+        T.frame(surf, rect, alpha, accent=T.PANEL_EDGE)
 
     def draw_toast(self, surf, y):
         if self.toast:
@@ -162,8 +159,7 @@ class TitleScene(CampBackdrop):
             T.text(surf, info, (T.content_ox() + 260, 300 + 62 * len(self.buttons)), 15, (200, 200, 210),
                    center=True, shadow=True)
         self.draw_toast(surf, T.SCREEN_H - 40)
-        T.text(surf, "Enter — продолжить · Esc — выход", (T.SCREEN_W // 2, T.SCREEN_H - 18), 13, T.TEXT_DIM,
-               center=True)
+        T.footer_hint(surf, "Enter — продолжить · Esc — выход", T.SCREEN_W - 24, T.SCREEN_H - 12)
 
 
 class MainTitleScene(TitleScene):
@@ -271,11 +267,13 @@ class MainTitleScene(TitleScene):
     def draw_ui(self, surf):
         prof = self.app.profile
         title = self.app.data.config.get("title", "Хроники янтаря")
-        T.text(surf, title, (70, 120), 72, (255, 196, 96), True, shadow=True)
+        T.heading(surf, title, (70, 120), 64)
         sub = ("Обучение: героями и врагами управляют нейросети, они учатся в каждом бою" if
                getattr(self.app, "launcher", "") == "learn" else
                "Таверна, главы, события и снаряжение — обычной вылазкой или бесконечным забегом")
-        T.text(surf, sub, (74, 206), 18, (230, 214, 180), shadow=True)
+        panel = pygame.Rect(62, 199, T.font(16).size(sub)[0] + 24, 32)
+        T.frame(surf, panel, 222, corners=False)
+        T.text(surf, sub, panel.center, 16, T.TEXT, center=True)
         pygame.draw.line(surf, T.AMBER, (74, 240), (520, 240), 2)
         T.frame(surf, self.panel_rect, 210, accent=T.AMBER_DIM)
         for r, key, label in self.buttons:
@@ -312,8 +310,8 @@ class MainTitleScene(TitleScene):
             T.text(surf, cap, (T.SCREEN_W - 30 - T.font(15).size(cap)[0], T.SCREEN_H - 86), 15, (230, 214, 180),
                    shadow=True)
         self.draw_toast(surf, T.SCREEN_H - 130)
-        T.text(surf, "Enter — продолжить · Esc — выход · F11 — полный экран", (46, T.SCREEN_H - 40), 13,
-               T.TEXT_DIM)
+        T.footer_hint(surf, "Enter — продолжить · Esc — выход · F11 — полный экран",
+                      T.SCREEN_W - 24, T.SCREEN_H - 12)
 
 
 class SettingsScene(CampBackdrop):
@@ -339,7 +337,7 @@ class SettingsScene(CampBackdrop):
             if key == "music_volume":
                 self.slider = pygame.Rect(r.right - 224, r.centery - 9, 132, 18)
         y = 210 + per * step
-        self.box = pygame.Rect(x0 - 30, 190, w * cols + 20 * (cols - 1) + 60, y - 190 + 80)
+        self.box = pygame.Rect(x0 - 30, 190, w * cols + 20 * (cols - 1) + 60, y - 190 + 102)
         self.back = pygame.Rect(T.SCREEN_W // 2 - 110, y + 16, 220, 46)
 
     def handle(self, ev):
@@ -374,7 +372,7 @@ class SettingsScene(CampBackdrop):
             self.back_fn()
 
     def draw_ui(self, surf):
-        T.text(surf, "Настройки", (T.SCREEN_W // 2, 150), 44, GOLD, True, center=True, shadow=True)
+        T.heading(surf, "Настройки", (T.SCREEN_W // 2, 150), center=True)
         self.panel(surf, self.box)
         for r, key, name in self.rows:
             hot = r.collidepoint(self.mouse)
@@ -394,5 +392,5 @@ class SettingsScene(CampBackdrop):
                 val = S.label(key)
             T.text(surf, val, (r.right - 16 - T.font(18, True).size(val)[0], r.y + 12), 18, GOLD, True)
         W.button(surf, self.back, "Готово (Esc)", self.mouse, accent=GOLD)
-        T.text(surf, "Клик по строке меняет значение. Сохраняется сразу.", (T.SCREEN_W // 2, T.SCREEN_H - 30), 14,
+        T.text(surf, "Клик по строке меняет значение. Сохраняется сразу.", (self.box.centerx, self.box.bottom - 20), 15,
                T.TEXT_DIM, center=True)

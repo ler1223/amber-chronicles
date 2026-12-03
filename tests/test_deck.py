@@ -383,7 +383,7 @@ def test_game_flow_map_battle_shop_camp_boss():
     assert isinstance(g.scene, EndScreen)
     g.draw(SCREEN)
     g.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
-    assert isinstance(g.scene, HeroSelect)                                     # новый забег — снова выбор героя
+    assert isinstance(g.scene, StarterDeckScreen) and g.scene.hero == "merc"
 
 
 def test_escape_pause_is_available_outside_battle_and_never_in_battle():

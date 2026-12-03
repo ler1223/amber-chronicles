@@ -509,7 +509,7 @@ class XScene:
     def key(self, k):
         pass
 
-    def button(self, surf, rect, label, action, enabled=True, accent=(90, 180, 255), tip=None):
+    def button(self, surf, rect, label, action, enabled=True, accent=None, tip=None):
         W.button(surf, rect, label, self.mouse, enabled, accent)
         self.hit(rect, action if enabled else None, tip)
 
@@ -529,11 +529,10 @@ class XScene:
             rows += [(x, col) for x in T.wrap(s, 14, 380)]
         w = max(T.font(14).size(s)[0] for s, _ in rows) + 20
         h = len(rows) * 18 + 12
-        x = min(self.mouse[0] + 16, T.SCREEN_W - w - 8)
-        y = min(self.mouse[1] + 18, T.SCREEN_H - h - 8)
-        box = pygame.Rect(x, y, w, h)
-        pygame.draw.rect(surf, (12, 14, 18), box, border_radius=6)
-        pygame.draw.rect(surf, T.PANEL_EDGE, box, 1, border_radius=6)
+        anchor = next((r for r, _, tip in reversed(self.hits) if tip and r.collidepoint(self.mouse)),
+                      pygame.Rect(self.mouse, (1, 1)))
+        box = T.tooltip_box(anchor, (w, h), surf.get_rect().inflate(-16, -16))
+        T.frame(surf, box, 246, corners=False)
         for i, (s, col) in enumerate(rows):
             T.text(surf, s, (box.x + 10, box.y + 6 + i * 18), 14, col, i == 0)
 
@@ -568,18 +567,19 @@ class XScene:
             self.backdrop(surf, kind, "act", dim=dim)
 
     def stop_header(self, surf, title, subtitle):
-        width = max(220, T.font(15).size(subtitle)[0] + 30)
+        width = max(220, T.font(15).size(subtitle)[0] + 30, T.font(28, True).size(title)[0] + 30)
         panel = pygame.Rect(16, 12, width, 68)
         trim = (175, 106, 60) if self.run.chapter == "forge" else (103, 133, 97)
         T.frame(surf, panel, 230, accent=trim)
-        T.text(surf, title, (panel.x + 14, panel.y + 5), 25, T.TEXT, True)
+        T.text(surf, title, (panel.x + 14, panel.y + 5), 28, T.AMBER, True)
         T.text(surf, subtitle, (panel.x + 14, panel.y + 40), 15, T.TEXT)
         gold = pygame.Rect(T.SCREEN_W - 166, panel.y, 150, 40)
         T.frame(surf, gold, 230, accent=trim)
         T.text(surf, f"Золото · {self.run.gold}", gold.center, 16, GOLD, True, center=True)
 
     def header(self, surf, title, sub=None):
-        T.text(surf, title, (24, 14), 28, T.TEXT, True)
+        T.frame(surf, pygame.Rect(12, 6, T.SCREEN_W - 24, 70 if sub else 48), 228, corners=False)
+        T.heading(surf, title, (24, 14))
         if sub:
             T.text(surf, sub, (26, 52), 15, T.TEXT_DIM)
         if self.run and not getattr(self, "preview", False):      # таверна: похода ещё нет — без золота

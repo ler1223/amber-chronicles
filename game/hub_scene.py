@@ -60,7 +60,8 @@ class HubScene(CampBackdrop):
     def draw_ui(self, surf):
         prof, data = self.app.profile, self.app.data
         ox = T.content_ox()
-        T.text(surf, "Лагерь", (ox + 28, 18), 40, GOLD, True, shadow=True)
+        T.frame(surf, pygame.Rect(ox + 16, 10, 1040, 86), 225)
+        T.heading(surf, "Лагерь", (ox + 28, 18))
         amber = f"Янтарь: {prof.amber}"
         T.text(surf, amber, (T.SCREEN_W - 30 - T.font(24, True).size(amber)[0], 24), 24, AMBER, True, shadow=True)
         diff = data.config["difficulties"][prof.difficulty]["name"]
@@ -74,7 +75,7 @@ class HubScene(CampBackdrop):
         free = sum(meta.points_free(data, prof.heroes[c]) for c in prof.squad)
         for r, key, label in self.buttons:
             text = label + (f" · очков {free}" if key == "heroes" and free else "")
-            W.button(surf, r, text, self.mouse, accent=GOLD if key == "map" else (170, 160, 210))
+            W.button(surf, r, text, self.mouse, primary=key == "map")
         # отряд — карточки внизу
         y = T.SCREEN_H - 112
         self.panel(surf, pygame.Rect(ox + 16, y - 12, 4 * 222 + 12, 104), 150)

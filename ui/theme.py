@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 import pygame
 
-from ui import layout, projection
+from ui import layout, projection, settings
 
 SCREEN_W, SCREEN_H = layout.BASE_W, layout.BASE_H
 REAL_W, REAL_H = layout.BASE_W, layout.BASE_H      # фактический холст даже внутри with design()
@@ -86,7 +86,10 @@ def system_font(size, bold=False):
 
 
 def font(size, bold=False):
-    return _font_factory(size, bold) if _font_factory else system_font(size, bold)
+    if _font_factory:
+        return _font_factory(size, bold)
+    from deck.cardface import font as interface_font
+    return interface_font(size, bold)
 
 
 _renders = OrderedDict()
@@ -96,7 +99,7 @@ CACHE_LIMIT = 4000
 
 def render(s, size, color, bold=False):
     """Готовая надпись из кэша: интерфейс перерисовывается каждый кадр, а текст почти не меняется."""
-    key = (_font_style, s, size, tuple(color), bold)
+    key = (_font_style or settings.SETTINGS.get("descent_font"), s, size, tuple(color), bold)
     img = _renders.get(key)
     if img is None:
         if len(_renders) >= CACHE_LIMIT:
@@ -122,7 +125,7 @@ def text(surf, s, pos, size=16, color=TEXT, bold=False, center=False, shadow=Fal
 
 
 def wrap(s, size, width, bold=False):
-    key = (_font_style, s, size, width, bold)
+    key = (_font_style or settings.SETTINGS.get("descent_font"), s, size, width, bold)
     if key in _wraps:
         _wraps.move_to_end(key)
         return list(_wraps[key])
@@ -215,6 +218,23 @@ def orn(name, w=None, h=None, flip=(False, False)):
     return _ORN[key]
 
 
+def tooltip_box(anchor, size, bounds, gap=12):
+    box = pygame.Rect((0, 0), size)
+    for side in ("right", "left", "bottom", "top"):
+        if side == "right":
+            box.midleft = anchor.right + gap, anchor.centery
+        elif side == "left":
+            box.midright = anchor.left - gap, anchor.centery
+        elif side == "bottom":
+            box.midtop = anchor.centerx, anchor.bottom + gap
+        else:
+            box.midbottom = anchor.centerx, anchor.top - gap
+        box.clamp_ip(bounds)
+        if not box.colliderect(anchor):
+            break
+    return box
+
+
 def scroll_track(surf, view, offset, maximum):
     if maximum <= 0:
         return
@@ -224,6 +244,13 @@ def scroll_track(surf, view, offset, maximum):
     thumb.h = max(24, round(track.h ** 2 / (track.h + maximum)))
     thumb.y += round((track.h - thumb.h) * offset / maximum)
     pygame.draw.rect(surf, AMBER, thumb, border_radius=3)
+    return track, thumb, maximum
+
+
+def heading(surf, label, pos, size=29, *, center=False):
+    from deck.cardface import font as interface_font
+    with use_fonts("pt_serif", lambda px, bold: interface_font(px, bold, style="pt_serif")):
+        return text(surf, label, pos, size, AMBER, True, center=center)
 
 
 def footer_hint(surf, label, right, bottom):

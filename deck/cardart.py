@@ -590,6 +590,12 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
             s.blit(pen, (cx - pen.get_width() // 2, cy + rr + 8))
     g = card.growth_next()
     if g:
+        if card.insight_misses or card.insight_ready():
+            label = "Готово" if card.insight_ready() else f"{card.insight_misses}/{M.INSIGHT_PITY}"
+            win = pygame.Rect(m["window"])
+            plaque = pygame.Rect(win.right - 102, win.bottom - 42, 94, 34)
+            pygame.draw.rect(s, T.PANEL_DARK, plaque, border_radius=5)
+            _lab(s, lambda z: font(z, True), 24, label, T.AMBER, center=plaque.center)
         k = card.insight_progress()
         groove_y = m["groove_y"] + text.h - m["text"][3]
         bar = pygame.Rect(text.x + 24, groove_y - 3, text.w - 48, 6)

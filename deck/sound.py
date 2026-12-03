@@ -31,8 +31,8 @@ class SoundPanel:
         self.close = pygame.Rect(0, 0, 0, 0)
         self._layout()
 
-    def _layout(self):
-        w, h = T.SCREEN_W, T.SCREEN_H
+    def _layout(self, size=None):
+        w, h = size or (T.SCREEN_W, T.SCREEN_H)
         self.box = pygame.Rect((w - 580) // 2, (h - 310) // 2, 580, 310)
         b = self.box
         self.bar = pygame.Rect(b.x + 118, b.y + 125, b.w - 236, 24)
@@ -84,11 +84,11 @@ class SoundPanel:
     def draw(self, surf):
         if not self.open:
             return
-        self._layout()
+        self._layout(surf.get_size())
         _shade(surf)
         b = self.box
         T.frame(surf, b, 248, accent=T.AMBER, corners=True)
-        T.text(surf, "Звук", (b.centerx, b.y + 32), 30, T.AMBER, True, center=True, shadow=True)
+        T.heading(surf, "Звук", (b.centerx, b.y + 32), center=True)
         T.text(surf, "Фоновая музыка", (b.x + 28, b.y + 80), 18, T.TEXT, True)
         T.text(surf, audio.volume_text(), (b.right - 28 - T.font(18, True).size(audio.volume_text())[0], b.y + 80), 18, T.AMBER, True)
         # ползунок

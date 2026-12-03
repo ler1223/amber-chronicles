@@ -528,9 +528,7 @@ class DescentGame:
         if b.result != "victory":
             self.end_run()
             self.scene = EndScreen(self, False, [f"Последний бой · «{b.fight['name']}»",
-                                                 f"Выиграно боёв: {run.fight} · убито врагов: {run.kills}",
-                                                 f"Колода: {len(run.deck)} карт · прозрений: "
-                                                 f"{sum(c.tier for c in run.deck)}"])
+                                                 f"Побеждено врагов · {run.kills}"])
             return
         run.fight += 1
         if run.hero.get("mechanic") != "idols":           # отдышаться после боя: +10% HP (кроме Жреца)

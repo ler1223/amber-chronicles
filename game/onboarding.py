@@ -138,19 +138,16 @@ class TourOverlay:
 
     def draw(self, surf):
         from game.tavern_rooms import strip_y
-        shade = pygame.Surface((T.SCREEN_W, T.SCREEN_H), pygame.SRCALPHA)
-        shade.fill((4, 3, 2, 145))
-        surf.blit(shade, (0, 0))
-        r = pygame.Rect(T.SCREEN_W // 2 - 440, strip_y() - 296, 880, 286)
+        lines = [part for line in self.step["text"] for part in T.wrap(line, 16, 832)]
+        line_height = max(21, T.font(16).get_height() + 2)
+        height = 124 + len(lines) * line_height
+        r = pygame.Rect(T.SCREEN_W // 2 - 440, strip_y() - height - 12, 880, height)
         T.frame(surf, r, 250, accent=GOLD)
-        T.text(surf, self.step["title"], (r.x + 24, r.y + 18), 26, GOLD, True)
+        T.heading(surf, self.step["title"], (r.x + 24, r.y + 12))
         T.text(surf, f"Первый тур · {self.tour['i'] + 1}/{len(self.tour['steps'])}",
                (r.right - 190, r.y + 24), 14, T.TEXT_DIM)
-        y = r.y + 62
-        for line in self.step["text"]:
-            for part in T.wrap(line, 16, r.w - 48):
-                T.text(surf, part, (r.x + 24, y), 16, T.TEXT)
-                y += 23
+        for i, line in enumerate(lines):
+            T.text(surf, line, (r.x + 24, r.y + 54 + i * line_height), 16, T.TEXT)
         last = self.tour["i"] + 1 >= len(self.tour["steps"])
         self.scene.btn(surf, pygame.Rect(r.x + 24, r.bottom - 56, 210, 38),
                        "Готово" if last else "Дальше (Space)", "tour_next", True, primary=True)

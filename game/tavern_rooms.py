@@ -982,11 +982,10 @@ class HallRoom(RoomScene):
             self.hit(pygame.Rect(x + w // 5, ground - img.get_height(), w * 3 // 5, img.get_height()), ("hero", h.uid))
             tag = hero_tag(prof, h)
             label = h.name + (f"  ·  {tag[0]}" if tag else "")
-            tw = T.font(13, True).size(label)[0] + 16
-            tr = pygame.Rect(x + w // 2 - tw // 2, ground - img.get_height() * 5 // 6 - 26, tw, 21)
-            pygame.draw.rect(surf, (16, 12, 9), tr, border_radius=6)
-            pygame.draw.rect(surf, tag[1] if tag else T.AMBER_DIM, tr, 1, border_radius=6)
-            T.text(surf, label, tr.center, 13, tag[1] if tag else T.TEXT, True, center=True)
+            tw = T.font(15, True).size(label)[0] + 24
+            tr = pygame.Rect(x + w // 2 - tw // 2, ground - img.get_height() * 5 // 6 - 26, tw, 25)
+            T.frame(surf, tr, 248, accent=tag[1] if tag else T.AMBER_DIM, corners=False)
+            T.text(surf, label, tr.center, 15, tag[1] if tag else T.TEXT, True, center=True)
         return hover
 
 

@@ -383,7 +383,10 @@ class CardAtlasScreen:
             else:
                 T.frame(surf, r, 246, accent=M.CARD_RARITY_COLOR.get(card.rarity, T.AMBER))
                 T.text(surf, CF.TYPE_NAME.get(card.d["type"], ""), (r.centerx, r.y + 24), 13, T.AMBER, center=True)
-                T.divider(surf, r.centerx, r.centery - 32, r.w - 24)
+                icon = CF.art(card.d.get("art", ""), 42)
+                if icon is not None:
+                    surf.blit(icon, icon.get_rect(center=(r.centerx, r.centery - 42)))
+                T.divider(surf, r.centerx, r.centery - 16, r.w - 24)
                 lines = T.wrap(card.name, 14, r.w - 14)
                 for j, line in enumerate(lines):
                     T.text(surf, line, (r.centerx, r.centery + 16 * j - 8 * (len(lines) - 1)),
@@ -394,13 +397,7 @@ class CardAtlasScreen:
         if not self.card_rects:
             T.text(surf, "В этом фильтре карт нет", (self.W // 2, T.SCREEN_H // 2), 20,
                    T.TEXT_DIM, center=True)
-        if self.max_scroll:
-            track = pygame.Rect(self.W - 17, GRID_TOP, 7, T.SCREEN_H - GRID_TOP - GRID_BOTTOM)
-            pygame.draw.rect(surf, (30, 24, 18), track, border_radius=4)
-            h = max(28, round(track.h * (T.SCREEN_H - GRID_TOP - GRID_BOTTOM) /
-                              max(1, T.SCREEN_H - GRID_TOP - GRID_BOTTOM + self.max_scroll)))
-            y = track.y + round((track.h - h) * self.scroll / max(1, self.max_scroll))
-            pygame.draw.rect(surf, T.AMBER_DIM, (track.x, y, track.w, h), border_radius=4)
+        T.scroll_track(surf, clip.move(8, 0), self.scroll, self.max_scroll)
 
 
 class ItemAtlas:
@@ -427,7 +424,7 @@ class ItemAtlas:
 
     def handle(self, ev):
         if ev.type == pygame.MOUSEWHEEL:
-            self.scroll_target -= ev.y * 128
+            self.scroll_target -= ev.y * 90
         elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_HOME, pygame.K_END):
             self.scroll_target = 0 if ev.key == pygame.K_HOME else self.max_scroll
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
@@ -478,12 +475,7 @@ class ItemAtlas:
             T.text(surf, item["name"], (r.x + 66, r.y + 12), 17, T.TEXT, True)
             T.text(surf, RARITY_NAME.get(item.get("rarity"), "").capitalize(), (r.x + 66, r.y + 38), 14, color)
         surf.set_clip(None)
-        if self.max_scroll:
-            track = pygame.Rect(self.viewport.right - 6, self.viewport.top, 5, self.viewport.h)
-            pygame.draw.rect(surf, T.PANEL_EDGE, track, border_radius=3)
-            h = max(28, round(track.h * self.viewport.h / (self.viewport.h + self.max_scroll)))
-            y = track.y + round((track.h - h) * self.scroll / self.max_scroll)
-            pygame.draw.rect(surf, T.AMBER_DIM, (track.x, y, track.w, h), border_radius=3)
+        T.scroll_track(surf, self.viewport, self.scroll, self.max_scroll)
         panel = pygame.Rect(x + 786, GRID_TOP, 414, self.viewport.h)
         T.frame(surf, panel, 235, accent=T.PANEL_EDGE)
         if self.selected is None:

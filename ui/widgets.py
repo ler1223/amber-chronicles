@@ -7,9 +7,9 @@ GOLD = (240, 200, 80)
 XP = (170, 140, 255)
 
 
-def _fit_button(label, width):
+def _fit_button(label, width, size=18):
     """Подпись кнопки под её фактический шрифт: без наложений на соседние кнопки."""
-    f = T.font(18, True)
+    f = T.font(size, True)
     if f.size(label)[0] <= width:
         return label
     s = label
@@ -18,12 +18,44 @@ def _fit_button(label, width):
     return s + "…"
 
 
-def button(surf, rect, label, mouse, enabled=True, accent=(90, 180, 255)):
+def button(surf, rect, label, mouse, enabled=True, accent=None, *, primary=False):
     hot = enabled and rect.collidepoint(mouse)
-    bg = T.mix(accent, (0, 0, 0), 0.55 if hot else 0.7) if enabled else (44, 36, 30)
-    pygame.draw.rect(surf, bg, rect, border_radius=8)
-    pygame.draw.rect(surf, accent if enabled else T.PANEL_EDGE, rect, 2, border_radius=8)
-    T.text(surf, _fit_button(label, rect.w - 18), rect.center, 18, T.TEXT if enabled else T.TEXT_DIM, True, center=True)
+    edge = T.SELECT if hot else T.AMBER if primary else accent or T.PANEL_EDGE
+    fill = (80, 56, 32) if primary else T.PANEL
+    if hot:
+        fill = (55, 39, 24) if pygame.mouse.get_pressed()[0] else (90, 65, 38)
+    T.frame(surf, rect, 245, accent=edge if enabled else T.PANEL_EDGE, fill=fill if enabled else (29, 26, 23))
+    size = 17
+    while size > 12 and T.font(size, True).size(label)[0] > rect.w - 12:
+        size -= 1
+    scale = getattr(surf, "S", 1.0)
+    label = _fit_button(label, (rect.w - 10) * scale, max(min(size, 12), round(size * scale)))
+    T.text(surf, label, rect.center, size, T.TEXT if enabled else T.TEXT_DIM, True, center=True)
+    return hot
+
+
+class ScrollDrag:
+    """Сохраняет точку захвата ползунка до отпускания мыши."""
+
+    def __init__(self):
+        self.active = None
+        self.offset = 0
+
+    def handle(self, ev, tracks):
+        if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+            self.active = None
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            self.active = next((key for key, bar in tracks.items() if bar and bar[0].collidepoint(ev.pos)), None)
+            if self.active is not None:
+                _, thumb, _ = tracks[self.active]
+                self.offset = ev.pos[1] - thumb.y if thumb.collidepoint(ev.pos) else thumb.h // 2
+        elif ev.type != pygame.MOUSEMOTION:
+            return None
+        if self.active is None or not tracks.get(self.active):
+            return None
+        track, thumb, maximum = tracks[self.active]
+        fraction = (ev.pos[1] - track.top - self.offset) / max(1, track.h - thumb.h)
+        return self.active, round(max(0, min(1, fraction)) * maximum)
 
 
 def card(surf, rect, title, lines, mouse, accent=(90, 180, 255), enabled=True, header=None, badge=None):
