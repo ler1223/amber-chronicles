@@ -130,24 +130,25 @@ def main():
                 clamp_evasion(option.get("main"))
     ids = []
 
-    rewrite(cards, "h_brush", use("self", [op("evasion", 1), op("draw", 1)],
+    rewrite(cards, "h_brush", use("self", [op("evasion", 2), op("draw", 1)],
                                   vfx="vanish",
                                   if_=[{"when": {"k": "no_adjacent"}, "do": [op("heal", 2)]}]),
             [], ["Тихий шаг", "Второй вдох", "Ложный шорох", "Один в чаще", "Метка на ветру"])
 
     rewrite(cards, "h_chain_guard", use("self", [op("evasion", 1), op("draw", 1)],
                                         vfx="vanish",
-                                        if_=[{"when": {"k": "after", "tag": "Цепочка"}, "do": [op("draw", 1)]}]),
+                                        if_=[{"when": {"k": "after", "tag": "Цепочка"},
+                                              "do": [op("evasion", 1, text="Ещё один Уворот.")]}]),
             ["Цепочка"], ["Тень глубже", "Цепь тянется", "Шаг в сторону", "Без свидетелей", "Ответ из тени"])
 
-    rewrite(cards, "h_trail", use("cell_step", [op("evasion", 1), op("draw", 1)],
+    rewrite(cards, "h_trail", use("cell_step", [op("evasion", 2), op("draw", 1)],
                                   step=2, vfx="leap_back"),
             ["Шаг"], ["Заметать следы", "Второй изгиб", "Петля", "Подальше", "Метка на тропе"])
 
     rewrite(cards, "h_rng_repose", use("self", [op("heal", 4), op("draw", 2)], vfx="focus"),
             ["Комбо"], ["Глубокий вдох", "Травяной сбор", "Второй глоток", "В тишине", "Покой и метка"])
 
-    rewrite(cards, "h_rng_tactical", use("self", [op("evasion", 1), op("counter", 2)], vfx="vanish"),
+    rewrite(cards, "h_rng_tactical", use("self", [op("evasion", 2), op("counter", 2)], vfx="vanish"),
             ["Клич"], ["Холодный расчёт", "Манёвр и выстрел", "Тень и клинок", "Без дистанции", "Ответный шаг"])
 
     rewrite(cards, "h_herbs", use("self", [op("heal", 4), op("draw", 1)],
@@ -162,8 +163,8 @@ def main():
     ids.append("h_ev_slip")
 
     add(cards, "h_ev_riposte", "h_patient_shot", "Ответная стрела",
-        use("enemy", [op("damage", 5)], range=5, vfx="aimed_shot",
-            if_=[{"when": {"k": "evasion"}, "plus": 4, "do": [op("clear_evasion")]}]),
+        use("enemy", [op("damage", 5, per={"what": "evasion", "k": 2})], range=5, vfx="aimed_shot",
+            if_=[{"when": {"k": "evasion"}, "do": [op("clear_evasion")]}]),
         ["Выстрел"], cost=1, typ="attack", rarity=2,
         labels=["Резкий ответ", "Двойной ответ", "Ответ и шаг", "Ответ в упор", "Ответ по метке"])
     ids.append("h_ev_riposte")
@@ -182,7 +183,8 @@ def main():
     ids.append("h_ev_trophy")
 
     add(cards, "h_ev_patience", "h_patience", "Терпение охотника",
-        use("self", vfx="focus", power={"on": "end", "when": {"k": "evasion"}, "do": [op("heal", 3)]}),
+        use("self", vfx="focus", power={"on": "end", "when": {"k": "evasion"},
+                                        "do": [op("heal", 0, per={"what": "evasion", "k": 2})]}),
         ["Клич"], cost=2, typ="power", rarity=3,
         labels=["Долгое терпение", "Терпение и карта", "Терпение и метка", "Хищная выдержка", "Терпение и шаг"])
     ids.append("h_ev_patience")

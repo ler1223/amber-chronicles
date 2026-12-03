@@ -2151,6 +2151,8 @@ class Battle:
             return max(0, h.ds["strength"])
         if w in ("bleed", "burn", "poison", "mark", "vulnerable", "weak", "fracture"):
             return tgt.ds[w] if tgt is not None and hasattr(tgt, "ds") else 0
+        if w == "evasion":
+            return h.ds.get("evasion", 0)
         if w == "tlen_hand":
             return sum(c.cid == "t_tlen" for c in self.hand)
         if w == "rhythm":
@@ -3130,7 +3132,7 @@ class Battle:
                 for f in [x for x in self.foes() if x is not tgt and x.alive and cheb(x.cell, tgt.cell) <= op.get("r", 1)]:
                     self.hurt(f, self.attack_value(h, n), h, "spell")
             elif k == "evasion":
-                src.ds["evasion"] = max(src.ds.get("evasion", 0), n)
+                src.ds["evasion"] = src.ds.get("evasion", 0) + n
                 self.fx("status", unit=src, el="evasion")
                 self.say(f"Уворот {src.ds['evasion']}", (190, 225, 255))
                 self._icons(src)
