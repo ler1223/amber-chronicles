@@ -90,7 +90,7 @@ class SoundPanel:
         T.frame(surf, b, 248, accent=T.AMBER, corners=True)
         T.text(surf, "Звук", (b.centerx, b.y + 32), 30, T.AMBER, True, center=True, shadow=True)
         T.text(surf, "Фоновая музыка", (b.x + 28, b.y + 80), 18, T.TEXT, True)
-        T.text(surf, audio.volume_text(), (b.right - 28, b.y + 80), 18, T.AMBER, True)
+        T.text(surf, audio.volume_text(), (b.right - 28 - T.font(18, True).size(audio.volume_text())[0], b.y + 80), 18, T.AMBER, True)
         # ползунок
         pygame.draw.rect(surf, (31, 24, 18), self.bar, border_radius=10)
         pygame.draw.rect(surf, T.PANEL_EDGE, self.bar, 1, border_radius=10)

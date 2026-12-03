@@ -154,6 +154,12 @@ class HandView:
             if c.uid == effect_uid:
                 y -= self.ch * 0.12
                 sp.order = i + 150
+            angle = math.radians(abs(a))
+            half_w = s * (self.cw * math.cos(angle) + self.ch * math.sin(angle)) / 2
+            half_h = s * (self.ch * math.cos(angle) + self.cw * math.sin(angle)) / 2
+            x = max(area.left + half_w, min(x, area.right - half_w))
+            if not self.sink:
+                y = min(y, area.bottom - half_h)
             sp.tx, sp.ty, sp.ta, sp.ts = x, y, a, s
 
     def update(self, dt, mouse):

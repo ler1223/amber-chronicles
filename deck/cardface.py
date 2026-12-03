@@ -57,7 +57,7 @@ class FontWithSymbols:
         face = self._glyphs.get(char)
         if face is None:
             metrics = self.primary.metrics(char)[0]
-            face = self.primary if char.isspace() or (metrics and any(metrics[:4])) else self.symbols
+            face = self.primary if char.isspace() or (metrics and metrics[3] > metrics[2]) else self.symbols
             self._glyphs[char] = face
         return face
 
@@ -303,6 +303,11 @@ def _vgrad(surf, rect, top, bottom, radius=0):
 HEAT = (255, 130, 50)
 
 
+def has_alt(card):
+    alt = card.d["alt"]
+    return alt.get("target", "none") != "none" or bool(alt.get("do"))
+
+
 def cost_visible(card):
     """У неактивируемых карт нет кристалла цены: их нельзя разыграть за энергию."""
     return "unactivatable" not in card_rules(card.d)
@@ -458,10 +463,10 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inv
         pygame.draw.circle(s, (14, 10, 8), (cx, 32), 10)
         pygame.draw.circle(s, GOLD, (cx, 32), 8)
     # текст основного применения
-    has_alt = bool(d["alt"]["do"])
-    py = OH - (ALT_H if has_alt else 0) - 16
+    with_alt = has_alt(card)
+    py = OH - (ALT_H if with_alt else 0) - 16
     tb = pygame.Rect(TEXT)
-    if not has_alt:
+    if not with_alt:
         tb.h = py - 8 - tb.y
     _vgrad(s, tb.inflate(10, 8), (28, 22, 18), (20, 16, 12), radius=10)
     extra = card_extras(d, lit, card.tags)
@@ -488,7 +493,7 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inv
         if k:
             pygame.draw.rect(s, GOLD if k >= 1 else (190, 150, 90), (bar.x, bar.y, int(bar.w * k), bar.h), border_radius=3)
     # простое — вверх ногами внизу
-    if has_alt:
+    if with_alt:
         strip = _alt_strip(card, alt_ok, OW - 28)
         s.blit(pygame.transform.rotate(strip, 180) if inverted else strip, (14, OH - ALT_H - 10))
     if lit and main_ok and not hot:                       # условие выполнено — зелёная кайма

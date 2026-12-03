@@ -86,7 +86,7 @@ class DescentGame:
         elif self.run is not None and self.run.hp > 0:
             opts.append(("Выйти из забега", "abandon"))
         opts.append(("Выйти из игры", "quit"))
-        opts.append(("Настройки", "settings"))
+        opts.append(("Шрифт интерфейса", "settings"))
         self.pause = PauseMenu(self, opts)
 
     def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy"):
@@ -492,7 +492,7 @@ class DescentGame:
                 self.boss_rush_active = False
                 self.scene = EndScreen(self, False, [
                     f"Побеждено стражей: {self.boss_rush_index} из {total}.",
-                    f"Пал на «{b.fight['name']}».",
+                    f"Последний страж · «{b.fight['name']}»",
                     f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"],
                     title="Boss rush прерван")
                 return
@@ -527,7 +527,7 @@ class DescentGame:
             c.preview_cost = None
         if b.result != "victory":
             self.end_run()
-            self.scene = EndScreen(self, False, [f"Пал на этаже {run.depth} в бою «{b.fight['name']}».",
+            self.scene = EndScreen(self, False, [f"Последний бой · «{b.fight['name']}»",
                                                  f"Выиграно боёв: {run.fight} · убито врагов: {run.kills}",
                                                  f"Колода: {len(run.deck)} карт · прозрений: "
                                                  f"{sum(c.tier for c in run.deck)}"])

@@ -407,6 +407,8 @@ def test_escape_pause_is_available_outside_battle_and_never_in_battle():
     g.scene = MapScreen(g)
     g.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
     g.pause.choose("abandon")
+    assert g.pause.confirm_abandon and g.run is not None
+    g.pause.choose("confirm_abandon")
     assert isinstance(g.scene, HeroSelect) and g.run is None and g.pause is None
 
     g.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))

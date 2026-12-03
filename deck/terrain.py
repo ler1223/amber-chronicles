@@ -528,7 +528,7 @@ class Ground:
         yy, xx = np.ogrid[0:H, 0:W]
         on = (xx >= bx0) & (xx < bx0 + gw * A) & (yy >= by0) & (yy < by0 + gh * A)
         seam = on & (((xx - bx0) % A == 0) | ((yy - by0) % A == 0))
-        band[seam] -= 1
+        band[seam] -= 2
         edge = on & ((xx == bx0) | (xx == bx0 + gw * A - 1) | (yy == by0) | (yy == by0 + gh * A - 1))
         band[edge] -= 1
         idx = np.clip(1 + np.round(tone * 4).astype(np.int8) + band, 0, 6)

@@ -368,7 +368,7 @@ def _t_text(surf, s, pos, size=16, color=T.TEXT, bold=False, center=False, shado
         lr.center = pos
     else:
         lr.topleft = pos
-    ns = max(6, round(size * c.S))
+    ns = max(min(size, 12) if not isinstance(c, FaceCanvas) else 6, round(size * c.S))
     img = T.render(s, ns, color, bold)
     nr = img.get_rect()
     if center:

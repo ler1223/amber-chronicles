@@ -275,7 +275,7 @@ class Skin:
     def text(self, surf, s, pos, size=16, color=None, center=False, title=False, outline=True, right=False):
         """Чёткая надпись с обводкой; pos — логические координаты. Возвращает логическую ширину."""
         native, S, pt = ctx(surf)
-        px = max(6, round(size * S))
+        px = max(min(12, size), round(size * S))
         col = color or self.p["text"]
         img = outlined(s, px, col, title=title) if outline else _remember(
             ("plain", s, px, tuple(col), CF.title_style(), title),

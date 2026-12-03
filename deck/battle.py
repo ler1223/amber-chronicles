@@ -1008,7 +1008,7 @@ class Battle:
         boss_rules.on_death(self, u, attacker)
         if u is self.hero:
             self.result = "defeat"
-            self.say(f"{self.hero.name} пал(а)", (255, 120, 100))
+            self.say(f"Поражение · {self.hero.name}", (255, 120, 100))
             return
         if self.garden is not None:
             if getattr(u, "plant_id", None):

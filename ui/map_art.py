@@ -133,8 +133,8 @@ def draw_trail(surf, a, b, state, clock=0.0, r_a=24, r_b=24, palette=None):
         elif state == "open":
             glow = 0.5 + 0.5 * math.sin(clock * 6 - i * 0.7)
             pygame.draw.circle(surf, dark, p, 4)
-            active = T.mix(dim, bright, .4 + .6 * glow) if palette else T.mix((150, 120, 80), (255, 236, 170), glow)
-            pygame.draw.circle(surf, active, p, 3)
+            active = T.mix(bright, (255, 235, 180), .5 + .5 * glow) if palette else T.mix((150, 120, 80), (255, 236, 170), glow)
+            pygame.draw.circle(surf, active, p, 4)
         elif i % 2 == 0:
             pygame.draw.circle(surf, dark, p, 3)
             pygame.draw.circle(surf, dim, p, 2)
@@ -206,10 +206,10 @@ def draw_node(surf, pos, kind, color, state, clock=0.0, thread=False, molten=Fal
 
 def ribbon(surf, label, center, color, bold=False, dim=False, *, palette=None):
     """Ленточка подписи под узлом."""
-    f = T.font(12, bold)
+    f = T.font(14, bold)
     w = f.size(label)[0] + 16
     x, y = center
-    r = pygame.Rect(int(x - w / 2), int(y), w, 17)
+    r = pygame.Rect(int(x - w / 2), int(y), w, 22)
     dark, parchment, ink = palette or (WOOD_DARK, PARCHMENT, (36, 26, 18))
     base = T.mix(parchment, dark, 0.72 if dim else 0.15)
     tails = [((r.x, r.y + 2), (r.x - 6, r.y + 2), (r.x - 2, r.centery), (r.x - 6, r.bottom - 1), (r.x, r.bottom - 1)),
@@ -220,4 +220,4 @@ def ribbon(surf, label, center, color, bold=False, dim=False, *, palette=None):
     pygame.draw.rect(surf, base, r, border_radius=3)
     pygame.draw.rect(surf, T.mix(color, (0, 0, 0), 0.2), r, 1, border_radius=3)
     muted = T.mix(parchment, (255, 255, 242), .35) if palette else (150, 140, 120)
-    T.text(surf, label, r.center, 12, ink if not dim else muted, bold, center=True)
+    T.text(surf, label, r.center, 14, ink if not dim else muted, bold, center=True)

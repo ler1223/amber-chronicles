@@ -109,7 +109,7 @@ def full_card_text(card, lit=()):
     main = M.phrase(d["main"], d.get("exhaust"), lit, preview=preview.get("main"), tags=card.tags)
     extra = M.card_extras(d, lit, card.tags)
     alt = ""
-    if d["alt"].get("target") != "none":
+    if CF.has_alt(card):
         alt = "*Простое*: " + M.phrase(d["alt"], preview=preview.get("alt"))
     exhaust = M.exhaust_limit(M.card_rules(d))
     rule = f"*Изгнание {exhaust}*." if exhaust and exhaust > 1 else ""
@@ -204,7 +204,7 @@ class Inspector:
         retained = M.retain_phrase(d)
         if retained:
             out.append(("При сохранении", retained, (150, 230, 160)))
-        if d["alt"]["do"]:
+        if CF.has_alt(c):
             out.append(("Простое — бесплатно", M.phrase(d["alt"]) + " Не считается сыгранной картой.",
                         (150, 230, 160)))
         g = c.growth_next()
@@ -546,6 +546,10 @@ class Bag:
         if right:
             x0 -= 34 * min(per_row, max(1, len(items)))
         self.rects = []
+        if battle is not None and items:
+            tray = pygame.Rect(x0 - 4, y - 4, 34 * min(len(items), per_row) + 4,
+                               34 * ((len(items) + per_row - 1) // per_row) + 4)
+            T.frame(surf, tray, 235, corners=False)
         tip = None
         for i, r in enumerate(items):
             x = x0 + 34 * (i % per_row)
@@ -2003,7 +2007,7 @@ class BattleScreen:
                 if path:
                     h.path([self.feet(hero)] + [c(q) for q in path], (170, 255, 190), 235, 3)
         elif self.hover_cell and self.combat.grid.in_bounds(self.hover_cell) and self.mouse[1] < self.hand_area.y:
-            h.cell(self.hover_cell, (255, 255, 255), 26, 170, 0.0, 1.5)     # клетка под курсором
+            h.cell(self.hover_cell, T.AMBER, 54, 220, 0.0, 2.5)     # клетка под курсором
 
     # ---------- отрисовка ----------
 
@@ -2302,12 +2306,12 @@ class BattleScreen:
             fx, fy = v.cam(v.feet_pos(u))
             bar_y = fy - v.unit_h(u) - 2 - 4.5                 # верх полоски HP (draw_unit_hud)
             states = [s for s in self.state_badges(u) if s[3] != "Защита"]
-            top = bar_y - (44 if states else 26)                # медальон с табличкой — над значками состояний
+            top = bar_y - (52 if states else 36)                # медальон с табличкой — над значками состояний
             if it:
                 k = it["kind"]
                 col = INTENT_COL.get(k, T.TEXT)
                 bob = 1.5 * math.sin(t * 2 + u.id)
-                sk.medallion(surf, (fx, top + bob), 15, self.INTENT_ICON.get(k, "i_melee"), col,
+                sk.medallion(surf, (fx, top + bob), 20, self.INTENT_ICON.get(k, "i_melee"), col,
                              self.intent_value(u, it), t)
                 if u is hov:
                     sk.text(surf, it["name"], (fx, top - 30), 15, col, center=True, title=True)
@@ -2556,6 +2560,9 @@ class BattleScreen:
         if b.idols is not None:                                # Жрец: уровни богов пантеона
             gl = "  ".join(f"{st.god['name']} {b.idols.level(st)}" for st in b.idols.statues)
             sk.text(surf, gl, (r.x + 72, r.y + 62), 11, sk.p["dim"], outline=False)
+        if b.idols is None:
+            resource = f"Жар {h.ds['heat']}" if b.mech == "heat" else f"Энергия {b.energy}/{b.max_energy}"
+            sk.text(surf, resource, (r.x + 74, r.y + 63), 14, T.TEXT)
         x = r.x + 26
         y = r.y + 96
         self._state_tips = []
@@ -2737,6 +2744,7 @@ class BattleScreen:
                             fraction=self.shown_energy, t=self.hv.t)
         else:
             HR.liquid_orb(surf, sk, (ex, ey), b.energy, b.max_energy, self.shown_energy, self.hv.t)
+            sk.text(surf, "энергия", (ex, ey - 48), 15, T.AMBER, center=True, title=True)
         if self.ui_hidden:                                    # скрыт интерфейс: только карты и энергия
             self.deck_pile_rect = self.discard_pile_rect = None
             self.hv.draw(surf, self.state_of)
@@ -2848,7 +2856,8 @@ class BattleScreen:
                       (255, 120, 80) if ds["heat"] > hd.get("overheat", 8) else (255, 190, 130))]
             if ds["heat_regen"]:
                 lines.append((f"Сердце феникса: +{ds['heat_regen']} жара за ход", sk.p["text"]))
-            lines.append(("колесо над картой — уровень", sk.p["dim"]))
+            if ds["heat"] <= hd.get("overheat", 8) and not ds["heat_regen"] and b.turn > 1:
+                return
         if not lines:
             return
         lines = [(ln, col) for s, col in lines for ln in wrap(s, 13, 150)]   # узко: правее начинается рука
@@ -3000,6 +3009,7 @@ class BattleScreen:
                 ("Уровень карты", "колесо мыши над картой (Пиромантка)"),
                 ("Враг", "наведите — намерение, ход и куда дойдёт"),
                 ("Конец хода", "Space или кнопка справа внизу"),
+                ("Намерения", "Красный — атака, синий — защита, зелёный — лечение"),
                 ("Журнал", "L — развернуть в панели героя"),
                 ("Предметы", "I или клик по значкам под названием боя — сумка"),
                 ("Скрыть интерфейс", "Tab или глаз рядом с «?» — останутся карты, энергия, намерения, HP и состояния"),
@@ -3312,7 +3322,8 @@ class EndScreen:
         self.text = text
         self.title = title
         self.mouse = (0, 0)
-        self.btn = pygame.Rect(T.SCREEN_W // 2 - 130, 420, 260, 56)
+        self.btn = pygame.Rect(0, 0, 240, 48)
+        self.menu = self.btn.copy()
 
     def update(self, dt):
         pass
@@ -3322,21 +3333,38 @@ class EndScreen:
             self.mouse = ev.pos
         elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
             self.game.open_pause()
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.menu.collidepoint(ev.pos):
+            self.game.new_run()
         elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.btn.collidepoint(ev.pos)) or \
                 (ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_r)):
+            run = self.game.run
             self.game.new_run()
+            self.game.scene.pick = run.hero_id
+            self.game.scene.variant[run.hero_id] = run.variant
+            self.game.scene.difficulty = run.difficulty
 
     def draw(self, surf):
         sw = wide_layout(surf)[0]
-        surf.fill(T.BG)
+        run = self.game.run
+        backdrop(surf, 112, chapter_art(run, "camp") or "act_0", full=True)
         cx = sw // 2
-        self.btn.center = (cx, 448)
+        T.frame(surf, pygame.Rect(cx - 374, 148, 748, 488), 244)
+        self.btn.center = (cx - 130, 582)
+        self.menu.center = (cx + 130, 582)
+        img = HM.skin(run.hero_id).art("portrait") or self.game.hero_img()
+        img = pygame.transform.smoothscale(img, (100, 100))
+        surf.blit(img, img.get_rect(center=(cx, 226)))
         name = getattr(getattr(self.game, "run", None), "hero_name", "Герой")
-        title = self.title or ("Глава пройдена!" if self.won else f"{name} пал(а)")
-        T.text(surf, title, (cx, 220), 40,
+        title = self.title or ("Глава пройдена!" if self.won else "Спуск завершён")
+        T.text(surf, title, (cx, 306), 30,
                (150, 230, 140) if self.won else (255, 120, 100), True, center=True, shadow=True)
         for i, line in enumerate(self.text):
-            T.text(surf, line, (cx, 290 + i * 26), 17, T.TEXT_DIM, center=True)
+            T.text(surf, line, (cx, 390 + i * 26), 17, T.TEXT_DIM, center=True)
+        T.text(surf, name, (cx, 344), 18, T.TEXT, True, center=True)
+        summary = (f"Этаж {run.depth} · Бои {run.fight} · Карт {len(run.deck)} · "
+                   f"Прозрения {sum(c.tier for c in run.deck)} · Золото {run.gold}")
+        T.text(surf, summary, (cx, 516), 17, T.AMBER, center=True)
+        button(surf, self.menu, "В главное меню", self.mouse)
         button(surf, self.btn, "Новый забег  (Enter)", self.mouse, primary=True)
 
 
@@ -3351,6 +3379,7 @@ class PauseMenu:
         self.mouse = (0, 0)
         self.rects = []
         self.show_settings = False
+        self.confirm_abandon = False
         self.font_offset = 0
         self.font_track = None
 
@@ -3377,7 +3406,10 @@ class PauseMenu:
                 self.scroll_fonts(selected - self.font_offset)
         elif key == "resume":
             self.game.pause = None
-        elif key == "abandon":
+        elif key in ("abandon", "cancel_abandon"):
+            self.confirm_abandon = key == "abandon"
+            self.rects = []
+        elif key == "confirm_abandon":
             self.game.pause = None
             self.game.abandon_run()
         elif key == "menu":
@@ -3402,7 +3434,7 @@ class PauseMenu:
                     return
         elif ev.type == pygame.KEYDOWN:
             if ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
-                self.choose("back_settings" if self.show_settings else "resume")
+                self.choose("cancel_abandon" if self.confirm_abandon else "back_settings" if self.show_settings else "resume")
             elif self.show_settings and ev.key in (pygame.K_UP, pygame.K_DOWN, pygame.K_PAGEUP, pygame.K_PAGEDOWN):
                 self.scroll_fonts({pygame.K_UP: -1, pygame.K_DOWN: 1,
                                    pygame.K_PAGEUP: -self.FONT_ROWS, pygame.K_PAGEDOWN: self.FONT_ROWS}[ev.key])
@@ -3421,6 +3453,8 @@ class PauseMenu:
         self.rects = []
 
     def visible_options(self):
+        if self.confirm_abandon:
+            return [("Вернуться", "cancel_abandon"), ("Выйти из забега", "confirm_abandon")]
         if not self.show_settings:
             return self.options
         return [(name, key) for key, (name, _) in settings.DESCENT_FONTS.items()] + [("Назад · Esc", "back_settings")]
@@ -3432,16 +3466,18 @@ class PauseMenu:
             self.draw_font_settings(surf, sw, sh)
             return
         w = 420
-        h = 104 + len(self.options) * 58
+        options = self.visible_options()
+        h = 104 + len(options) * 58
         box = pygame.Rect(sw // 2 - w // 2, sh // 2 - h // 2, w, h)
         T.frame(surf, box, 248, accent=T.AMBER)
-        T.text(surf, "Пауза", (box.centerx, box.y + 20), 30, T.AMBER, True, center=True)
-        T.text(surf, "Esc — продолжить", (box.centerx, box.y + 56), 13, T.TEXT_DIM, center=True)
+        T.text(surf, "Завершить забег?" if self.confirm_abandon else "Пауза", (box.centerx, box.y + 20), 30, T.AMBER, True, center=True)
+        T.text(surf, "Сохранение забега будет удалено" if self.confirm_abandon else "Esc — продолжить", (box.centerx, box.y + 56), 13, T.TEXT_DIM, center=True)
         self.rects = []
         y = box.y + 82
-        for label, key in self.options:
+        for label, key in options:
             r = pygame.Rect(box.x + 28, y, box.w - 56, 46)
-            button(surf, r, label, self.mouse, primary=key == "resume")
+            button(surf, r, label, self.mouse, primary=key in ("resume", "cancel_abandon"),
+                   accent=(205, 87, 67) if "abandon" in key and key != "cancel_abandon" else None)
             self.rects.append((r, key))
             y += 58
 
@@ -3580,7 +3616,7 @@ class MapScreen:
         self.W = w
         self.deck_rect = pygame.Rect(w - 260, T.SCREEN_H - 66, 236, 44)
         self.pack_rect = pygame.Rect(w - 260, T.SCREEN_H - 120, 236, 44)
-        self.bag_rect = pygame.Rect(w - 520 - 12 - 220, T.SCREEN_H - 66, 220, 44)
+        self.bag_rect = pygame.Rect(w - 492, T.SCREEN_H - 66, 220, 44)
         self.res_rect = pygame.Rect(w - 520, T.SCREEN_H - 66, 248, 44)
         self.board = pygame.Rect(40, 110, w - 80, 450)
         fl = self.game.run.floor
@@ -3625,9 +3661,6 @@ class MapScreen:
             if self.bag_rect.collidepoint(ev.pos):
                 self.bag.open = True
                 return
-            if self.res_rect.collidepoint(ev.pos):
-                self.toggle_res()
-                return
             nid = self.node_at(ev.pos)
             if nid and nid in self.game.run.floor.available():
                 self.game.enter_node(nid)
@@ -3668,7 +3701,7 @@ class MapScreen:
         hk, dk = run.scale()
         mode = ""
         if getattr(run, "difficulty", "easy") == "normal":
-            mode = f" · слоты {len(run.relics)}/{run.item_limit}"
+            mode = f" · предметы {len(run.relics)}/{run.item_limit}"
         sk.text(surf, title, (24, 13), 27, sk.p["title"], title=True)
         sk.text(surf, f"Выберите путь · враги этажа: HP ×{hk:.2f}, урон ×{dk:.2f}{mode}", (26, 51), 14, sk.p["text"])
         sk.text(surf, f"Золото · {run.gold}", (w - 26, 15), 20, GOLD, title=True, right=True)
@@ -3709,7 +3742,7 @@ class MapScreen:
             if nid == hover and state != "future":
                 pygame.draw.circle(surf, (255, 240, 200), (int(x), int(y)), r + 5, 2)
             label = n["fight"]["name"] if n.get("fight") and n["type"] != "battle" else NODE_NAMES[n["type"]]
-            half_label = T.font(12, n["type"] == "boss").size(label)[0] // 2 + 22
+            half_label = T.font(14, n["type"] == "boss").size(label)[0] // 2 + 22
             caption_x = min(board.right - half_label, max(board.left + half_label, x))
             MA.ribbon(surf, label, (caption_x, y + r + 5), col, n["type"] == "boss", dim=state == "future",
                       palette=style.ribbon)
@@ -3725,7 +3758,7 @@ class MapScreen:
             x, y = board.left + 27, board.centery
         img = self.game.hero_img()
         bob = int(2 * math.sin(self.clock * 3))
-        surf.blit(img, (x - img.get_width() // 2, y + 10 - img.get_height() + bob))
+        surf.blit(img, (max(board.left + 5, x - img.get_width() // 2), y + 10 - img.get_height() + bob))
         self.draw_deck_strip(surf)
         if run.uses_blisters:
             map_style.button(surf, sk, self.pack_rect, f"Блистеры ({len(run.blisters)}) · B", self.mouse,
@@ -3734,8 +3767,6 @@ class MapScreen:
         deck_label = (f"Альбом ({len(run.album)}) · D" if run.uses_blisters
                       else f"Колода ({len(run.deck)}) · D")
         map_style.button(surf, sk, self.deck_rect, deck_label, self.mouse, primary=True)
-        r = model_res()
-        map_style.button(surf, sk, self.res_rect, f"Модели: {r}×{r} · M", self.mouse)
         limit = f"/{run.item_limit}" if getattr(run, "item_limit", None) else ""
         map_style.button(surf, sk, self.bag_rect, f"Сумка ({len(run.relics)}{limit}) · I", self.mouse)
         if hover and not self.bag.open:
@@ -3756,10 +3787,14 @@ class MapScreen:
 
     def draw_deck_strip(self, surf):
         run = self.game.run
+        T.frame(surf, pygame.Rect(26, 568, self.W - 52, 69), 238, corners=False)
         T.text(surf, f"Убито врагов: {run.kills} · выиграно боёв: {run.fight}",
                (44, 576), 15, T.TEXT, True, shadow=True)
         ready = [c for c in run.deck if c.growth_next()]
-        near = sorted(ready, key=lambda c: c.insight_progress(), reverse=True)[:4]
+        ordered = sorted(ready, key=lambda c: c.insight_progress(), reverse=True)
+        near = list({c.name: c for c in reversed(ordered)}.values())
+        near.sort(key=lambda c: c.insight_progress(), reverse=True)
+        near = near[:3]
         if near:
             T.text(surf, f"Прозрение: {M.INSIGHT_CHANCE * 100:.1f}% за применение, "
                          f"гарантия на {M.INSIGHT_PITY}-м. Ближе всего: " + ", ".join(
@@ -3798,12 +3833,16 @@ class MapScreen:
             lines.append(("Улучшить простое применение карты: 1 из 3", T.TEXT_DIM))
         elif n["type"] == "tag_altar":
             lines.append(("Наложить тег на карту: 1 из 3 карт, 1 из 3 тегов", T.TEXT_DIM))
-        w = max(T.font(14).size(s)[0] for s, _ in lines) + 20
+        lines = [(line, col) for s, col in lines for line in T.wrap(s, 15, 320)]
+        w = max(T.font(15, True).size(s)[0] for s, _ in lines) + 24
         x, y = self.pos[n["id"]]
-        box = pygame.Rect(min(x + 32, self.W - w - 10), max(10, y - 20), w, len(lines) * 19 + 12)
+        gap = self.rad.get(n["id"], 30) + 14
+        left = x + gap if x + gap + w < self.W - 12 else x - gap - w
+        box = pygame.Rect(left, y - 20, w, len(lines) * 19 + 12)
+        box.clamp_ip(pygame.Rect(12, 108, self.W - 24, T.SCREEN_H - 120))
         T.frame(surf, box, 245)
         for i, (s, col) in enumerate(lines):
-            T.text(surf, s, (box.x + 10, box.y + 6 + i * 19), 14, col, i == 0)
+            T.text(surf, s, (box.x + 10, box.y + 6 + i * 19), 15, col, i == 0)
 
 
 class DeckScreen:
@@ -4474,6 +4513,9 @@ class BlisterScreen:
                 _pack_label(surf, panel, tier, hot)
                 self.rects.append((visible, i))
             surf.set_clip(previous_clip)
+            T.scroll_track(surf, clip.inflate(-24, 0), self.scroll, self.max_scroll)
+            if self.max_scroll:
+                T.footer_hint(surf, "Колесо — прокрутка", self.W - 20, self.back_rect.bottom)
         button(surf, self.back_rect, "Назад (Esc)", self.mouse)
         if self.toast:
             T.text(surf, self.toast, (self.W // 2, T.SCREEN_H - 92), 17, (255, 190, 135), True,
@@ -4618,8 +4660,11 @@ class BlisterOpeningScreen:
         _blister_table(surf, w, h, 205)
         info = M.BLISTER_INFO[self.tier]
         T.text(surf, f"Вскрытие · {info['name']}", (w // 2, 30), 27, T.AMBER, True, center=True, shadow=True)
-        T.text(surf, f"{M.blister_odds_text(self.tier)} · {M.blister_guarantee_text(self.tier)}",
-               (w // 2, 62), 14, T.TEXT, center=True, shadow=True)
+        odds = f"Редкость карты · {M.blister_odds_text(self.tier)} · {M.blister_guarantee_text(self.tier)}"
+        box = pygame.Rect(0, 0, T.font(15).size(odds)[0] + 30, 34)
+        box.center = w // 2, 69
+        T.frame(surf, box, 240, corners=False)
+        T.text(surf, odds, box.center, 15, T.TEXT, center=True)
         cx = w // 2
         self.pack_rect = pygame.Rect(cx - 140, 198, 280, 394)
         cw = 252 if w < 1500 else 280
@@ -5081,7 +5126,9 @@ class AlbumScreen:
             hot = r.collidepoint(self.mouse)
             CF.blit_card(surf, r, c, hot=hot)
             if c in self.game.run.deck:
-                T.badge(surf, "в колоде", (r.centerx, r.y + 15), 13, T.TEXT)
+                badge = pygame.Rect(r.x + 5, r.y + 4, 82, 23)
+                T.frame(surf, badge, 245, accent=T.AMBER, corners=False)
+                T.text(surf, "в колоде", badge.center, 13, T.TEXT, True, center=True)
             elif c.uid in self.game.run.new_cards:
                 badge = pygame.Rect(r.right - 38, r.y + 4, 34, 15)
                 T.frame(surf, badge, 242, accent=(255, 220, 120), fill=(105, 70, 25), corners=False)
@@ -5449,7 +5496,7 @@ class HeroSelect:
         self.atlas_rect = pygame.Rect(0, 0, 193, 42)
         self.sandbox_rect = pygame.Rect(0, 0, 193, 38)
         self.rush_rect = pygame.Rect(0, 0, 260, 30)
-        self.diff_rect = pygame.Rect(0, 0, 193, 30)
+        self.diff_rect = pygame.Rect(0, 0, 365, 34)
         self.difficulty = "easy"
         self.saved = game.has_save()
 
@@ -5530,8 +5577,8 @@ class HeroSelect:
         HM.banner(surf, title, "Кто спустится в подземелье?", neutral, 29)
         HM.button(surf, self.sound_rect, f"Звук: {audio.volume_text()} · F10", self.mouse, neutral)
         HM.button(surf, self.atlas_rect, "Атлас · F2", self.mouse, neutral)
-        HM.button(surf, self.sandbox_rect, "Тестовый бой · T", self.mouse, neutral)
-        HM.button(surf, self.diff_rect, f"Режим: {'Нормальный' if self.difficulty == 'normal' else 'Обычный'} · N",
+        HM.button(surf, self.sandbox_rect, "Полигон · T", self.mouse, neutral)
+        HM.button(surf, self.diff_rect, f"{'Нормальный · блистеры' if self.difficulty == 'normal' else 'Обычный · карты за победу'} · N",
                   self.mouse, neutral)
         self.hits = []
         n = len(self.order)
@@ -5541,10 +5588,15 @@ class HeroSelect:
         hint = None
         for i, hid in enumerate(self.order):
             h = self.heroes[hid]
-            r = pygame.Rect(x0 + i * (w + gap), 87, w, sh - 185)
+            r = pygame.Rect(x0 + i * (w + gap), 78 if hid == self.pick else 87, w, sh - 185)
             style = HM.skin(hid)
             state = "selected" if hid == self.pick else "hover" if r.collidepoint(self.mouse) else "idle"
             HM.blit_frame(surf, HM.frame(hid, r.size, state, style), r.topleft)
+            if hid == self.pick:
+                pygame.draw.rect(surf, T.AMBER, r, 3, border_radius=8)
+                marker = pygame.Rect(r.x + 10, r.y + 10, 88, 26)
+                T.frame(surf, marker, 244, accent=T.AMBER, corners=False)
+                T.text(surf, "Выбран", marker.center, 15, T.AMBER, True, center=True)
             self.hits.append((r, ("hero", hid)))
             if hid not in HM.SCENES:
                 img = self.game.hero_img(h.get("art_sprite", h["sprite"]), 1.6)
@@ -5569,7 +5621,7 @@ class HeroSelect:
                     HM.control(surf, pr, style, chosen=on, hot=hot)
                     T.text(surf, p["name"], (pr.x + 21, pr.y + 5), 14, style.p["title"] if on else T.TEXT, True)
                     text_rect = pygame.Rect(pr.x + 21, pr.y + 21, pr.w - 42, pr.h - 22)
-                    _, complete = HM.paragraph(surf, p["desc"], text_rect, 12, (216, 202, 187), minimum=10)
+                    _, complete = HM.paragraph(surf, p["desc"], text_rect, 13, T.TEXT, minimum=13)
                     if hot and not complete:
                         hint = (p["name"], p["desc"], style)
                     self.hits.append((pr, ("variant", hid, pid)))
@@ -5592,7 +5644,7 @@ class HeroSelect:
         label = f"Начать спуск: {h['name']}"
         if h.get("passives"):
             label += f" · {h['passives'][self.variant[self.pick]]['name']}"
-        HM.button(surf, self.rush_rect, "Boss rush: все стражи · R", self.mouse, neutral)
+        HM.button(surf, self.rush_rect, "Испытание · все стражи · R", self.mouse, neutral)
         HM.button(surf, self.go, label, self.mouse, HM.skin(self.pick), primary=True)
         if self.saved:                                     # сохранённый забег — продолжить
             HM.button(surf, self.cont, "Продолжить забег (C)", self.mouse, neutral)
@@ -5603,7 +5655,7 @@ class HeroSelect:
         about = pygame.Rect(card.x + 16, card.y + 256, card.w - 32, 52)
         y, description_complete = HM.paragraph(surf, hero["about"], about, 15, T.TEXT, minimum=12, center=True)
         rule = pygame.Rect(about.x, y + 10, about.w, bottom - y - 10)
-        _, rule_complete = HM.paragraph(surf, hero["rule"], rule, 14, (216, 202, 187), minimum=11, center=True)
+        _, rule_complete = HM.paragraph(surf, hero["rule"], rule, 15, T.TEXT, minimum=13, center=True)
         if not description_complete and about.collidepoint(self.mouse):
             return hero["name"], hero["about"], style
         if not rule_complete and rule.collidepoint(self.mouse):

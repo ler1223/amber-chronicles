@@ -357,7 +357,8 @@ def text_clipped(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     from .cardface import _MEASURE, rich
     d = card.d
     m = meta()[kind(card)]
-    has_alt = bool(d["alt"]["do"])
+    from .cardface import has_alt as card_has_alt
+    has_alt = card_has_alt(card)
     inner = _text_rect(m, has_alt).inflate(-44, -14)
     extra = M.card_extras(d, lit, card.tags)
     preview = card.preview or {}
@@ -432,7 +433,8 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
     d = card.d
     canvas = G.is_canvas(s)
     sc = s.S if canvas else 1.0
-    has_alt = bool(d["alt"]["do"])
+    from .cardface import has_alt as card_has_alt
+    has_alt = card_has_alt(card)
     text = _text_rect(m, has_alt)
     # имя — на ленте
     ban = pygame.Rect(m["banner"]) if m.get("banner") else pygame.Rect(40, m["window"][1] + m["window"][3], 432, 40)
@@ -647,7 +649,7 @@ def word_boxes(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
 def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=None, width=None, _under=False, inverted=False):
     """Лицо 512×768 (или шириной width пикселей: рамки и рисунок уменьшаются, текст пишется сразу в этом
     размере — читается). tilt (x, y) в −1…1 — наклон: слои сдвигаются по глубине."""
-    from .cardface import title_style
+    from .cardface import has_alt, title_style
 
     lit = frozenset(lit or ())
     tx, ty = tilt or (0.0, 0.0)
@@ -687,7 +689,7 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     if ox or oy:                                                  # блик стекла ходит по наклону
         s.blit(glare(), (round(-FW * 0.5 + ox * 220), 0), special_flags=pygame.BLEND_RGB_ADD)
     s.set_clip(None)
-    s.blit(base_layer(t, bool(card.d["alt"]["do"])), (0, 0))
+    s.blit(base_layer(t, has_alt(card)), (0, 0))
     if _under:                                                    # только рисунок и рамка — текст ляжет поверх
         return s
     s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit, inverted=inverted)[0], (0, 0))
