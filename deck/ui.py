@@ -204,7 +204,7 @@ class Inspector:
         retained = M.retain_phrase(d)
         if retained:
             out.append(("При сохранении", retained, (150, 230, 160)))
-        if d["alt"]["target"] != "none":
+        if d["alt"]["do"]:
             out.append(("Простое — бесплатно", M.phrase(d["alt"]) + " Не считается сыгранной картой.",
                         (150, 230, 160)))
         g = c.growth_next()
@@ -721,7 +721,7 @@ class BattleScreen:
         self._card_scale = 1.0
         self.hv = HandView((CW, CH), (60, T.SCREEN_H - 30), (T.SCREEN_W - 240, T.SCREEN_H - 40))
         self.hv.face = self.card_face
-        self.hv.face_tilt = lambda c, st, tilt, zoom=1.0: CF.face(c, *st, tilt=tilt, width=self.face_w(zoom))
+        self.hv.face_tilt = lambda c, st, tilt, zoom=1.0: CF.face(c, *st, tilt=tilt, width=self.face_w(zoom), inverted=True)
         self._S = 1.0                      # масштаб окна (холста) — лица карт рисуются под него
         self.hv.glow = lambda c, st: bool(st[4]) and st[0]   # условие выполнено и основное играется
         self.hv.lead_glow = lambda c, st: c.uid in getattr(self.b, "lead_discounts", ())  # «Наведение»: скидка
@@ -2176,7 +2176,7 @@ class BattleScreen:
             for st in ((True, True, False, None, False), (False, True, False, None, False),
                        (True, True, False, None, True)):
                 try:
-                    CF.face(c, *st, width=self.face_w())
+                    CF.face(c, *st, width=self.face_w(), inverted=True)
                 except Exception:                          # лицо карты — не повод не начать бой
                     break
         sk = self.skin
@@ -2618,7 +2618,7 @@ class BattleScreen:
         return round(CW * self._card_scale * self._S * zoom)
 
     def card_face(self, card, st, zoom=1.0):
-        return CF.face(card, *st, width=self.face_w(zoom))
+        return CF.face(card, *st, width=self.face_w(zoom), inverted=True)
 
     def state_of(self, c):
         b = self.b
@@ -3116,12 +3116,15 @@ class ChoiceScreen:
         k = 1.35 if sw < 1500 else 1.55
         w = int(CW * k) if big else 340 if tall or self.relics else 300
         h = int(CH * k) if big else 230 if self.relics else 110 if tall else 90
-        gap = 40
-        x0 = cx - (n * w + (n - 1) * gap) // 2
-        y = 220
+        gap = 16
+        cols = max(1, min(n, (sw - 32 + gap) // (w + gap)))
+        rows = (n + cols - 1) // cols
+        panel_top = 164 if rows > 1 else 220
+        x0 = cx - (cols * w + (cols - 1) * gap) // 2
         self.rects = []
         for i, (label, card, val) in enumerate(self.options):
-            r = pygame.Rect(x0 + i * (w + gap), y, w, h)
+            row, col = divmod(i, cols)
+            r = pygame.Rect(x0 + col * (w + gap), panel_top + row * (h + gap), w, h)
             hot = r.collidepoint(self.mouse)
             if card is not None:
                 draw_card(surf, r, card, hot=hot)
@@ -3154,7 +3157,7 @@ class ChoiceScreen:
                 button(surf, r, label, self.mouse, primary=True)
             self.rects.append((r, val))
         if self.skip:
-            skip_y = y + h + 70
+            skip_y = min(T.SCREEN_H - 88, panel_top + rows * (h + gap) + 52)
             self.skip_rect = pygame.Rect(cx - 110, skip_y, 220, 46)
             button(surf, self.skip_rect, "Пропустить", self.mouse)
         if big:
@@ -4391,7 +4394,11 @@ class ShopScreen:
             from .items import RARITY_NAME, about
             rl, _, rr = hot
             lines = T.wrap(f"{rl['name']} ({RARITY_NAME.get(rl.get('rarity'), '')}): {about(rl, run)}", 14, 372)
-            tip = pygame.Rect(rr.right - 400, y0 - 42 - 18 * len(lines), 400, 21 + 18 * len(lines))
+            tip = pygame.Rect(0, 0, 400, 21 + 18 * len(lines))
+            tip.midright = rr.left - 12, rr.centery
+            if tip.left < 12:
+                tip.left = rr.right + 12
+            tip.clamp_ip(pygame.Rect(12, 104, sw - 24, T.SCREEN_H - 116))
             T.frame(surf, tip, 242, accent=style.trim, fill=style.bottom)
             for k, ln in enumerate(lines):
                 T.text(surf, ln, (tip.x + 14, tip.y + 10 + 18 * k), 14, T.TEXT)

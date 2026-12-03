@@ -266,7 +266,7 @@ class DescentGame:
                 card.upgrade_alt(opts[k][1].alt_up)
                 self.to_map(f"Мастерская: «{card.name}» — {opts[k][0]}")
             self.scene = ChoiceScreen(self, f"Мастерская: {card.name}",
-                                      "Простое применение (бесплатное, вверх ногами) станет таким — одно улучшение на "
+                                      "Простое применение (бесплатное) станет таким — одно улучшение на "
                                       "карту", [(label, c, k) for k, (label, c) in enumerate(opts)], done,
                                       skip=self.offer_workshop)
         self.scene = DeckScreen(self, "Мастерская", fit, lambda: self.to_map(None), on_pick=picked,
@@ -425,7 +425,10 @@ class DescentGame:
 
         run = self.run
         heal = int(run.max_hp * CAMP_HEAL)
-        rest = [] if mod(run, "no_camp_heal") else [(f"Отдохнуть · +{heal} HP", None, "rest")]
+        reason = "Котелок бодрости не даёт уснуть" if mod(run, "no_camp_heal") else ""
+        if run.hp >= run.max_hp:
+            reason = "Здоровье полное"
+        rest = [] if reason else [(f"Отдохнуть · +{min(heal, run.max_hp - run.hp)} HP", None, "rest")]
         if run.uses_blisters:
             has_insight = any(c.growth_next() for c in run.album)
             extra = [("Прозрение карты", None, "insight")] if has_insight else []
@@ -435,7 +438,7 @@ class DescentGame:
         if not opts:
             self.to_map("Костёр: нечего делать")
             return
-        self.scene = ChoiceScreen(self, "Костёр", "" if rest else "Котелок бодрости не даёт уснуть",
+        self.scene = ChoiceScreen(self, "Костёр", reason,
                                   opts, self._camp,
                                   bg=chapter_art(run, "camp") or "camp")
 

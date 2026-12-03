@@ -357,7 +357,7 @@ def text_clipped(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     from .cardface import _MEASURE, rich
     d = card.d
     m = meta()[kind(card)]
-    has_alt = d["alt"]["target"] != "none"
+    has_alt = bool(d["alt"]["do"])
     inner = _text_rect(m, has_alt).inflate(-44, -14)
     extra = M.card_extras(d, lit, card.tags)
     preview = card.preview or {}
@@ -410,7 +410,7 @@ def _shadowed(surf, font, s, color, center, shadow=(0, 0, 0)):
     return r
 
 
-def content_layer(card, main_ok, alt_ok, hot, heat, lit, S=1.0):
+def content_layer(card, main_ok, alt_ok, hot, heat, lit, S=1.0, inverted=False):
     """Имя, теги, текст, простое, цена, дар, прозрение — на плоскости рамки. Возвращает (слой, места слов).
     S ≠ 1 — слой сразу в размере FW·S × FH·S, текст — кеглем ×S (карта в руке и в окне осмотра читается чётко,
     а не уменьшается из большого лица); места слов — только при S = 1."""
@@ -418,13 +418,13 @@ def content_layer(card, main_ok, alt_ok, hot, heat, lit, S=1.0):
         layer = pygame.Surface((round(FW * S), round(FH * S)), pygame.SRCALPHA)
         fc = G.FaceCanvas(layer, FW, FH)
         with G.native(fc):
-            _content_draw(fc, card, main_ok, alt_ok, hot, heat, lit)
+            _content_draw(fc, card, main_ok, alt_ok, hot, heat, lit, inverted)
         return layer, []
     s = pygame.Surface((FW, FH), pygame.SRCALPHA)
-    return s, _content_draw(s, card, main_ok, alt_ok, hot, heat, lit)
+    return s, _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted)
 
 
-def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit):
+def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
     from .cardface import _levels, cost_visible, font, rich, title_font
     boxes = []
     t = kind(card)
@@ -432,7 +432,7 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit):
     d = card.d
     canvas = G.is_canvas(s)
     sc = s.S if canvas else 1.0
-    has_alt = d["alt"]["target"] != "none"
+    has_alt = bool(d["alt"]["do"])
     text = _text_rect(m, has_alt)
     # имя — на ленте
     ban = pygame.Rect(m["banner"]) if m.get("banner") else pygame.Rect(40, m["window"][1] + m["window"][3], 432, 40)
@@ -546,11 +546,12 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit):
             size -= 1
         rich(strip, txt, ar, size, ALT_TEXT, dim=not alt_ok, boxes=alt_boxes, clip=True)
         if canvas:
-            s.native.blit(pygame.transform.rotate(strip_px, 180), (round(alt.x * sc), round(alt.y * sc)))
+            s.native.blit(pygame.transform.rotate(strip_px, 180) if inverted else strip_px, (round(alt.x * sc), round(alt.y * sc)))
         else:
-            s.blit(pygame.transform.rotate(strip, 180), alt.topleft)
+            s.blit(pygame.transform.rotate(strip, 180) if inverted else strip, alt.topleft)
         for r, w, st in alt_boxes:                                 # места слов — тоже перевёрнуты
-            boxes.append((pygame.Rect(alt.x + alt.w - r.right, alt.y + alt.h - r.bottom, r.w, r.h), w, st))
+            pos = (alt.right - r.right, alt.bottom - r.bottom) if inverted else (alt.x + r.x, alt.y + r.y)
+            boxes.append((pygame.Rect(pos, r.size), w, st))
     # цена — в гнезде; у неактивируемых карт кристалла и цифры нет
     cx, cy, rr = m["socket"]
     if cost_visible(card):
@@ -604,11 +605,11 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit):
     return boxes
 
 
-def _content(card, ck, main_ok, alt_ok, hot, heat, lit, S=1.0):
-    key = ("content", S) + ck
+def _content(card, ck, main_ok, alt_ok, hot, heat, lit, S=1.0, inverted=False):
+    key = ("content", S, inverted) + ck
     got = _layers.get(key)
     if got is None:
-        got = content_layer(card, main_ok, alt_ok, hot, heat, lit, S)
+        got = content_layer(card, main_ok, alt_ok, hot, heat, lit, S, inverted)
         _layers[key] = got
         if len(_layers) > 300:
             _layers.popitem(last=False)
@@ -643,7 +644,7 @@ def word_boxes(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     return _content(card, ck, main_ok, alt_ok, hot, heat, lit)[1]
 
 
-def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=None, width=None, _under=False):
+def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=None, width=None, _under=False, inverted=False):
     """Лицо 512×768 (или шириной width пикселей: рамки и рисунок уменьшаются, текст пишется сразу в этом
     размере — читается). tilt (x, y) в −1…1 — наклон: слои сдвигаются по глубине."""
     from .cardface import title_style
@@ -655,18 +656,18 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     # _under — отдельный слой: иначе готовое лицо с текстом может подменить «рамку без текста» и текст удвоится.
     key = (title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
-           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key(), ox, oy, S, _under)
+           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key(), ox, oy, S, _under, inverted)
     if key in _faces:
         _faces.move_to_end(key)
         return _faces[key]
     t = kind(card)
     m = meta()[t]
-    ck = key[:-4]
+    ck = key[:-5]
     if S != 1.0:                                                  # под размер на экране
         W, H = round(FW * S), round(FH * S)
         under = compose(card, main_ok, alt_ok, False, heat, lit, tilt, None, _under=True)
         s = pygame.transform.smoothscale(under, (W, H))
-        s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit, S)[0], (0, 0))
+        s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit, S, inverted)[0], (0, 0))
         nk = ("near_s", t, W)
         if nk not in _layers:
             _layers[nk] = pygame.transform.smoothscale(near_layer(t), (W, H))
@@ -686,10 +687,10 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     if ox or oy:                                                  # блик стекла ходит по наклону
         s.blit(glare(), (round(-FW * 0.5 + ox * 220), 0), special_flags=pygame.BLEND_RGB_ADD)
     s.set_clip(None)
-    s.blit(base_layer(t, card.d["alt"]["target"] != "none"), (0, 0))
+    s.blit(base_layer(t, bool(card.d["alt"]["do"])), (0, 0))
     if _under:                                                    # только рисунок и рамка — текст ляжет поверх
         return s
-    s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit)[0], (0, 0))
+    s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit, inverted=inverted)[0], (0, 0))
     s.blit(near_layer(t), (round(ox * DEPTH_NEAR[0]), round(oy * DEPTH_NEAR[1])))
     if not main_ok and not alt_ok and not card.d.get("react"):
         dim = pygame.Surface((FW, FH), pygame.SRCALPHA)

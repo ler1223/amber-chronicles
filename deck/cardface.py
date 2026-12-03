@@ -396,13 +396,13 @@ def _levels(s, card, rect, heat, lit=(), k=1.0, boxes=None):
     rich(s, txt, tr, size, (240, 226, 206), dim=not ok, boxes=boxes)
 
 
-def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
+def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inverted=False):
     """Лицо карты OW×OH (кэш по состоянию). heat — жар героя: тусклые уровни, на которые не хватает;
     lit — выполненные сейчас условия (подсвечиваются зелёным)."""
     lit = frozenset(lit or ())
     key = (title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
-           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key())
+           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key(), inverted)
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
@@ -458,7 +458,7 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
         pygame.draw.circle(s, (14, 10, 8), (cx, 32), 10)
         pygame.draw.circle(s, GOLD, (cx, 32), 8)
     # текст основного применения
-    has_alt = d["alt"]["target"] != "none"
+    has_alt = bool(d["alt"]["do"])
     py = OH - (ALT_H if has_alt else 0) - 16
     tb = pygame.Rect(TEXT)
     if not has_alt:
@@ -490,7 +490,7 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     # простое — вверх ногами внизу
     if has_alt:
         strip = _alt_strip(card, alt_ok, OW - 28)
-        s.blit(pygame.transform.rotate(strip, 180), (14, OH - ALT_H - 10))
+        s.blit(pygame.transform.rotate(strip, 180) if inverted else strip, (14, OH - ALT_H - 10))
     if lit and main_ok and not hot:                       # условие выполнено — зелёная кайма
         pygame.draw.rect(s, LIT, body.inflate(-2, -2), 3, border_radius=21)
     if hot:
@@ -505,18 +505,18 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     return s
 
 
-def face(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=None, width=None):
+def face(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=None, width=None, inverted=False):
     """Лицо карты FW×FH. С картинками рамок (assets/cards) — пиксельное оформление с объёмом (deck/cardart.py,
     tilt — наклон); без них — старое лицо, нарисованное кодом."""
     from . import cardart
     if cardart.available():
-        return cardart.compose(card, main_ok, alt_ok, hot, heat, lit, tilt, width)
+        return cardart.compose(card, main_ok, alt_ok, hot, heat, lit, tilt, width, inverted=inverted)
     lit = frozenset(lit or ())
     key = ("old", title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
-           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key())
+           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key(), inverted)
     if key not in _cache:
-        _cache[key] = pygame.transform.smoothscale(_face_old(card, main_ok, alt_ok, hot, heat, lit), (FW, FH))
+        _cache[key] = pygame.transform.smoothscale(_face_old(card, main_ok, alt_ok, hot, heat, lit, inverted), (FW, FH))
         if len(_cache) > 200:
             _cache.popitem(last=False)
     else:
