@@ -36279,7 +36279,8 @@
    "rarity": 2,
    "tags": [
     "Огонь",
-    "Комбо"
+    "Комбо",
+    "Ритм"
    ],
    "owner": "pyro",
    "source": {
@@ -36404,7 +36405,8 @@
    "category": "hero",
    "rarity": 2,
    "tags": [
-    "Комбо"
+    "Комбо",
+    "Ритм"
    ],
    "owner": "pyro",
    "source": {
@@ -37389,7 +37391,8 @@
    "rarity": 2,
    "tags": [
     "Огонь",
-    "Комбо"
+    "Комбо",
+    "Ритм"
    ],
    "owner": "pyro",
    "source": {
@@ -37591,7 +37594,8 @@
    "rarity": 2,
    "tags": [
     "Огонь",
-    "Комбо"
+    "Комбо",
+    "Ритм"
    ],
    "owner": "pyro",
    "source": {
@@ -51903,7 +51907,7 @@
    "tags": [
     "Чары",
     "Фея",
-    "Сила"
+    "Постоянство"
    ]
   },
   "e_moon_arrow": {
@@ -54685,7 +54689,7 @@
    "tags": [
     "Растение",
     "Фея",
-    "Сила"
+    "Постоянство"
    ],
    "rules": [
     "exhaust_3"
@@ -58861,7 +58865,7 @@
    "tags": [
     "Чары",
     "Фея",
-    "Сила"
+    "Постоянство"
    ]
   },
   "e_star_well": {
@@ -69134,7 +69138,7 @@
    "rarity": 3,
    "tags": [
     "Чары",
-    "Сила"
+    "Постоянство"
    ],
    "deck_unique": true
   },
@@ -69261,7 +69265,7 @@
    "rarity": 2,
    "tags": [
     "Чары",
-    "Сила"
+    "Постоянство"
    ]
   },
   "e_moon_sight": {
@@ -69723,7 +69727,7 @@
    "rarity": 3,
    "tags": [
     "Чары",
-    "Сила"
+    "Постоянство"
    ]
   },
   "e_ancient_bark": {
@@ -69845,7 +69849,7 @@
    "rarity": 3,
    "tags": [
     "Растение",
-    "Сила"
+    "Постоянство"
    ],
    "rules": [
     "exhaust_3"
@@ -70180,7 +70184,7 @@
    "rarity": 3,
    "tags": [
     "Растение",
-    "Сила"
+    "Постоянство"
    ],
    "rules": [
     "exhaust_3"
@@ -70338,7 +70342,7 @@
    "rarity": 2,
    "tags": [
     "Растение",
-    "Сила"
+    "Постоянство"
    ],
    "rules": [
     "exhaust_2"
@@ -70461,7 +70465,7 @@
    "rarity": 3,
    "tags": [
     "Растение",
-    "Сила"
+    "Постоянство"
    ],
    "rules": [
     "exhaust_3"
@@ -70624,6 +70628,7780 @@
    },
    "growth": [],
    "no_insight": true
+  },
+  "m_fr_break": {
+   "ill": [
+    "golem_core",
+    0.307,
+    0.63,
+    0.65
+   ],
+   "art": "gift_steel_shell",
+   "name": "Надломить",
+   "cost": 1,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 5
+     },
+     {
+      "op": "fracture",
+      "n": 1
+     }
+    ],
+    "range": 1,
+    "vfx": "quake_strike"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Удар",
+    "Надлом"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубокий надлом",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 7
+         },
+         {
+          "op": "fracture",
+          "n": 2
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Дробить до конца",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Прижать к стене",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Цепь надломов",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Раскол в мощь",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_fr_sledge": {
+   "ill": [
+    "croc_legend",
+    0.564,
+    0.65,
+    0.55
+   ],
+   "art": "gift_giant_slayer",
+   "name": "Кувалда",
+   "cost": 1,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 4
+     },
+     {
+      "op": "fracture",
+      "n": 1
+     },
+     {
+      "op": "push",
+      "n": 1
+     }
+    ],
+    "range": 1,
+    "vfx": "shield_bash"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Удар",
+    "Толчок",
+    "Надлом"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубокий надлом",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "fracture",
+          "n": 2
+         },
+         {
+          "op": "push",
+          "n": 2
+         }
+        ],
+        "range": 1,
+        "vfx": "shield_bash"
+       }
+      },
+      {
+       "label": "Дробить до конца",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         },
+         {
+          "op": "push",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "shield_bash"
+       }
+      },
+      {
+       "label": "Прижать к стене",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         },
+         {
+          "op": "push",
+          "n": 1
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 1,
+        "vfx": "shield_bash"
+       }
+      },
+      {
+       "label": "Цепь надломов",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         },
+         {
+          "op": "push",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "shield_bash",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Раскол в мощь",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         },
+         {
+          "op": "push",
+          "n": 1
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "shield_bash"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_fr_corner": {
+   "ill": [
+    "drowning",
+    0.651,
+    0.67,
+    0.45
+   ],
+   "art": "gift_spear_wall",
+   "name": "Загнать в угол",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "push",
+      "n": 2,
+      "on_collide": [
+       {
+        "op": "fracture",
+        "n": 2
+       },
+       {
+        "op": "draw",
+        "n": 1
+       }
+      ]
+     },
+     {
+      "op": "note",
+      "text": "Если столкновение — Надлом 2 и взять 1."
+     }
+    ],
+    "range": 2,
+    "vfx": "hook"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Толчок",
+    "Надлом",
+    "Шаг"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубокий надлом",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "push",
+          "n": 3,
+          "on_collide": [
+           {
+            "op": "fracture",
+            "n": 3
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "note",
+          "text": "Если столкновение — Надлом 2 и взять 1."
+         }
+        ],
+        "range": 2,
+        "vfx": "hook"
+       }
+      },
+      {
+       "label": "Дробить до конца",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "push",
+          "n": 2,
+          "on_collide": [
+           {
+            "op": "fracture",
+            "n": 2
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "note",
+          "text": "Если столкновение — Надлом 2 и взять 1."
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 2,
+        "vfx": "hook"
+       }
+      },
+      {
+       "label": "Прижать к стене",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "push",
+          "n": 2,
+          "on_collide": [
+           {
+            "op": "fracture",
+            "n": 2
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "note",
+          "text": "Если столкновение — Надлом 2 и взять 1."
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 2,
+        "vfx": "hook"
+       }
+      },
+      {
+       "label": "Цепь надломов",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "push",
+          "n": 2,
+          "on_collide": [
+           {
+            "op": "fracture",
+            "n": 2
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "note",
+          "text": "Если столкновение — Надлом 2 и взять 1."
+         }
+        ],
+        "range": 2,
+        "vfx": "hook",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Раскол в мощь",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "push",
+          "n": 2,
+          "on_collide": [
+           {
+            "op": "fracture",
+            "n": 2
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "note",
+          "text": "Если столкновение — Надлом 2 и взять 1."
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         }
+        ],
+        "range": 2,
+        "vfx": "hook"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_fr_hammerer": {
+   "ill": [
+    "croc_legend",
+    0.578,
+    0.65,
+    0.55
+   ],
+   "art": "gift_giant_slayer",
+   "name": "Молотобоец",
+   "cost": 1,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "e_war_cry",
+    "power": {
+     "on": "play",
+     "tag": "Толчок",
+     "once": true,
+     "aim": "nearest",
+     "do": [
+      {
+       "op": "fracture",
+       "n": 1
+      },
+      {
+       "op": "damage",
+       "n": 2
+      }
+     ]
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Надлом",
+    "Толчок"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубокий надлом",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "fracture",
+           "n": 2
+          },
+          {
+           "op": "damage",
+           "n": 3
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Дробить до конца",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "fracture",
+           "n": 1
+          },
+          {
+           "op": "damage",
+           "n": 2
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Прижать к стене",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "fracture",
+           "n": 1
+          },
+          {
+           "op": "damage",
+           "n": 2
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Цепь надломов",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "fracture",
+           "n": 1
+          },
+          {
+           "op": "damage",
+           "n": 2
+          }
+         ]
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Раскол в мощь",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "fracture",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "fracture",
+           "n": 1
+          },
+          {
+           "op": "damage",
+           "n": 2
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_fr_brittle": {
+   "ill": [
+    "abandoned_camp",
+    0.585,
+    0.52,
+    0.5
+   ],
+   "art": "fx_phoenix_shield",
+   "name": "Хрупкая броня",
+   "cost": 1,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "mountain_hold",
+    "power": {
+     "mod": "fracture_collision"
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Надлом",
+    "Толчок"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубокий надлом",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "mountain_hold",
+        "power": {
+         "mod": "fracture_collision"
+        }
+       }
+      },
+      {
+       "label": "Дробить до конца",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "mountain_hold",
+        "power": {
+         "mod": "fracture_collision"
+        }
+       }
+      },
+      {
+       "label": "Прижать к стене",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "mountain_hold",
+        "power": {
+         "mod": "fracture_collision"
+        }
+       }
+      },
+      {
+       "label": "Цепь надломов",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "mountain_hold",
+        "power": {
+         "mod": "fracture_collision"
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Раскол в мощь",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "fracture",
+          "n": 1
+         }
+        ],
+        "vfx": "mountain_hold",
+        "power": {
+         "mod": "fracture_collision"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_fr_split": {
+   "ill": [
+    "cold_anvil",
+    0.656,
+    0.54,
+    0.7
+   ],
+   "art": "item_hammer",
+   "name": "Расколоть",
+   "cost": 2,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 4
+     },
+     {
+      "op": "damage",
+      "n": 0,
+      "per": {
+       "what": "fracture",
+       "k": 2
+      }
+     },
+     {
+      "op": "damage",
+      "n": 0,
+      "per": {
+       "what": "fracture",
+       "k": 2
+      },
+      "when": {
+       "k": "wall"
+      },
+      "text": "У стены: ещё +2 за каждый Надлом."
+     },
+     {
+      "op": "clear_fracture"
+     }
+    ],
+    "range": 1,
+    "vfx": "quake_strike"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Удар",
+    "Надлом"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубокий надлом",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "damage",
+          "n": 1,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 1,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          },
+          "when": {
+           "k": "wall"
+          },
+          "text": "У стены: ещё +2 за каждый Надлом."
+         },
+         {
+          "op": "clear_fracture"
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Дробить до конца",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          },
+          "when": {
+           "k": "wall"
+          },
+          "text": "У стены: ещё +2 за каждый Надлом."
+         },
+         {
+          "op": "clear_fracture"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Прижать к стене",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          },
+          "when": {
+           "k": "wall"
+          },
+          "text": "У стены: ещё +2 за каждый Надлом."
+         },
+         {
+          "op": "clear_fracture"
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Цепь надломов",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          },
+          "when": {
+           "k": "wall"
+          },
+          "text": "У стены: ещё +2 за каждый Надлом."
+         },
+         {
+          "op": "clear_fracture"
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Раскол в мощь",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "fracture",
+           "k": 2
+          },
+          "when": {
+           "k": "wall"
+          },
+          "text": "У стены: ещё +2 за каждый Надлом."
+         },
+         {
+          "op": "clear_fracture"
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "quake_strike"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_fr_collapse": {
+   "ill": [
+    "wisp_lead",
+    0.719,
+    0.59,
+    0.5
+   ],
+   "art": "fx_fire_wall",
+   "name": "Обвал",
+   "cost": 2,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "all_foes",
+      "do": [
+       {
+        "op": "damage",
+        "n": 0,
+        "per": {
+         "what": "fracture",
+         "k": 2
+        }
+       },
+       {
+        "op": "push",
+        "n": 1
+       }
+      ]
+     }
+    ],
+    "vfx": "quake_strike"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Надлом",
+    "Толчок",
+    "Область"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубокий надлом",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 1,
+            "per": {
+             "what": "fracture",
+             "k": 2
+            }
+           },
+           {
+            "op": "push",
+            "n": 2
+           }
+          ]
+         }
+        ],
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Дробить до конца",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 0,
+            "per": {
+             "what": "fracture",
+             "k": 2
+            }
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Прижать к стене",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 0,
+            "per": {
+             "what": "fracture",
+             "k": 2
+            }
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Цепь надломов",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 0,
+            "per": {
+             "what": "fracture",
+             "k": 2
+            }
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         }
+        ],
+        "vfx": "quake_strike",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Раскол в мощь",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 0,
+            "per": {
+             "what": "fracture",
+             "k": 2
+            }
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         }
+        ],
+        "vfx": "quake_strike"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_fr_ruin": {
+   "ill": [
+    "village_mob",
+    0.776,
+    0.66,
+    0.5
+   ],
+   "art": "item_axe",
+   "name": "Сокрушение",
+   "cost": 3,
+   "type": "attack",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "aoe_radius",
+      "r": 1,
+      "do": [
+       {
+        "op": "fracture",
+        "n": 2
+       },
+       {
+        "op": "damage",
+        "n": 4
+       },
+       {
+        "op": "push",
+        "n": 1
+       }
+      ]
+     }
+    ],
+    "vfx": "quake_strike"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Удар",
+    "Толчок",
+    "Область",
+    "Надлом"
+   ],
+   "category": "hero",
+   "rarity": 4,
+   "fixed_rarity": 4,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубокий надлом",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "aoe_radius",
+          "r": 1,
+          "do": [
+           {
+            "op": "fracture",
+            "n": 3
+           },
+           {
+            "op": "damage",
+            "n": 5
+           },
+           {
+            "op": "push",
+            "n": 2
+           }
+          ]
+         }
+        ],
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Дробить до конца",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "aoe_radius",
+          "r": 1,
+          "do": [
+           {
+            "op": "fracture",
+            "n": 2
+           },
+           {
+            "op": "damage",
+            "n": 4
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Прижать к стене",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "aoe_radius",
+          "r": 1,
+          "do": [
+           {
+            "op": "fracture",
+            "n": 2
+           },
+           {
+            "op": "damage",
+            "n": 4
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "quake_strike"
+       }
+      },
+      {
+       "label": "Цепь надломов",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "aoe_radius",
+          "r": 1,
+          "do": [
+           {
+            "op": "fracture",
+            "n": 2
+           },
+           {
+            "op": "damage",
+            "n": 4
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         }
+        ],
+        "vfx": "quake_strike",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Раскол в мощь",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "aoe_radius",
+          "r": 1,
+          "do": [
+           {
+            "op": "fracture",
+            "n": 2
+           },
+           {
+            "op": "damage",
+            "n": 4
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "fracture",
+          "n": 1
+         }
+        ],
+        "vfx": "quake_strike"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_acc_boost": {
+   "ill": [
+    "guild_contract",
+    0.55,
+    0.529,
+    0.7
+   ],
+   "art": "gift_battering",
+   "name": "Ускорение",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "momentum",
+      "n": 2
+     },
+     {
+      "op": "draw",
+      "n": 1
+     }
+    ],
+    "vfx": "haste"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Шаг"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Широкий разбег",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 3
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "haste"
+       }
+      },
+      {
+       "label": "Тяжёлый шаг",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "haste"
+       }
+      },
+      {
+       "label": "Дыхание в мощь",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "haste"
+       }
+      },
+      {
+       "label": "Первый шаг",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "haste",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Неудержимый натиск",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "vfx": "haste"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_acc_heavy_step": {
+   "ill": [
+    "croc_legend",
+    0.607,
+    0.689,
+    0.55
+   ],
+   "art": "gift_giant_slayer",
+   "name": "Тяжёлый шаг",
+   "cost": 1,
+   "type": "attack",
+   "main": {
+    "target": "reach",
+    "do": [
+     {
+      "op": "damage",
+      "n": 4
+     },
+     {
+      "op": "momentum",
+      "n": 1
+     }
+    ],
+    "reach": 2,
+    "vfx": "charge",
+    "if": [
+     {
+      "when": {
+       "k": "run",
+       "n": 1
+      },
+      "do": [
+       {
+        "op": "fracture",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Удар",
+    "Шаг",
+    "Надлом"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Широкий разбег",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "momentum",
+          "n": 2
+         }
+        ],
+        "reach": 2,
+        "vfx": "charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тяжёлый шаг",
+       "name": "Дыхание",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "reach": 2,
+        "vfx": "charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Дыхание в мощь",
+       "name": "Щит",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "reach": 2,
+        "vfx": "charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Первый шаг",
+       "name": "Серийный",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "reach": 2,
+        "vfx": "charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Неудержимый натиск",
+       "name": "Связка",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "reach": 2,
+        "vfx": "charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_acc_breath": {
+   "ill": [
+    "lava_raft",
+    0.564,
+    0.579,
+    0.5
+   ],
+   "art": "gift_elusive_step",
+   "name": "Дыхание боя",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "momentum",
+      "n": 2
+     }
+    ],
+    "vfx": "e_war_cry",
+    "if": [
+     {
+      "when": {
+       "k": "momentum",
+       "n": 3
+      },
+      "do": [
+       {
+        "op": "draw",
+        "n": 2
+       },
+       {
+        "op": "strength",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Шаг",
+    "Клич"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Широкий разбег",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 3
+         }
+        ],
+        "vfx": "e_war_cry",
+        "if": [
+         {
+          "when": {
+           "k": "momentum",
+           "n": 3
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 2
+           },
+           {
+            "op": "strength",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тяжёлый шаг",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "if": [
+         {
+          "when": {
+           "k": "momentum",
+           "n": 3
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 2
+           },
+           {
+            "op": "strength",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Дыхание в мощь",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 2
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "e_war_cry",
+        "if": [
+         {
+          "when": {
+           "k": "momentum",
+           "n": 3
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 2
+           },
+           {
+            "op": "strength",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Первый шаг",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 2
+         }
+        ],
+        "vfx": "e_war_cry",
+        "if": [
+         {
+          "when": {
+           "k": "momentum",
+           "n": 3
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 2
+           },
+           {
+            "op": "strength",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Неудержимый натиск",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 2
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "if": [
+         {
+          "when": {
+           "k": "momentum",
+           "n": 3
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 2
+           },
+           {
+            "op": "strength",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_acc_convert": {
+   "ill": [
+    "camp",
+    0.571,
+    0.529,
+    0.7
+   ],
+   "art": "gift_berserk_blood",
+   "name": "Перевести дыхание",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "spend_momentum",
+      "n": 2,
+      "strength": 1
+     },
+     {
+      "op": "draw",
+      "n": 1
+     }
+    ],
+    "vfx": "e_war_cry"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Шаг",
+    "Клич"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Широкий разбег",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "spend_momentum",
+          "n": 3,
+          "strength": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry"
+       }
+      },
+      {
+       "label": "Тяжёлый шаг",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "spend_momentum",
+          "n": 2,
+          "strength": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry"
+       }
+      },
+      {
+       "label": "Дыхание в мощь",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "spend_momentum",
+          "n": 2,
+          "strength": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "e_war_cry"
+       }
+      },
+      {
+       "label": "Первый шаг",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "spend_momentum",
+          "n": 2,
+          "strength": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Неудержимый натиск",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "spend_momentum",
+          "n": 2,
+          "strength": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_acc_bonebreaker": {
+   "ill": [
+    "cold_anvil",
+    0.578,
+    0.529,
+    0.7
+   ],
+   "art": "item_hammer",
+   "name": "Костолом",
+   "cost": 1,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "e_war_cry",
+    "power": {
+     "on": "play",
+     "tag": "Толчок",
+     "once": true,
+     "do": [
+      {
+       "op": "strength",
+       "n": 1
+      }
+     ]
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Клич",
+    "Толчок"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Широкий разбег",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 2
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Тяжёлый шаг",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 1
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Дыхание в мощь",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 1
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Первый шаг",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 1
+          }
+         ]
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Неудержимый натиск",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "on": "play",
+         "tag": "Толчок",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 1
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_acc_tread": {
+   "ill": [
+    "abandoned_camp",
+    0.642,
+    0.549,
+    0.5
+   ],
+   "art": "fx_phoenix_shield",
+   "name": "Поступь",
+   "cost": 2,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "haste",
+    "power": {
+     "on": "step",
+     "once": true,
+     "do": [
+      {
+       "op": "strength",
+       "n": 1
+      }
+     ]
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Шаг",
+    "Клич"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Широкий разбег",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "haste",
+        "power": {
+         "on": "step",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 2
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Тяжёлый шаг",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "haste",
+        "power": {
+         "on": "step",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 1
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Дыхание в мощь",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "haste",
+        "power": {
+         "on": "step",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 1
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Первый шаг",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "haste",
+        "power": {
+         "on": "step",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 1
+          }
+         ]
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Неудержимый натиск",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "vfx": "haste",
+        "power": {
+         "on": "step",
+         "once": true,
+         "do": [
+          {
+           "op": "strength",
+           "n": 1
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_acc_unstoppable": {
+   "ill": [
+    "drowned_bell",
+    0.592,
+    0.529,
+    0.7
+   ],
+   "art": "gift_bloodlust",
+   "name": "Неудержимый",
+   "cost": 2,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "e_war_cry",
+    "power": {
+     "also": [
+      {
+       "on": "step",
+       "once": true,
+       "do": [
+        {
+         "op": "momentum",
+         "n": 1
+        }
+       ]
+      },
+      {
+       "on": "play",
+       "tag": "Толчок",
+       "once": true,
+       "do": [
+        {
+         "op": "momentum",
+         "n": 1
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Шаг",
+    "Толчок"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Широкий разбег",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "e_war_cry",
+        "power": {
+         "also": [
+          {
+           "on": "step",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 2
+            }
+           ]
+          },
+          {
+           "on": "play",
+           "tag": "Толчок",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 2
+            }
+           ]
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Тяжёлый шаг",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "also": [
+          {
+           "on": "step",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 1
+            }
+           ]
+          },
+          {
+           "on": "play",
+           "tag": "Толчок",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 1
+            }
+           ]
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Дыхание в мощь",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "also": [
+          {
+           "on": "step",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 1
+            }
+           ]
+          },
+          {
+           "on": "play",
+           "tag": "Толчок",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 1
+            }
+           ]
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Первый шаг",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "e_war_cry",
+        "power": {
+         "also": [
+          {
+           "on": "step",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 1
+            }
+           ]
+          },
+          {
+           "on": "play",
+           "tag": "Толчок",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 1
+            }
+           ]
+          }
+         ]
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Неудержимый натиск",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "also": [
+          {
+           "on": "step",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 1
+            }
+           ]
+          },
+          {
+           "on": "play",
+           "tag": "Толчок",
+           "once": true,
+           "do": [
+            {
+             "op": "momentum",
+             "n": 1
+            }
+           ]
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_acc_hammerblade": {
+   "ill": [
+    "cold_anvil",
+    0.663,
+    0.549,
+    0.7
+   ],
+   "art": "item_hammer",
+   "name": "Клинок-молот",
+   "cost": 2,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 6,
+      "per": {
+       "what": "strength",
+       "k": 1
+      }
+     }
+    ],
+    "range": 1,
+    "vfx": "power_strike",
+    "if": [
+     {
+      "when": {
+       "k": "run",
+       "n": 1
+      },
+      "do": [
+       {
+        "op": "momentum",
+        "n": 2
+       },
+       {
+        "op": "push",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Удар",
+    "Шаг"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Широкий разбег",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 8,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         }
+        ],
+        "range": 1,
+        "vfx": "power_strike",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "momentum",
+            "n": 3
+           },
+           {
+            "op": "push",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тяжёлый шаг",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 6,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "power_strike",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "momentum",
+            "n": 2
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Дыхание в мощь",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 6,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 1,
+        "vfx": "power_strike",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "momentum",
+            "n": 2
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Первый шаг",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 6,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         }
+        ],
+        "range": 1,
+        "vfx": "power_strike",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "momentum",
+            "n": 2
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Неудержимый натиск",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 6,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "range": 1,
+        "vfx": "power_strike",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "momentum",
+            "n": 2
+           },
+           {
+            "op": "push",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "m_acc_charge": {
+   "ill": [
+    "revolt_end",
+    0.606,
+    0.579,
+    0.5
+   ],
+   "art": "gift_battering",
+   "name": "Сокрушительный разбег",
+   "cost": 3,
+   "type": "attack",
+   "main": {
+    "target": "reach",
+    "do": [
+     {
+      "op": "damage",
+      "n": 8
+     },
+     {
+      "op": "damage",
+      "n": 0,
+      "per": {
+       "what": "walked",
+       "k": 2
+      }
+     },
+     {
+      "op": "damage",
+      "n": 0,
+      "per": {
+       "what": "strength",
+       "k": 1
+      }
+     },
+     {
+      "op": "push",
+      "n": 2
+     }
+    ],
+    "reach": 3,
+    "vfx": "shield_charge",
+    "if": [
+     {
+      "when": {
+       "k": "run",
+       "n": 1
+      },
+      "do": [
+       {
+        "op": "fracture",
+        "n": 2
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Удар",
+    "Шаг",
+    "Толчок",
+    "Надлом"
+   ],
+   "category": "hero",
+   "rarity": 4,
+   "fixed_rarity": 4,
+   "owner": "merc",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Широкий разбег",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 10
+         },
+         {
+          "op": "damage",
+          "n": 1,
+          "per": {
+           "what": "walked",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 1,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         },
+         {
+          "op": "push",
+          "n": 3
+         }
+        ],
+        "reach": 3,
+        "vfx": "shield_charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 3
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тяжёлый шаг",
+       "name": "Дыхание",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 8
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "walked",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         },
+         {
+          "op": "push",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "reach": 3,
+        "vfx": "shield_charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Дыхание в мощь",
+       "name": "Щит",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 8
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "walked",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         },
+         {
+          "op": "push",
+          "n": 2
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "reach": 3,
+        "vfx": "shield_charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Первый шаг",
+       "name": "Серийный",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 8
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "walked",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         },
+         {
+          "op": "push",
+          "n": 2
+         }
+        ],
+        "reach": 3,
+        "vfx": "shield_charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 2
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Неудержимый натиск",
+       "name": "Связка",
+       "main": {
+        "target": "reach",
+        "do": [
+         {
+          "op": "damage",
+          "n": 8
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "walked",
+           "k": 2
+          }
+         },
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "strength",
+           "k": 1
+          }
+         },
+         {
+          "op": "push",
+          "n": 2
+         },
+         {
+          "op": "momentum",
+          "n": 1
+         }
+        ],
+        "reach": 3,
+        "vfx": "shield_charge",
+        "if": [
+         {
+          "when": {
+           "k": "run",
+           "n": 1
+          },
+          "do": [
+           {
+            "op": "fracture",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "t_tlen": {
+   "ill": [
+    "pass_act_0",
+    0.58,
+    0.558,
+    0.7
+   ],
+   "art": "gift_spellsurge",
+   "name": "Тлен",
+   "cost": 0,
+   "type": "skill",
+   "token": true,
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "ash_veil"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен"
+   ],
+   "category": "token",
+   "rarity": 0,
+   "rules": [
+    "unactivatable",
+    "retain"
+   ]
+  },
+  "t_tlen_ember": {
+   "ill": [
+    "ash_storm",
+    0.587,
+    0.558,
+    0.5
+   ],
+   "art": "fx_meteor",
+   "name": "Уголёк",
+   "cost": 1,
+   "type": "attack",
+   "token": true,
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 6
+     },
+     {
+      "op": "burn",
+      "n": 1
+     }
+    ],
+    "range": 4,
+    "vfx": "fireball"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Огонь",
+    "Тлен"
+   ],
+   "category": "token",
+   "rarity": 0,
+   "exhaust": true
+  },
+  "p_tl_make": {
+   "ill": [
+    "sunken_chest",
+    0.564,
+    0.538,
+    0.7
+   ],
+   "art": "mat_ember",
+   "name": "Сотворить тлен",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "add_card",
+      "n": 2,
+      "card": "t_tlen",
+      "cname": "Тлен"
+     },
+     {
+      "op": "draw",
+      "n": 1
+     }
+    ],
+    "vfx": "ash_veil"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен",
+    "Создание"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 3,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "ash_veil"
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 2,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "ash_veil"
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 2,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "ash_veil"
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 2,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "ash_veil",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 2,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "vfx": "ash_veil"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_tl_blight": {
+   "ill": [
+    "fire_trial",
+    0.471,
+    0.618,
+    0.65
+   ],
+   "art": "gift_fire_soul",
+   "name": "Пепельная порча",
+   "cost": 1,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 5
+     },
+     {
+      "op": "add_card",
+      "n": 1,
+      "card": "t_tlen",
+      "cname": "Тлен"
+     }
+    ],
+    "range": 5,
+    "vfx": "fireball"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Огонь",
+    "Тлен",
+    "Создание"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 7
+         },
+         {
+          "op": "add_card",
+          "n": 2,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball"
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball"
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball"
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_tl_taste": {
+   "ill": [
+    "pass_act_0",
+    0.578,
+    0.538,
+    0.7
+   ],
+   "art": "gift_spellsurge",
+   "name": "Тленный вкус",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "tlen_discard",
+      "n": 1
+     },
+     {
+      "op": "heat",
+      "n": 2
+     },
+     {
+      "op": "draw",
+      "n": 1
+     }
+    ],
+    "vfx": "ash_veil",
+    "seal": {
+     "k": "tlen",
+     "n": 1
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_discard",
+          "n": 2
+         },
+         {
+          "op": "heat",
+          "n": 3
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "ash_veil",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_discard",
+          "n": 1
+         },
+         {
+          "op": "heat",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "ash_veil",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_discard",
+          "n": 1
+         },
+         {
+          "op": "heat",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "ash_veil",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_discard",
+          "n": 1
+         },
+         {
+          "op": "heat",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "ash_veil",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_discard",
+          "n": 1
+         },
+         {
+          "op": "heat",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "vfx": "ash_veil",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_tl_rite": {
+   "ill": [
+    "crypt_act_0",
+    0.585,
+    0.538,
+    0.7
+   ],
+   "art": "fx_fog",
+   "name": "Пепельный обряд",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "add_card",
+      "n": 3,
+      "card": "t_tlen",
+      "cname": "Тлен"
+     },
+     {
+      "op": "block",
+      "n": 4
+     }
+    ],
+    "vfx": "ash_veil"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен",
+    "Создание",
+    "Защита"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 4,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "block",
+          "n": 5
+         }
+        ],
+        "vfx": "ash_veil"
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 3,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "block",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "ash_veil"
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 3,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "block",
+          "n": 4
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "ash_veil"
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 3,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "block",
+          "n": 4
+         }
+        ],
+        "vfx": "ash_veil",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 3,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         },
+         {
+          "op": "block",
+          "n": 4
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "vfx": "ash_veil"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_tl_nothing": {
+   "ill": [
+    "act_1",
+    0.592,
+    0.538,
+    0.7
+   ],
+   "art": "gift_witch_gift",
+   "name": "Из ничего",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "tlen_exhaust",
+      "n": 1,
+      "text": "изгнать 1 «Тлен»"
+     },
+     {
+      "op": "draw",
+      "n": 2
+     },
+     {
+      "op": "damage_nearest",
+      "n": 3
+     }
+    ],
+    "vfx": "flashover",
+    "seal": {
+     "k": "tlen",
+     "n": 1
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен",
+    "Изгнание"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "n": 1,
+          "text": "изгнать 1 «Тлен»"
+         },
+         {
+          "op": "draw",
+          "n": 2
+         },
+         {
+          "op": "damage_nearest",
+          "n": 3
+         }
+        ],
+        "vfx": "flashover",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "n": 1,
+          "text": "изгнать 1 «Тлен»"
+         },
+         {
+          "op": "draw",
+          "n": 2
+         },
+         {
+          "op": "damage_nearest",
+          "n": 3
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "flashover",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "n": 1,
+          "text": "изгнать 1 «Тлен»"
+         },
+         {
+          "op": "draw",
+          "n": 2
+         },
+         {
+          "op": "damage_nearest",
+          "n": 3
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "flashover",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "n": 1,
+          "text": "изгнать 1 «Тлен»"
+         },
+         {
+          "op": "draw",
+          "n": 2
+         },
+         {
+          "op": "damage_nearest",
+          "n": 3
+         }
+        ],
+        "vfx": "flashover",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "n": 1,
+          "text": "изгнать 1 «Тлен»"
+         },
+         {
+          "op": "draw",
+          "n": 2
+         },
+         {
+          "op": "damage_nearest",
+          "n": 3
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "vfx": "flashover",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_tl_cleanse": {
+   "ill": [
+    "pass_act_0",
+    0.599,
+    0.538,
+    0.7
+   ],
+   "art": "gift_spellsurge",
+   "name": "Очищающий огонь",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "tlen_exhaust",
+      "text": "изгнать весь «Тлен»: +1 жар и +1 карта за каждую",
+      "do": [
+       {
+        "op": "heat",
+        "n": 1
+       },
+       {
+        "op": "draw",
+        "n": 1
+       }
+      ]
+     }
+    ],
+    "vfx": "fire_bomb",
+    "seal": {
+     "k": "tlen",
+     "n": 1
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен",
+    "Изгнание"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: +1 жар и +1 карта за каждую",
+          "do": [
+           {
+            "op": "heat",
+            "n": 2
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: +1 жар и +1 карта за каждую",
+          "do": [
+           {
+            "op": "heat",
+            "n": 1
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: +1 жар и +1 карта за каждую",
+          "do": [
+           {
+            "op": "heat",
+            "n": 1
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: +1 жар и +1 карта за каждую",
+          "do": [
+           {
+            "op": "heat",
+            "n": 1
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: +1 жар и +1 карта за каждую",
+          "do": [
+           {
+            "op": "heat",
+            "n": 1
+           },
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_tl_vein": {
+   "ill": [
+    "tribute_cart",
+    0.606,
+    0.538,
+    0.7
+   ],
+   "art": "mat_emberheart",
+   "name": "Тлеющая жила",
+   "cost": 2,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "phoenix",
+    "power": {
+     "on": "turn",
+     "do": [
+      {
+       "op": "add_card",
+       "n": 1,
+       "card": "t_tlen",
+       "cname": "Тлен"
+      },
+      {
+       "op": "empower",
+       "n": 2,
+       "tag": "Огонь"
+      }
+     ]
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен",
+    "Огонь",
+    "Создание"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "phoenix",
+        "power": {
+         "on": "turn",
+         "do": [
+          {
+           "op": "add_card",
+           "n": 2,
+           "card": "t_tlen",
+           "cname": "Тлен"
+          },
+          {
+           "op": "empower",
+           "n": 2,
+           "tag": "Огонь"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "phoenix",
+        "power": {
+         "on": "turn",
+         "do": [
+          {
+           "op": "add_card",
+           "n": 1,
+           "card": "t_tlen",
+           "cname": "Тлен"
+          },
+          {
+           "op": "empower",
+           "n": 2,
+           "tag": "Огонь"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "phoenix",
+        "power": {
+         "on": "turn",
+         "do": [
+          {
+           "op": "add_card",
+           "n": 1,
+           "card": "t_tlen",
+           "cname": "Тлен"
+          },
+          {
+           "op": "empower",
+           "n": 2,
+           "tag": "Огонь"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "phoenix",
+        "power": {
+         "on": "turn",
+         "do": [
+          {
+           "op": "add_card",
+           "n": 1,
+           "card": "t_tlen",
+           "cname": "Тлен"
+          },
+          {
+           "op": "empower",
+           "n": 2,
+           "tag": "Огонь"
+          }
+         ]
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "vfx": "phoenix",
+        "power": {
+         "on": "turn",
+         "do": [
+          {
+           "op": "add_card",
+           "n": 1,
+           "card": "t_tlen",
+           "cname": "Тлен"
+          },
+          {
+           "op": "empower",
+           "n": 2,
+           "tag": "Огонь"
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_tl_promise": {
+   "ill": [
+    "chained_ifrit",
+    0.55,
+    0.547,
+    0.5
+   ],
+   "art": "fx_phoenix_shield",
+   "name": "Обещание тлена",
+   "cost": 2,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "phoenix",
+    "power": {
+     "mod": "tlen_transmute"
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен",
+    "Огонь"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "phoenix",
+        "power": {
+         "mod": "tlen_transmute"
+        }
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "phoenix",
+        "power": {
+         "mod": "tlen_transmute"
+        }
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "phoenix",
+        "power": {
+         "mod": "tlen_transmute"
+        }
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "phoenix",
+        "power": {
+         "mod": "tlen_transmute"
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "vfx": "phoenix",
+        "power": {
+         "mod": "tlen_transmute"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_tl_feast": {
+   "ill": [
+    "forge_act_1",
+    0.557,
+    0.547,
+    0.7
+   ],
+   "art": "fx_meteor",
+   "name": "Пир тлена",
+   "cost": 2,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "tlen_exhaust",
+      "text": "изгнать весь «Тлен»: всем врагам 5 урона за каждую",
+      "do": [
+       {
+        "op": "all_foes",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         }
+        ]
+       }
+      ],
+      "at_least": 3,
+      "then": [
+       {
+        "op": "all_foes",
+        "do": [
+         {
+          "op": "burn",
+          "n": 2
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "vfx": "fire_bomb",
+    "seal": {
+     "k": "tlen",
+     "n": 1
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен",
+    "Огонь",
+    "Область",
+    "Изгнание"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 5 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 7
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 3
+             }
+            ]
+           }
+          ]
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 5 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 5
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 5 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 5
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 5 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 5
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 5 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 5
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "vfx": "fire_bomb",
+        "seal": {
+         "k": "tlen",
+         "n": 1
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_tl_pyre": {
+   "ill": [
+    "crypt_act_1",
+    0.564,
+    0.547,
+    0.7
+   ],
+   "art": "fx_meteor",
+   "name": "Погребальный костёр",
+   "cost": 3,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "tlen_exhaust",
+      "text": "изгнать весь «Тлен»: всем врагам 6 урона за каждую",
+      "do": [
+       {
+        "op": "all_foes",
+        "do": [
+         {
+          "op": "damage",
+          "n": 6
+         }
+        ]
+       }
+      ],
+      "at_least": 3,
+      "then": [
+       {
+        "op": "all_foes",
+        "do": [
+         {
+          "op": "burn",
+          "n": 2
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "vfx": "e_meteor",
+    "seal": {
+     "k": "tlen",
+     "n": 2
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Тлен",
+    "Огонь",
+    "Область",
+    "Изгнание"
+   ],
+   "category": "hero",
+   "rarity": 4,
+   "fixed_rarity": 4,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Больше тлена",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 6 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 8
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 3
+             }
+            ]
+           }
+          ]
+         }
+        ],
+        "vfx": "e_meteor",
+        "seal": {
+         "k": "tlen",
+         "n": 2
+        }
+       }
+      },
+      {
+       "label": "Пепельный обмен",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 6 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 6
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_meteor",
+        "seal": {
+         "k": "tlen",
+         "n": 2
+        }
+       }
+      },
+      {
+       "label": "Сжечь дотла",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 6 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 6
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "e_meteor",
+        "seal": {
+         "k": "tlen",
+         "n": 2
+        }
+       }
+      },
+      {
+       "label": "Пир тлена",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 6 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 6
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         }
+        ],
+        "vfx": "e_meteor",
+        "seal": {
+         "k": "tlen",
+         "n": 2
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Тлен в угли",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "tlen_exhaust",
+          "text": "изгнать весь «Тлен»: всем врагам 6 урона за каждую",
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "damage",
+              "n": 6
+             }
+            ]
+           }
+          ],
+          "at_least": 3,
+          "then": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "add_card",
+          "n": 1,
+          "card": "t_tlen",
+          "cname": "Тлен"
+         }
+        ],
+        "vfx": "e_meteor",
+        "seal": {
+         "k": "tlen",
+         "n": 2
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_pickup": {
+   "ill": [
+    "mirror_pool",
+    0.626,
+    0.568,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Затакт",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "draw",
+      "n": 1
+     },
+     {
+      "op": "rhythm_discount"
+     }
+    ],
+    "vfx": "fuse"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "rhythm_discount"
+         }
+        ],
+        "vfx": "fuse"
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "rhythm_discount"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "fuse"
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "rhythm_discount"
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "fuse"
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "rhythm_discount"
+         }
+        ],
+        "vfx": "fuse",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "rhythm_discount"
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "vfx": "fuse"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_chord": {
+   "ill": [
+    "crypt_act_2",
+    0.682,
+    0.568,
+    0.7
+   ],
+   "art": "fx_fire_wall",
+   "name": "Аккорд",
+   "cost": 1,
+   "type": "attack",
+   "main": {
+    "target": "area",
+    "do": [
+     {
+      "op": "damage",
+      "n": 3
+     }
+    ],
+    "range": 5,
+    "r": 1,
+    "vfx": "fireball",
+    "if": [
+     {
+      "when": {
+       "k": "after",
+       "tag": "Ритм"
+      },
+      "plus": 3,
+      "do": [
+       {
+        "op": "burn",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Огонь",
+    "Область",
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "area",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         }
+        ],
+        "range": 5,
+        "r": 1,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "plus": 4,
+          "do": [
+           {
+            "op": "burn",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "area",
+        "do": [
+         {
+          "op": "damage",
+          "n": 3
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "r": 1,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "plus": 3,
+          "do": [
+           {
+            "op": "burn",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "area",
+        "do": [
+         {
+          "op": "damage",
+          "n": 3
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 5,
+        "r": 1,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "plus": 3,
+          "do": [
+           {
+            "op": "burn",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "area",
+        "do": [
+         {
+          "op": "damage",
+          "n": 3
+         }
+        ],
+        "range": 5,
+        "r": 1,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "plus": 3,
+          "do": [
+           {
+            "op": "burn",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "area",
+        "do": [
+         {
+          "op": "damage",
+          "n": 3
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "r": 1,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "plus": 3,
+          "do": [
+           {
+            "op": "burn",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_tremolo": {
+   "ill": [
+    "salamander_nest",
+    0.633,
+    0.568,
+    0.5
+   ],
+   "art": "gift_spellsurge",
+   "name": "Тремоло",
+   "cost": 1,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 2
+     },
+     {
+      "op": "damage",
+      "n": 2
+     }
+    ],
+    "range": 4,
+    "vfx": "fireball",
+    "if": [
+     {
+      "when": {
+       "k": "after",
+       "tag": "Ритм"
+      },
+      "do": [
+       {
+        "op": "damage",
+        "n": 2
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Огонь",
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 1,
+   "fixed_rarity": 1,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 3
+         },
+         {
+          "op": "damage",
+          "n": 3
+         }
+        ],
+        "range": 4,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "damage",
+            "n": 3
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 2
+         },
+         {
+          "op": "damage",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 4,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "damage",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 2
+         },
+         {
+          "op": "damage",
+          "n": 2
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 4,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "damage",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 2
+         },
+         {
+          "op": "damage",
+          "n": 2
+         }
+        ],
+        "range": 4,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "damage",
+            "n": 2
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 2
+         },
+         {
+          "op": "damage",
+          "n": 2
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "range": 4,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "damage",
+            "n": 2
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_flame": {
+   "ill": [
+    "salamander_nest",
+    0.689,
+    0.568,
+    0.5
+   ],
+   "art": "gift_spellsurge",
+   "name": "Пламя в такт",
+   "cost": 1,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 4
+     }
+    ],
+    "range": 5,
+    "vfx": "fireball",
+    "if": [
+     {
+      "when": {
+       "k": "after",
+       "tag": "Ритм"
+      },
+      "do": [
+       {
+        "op": "draw",
+        "n": 1
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Огонь",
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 5
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "if": [
+         {
+          "when": {
+           "k": "after",
+           "tag": "Ритм"
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_pause": {
+   "ill": [
+    "ghost_forge",
+    0.599,
+    0.547,
+    0.5
+   ],
+   "art": "fx_phoenix_shield",
+   "name": "Пауза",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "block",
+      "n": 5
+     },
+     {
+      "op": "rhythm_repeat"
+     }
+    ],
+    "vfx": "powder_plate"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Защита",
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 7
+         },
+         {
+          "op": "rhythm_repeat"
+         }
+        ],
+        "vfx": "powder_plate"
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 5
+         },
+         {
+          "op": "rhythm_repeat"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "powder_plate"
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 5
+         },
+         {
+          "op": "rhythm_repeat"
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "powder_plate"
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 5
+         },
+         {
+          "op": "rhythm_repeat"
+         }
+        ],
+        "vfx": "powder_plate",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 5
+         },
+         {
+          "op": "rhythm_repeat"
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "vfx": "powder_plate"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_reprise": {
+   "ill": [
+    "crypt_act_2",
+    0.689,
+    0.568,
+    0.7
+   ],
+   "art": "fx_fire_wall",
+   "name": "Реприза",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "rhythm_return"
+     }
+    ],
+    "vfx": "fuse",
+    "seal": {
+     "k": "rhythm",
+     "n": 1
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "rhythm_return"
+         }
+        ],
+        "vfx": "fuse",
+        "seal": {
+         "k": "rhythm",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "rhythm_return"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "fuse",
+        "seal": {
+         "k": "rhythm",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "rhythm_return"
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "fuse",
+        "seal": {
+         "k": "rhythm",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "rhythm_return"
+         }
+        ],
+        "vfx": "fuse",
+        "seal": {
+         "k": "rhythm",
+         "n": 1
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "rhythm_return"
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "vfx": "fuse",
+        "seal": {
+         "k": "rhythm",
+         "n": 1
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_coda": {
+   "ill": [
+    "salamander_nest",
+    0.647,
+    0.577,
+    0.5
+   ],
+   "art": "gift_spellsurge",
+   "name": "Кода",
+   "cost": 2,
+   "type": "skill",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "repeat_rhythm"
+     }
+    ],
+    "range": 5,
+    "vfx": "fireball",
+    "seal": {
+     "k": "rhythm_attack",
+     "n": 1
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Огонь",
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "repeat_rhythm"
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "seal": {
+         "k": "rhythm_attack",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "repeat_rhythm"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "seal": {
+         "k": "rhythm_attack",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "repeat_rhythm"
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "seal": {
+         "k": "rhythm_attack",
+         "n": 1
+        }
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "repeat_rhythm"
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "seal": {
+         "k": "rhythm_attack",
+         "n": 1
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "repeat_rhythm"
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "fireball",
+        "seal": {
+         "k": "rhythm_attack",
+         "n": 1
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_crescendo": {
+   "ill": [
+    "spore_mushroom",
+    0.557,
+    0.556,
+    0.7
+   ],
+   "art": "gift_storm_soul",
+   "name": "Крещендо",
+   "cost": 2,
+   "type": "attack",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "all_foes",
+      "do": [
+       {
+        "op": "damage",
+        "n": 3,
+        "per": {
+         "what": "rhythm",
+         "k": 1
+        }
+       }
+      ]
+     }
+    ],
+    "vfx": "fan_flames",
+    "if": [
+     {
+      "when": {
+       "k": "rhythm",
+       "n": 4
+      },
+      "do": [
+       {
+        "op": "all_foes",
+        "do": [
+         {
+          "op": "burn",
+          "n": 2
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Огонь",
+    "Область",
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 4,
+            "per": {
+             "what": "rhythm",
+             "k": 1
+            }
+           }
+          ]
+         }
+        ],
+        "vfx": "fan_flames",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 3
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 3,
+            "per": {
+             "what": "rhythm",
+             "k": 1
+            }
+           }
+          ]
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "fan_flames",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 3,
+            "per": {
+             "what": "rhythm",
+             "k": 1
+            }
+           }
+          ]
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "fan_flames",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 3,
+            "per": {
+             "what": "rhythm",
+             "k": 1
+            }
+           }
+          ]
+         }
+        ],
+        "vfx": "fan_flames",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 3,
+            "per": {
+             "what": "rhythm",
+             "k": 1
+            }
+           }
+          ]
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "vfx": "fan_flames",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 2
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_final": {
+   "ill": [
+    "volcano_whisper",
+    0.564,
+    0.556,
+    0.5
+   ],
+   "art": "fx_meteor",
+   "name": "Финальная нота",
+   "cost": 2,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "do": [
+     {
+      "op": "damage",
+      "n": 0,
+      "per": {
+       "what": "rhythm",
+       "k": 4
+      }
+     }
+    ],
+    "range": 5,
+    "vfx": "e_meteor"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Огонь",
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 1,
+          "per": {
+           "what": "rhythm",
+           "k": 4
+          }
+         }
+        ],
+        "range": 5,
+        "vfx": "e_meteor"
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "rhythm",
+           "k": 4
+          }
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "e_meteor"
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "rhythm",
+           "k": 4
+          }
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "range": 5,
+        "vfx": "e_meteor"
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "rhythm",
+           "k": 4
+          }
+         }
+        ],
+        "range": 5,
+        "vfx": "e_meteor",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "enemy",
+        "do": [
+         {
+          "op": "damage",
+          "n": 0,
+          "per": {
+           "what": "rhythm",
+           "k": 4
+          }
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "range": 5,
+        "vfx": "e_meteor"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "p_rh_symphony": {
+   "ill": [
+    "volcano_whisper",
+    0.64,
+    0.577,
+    0.5
+   ],
+   "art": "fx_meteor",
+   "name": "Симфония пламени",
+   "cost": 3,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "all_foes",
+      "do": [
+       {
+        "op": "damage",
+        "n": 0,
+        "per": {
+         "what": "rhythm",
+         "k": 3
+        }
+       }
+      ]
+     }
+    ],
+    "vfx": "e_meteor",
+    "if": [
+     {
+      "when": {
+       "k": "rhythm",
+       "n": 4
+      },
+      "do": [
+       {
+        "op": "all_foes",
+        "do": [
+         {
+          "op": "burn",
+          "n": 3
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Огонь",
+    "Область",
+    "Ритм"
+   ],
+   "category": "hero",
+   "rarity": 4,
+   "fixed_rarity": 4,
+   "owner": "pyro",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче мотив",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 1,
+            "per": {
+             "what": "rhythm",
+             "k": 3
+            }
+           }
+          ]
+         }
+        ],
+        "vfx": "e_meteor",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 4
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Второй аккорд",
+       "name": "Дыхание",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 0,
+            "per": {
+             "what": "rhythm",
+             "k": 3
+            }
+           }
+          ]
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_meteor",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 3
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Держать ритм",
+       "name": "Щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 0,
+            "per": {
+             "what": "rhythm",
+             "k": 3
+            }
+           }
+          ]
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "e_meteor",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 3
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Кода в пламя",
+       "name": "Серийный",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 0,
+            "per": {
+             "what": "rhythm",
+             "k": 3
+            }
+           }
+          ]
+         }
+        ],
+        "vfx": "e_meteor",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 3
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "plus": 3
+         }
+        ]
+       }
+      },
+      {
+       "label": "Финальная нота",
+       "name": "Связка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "all_foes",
+          "do": [
+           {
+            "op": "damage",
+            "n": 0,
+            "per": {
+             "what": "rhythm",
+             "k": 3
+            }
+           }
+          ]
+         },
+         {
+          "op": "burn",
+          "n": 1
+         }
+        ],
+        "vfx": "e_meteor",
+        "if": [
+         {
+          "when": {
+           "k": "rhythm",
+           "n": 4
+          },
+          "do": [
+           {
+            "op": "all_foes",
+            "do": [
+             {
+              "op": "burn",
+              "n": 3
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "neutral": [

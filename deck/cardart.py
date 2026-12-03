@@ -139,7 +139,7 @@ def tag_icon(tag, size):
         pygame.draw.lines(surf, col, False, [(c + r * 0.05, c - r * 0.3), (c + r * 0.35, c), (c + r * 0.05, c + r * 0.3)], 2)
     elif tag == "Изгнание":
         pygame.draw.polygon(surf, col, [(c, c - r), (c + r * 0.65, c + r * 0.7), (c, c + r * 0.25), (c - r * 0.65, c + r * 0.7)], 2)
-    elif tag == "Сила":
+    elif tag in ("Сила", "Постоянство"):
         pygame.draw.line(surf, col, (c, c + r), (c, c - r), 2)
         pygame.draw.lines(surf, col, False, [(c - r * 0.5, c - r * 0.2), (c, c - r), (c + r * 0.5, c - r * 0.2)], 2)
     elif tag == "Поле":

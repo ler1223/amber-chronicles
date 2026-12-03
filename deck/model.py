@@ -149,6 +149,15 @@ def _op_text(op):
         "lose_hp": lambda: f"потерять {n} HP",
         "strength": lambda: f"+{n} мощи",
         "bleed": lambda: f"кровотечение {n}",
+        "fracture": lambda: f"Надлом {n}",
+        "clear_fracture": lambda: "потратить Надлом",
+        "spend_momentum": lambda: f"потратить до {n} Разгона: +{op.get('strength', 1)} Мощи за каждый",
+        "tlen_exhaust": lambda: op.get("text") or "изгнать весь «Тлен»",
+        "tlen_discard": lambda: f"сбросить {n} «Тлен»",
+        "repeat_rhythm": lambda: "повторить последнюю [Ритм]-атаку",
+        "rhythm_repeat": lambda: "следующая [Ритм]-карта повторяется",
+        "rhythm_discount": lambda: "следующая [Ритм]-карта стоит 0",
+        "rhythm_return": lambda: "вернуть последнюю [Ритм]-карту из сброса; она стоит 0",
         "counter": lambda: f"контратака {n}",
         "block_double": lambda: f"защита ×2 при {op.get('min', 8)}+, иначе {n} защиты",
         "grow_random_plant": lambda: "случайное растение растёт на 1",
@@ -231,6 +240,28 @@ def _low(s):
 def _op_phrase(op, dmg=None):
     t = op["op"]
     n = op.get("n")
+    if op.get("text") and t == "damage":
+        return op["text"]
+    if t == "fracture":
+        return f"Наложить *Надлом* {_n(n)}."
+    if t == "clear_fracture":
+        return "Потратить весь *Надлом*."
+    if t == "spend_momentum":
+        return f"Потратить до {_n(n)} *Разгона*: {_n('+' + str(op.get('strength', 1)))} *Мощи* за каждый."
+    if t == "tlen_exhaust":
+        s = op.get("text") or "изгнать весь «Тлен»"
+        s = s[:1].upper() + s[1:]
+        return s + ("" if s.endswith(".") else ".")
+    if t == "tlen_discard":
+        return f"Сбросить {_n(n)} «Тлен»."
+    if t == "repeat_rhythm":
+        return "Повторить последнюю [Ритм]-атаку."
+    if t == "rhythm_repeat":
+        return "Следующая [Ритм]-карта повторяется."
+    if t == "rhythm_discount":
+        return "Следующая [Ритм]-карта стоит 0."
+    if t == "rhythm_return":
+        return "Вернуть последнюю [Ритм]-карту из сброса; она стоит 0."
     if t == "body_slam":
         if n:
             if dmg is not None:
@@ -584,6 +615,9 @@ PER_TEXT = {
     "powers": "за каждую сыгранную *Силу*",
     "garden": "за каждое растение или зверя",
     "fae": "за каждую *фею*",
+    "fracture": "за каждый *Надлом* цели",
+    "tlen_hand": "за каждую «Тлен» в руке",
+    "rhythm": "за каждую карту [Ритм] в этот ход",
 }
 
 
@@ -617,12 +651,14 @@ POWER_MOD = {"burn_keep": "*Горение* врагов не спадает.", 
              "hunter_mark": "Добыча: +3 по ней; убийство даёт +1 энергию и карту.",
              "hunter_quiver": "В начале хода в руку приходит Стрела.",
              "hunter_chain": "Первые две *Цепочки* за ход берут карту.",
-             "merc_press": "Толчок даёт +1 *Разгон*; столкновения бьют сильнее на 2."}
+             "merc_press": "Толчок даёт +1 *Разгон*; столкновения бьют сильнее на 2.",
+             "fracture_collision": "Столкновения +2 и накладывают *Надлом* 1.",
+             "tlen_transmute": "Создаваемый «Тлен» становится «Угольком»."}
 
 
 def power_text(pw):
-    """Сила до конца боя: «В начале хода: …» или постоянное правило."""
-    out = ["*Сила до конца боя*."]
+    """Карта до конца боя: «В начале хода: …» или постоянное правило."""
+    out = ["До конца боя."]
     for part in [pw, *list(pw.get("also") or ())]:
         if part.get("mod") == "spell_echo":
             n = int(part.get("n", 3))
@@ -631,14 +667,14 @@ def power_text(pw):
         elif part.get("mod"):
             out.append(POWER_MOD[part["mod"]].replace("{n}", _n("+" + str(part.get("n", 0)))))
         if part.get("on"):
-            head = POWER_ON[part["on"]]
+            head = "Первый шаг за ход" if part.get("on") == "step" and part.get("once") else POWER_ON[part["on"]]
             if part.get("when"):
                 head += f" ({cond_text(part['when'])})"
             if part.get("tag"):
                 head += f" [{tag_label(part['tag'])}]"
             ops = _low(" ".join(_ops_phrases(part.get("do", []))))
             out.append(f"{head}: {POWER_AIM.get(part.get('aim'), '')}{ops}" +
-                       (" Раз за ход." if part.get("once") else ""))
+                       (" Раз за ход." if part.get("once") and not head.startswith("Первый шаг") else ""))
     return " ".join(out)
 
 
@@ -650,14 +686,15 @@ COND_NAMES = {"series": "Серия", "after": "Вслед за", "resonance": "
               "momentum": "Разгон", "shielded": "Под щитом", "hurt": "Сам ранен", "duel": "Один на один",
               "back_wall": "Спиной к стене", "stunned": "По оглушённому", "weakened": "По ослабленному",
               "guarded": "Цель со щитом", "vulnerable": "По уязвимому", "bleeding": "По кровоточащему",
-              "rooted": "В корнях", "full_hp": "Нетронутая", "foes_max": "Врагов",
+              "fracture": "По надломленному", "rooted": "В корнях", "full_hp": "Нетронутая", "foes_max": "Врагов",
               "fae": "Феи", "fae_min": "Феи", "linked_hand": "Связь в руке", "had_lead": "Была скидка",
               "fae_before": "Феи до карты", "second_fae": "Второе применение",
               "hand_max": "Мало карт в руке", "garden": "Сад на поле",
-              "position": "Позиция", "fae_max": "Нет фей"}
+              "position": "Позиция", "fae_max": "Нет фей", "tlen": "Тлен в руке",
+              "rhythm": "После [Ритм]", "rhythm_attack": "После [Ритм]-атаки"}
 # условия, которым нужна цель (проверяются по цели удара)
 TARGET_CONDS = {"adjacent", "far", "wall", "burning", "wet", "poisoned", "marked", "wounded", "stunned", "weakened",
-                "guarded", "vulnerable", "bleeding", "rooted", "full_hp"}
+                "guarded", "vulnerable", "bleeding", "rooted", "full_hp", "fracture"}
 # события для Отклика: карта в руке срабатывает сама
 EVENT_NAMES = {"kill": "убийство", "hit": "получил удар", "near": "враг вплотную"}
 NOALT = {"target": "none", "do": []}           # у карты нет простого применения
@@ -683,6 +720,8 @@ def cond_text(c, lit=False):
         return f"{mark}Врагов{mark} не больше {_n(c.get('n', 0))}"
     if k == "garden":
         return f"{mark}Сад{mark} на поле"
+    if k == "tlen":
+        return f"{mark}Тлен{mark} в руке {_n(c.get('n', 1))}+"
     stop = {"в", "во", "из", "на", "без", "с", "со", "по", "за", "к", "ко", "о", "об", "от", "до"}
     name = " ".join(f"{mark}{w}{mark}" if w.lower() not in stop else w for w in COND_NAMES[k].split())
     if k == "linked_hand":
@@ -976,6 +1015,7 @@ TAG_ARCHETYPE = {"Связь", "Прививка", "Тишина", "Сборка
 TAG_PROPERTY = {
     "Защита", "Область", "Шаг", "Комбо", "Ловушка", "Сохранение", "Изгнание", "Сила", "Клич",
     "Наведение", "Инициация", "Мимолётная", "Поле", "Удар", "Дробление", "Финал", "Благословение", "Создание",
+    "Надлом", "Тлен", "Ритм", "Постоянство", "Сила",
 }
 TAG_RULE = {"Изгнание 2", "Неактивируемая"}
 
@@ -1040,6 +1080,9 @@ TAG_LABELS = {
     "bullet": "Пуля",
     "finale": "Финал",
     "unactivatable": "Неактивируемая",
+    "fracture": "Надлом",
+    "tlen": "Тлен",
+    "rhythm": "Ритм",
 }
 TAG_IDS_BY_LABEL = {label: key for key, label in TAG_LABELS.items()}
 
@@ -1102,6 +1145,13 @@ def use_tags(u):
         tags.add("shout")
     if "mark" in ops:
         tags.add("mark")
+    if "fracture" in ops or "clear_fracture" in ops:
+        tags.add("fracture")
+    if {"tlen_exhaust", "tlen_discard"} & set(ops) or any(
+            o.get("op") == "add_card" and o.get("card") in ("t_tlen", "t_tlen_ember") for o in u.get("do", [])):
+        tags.add("tlen")
+    if {"repeat_rhythm", "rhythm_repeat", "rhythm_discount", "rhythm_return"} & set(ops):
+        tags.add("rhythm")
     if "poison" in ops:
         tags.add("poison")
     if {"trap", "root"} & set(ops):
@@ -1190,7 +1240,13 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("созда", "Создать", "Временные карты в руку: играются как обычные, после розыгрыша — Изгнание; в колоду не "
                          "попадают."),
     ("молни", "Молния", "Перескакивает с цели на ближайших врагов (до 3 клеток между ними)."),
-    ("сила до", "Сила", "Карта-Сила: после розыгрыша не уходит в сброс, а действует до конца боя."),
+    ("надлом", "Надлом", "Стаки на враге. Столкновение со стеной, краем или юнитом наносит +N урона и тратит 1 стак."),
+    ("по надломленному", "По надломленному", "Условие: на цели есть Надлом."),
+    ("тлен", "Тлен", "Неактивируемая карта с Сохранением: занимает руку, пока её не сбросят или не изгонят пейоффом."),
+    ("ритм", "Ритм", "Карты [Ритм] задают мотив; пейоффы повторяют последнюю [Ритм]-карту или усиливаются вслед за ней."),
+    ("после [ритм", "После [Ритм]", "Условие: предыдущая сыгранная карта была с тегом [Ритм]."),
+    ("сила до", "Постоянство", "Карта до конца боя: после розыгрыша не уходит в сброс."),
+    ("постоян", "Постоянство", "Карта до конца боя: после розыгрыша не уходит в сброс."),
     ("оборон", "Оборона", "Половина защиты, что осталась к концу хода, переходит на следующий ход."),
     ("скован", "Скован", "Волхв: если в начале хода враг стоит вплотную, за ход можно отойти только на 1 клетку."),
     ("с ходу", "С ходу", "Враг, прошедший к герою больше половины своего хода, бьёт вполсилы."),
@@ -1227,7 +1283,7 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("подж", "Поджечь", "Клетки горят: кто стоит или входит — получает горение 2. Пиромантка на своём огне не горит."),
     ("сгора", "Сгорает", "После основного применения карта уходит до конца боя."),
     ("защит", "Защита", "Поглощает урон от ударов (не от горения и яда). Спадает в начале вашего следующего хода."),
-    ("сил", "Сила", "+N к урону каждого удара до конца боя."),
+    ("сил", "Мощь", "+N к урону каждого удара до конца боя."),
     ("энерги", "Энергия", "Плата за основное применение карты; восполняется каждый ход."),
     ("шаг", "Шаг", "Пройти до N клеток, обходя препятствия (по диагонали — тоже одна клетка)."),
     ("рывок", "Рывок", "Пройти по прямой до N клеток."),

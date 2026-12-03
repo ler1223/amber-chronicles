@@ -139,6 +139,9 @@ class Battle:
         self.collide_k = 1
         self.played = 0                                   # основных розыгрышей за ход (синергии)
         self.turn_tags = []                               # теги сыгранных основным за ход — по порядку
+        self.rhythm_card = None                           # последняя [Ритм]-карта за ход
+        self.rhythm_repeat = False                        # следующая [Ритм]-карта повторяется
+        self.rhythm_free = False                          # следующая [Ритм]-карта стоит 0
         self.walked = 0                                   # клеток героем за ход (С разбега)
         self.stance = None
         self.stance_uses = set()                          # сработавшие в этот ход бонусы стоек
@@ -233,7 +236,7 @@ class Battle:
                 "strength": 0, "thorns": 0, "mark": 0, "aim": 1, "rage": 0, "root": 0,
                 "momentum": 0, "keep_mom": False, "heat": 0, "heat_regen": 0, "ranged_bonus": 0, "focus": False,
                 "veil": 0, "hex": 0, "fort": 0, "bleed": 0, "counter": 0, "hunt": 0, "fae": 0,
-                "evasion": 0, "sleep_weak": 0, "soul_link": 0}
+                "evasion": 0, "sleep_weak": 0, "soul_link": 0, "fracture": 0}
         u.phase = 0                                           # фаза босса (0 — первая)
         u.eid = eid
         u.edef = d if eid else None
@@ -256,6 +259,8 @@ class Battle:
             st["poison"] = float(ds["poison"])
         if ds.get("bleed"):
             st["bleed"] = float(ds["bleed"])
+        if ds.get("fracture"):
+            st["fracture"] = float(ds["fracture"])
         if ds.get("veil"):                                  # туман — как «в тени» экспедиции: значок и полупрозрачность
             u.buffs["stealth"] = [1.0, 1.0]
         else:
@@ -1102,7 +1107,17 @@ class Battle:
         foes = self.foes()
         self.prey = min(foes, key=lambda f: (cheb(f.cell, self.hero.cell), f.hp)) if foes else None
 
-    def push(self, src, tgt, n, toward=False, d=None, card=None):
+    def collision_fracture(self, tgt, base):
+        """Столкновение: +Надлом на цели, затем 1 стак тратится. Возвращает (урон, бонус)."""
+        if tgt is None or not hasattr(tgt, "ds"):
+            return base, 0
+        n = max(0, int(tgt.ds.get("fracture", 0)))
+        if not n:
+            return base, 0
+        tgt.ds["fracture"] = n - 1
+        return base + n, n
+
+    def push(self, src, tgt, n, toward=False, d=None, card=None, on_collide=None):
         """Толчок (или притягивание): по клетке; упёрся — столкновение, урон обоим (стена — только цели).
         По льду и маслу цель скользит дальше (до 3 клеток сверх). d — направление сразу (ветер)."""
         if not tgt.alive or tgt.obj:
@@ -1143,15 +1158,27 @@ class Battle:
                 return
             if not self.free(nxt, exclude=tgt):
                 left = n - k + 1
-                dmg = COLLIDE * left * self.collide_k + (2 if self.has_mod("merc_press") and src is self.hero
+                base = COLLIDE * left * self.collide_k + (2 if self.has_mod("merc_press") and src is self.hero
                                                           and tgt is not self.hero else 0)
                 other = next((v for v in self.c.units if v.alive and v.cell == nxt and v is not tgt), None)
+                dmg, frac = self.collision_fracture(tgt, base)
+                dmg_other, frac_other = self.collision_fracture(other, base)
                 self.c.emit("collision", unit=tgt, amount=dmg)
-                self.say(f"Столкновение: {tgt.name} −{dmg}" + (f", {other.name} −{dmg}" if other else ""),
-                         (255, 210, 140))
+                extra = ""
+                if frac:
+                    extra += f", Надлом +{frac}"
+                if other is not None:
+                    extra += f", {other.name} −{dmg_other}"
+                    if frac_other:
+                        extra += f" (Надлом +{frac_other})"
+                self.say(f"Столкновение: {tgt.name} −{dmg}" + extra, (255, 210, 140))
                 self.hurt(tgt, dmg, src, "collision")
                 if other is not None and not other.obj:
-                    self.hurt(other, dmg, src, "collision")
+                    self.hurt(other, dmg_other, src, "collision")
+                if self.has_mod("fracture_collision") and tgt.team == ENEMY and tgt.alive:
+                    tgt.ds["fracture"] = min(5, tgt.ds.get("fracture", 0) + 1)
+                if on_collide:
+                    yield from self.apply(src, on_collide, tgt, {"card": card})
                 if tgt.team == ENEMY:
                     board.break_pedestal(nxt)
                 return
@@ -1210,6 +1237,9 @@ class Battle:
         self.played = 0
         self.spell_attacks = 0
         self.turn_tags, self.walked, self.echoed = [], 0, set()
+        self.rhythm_card = None
+        self.rhythm_repeat = False
+        self.rhythm_free = False
         self.chain_drawn = 0
         for c in self.guard:                                             # ждали ход врага и не сработали — в сброс
             if c in self.hand:
@@ -1446,6 +1476,8 @@ class Battle:
         """Создать карту: временные карты в руку (после розыгрыша — Изгнание)."""
         if self.run.defs.get(cid, {}).get("deck_unique"):
             return
+        if cid == "t_tlen" and self.has_mod("tlen_transmute"):
+            cid = "t_tlen_ember"
         for _ in range(n):
             c = M.Card(cid, self.run.defs)
             if force or len(self.hand) < HAND_MAX or self.merge_partner(c) is not None:
@@ -1525,6 +1557,8 @@ class Battle:
         price = card.cost if price is None else price
         if card.d.get("x_cost"):
             return price
+        if self.rhythm_free and "rhythm" in card.tag_ids:
+            price = 0
         if card.uid in self.lead_discounts:
             price = max(0, price - 1)
         turn, discount = self.retained_card_discounts.get(card.uid, (None, 0))
@@ -1797,6 +1831,16 @@ class Battle:
             return self.garden is not None and (
                 any(u.alive for u in self.garden.plants) or
                 any(u.alive for u in self.garden.beasts.values()))
+        if k == "tlen":
+            return sum(c.cid == "t_tlen" for c in self.hand) >= c.get("n", 1)
+        if k == "rhythm":
+            n = sum("rhythm" in t for t in self.turn_tags[:played])
+            card = (ctx or {}).get("card")
+            if card is not None and "rhythm" in card.tag_ids:
+                n += 1
+            return n >= c.get("n", 1)
+        if k == "rhythm_attack":
+            return self.rhythm_card is not None and self.rhythm_card.d.get("type") == "attack"
         if k == "shielded":
             return h.shield >= c["n"]
         if k == "hurt":
@@ -1841,6 +1885,8 @@ class Battle:
             return bool(tgt.ds["vulnerable"])
         if k == "bleeding":
             return bool(tgt.ds["bleed"])
+        if k == "fracture":
+            return bool(tgt.ds.get("fracture"))
         if k == "guarded":
             return tgt.shield > 0
         if k == "rooted":
@@ -2095,8 +2141,16 @@ class Battle:
             return sum(tag in c.tag_ids for c in self.hand)
         if w == "strength":
             return max(0, h.ds["strength"])
-        if w in ("bleed", "burn", "poison", "mark", "vulnerable", "weak"):
+        if w in ("bleed", "burn", "poison", "mark", "vulnerable", "weak", "fracture"):
             return tgt.ds[w] if tgt is not None and hasattr(tgt, "ds") else 0
+        if w == "tlen_hand":
+            return sum(c.cid == "t_tlen" for c in self.hand)
+        if w == "rhythm":
+            n = sum("rhythm" in t for t in self.turn_tags[:before])
+            card = ctx.get("card")
+            if card is not None and "rhythm" in card.tag_ids:
+                n += 1
+            return n
         if w == "exhausted":
             return sum(1 for c in self.exhaust if not c.d.get("token"))
         if w == "hand":
@@ -2287,6 +2341,8 @@ class Battle:
                     self.hero.ds["heat"] -= paid
                 else:
                     self.energy -= paid
+            if self.rhythm_free and "rhythm" in card.tag_ids:
+                self.rhythm_free = False
             card.uses += 1
             self.try_insight(card)
             before = self.played
@@ -2343,6 +2399,9 @@ class Battle:
             if echo.get("when", {}).get("k") == "resonance":
                 conds.append({"when": echo["when"], "repeat": 1})     # резонанс = повтор розыгрыша
             ctx["conds"], ctx["before"] = conds, before
+            if self.rhythm_repeat and "rhythm" in card.tag_ids:
+                ctx["conds"] = [*ctx["conds"], {"when": {"k": "always"}, "repeat": 1}]
+                self.rhythm_repeat = False
             if any(c["when"].get("k") == "surrounded" for c in conds):
                 ctx["surrounded"] = self.met({"k": "surrounded"})
             self._mom = h.ds["momentum"]
@@ -2445,6 +2504,8 @@ class Battle:
         back = False
         if mode == "main":
             self.turn_tags.append(frozenset(card.tag_ids))
+            if "rhythm" in card.tag_ids:
+                self.rhythm_card = card
             self.items.turn_types.append(card.d.get("type"))
             if card.d.get("type") == "skill":                    # злится от умений героя
                 for f in self.foes():
@@ -2926,7 +2987,8 @@ class Battle:
                 bonus = self.items.take_card_bonus(ctx.get("card"), "displace") if src is h and tgt.alive and n else 0
                 if k == "push":
                     bonus += ctx.get("push_bonus", 0)
-                yield from self.push(src, tgt, n + bonus, toward=k == "pull", card=ctx.get("card"))
+                yield from self.push(src, tgt, n + bonus, toward=k == "pull", card=ctx.get("card"),
+                                     on_collide=op.get("on_collide"))
                 if src is h:
                     yield from self.board_relics.after_push(ctx.get("card"), tgt, start)
                 if op.get("burn_on_move") and tgt.alive and tgt.cell != start:
@@ -3228,6 +3290,56 @@ class Battle:
             elif k == "double_attacks":
                 self.double_attacks += n
                 self.say(f"Следующие {self.double_attacks} атак — двойной урон", (255, 220, 120))
+            elif k == "spend_momentum":
+                spend = min(max(0, n), src.ds.get("momentum", 0))
+                src.ds["momentum"] -= spend
+                gain = spend * op.get("strength", 1)
+                if gain:
+                    src.ds["strength"] += gain
+                    self.fx("status", unit=src, el="rally")
+                    self.say(f"Разгон → Мощь: +{gain}", (255, 190, 120))
+            elif k == "fracture" and tgt is not None:
+                tgt.ds["fracture"] = min(5, tgt.ds.get("fracture", 0) + n)
+                self.fx("status", unit=tgt, el="fracture")
+                self.say(f"{tgt.name}: Надлом {tgt.ds['fracture']}", (230, 190, 140))
+                self._icons(tgt)
+            elif k == "clear_fracture" and tgt is not None:
+                tgt.ds["fracture"] = 0
+                self._icons(tgt)
+            elif k == "tlen_exhaust":
+                cards = [c for c in list(self.hand) if c.cid == "t_tlen"]
+                if n:
+                    cards = cards[:n]
+                for c in cards:
+                    if c not in self.hand:
+                        continue
+                    self.hand.remove(c)
+                    yield from self.exhaust_card(c)
+                    yield from self.apply(src, op.get("do", []), tgt, ctx)
+                if op.get("at_least") and len(cards) >= op["at_least"]:
+                    yield from self.apply(src, op.get("then", []), tgt, ctx)
+            elif k == "tlen_discard":
+                for c in [c for c in list(self.hand) if c.cid == "t_tlen"][:n]:
+                    if c not in self.hand:
+                        continue
+                    self.hand.remove(c)
+                    self.place_discarded_card(c)
+                    yield from self.card_event("discarded", c)
+            elif k == "repeat_rhythm":
+                last = self.rhythm_card
+                if last is not None and last.d.get("type") == "attack" and tgt is not None:
+                    yield from self.apply(src, last.d["main"].get("do", []), tgt, dict(ctx, card=last))
+            elif k == "rhythm_repeat":
+                self.rhythm_repeat = True
+            elif k == "rhythm_discount":
+                self.rhythm_free = True
+            elif k == "rhythm_return":
+                last = self.rhythm_card
+                if last is not None and last in self.discard:
+                    self.discard.remove(last)
+                    self.hand.append(last)
+                    self.retained_card_discounts[last.uid] = (self.turn, 99)
+                    self.say(f"«{last.name}» возвращается в руку", (255, 190, 120))
             elif k == "collide_x2":
                 self.collide_k = max(self.collide_k, op.get("n") or 2)
             elif k == "thorns":
