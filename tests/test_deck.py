@@ -842,7 +842,7 @@ def test_tags_and_conditions_seal_bonus_echo_keep_twin():
         if b.targets(shot, "main"):
             finish(b.play(shot, "main", b.targets(shot, "main")[0]))
     assert trail.uid in b.echoed and trail not in b.hand                       # Цепочка сыграла сама
-    assert b.hero.ds["evasion"] >= 3                                           # карта сыграла сама один раз
+    assert b.hero.ds["evasion"] >= 1                                           # карта сыграла сама один раз
     kept = M.Card("h_dodge", run.defs)
     kept.pick(4)                                                                # вариант «Задел (Серия 3)»
     assert kept.d.get("keep") == {"k": "series", "n": 3}

@@ -33,15 +33,15 @@ def play(b, card, target):
     finish(b.play(card, "main", target))
 
 
-def test_evasion_softens_any_attack_once():
+def test_evasion_makes_attack_miss_once():
     b, h, foe, _ = battle("h_ev_slip")
-    h.ds["evasion"] = 4
+    h.ds["evasion"] = 1
     hp = h.hp
     b.hurt(h, 10, foe, "melee")
-    assert h.hp == hp - 6
+    assert h.hp == hp
     assert h.ds["evasion"] == 0
     b.hurt(h, 10, foe, "melee")
-    assert h.hp == hp - 16
+    assert h.hp == hp - 10
 
 
 def test_reworked_cards_have_no_block():
@@ -53,7 +53,7 @@ def test_reworked_cards_have_no_block():
 
 def test_riposte_spends_evasion_for_damage():
     b, h, foe, card = battle("h_ev_riposte")
-    h.ds["evasion"] = 4
+    h.ds["evasion"] = 1
     play(b, card, foe)
     assert foe.hp == 90
     assert h.ds["evasion"] == 0
@@ -80,7 +80,7 @@ def test_patience_heals_if_evasion_left():
     b, h, foe, card = battle("h_ev_patience")
     play(b, card, h)
     h.hp = 50
-    h.ds["evasion"] = 3
+    h.ds["evasion"] = 1
     finish(b.power_fire("end"))
     assert h.hp == 53
     h.hp = 50

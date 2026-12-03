@@ -938,18 +938,18 @@ def test_wind_zone_halves_the_next_shot():
     assert hp - h.hp == 5
 
 
-def test_mirage_evasion_softens_one_shot():
+def test_mirage_evasion_makes_one_shot_miss():
     b, _ = hero_battle("elf")
     h = b.hero
     b.energy = 9
     mirage = card(b, "e_mirage")
     finish(b.play(mirage, "main", b.targets(mirage, "main")[0]))
-    assert h.ds["evasion"] == 4
+    assert h.ds["evasion"] == 1
     h.shield = 0
     foe = b.foes()[0]
     hp = h.hp
     b.hurt(h, 10, foe, "shot")
-    assert hp - h.hp == 6
+    assert hp == h.hp
     hp = h.hp
     b.hurt(h, 10, foe, "shot")
     assert hp - h.hp == 10

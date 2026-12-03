@@ -47,7 +47,7 @@ def bump(x, fac=0.3):
 
     def walk(o):
         if isinstance(o, dict):
-            if o.get("op") in ("damage", "heal", "evasion", "block", "counter", "draw") and isinstance(o.get("n"), int):
+            if o.get("op") in ("damage", "heal", "block", "counter", "draw") and isinstance(o.get("n"), int):
                 o["n"] = max(1, o["n"] + max(1, round(o["n"] * fac)))
             if "plus" in o:
                 o["plus"] += max(1, round(o["plus"] * fac))
@@ -76,9 +76,9 @@ def make_growth(main, labels):
     return [{"uses": 3, "options": [
         {"label": labels[0], "main": bump(main)},
         {"label": labels[1], "main": add_op(main, op("draw", 1))},
-        {"label": labels[2], "main": add_if(main, {"when": {"k": "no_adjacent"}, "do": [op("evasion", 2)]})},
+        {"label": labels[2], "main": add_if(main, {"when": {"k": "no_adjacent"}, "do": [op("heal", 2)]})},
         {"label": labels[3], "main": add_if(main, {"when": {"k": "after", "tag": "Метка"}, "do": [op("draw", 1)]})},
-        {"label": labels[4], "main": add_op(main, op("evasion", 1))},
+        {"label": labels[4], "main": add_if(main, {"when": {"k": "series", "n": 2}, "do": [op("draw", 1)]})},
     ]}]
 
 
@@ -108,29 +108,46 @@ def add(cards, cid, src, name, main, tags, *, cost, typ, rarity, labels):
     }
 
 
+def clamp_evasion(x):
+    """Старый «Мираж» давал 4 снижения урона; теперь это 1 полный промах."""
+    if isinstance(x, dict):
+        if x.get("op") == "evasion":
+            x["n"] = 1
+        for v in x.values():
+            clamp_evasion(v)
+    elif isinstance(x, list):
+        for v in x:
+            clamp_evasion(v)
+
+
 def main():
     data = json.load(open(P_CARDS, encoding="utf-8"))
     cards = data["cards"]
+    if "e_mirage" in cards:
+        clamp_evasion(cards["e_mirage"]["main"])
+        for tier in cards["e_mirage"].get("growth", []):
+            for option in tier.get("options", []):
+                clamp_evasion(option.get("main"))
     ids = []
 
-    rewrite(cards, "h_brush", use("self", [op("evasion", 5), op("draw", 1)],
+    rewrite(cards, "h_brush", use("self", [op("evasion", 1), op("draw", 1)],
                                   vfx="vanish",
-                                  if_=[{"when": {"k": "no_adjacent"}, "do": [op("evasion", 2)]}]),
+                                  if_=[{"when": {"k": "no_adjacent"}, "do": [op("heal", 2)]}]),
             [], ["Тихий шаг", "Второй вдох", "Ложный шорох", "Один в чаще", "Метка на ветру"])
 
-    rewrite(cards, "h_chain_guard", use("self", [op("evasion", 4), op("draw", 1)],
+    rewrite(cards, "h_chain_guard", use("self", [op("evasion", 1), op("draw", 1)],
                                         vfx="vanish",
                                         if_=[{"when": {"k": "after", "tag": "Цепочка"}, "do": [op("draw", 1)]}]),
             ["Цепочка"], ["Тень глубже", "Цепь тянется", "Шаг в сторону", "Без свидетелей", "Ответ из тени"])
 
-    rewrite(cards, "h_trail", use("cell_step", [op("evasion", 3), op("draw", 1)],
+    rewrite(cards, "h_trail", use("cell_step", [op("evasion", 1), op("draw", 1)],
                                   step=2, vfx="leap_back"),
             ["Шаг"], ["Заметать следы", "Второй изгиб", "Петля", "Подальше", "Метка на тропе"])
 
     rewrite(cards, "h_rng_repose", use("self", [op("heal", 4), op("draw", 2)], vfx="focus"),
             ["Комбо"], ["Глубокий вдох", "Травяной сбор", "Второй глоток", "В тишине", "Покой и метка"])
 
-    rewrite(cards, "h_rng_tactical", use("self", [op("evasion", 4), op("counter", 2)], vfx="vanish"),
+    rewrite(cards, "h_rng_tactical", use("self", [op("evasion", 1), op("counter", 2)], vfx="vanish"),
             ["Клич"], ["Холодный расчёт", "Манёвр и выстрел", "Тень и клинок", "Без дистанции", "Ответный шаг"])
 
     rewrite(cards, "h_herbs", use("self", [op("heal", 4), op("draw", 1)],
@@ -139,7 +156,7 @@ def main():
             [], ["Крепкий отвар", "Сбор трав", "Повязка", "Лесная аптека", "Травы и метка"])
 
     add(cards, "h_ev_slip", "h_trail", "Скользнуть",
-        use("cell_step", [op("evasion", 4), op("draw", 1)], step=1, vfx="leap_back"),
+        use("cell_step", [op("evasion", 1), op("draw", 1)], step=1, vfx="leap_back"),
         ["Шаг"], cost=1, typ="skill", rarity=1,
         labels=["Скольжение", "Второй шаг", "Тень на бегу", "Прочь от стрел", "Метка на бегу"])
     ids.append("h_ev_slip")

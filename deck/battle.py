@@ -882,10 +882,12 @@ class Battle:
         if kind == "shot" and u is self.hero and self.garden is not None and self.garden.in_wind(u.cell):
             v = max(1, v // 2)
             self.say("Ветреная зона: выстрел ослаблен", (170, 215, 255))
-        if kind in ("melee", "shot", "spell", "collision", "trap") and u is self.hero and u.ds.get("evasion", 0) > 0:
-            v = max(0, v - u.ds["evasion"])
-            u.ds["evasion"] = 0
-            self.say("Уворот: атака ушла в сторону", (190, 225, 255))
+        if kind in ("melee", "shot") and u is self.hero and u.ds.get("evasion", 0) > 0:
+            u.ds["evasion"] -= 1
+            self.say("Уворот: промах", (190, 225, 255))
+            self.c.emit("damage", unit=u, amount=0, absorbed=0, kind=kind, tag=None, cover=False,
+                        blocked="уворот")
+            return
         ed = u.edef or {}
         if ed.get("armor") and kind in ("melee", "shot", "spell", "collision", "trap"):   # броня: −N от удара
             v = max(0, v - ed["armor"])
