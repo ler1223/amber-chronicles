@@ -46,6 +46,9 @@ class CardAtlasScreen:
         self.data = game.data
         self.cards = [M.Card(cid, self.data["cards"]["cards"])
                       for cid in self.data["cards"]["cards"]]
+        self.search = ""
+        self.search_active = False
+        self.search_rect = pygame.Rect(24, 20, 230, 38)
         self.filter = "all"
         self.mouse = (0, 0)
         self.scroll = 0.0
@@ -113,7 +116,7 @@ class CardAtlasScreen:
     def filtered(self):
         got = self._filter_cache.get(self.filter)
         if got is not None:
-            return got
+            return [c for c in got if self.search.casefold() in c.name.casefold()] if self.search else got
         cards = self.cards
         if self.filter == "basic":
             cards = [c for c in cards if c.d.get("category") == "basic"]
@@ -124,7 +127,7 @@ class CardAtlasScreen:
         cards = sorted(cards, key=lambda c: (HERO_ORDER.get(self._owner(c), 9), c.category != "basic",
                                              -c.rarity, c.name))
         self._filter_cache[self.filter] = cards
-        return cards
+        return self.filtered()
 
     def _layout_filters(self):
         gap = 6
@@ -241,6 +244,9 @@ class CardAtlasScreen:
             self.mouse = ev.pos
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             self.mouse = ev.pos
+            self.search_active = self.tab == "cards" and self.search_rect.collidepoint(ev.pos)
+            if self.search_active:
+                return
             if self.back_rect.collidepoint(ev.pos):
                 self.game.scene = self.back or self.game.scene
                 return
@@ -248,6 +254,15 @@ class CardAtlasScreen:
                 if r.collidepoint(ev.pos):
                     self.tab = tab
                     return
+        if self.search_active and ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_ESCAPE, pygame.K_RETURN):
+                self.search_active = False
+            elif ev.key == pygame.K_BACKSPACE:
+                self.search = self.search[:-1]
+            elif getattr(ev, "unicode", "").isprintable() and len(self.search) < 20:
+                self.search += ev.unicode
+            self.scroll = self.scroll_target = 0
+            return
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
             self.game.scene = self.back or self.game.scene
             return
@@ -255,7 +270,7 @@ class CardAtlasScreen:
             self.item_page.handle(ev)
             return
         if ev.type == pygame.MOUSEWHEEL:
-            self.scroll_target -= ev.y * 110
+            self.scroll_target -= ev.y * 90
         elif ev.type == pygame.KEYDOWN:
             if ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
                 c = self.card_at(self.mouse)
@@ -291,7 +306,7 @@ class CardAtlasScreen:
         else:
             self.draw_cards(surf)
         button(surf, self.back_rect, "Назад (Esc)", self.mouse)
-        T.text(surf, "Колесо — прокрутка", (18, T.SCREEN_H - 30), 13, T.TEXT_DIM)
+        T.footer_hint(surf, "Колесо — прокрутка", self.back_rect.left - 16, self.back_rect.bottom)
         if self.insight_open:
             self.draw_insights(surf)
             if self.insight_preview and self.reading is not None:
@@ -340,6 +355,8 @@ class CardAtlasScreen:
     def draw_cards(self, surf):
         cards, card_h = self._grid()
         self._layout_filters()
+        button(surf, self.search_rect, (self.search or "Поиск по имени") + ("|" if self.search_active else ""),
+               self.mouse, primary=self.search_active)
         for r, key, label in self.filter_rects:
             hot = r.collidepoint(self.mouse)
             active = key == self.filter
@@ -364,8 +381,9 @@ class CardAtlasScreen:
                 x, y = surf.pt(r.topleft) if canvas else r.topleft
                 native.blit(img, (round(x), round(y)))
             else:
-                pygame.draw.rect(surf, (40, 30, 22), r, border_radius=8)
-                pygame.draw.rect(surf, T.PANEL_EDGE, r, 1, border_radius=8)
+                T.frame(surf, r, 246, accent=M.CARD_RARITY_COLOR.get(card.rarity, T.AMBER))
+                T.text(surf, CF.TYPE_NAME.get(card.d["type"], ""), (r.centerx, r.y + 24), 13, T.AMBER, center=True)
+                T.divider(surf, r.centerx, r.centery - 32, r.w - 24)
                 lines = T.wrap(card.name, 14, r.w - 14)
                 for j, line in enumerate(lines):
                     T.text(surf, line, (r.centerx, r.centery + 16 * j - 8 * (len(lines) - 1)),

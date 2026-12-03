@@ -194,7 +194,7 @@ class Inspector:
         out = [(name, expl, CF.GOLD) for name, expl in M.keywords(c)]
         cat = {"basic": "Базовая", "neutral": "Нейтральная", "hero": "Классовая",
                "token": "Служебная"}.get(c.category, c.category)
-        out.insert(0, ("Редкость", f"{c.rarity_name} · {cat}",
+        out.insert(0, ("Редкость", " · ".join(dict.fromkeys((c.rarity_name, cat))),
                        M.CARD_RARITY_COLOR.get(c.rarity, M.CARD_RARITY_COLOR[1])))
         from . import cardart
         if cardart.available() and cardart.text_clipped(c, *self.state):
@@ -641,9 +641,15 @@ def relic_bar(surf, run, pos, mouse):
 
 def button(surf, r, label, mouse, on=True, primary=False, accent=None):
     hot = on and r.collidepoint(mouse)
-    edge = T.SELECT if hot else (accent or (T.AMBER if primary else T.PANEL_EDGE))
-    T.frame(surf, r, 245, accent=edge, fill=(60, 44, 26) if hot else (40, 30, 22))
-    T.text(surf, label, r.center, 17, T.TEXT if on else T.TEXT_DIM, True, center=True)
+    edge = T.SELECT if hot else T.AMBER if primary else accent or T.PANEL_EDGE
+    fill = (80, 56, 32) if primary else (40, 30, 22)
+    if hot:
+        fill = (55, 39, 24) if pygame.mouse.get_pressed()[0] else (90, 65, 38)
+    T.frame(surf, r, 245, accent=edge if on else T.PANEL_EDGE, fill=fill if on else (29, 26, 23))
+    size = 17
+    while size > 12 and T.font(size, True).size(label)[0] > r.w - 12:
+        size -= 1
+    T.text(surf, label, r.center, size, T.TEXT if on else T.TEXT_DIM, True, center=True)
     return hot
 
 
@@ -3131,7 +3137,7 @@ class ChoiceScreen:
                 T.text(surf, card.rarity_name, (r.centerx, r.bottom + 35), 12,
                        M.CARD_RARITY_COLOR.get(card.rarity, T.TEXT_DIM), center=True)
                 if label:
-                    T.text(surf, label, (r.centerx, r.bottom + 16), 16, T.SELECT if hot else T.TEXT, True, center=True)
+                    T.text(surf, label, (r.centerx, r.top - 22), 18, T.SELECT if hot else T.TEXT, True, center=True)
             elif self.relics:
                 from .items import RARITY_COLOR, RARITY_NAME, about
                 color = RARITY_COLOR.get(val.get("rarity"), T.AMBER)
@@ -3871,7 +3877,10 @@ class DeckScreen:
             if r.bottom < clip.top or r.top > clip.bottom:
                 continue
             CF.blit_card(surf, r, c)
-            T.text(surf, c.rarity_name, (r.centerx, r.bottom + 2), 10,
+            caption = c.rarity_name
+            if self.title == "Прозрение у костра":
+                caption = f"Копия {c.uid} · промахи {c.insight_misses}/{M.INSIGHT_PITY}"
+            T.text(surf, caption, (r.centerx, r.bottom + 6), 13,
                    M.CARD_RARITY_COLOR.get(c.rarity, T.TEXT_DIM), center=True)
             if getattr(self, "reading", None) is None and r.collidepoint(self.mouse) and clip.collidepoint(self.mouse):
                 hover = (r, c)
@@ -3890,8 +3899,8 @@ class DeckScreen:
         T.text(surf, self.title, (self.W // 2, 30), 28, T.AMBER, True, center=True)
         if self.sub:
             T.text(surf, self.sub, (self.W // 2, 62), 15, T.TEXT_DIM, center=True)
-        T.text(surf, "Shift над картой — читать подробно" + (" · колесо — прокрутка" if self.max_scroll else ""),
-               (self.W - 330, T.SCREEN_H - 40), 13, T.TEXT_DIM)
+        T.scroll_track(surf, clip.inflate(-20, 0), self.scroll, self.max_scroll)
+        T.footer_hint(surf, "Shift — читать · колесо — прокрутка", self.W - 16, T.SCREEN_H - 20)
         button(surf, self.back_rect, "Назад (Esc)", self.mouse)
         if getattr(self, "reading", None) is not None:
             self.reading.draw(surf, self.reading.mouse or self.mouse)
@@ -4106,7 +4115,7 @@ def _pack_label(surf, panel, tier, hot, price=None, sold=False, affordable=True)
     accent = _mix_color(info["color"], (255, 240, 211), .38)
     T.frame(surf, panel, 242 if hot else 228, accent=accent, fill=(28, 24, 26), corners=False)
     cx, y = panel.centerx, panel.y
-    T.text(surf, info["short"], (cx, y + 18), 21, accent, True, center=True)
+    T.text(surf, "Тир · " + info["short"], (cx, y + 18), 19, accent, True, center=True)
     for i, (rarity, chance) in enumerate(info["odds"]):
         if chance:
             col = _mix_color(M.CARD_RARITY_COLOR[rarity], (255, 250, 230), .23)
@@ -4762,7 +4771,7 @@ class AlbumScreen:
         self.toast = None
         self.toast_t = 0.0
         self.reading = None
-        self.preview_card = None
+        self.preview_card = next(iter(game.run.album), None)
         self.album_rects = []
         self.deck_rects = []
         self.filter_rects = []
@@ -4782,7 +4791,7 @@ class AlbumScreen:
 
     def available(self):
         run = self.game.run
-        cards = [c for c in run.album if c not in run.deck]
+        cards = run.album
         if self.filter == "hero":
             cards = [c for c in cards if c.category in ("hero", "basic")]
         elif self.filter == "neutral":
@@ -4795,7 +4804,7 @@ class AlbumScreen:
         if term:
             cards = [c for c in cards if term in c.name.lower() or
                      any(term in M.tag_label(tag).lower() for tag in c.tag_ids)]
-        return sorted(cards, key=lambda c: (c.name, c.rarity, c.tier, c.uid))
+        return sorted(cards, key=lambda c: (c in run.deck, c.name, c.rarity, c.tier, c.uid))
 
     def _panels(self, w):
         top, bottom = 124, T.SCREEN_H - 70
@@ -4816,13 +4825,15 @@ class AlbumScreen:
         gap = 8
         per_a = max(1, (album_panel.w - 20 + gap) // (card_w + gap))
         content_a = pygame.Rect(album_panel.x + 10, album_panel.y + 76, album_panel.w - 20, album_panel.h - 86)
-        content_d = pygame.Rect(deck_panel.x + 10, deck_panel.y + 82, deck_panel.w - 20, deck_panel.h - 168)
+        content_d = pygame.Rect(deck_panel.x + 10, deck_panel.y + 92, deck_panel.w - 30, deck_panel.h - 180)
         album = self.available()
         deck = sorted(self.game.run.deck, key=lambda c: (c.name, c.rarity, c.tier, c.uid))
         rows_a = -(-len(album) // per_a)
         row_h = 64
-        self.scroll_album = max(0, min(self.scroll_album, max(0, rows_a * (card_h + 20) - content_a.h)))
-        self.scroll_deck = max(0, min(self.scroll_deck, max(0, len(deck) * row_h - content_d.h)))
+        self.max_album = max(0, rows_a * (card_h + 20) - content_a.h)
+        self.scroll_album = max(0, min(self.scroll_album, self.max_album))
+        self.max_deck = max(0, len(deck) * row_h - content_d.h)
+        self.scroll_deck = max(0, min(self.scroll_deck, self.max_deck))
         album_rects = [(pygame.Rect(content_a.x + (i % per_a) * (card_w + gap),
                                     content_a.y + (i // per_a) * (card_h + 20) - self.scroll_album,
                                     card_w, card_h), c) for i, c in enumerate(album)]
@@ -4914,7 +4925,11 @@ class AlbumScreen:
                     return
             for r, c in self.album_rects:
                 if r.collidepoint(ev.pos):
-                    if self.game.run.add_to_deck(c):
+                    if not self.content_a.collidepoint(ev.pos):
+                        continue
+                    if c in self.game.run.deck:
+                        self.say("Эта копия уже в колоде")
+                    elif self.game.run.add_to_deck(c):
                         self.game.run.new_cards.discard(c.uid)
                         self.game.autosave()
                     else:
@@ -4922,6 +4937,8 @@ class AlbumScreen:
                     return
             for r, c in self.deck_rects:
                 if r.collidepoint(ev.pos):
+                    if not self.content_d.collidepoint(ev.pos):
+                        continue
                     if self.game.run.remove_from_deck(c):
                         self.game.autosave()
                     else:
@@ -4937,7 +4954,7 @@ class AlbumScreen:
         T.text(surf, "Альбом", (self.W // 2, 26), 29, T.AMBER, True, center=True, shadow=True)
         T.text(surf, f"{run.hero_name} · в колоде {len(run.deck)} · минимум {M.MIN_DECK} · максимум не ограничен",
                (self.W // 2, 58), 14, T.TEXT_DIM, center=True)
-        T.text(surf, "Наведите на карту — крупный просмотр · клик по альбому — взять · клик по колоде — убрать",
+        T.text(surf, "Колесо — прокрутка · клик по свободной карте — взять · клик по колоде — убрать",
                (self.W // 2, 82), 13, (185, 205, 220), center=True)
         T.frame(surf, self.album_panel, 235, accent=(150, 195, 235), fill=(20, 18, 16))
         T.frame(surf, self.deck_panel, 235, accent=T.AMBER, fill=(22, 18, 15))
@@ -4954,7 +4971,7 @@ class AlbumScreen:
         T.text(surf, f"ср. {self.stats['average']:.1f} · атаки {self.stats['types'].get('attack', 0)}"
                      f" · защита {self.stats['tags'].get('block', 0)}"
                      f" · силы {self.stats['types'].get('power', 0)}",
-               (self.deck_panel.x + 14, self.deck_panel.y + 31), 11, T.TEXT_DIM)
+               (self.deck_panel.x + 14, self.deck_panel.y + 31), 13, T.TEXT_DIM)
         self._draw_presets(surf)
         self._draw_deck_stats(surf)
         self._filters(surf)
@@ -4967,6 +4984,8 @@ class AlbumScreen:
             T.text(surf, "Колода пуста", content_d.center, 16, T.TEXT_DIM, center=True)
         self._draw_grid(surf, self.album_rects, content_a)
         self._draw_deck_list(surf, self.deck_rects, content_d)
+        T.scroll_track(surf, content_a, self.scroll_album, self.max_album)
+        T.scroll_track(surf, content_d.move(10, 0), self.scroll_deck, self.max_deck)
         self._draw_preview(surf, run)
         if self.toast:
             T.text(surf, self.toast, (self.W // 2, 108), 15, (255, 185, 135), True,
@@ -5015,7 +5034,7 @@ class AlbumScreen:
         x, y = self.deck_panel.x + 10, self.deck_panel.y + 52
         for slot in ("a", "b"):
             for action, label in (("save", f"Сохр. {slot.upper()}"), ("load", f"Взять {slot.upper()}")):
-                r = pygame.Rect(x, y, 88, 22)
+                r = pygame.Rect(x, y, 88, 32)
                 saved = slot in self.game.run.deck_presets
                 button(surf, r, label, self.mouse, primary=saved and action == "load",
                        accent=(170, 150, 100))
@@ -5027,7 +5046,7 @@ class AlbumScreen:
         panel = self.deck_panel
         footer = panel.bottom - 80
         pygame.draw.line(surf, (75, 62, 45), (panel.x + 10, footer), (panel.right - 10, footer))
-        T.text(surf, f"Стоимость · ср. {s.get('average', 0):.1f}", (panel.x + 14, footer + 5), 11,
+        T.text(surf, f"Стоимость · ср. {s.get('average', 0):.1f}", (panel.x + 14, footer + 5), 13,
                T.TEXT_DIM)
         counts = []
         for cost in range(5):
@@ -5039,7 +5058,7 @@ class AlbumScreen:
             h = max(2, round(24 * n / top)) if n else 2
             r = pygame.Rect(bx + cost * 30, footer + 44 - h, 20, h)
             pygame.draw.rect(surf, (190, 150, 80) if n else (55, 46, 35), r)
-            T.text(surf, str(cost) if cost < 5 else "5+", (r.centerx, footer + 47), 9, T.TEXT_DIM,
+            T.text(surf, str(cost) if cost < 5 else "5+", (r.centerx, footer + 47), 12, T.TEXT_DIM,
                    center=True)
         warnings = s.get("warnings") or []
         if warnings:
@@ -5051,8 +5070,8 @@ class AlbumScreen:
         else:
             line = "Добавьте карты в колоду"
             color = T.TEXT_DIM
-        for k, ln in enumerate(T.wrap(line, 11, panel.w - 28)[:1]):
-            T.text(surf, ln, (panel.x + 14, panel.bottom - 20 + k * 12), 11, color)
+        for k, ln in enumerate(T.wrap(line, 13, panel.w - 28)[:2]):
+            T.text(surf, ln, (panel.x + 14, panel.bottom - 32 + k * 14), 13, color)
 
     def _draw_grid(self, surf, rects, clip_rect):
         surf.set_clip(clip_rect)
@@ -5061,11 +5080,14 @@ class AlbumScreen:
                 continue
             hot = r.collidepoint(self.mouse)
             CF.blit_card(surf, r, c, hot=hot)
-            if c.uid in self.game.run.new_cards:
+            if c in self.game.run.deck:
+                T.badge(surf, "в колоде", (r.centerx, r.y + 15), 13, T.TEXT)
+            elif c.uid in self.game.run.new_cards:
                 badge = pygame.Rect(r.right - 38, r.y + 4, 34, 15)
                 T.frame(surf, badge, 242, accent=(255, 220, 120), fill=(105, 70, 25), corners=False)
                 T.text(surf, "NEW", badge.center, 9, (255, 240, 190), True, center=True)
-            T.text(surf, c.rarity_name, (r.centerx, r.bottom + 3), 10,
+            progress = f" · {c.insight_misses}/{M.INSIGHT_PITY}" if c.growth_next() else ""
+            T.text(surf, c.rarity_name + progress, (r.centerx, r.bottom + 6), 12,
                    M.CARD_RARITY_COLOR.get(c.rarity, T.TEXT_DIM), center=True)
             if c.growth_next() is not None:
                 pct = c.insight_progress()
@@ -5119,7 +5141,7 @@ class AlbumScreen:
         r.y = panel.y + 42
         CF.blit_card(surf, r, card)
         in_deck = card in run.deck
-        hint = "клик — убрать из колоды" if in_deck else "клик — взять в колоду"
+        hint = "Копия в колоде" if in_deck else "Свободная копия"
         T.text(surf, hint, (panel.centerx, panel.bottom - 24), 12, (210, 220, 190), center=True)
 
 

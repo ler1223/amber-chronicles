@@ -215,6 +215,25 @@ def orn(name, w=None, h=None, flip=(False, False)):
     return _ORN[key]
 
 
+def scroll_track(surf, view, offset, maximum):
+    if maximum <= 0:
+        return
+    track = pygame.Rect(view.right - 7, view.top, 7, view.height)
+    pygame.draw.rect(surf, PANEL_EDGE, track, border_radius=3)
+    thumb = track.copy()
+    thumb.h = max(24, round(track.h ** 2 / (track.h + maximum)))
+    thumb.y += round((track.h - thumb.h) * offset / maximum)
+    pygame.draw.rect(surf, AMBER, thumb, border_radius=3)
+
+
+def footer_hint(surf, label, right, bottom):
+    img_w, img_h = font(15).size(label)
+    box = pygame.Rect(0, 0, img_w + 24, img_h + 10)
+    box.bottomright = right, bottom
+    frame(surf, box, 240, corners=False)
+    text(surf, label, box.center, 15, TEXT, center=True)
+
+
 def divider(surf, cx, y, w, color=None):
     """Разделитель под заголовком: орнамент (лист UI) или тонкая янтарная линия с ромбиком."""
     img = orn("ui_divider", int(w))
