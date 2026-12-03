@@ -3724,6 +3724,7 @@ class MapScreen:
         rad = {nid: int((30 if n["type"] == "boss" else 25 if n["type"] == "elite" else 22) * rs)
                for nid, n in fl.nodes.items()}
         self.rad = rad
+        self.node_bounds = {}
         if not fl.node:
             for nid in avail:
                 MA.draw_trail(surf, (board.left + 28, board.centery), self.pos[nid], "open", self.clock,
@@ -3755,6 +3756,9 @@ class MapScreen:
             caption_x = min(board.right - half_label, max(board.left + half_label, x))
             MA.ribbon(surf, label, (caption_x, y + r + 5), col, n["type"] == "boss", dim=state == "future",
                       palette=style.ribbon)
+            node_rect = pygame.Rect(x - r, y - r, 2 * r, 2 * r)
+            ribbon_rect = pygame.Rect(caption_x - half_label, y + r + 5, 2 * half_label, 22)
+            self.node_bounds[nid] = node_rect.union(ribbon_rect)
             if state == "open" and nid in keys:
                 bx, by = int(x - r - 4), int(y - r - 4)
                 pygame.draw.circle(surf, style.bottom, (bx, by), 11)
@@ -3845,9 +3849,7 @@ class MapScreen:
             lines.append(("Наложить тег на карту: 1 из 3 карт, 1 из 3 тегов", T.TEXT_DIM))
         lines = [(line, col) for s, col in lines for line in T.wrap(s, 15, 320)]
         w = max(T.font(15, True).size(s)[0] for s, _ in lines) + 24
-        x, y = self.pos[n["id"]]
-        radius = self.rad.get(n["id"], 30)
-        anchor = pygame.Rect(x - radius, y - radius, radius * 2, radius * 2)
+        anchor = self.node_bounds[n["id"]]
         box = T.tooltip_box(anchor, (w, len(lines) * 19 + 12), pygame.Rect(12, 108, self.W - 24, T.SCREEN_H - 120))
         T.frame(surf, box, 245)
         for i, (s, col) in enumerate(lines):
@@ -5070,10 +5072,10 @@ class AlbumScreen:
         labels = (("all", "Все"), ("hero", "Герой"), ("neutral", "Нейтрал"))
         self.filter_rects = []
         for key, label in labels:
-            r = pygame.Rect(x, y, 68, 26)
+            r = pygame.Rect(x, y, 83 if key == "neutral" else 64, 26)
             button(surf, r, label, self.mouse, primary=self.filter == key, accent=(150, 200, 240))
             self.filter_rects.append((r, "filter", key))
-            x += 74
+            x = r.right + 5
         names = ["все", "обыч.", "необыч.", "редкая", "легенд."]
         r = pygame.Rect(x + 4, y, 160, 26)
         button(surf, r, f"Редк.: {names[self.rarity]}", self.mouse, primary=bool(self.rarity),
@@ -5128,7 +5130,7 @@ class AlbumScreen:
             h = max(2, round(24 * n / top)) if n else 2
             r = pygame.Rect(bx + cost * 30, footer + 44 - h, 20, h)
             pygame.draw.rect(surf, (190, 150, 80) if n else (55, 46, 35), r)
-            T.text(surf, str(cost) if cost < 5 else "5+", (r.centerx, footer + 47), 12, T.TEXT_DIM,
+            T.text(surf, str(cost) if cost < 5 else "5+", (r.centerx, footer + 57), 12, T.TEXT_DIM,
                    center=True)
         warnings = s.get("warnings") or []
         if warnings:
