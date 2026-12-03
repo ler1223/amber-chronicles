@@ -79887,6 +79887,1220 @@
      ]
     }
    ]
+  },
+  "e_bear_guard": {
+   "ill": [
+    "cult_initiation",
+    0.557,
+    0.52,
+    0.62
+   ],
+   "art": "gift_frost_soul",
+   "name": "Медведь-хранитель",
+   "cost": 2,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "beast",
+      "beast": "bear",
+      "beast_name": "Медведь-хранитель",
+      "text": "Медведь-хранитель."
+     },
+     {
+      "op": "note",
+      "text": "Медведь: 14 HP; в конце хода даёт герою 4 защиты."
+     }
+    ],
+    "vfx": "summon_warrior"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Зверь",
+    "Призыв"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "elf",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Толстая шкура",
+       "name": "Толстая шкура",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "bear",
+          "beast_name": "Медведь-хранитель",
+          "text": "Медведь-хранитель.",
+          "stats": {
+           "hp": 2,
+           "dmg": 1
+          }
+         },
+         {
+          "op": "note",
+          "text": "Медведь: 14 HP; в конце хода даёт герою 4 защиты."
+         }
+        ],
+        "vfx": "summon_warrior"
+       }
+      },
+      {
+       "label": "Медвежий оберег",
+       "name": "Медвежий оберег",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "bear",
+          "beast_name": "Медведь-хранитель",
+          "text": "Медведь-хранитель."
+         },
+         {
+          "op": "note",
+          "text": "Медведь: 14 HP; в конце хода даёт герою 4 защиты."
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "summon_warrior"
+       }
+      },
+      {
+       "label": "Лесной исполин",
+       "name": "Лесной исполин",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "bear",
+          "beast_name": "Медведь-хранитель",
+          "text": "Медведь-хранитель."
+         },
+         {
+          "op": "note",
+          "text": "Медведь: 14 HP; в конце хода даёт герою 4 защиты."
+         },
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2
+         }
+        ],
+        "vfx": "summon_warrior"
+       }
+      },
+      {
+       "label": "Медведь и стая",
+       "name": "Медведь и стая",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "bear",
+          "beast_name": "Медведь-хранитель",
+          "text": "Медведь-хранитель."
+         },
+         {
+          "op": "note",
+          "text": "Медведь: 14 HP; в конце хода даёт герою 4 защиты."
+         }
+        ],
+        "vfx": "summon_warrior",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Сон в берлоге",
+       "name": "Сон в берлоге",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "bear",
+          "beast_name": "Медведь-хранитель",
+          "text": "Медведь-хранитель."
+         },
+         {
+          "op": "note",
+          "text": "Медведь: 14 HP; в конце хода даёт герою 4 защиты."
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         }
+        ],
+        "vfx": "summon_warrior"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "e_boar_charge": {
+   "ill": [
+    "cult_initiation",
+    0.564,
+    0.52,
+    0.62
+   ],
+   "art": "gift_frost_soul",
+   "name": "Вепрь-таран",
+   "cost": 2,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "beast",
+      "beast": "boar",
+      "beast_name": "Вепрь-таран",
+      "text": "Вепрь-таран."
+     },
+     {
+      "op": "note",
+      "text": "Вепрь: 10 HP; в конце хода бьёт ближайшего на 4 и толкает 1."
+     }
+    ],
+    "vfx": "e_shield_push"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Зверь",
+    "Призыв",
+    "Толчок"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "elf",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Длинный разбег",
+       "name": "Длинный разбег",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран.",
+          "stats": {
+           "hp": 2,
+           "dmg": 1
+          }
+         },
+         {
+          "op": "note",
+          "text": "Вепрь: 10 HP; в конце хода бьёт ближайшего на 4 и толкает 1."
+         }
+        ],
+        "vfx": "e_shield_push"
+       }
+      },
+      {
+       "label": "Тяжёлый клык",
+       "name": "Тяжёлый клык",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран."
+         },
+         {
+          "op": "note",
+          "text": "Вепрь: 10 HP; в конце хода бьёт ближайшего на 4 и толкает 1."
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_shield_push"
+       }
+      },
+      {
+       "label": "Таран и пыль",
+       "name": "Таран и пыль",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран."
+         },
+         {
+          "op": "note",
+          "text": "Вепрь: 10 HP; в конце хода бьёт ближайшего на 4 и толкает 1."
+         },
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2
+         }
+        ],
+        "vfx": "e_shield_push"
+       }
+      },
+      {
+       "label": "Вепрь и стая",
+       "name": "Вепрь и стая",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран."
+         },
+         {
+          "op": "note",
+          "text": "Вепрь: 10 HP; в конце хода бьёт ближайшего на 4 и толкает 1."
+         }
+        ],
+        "vfx": "e_shield_push",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Ярость вепря",
+       "name": "Ярость вепря",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран."
+         },
+         {
+          "op": "note",
+          "text": "Вепрь: 10 HP; в конце хода бьёт ближайшего на 4 и толкает 1."
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         }
+        ],
+        "vfx": "e_shield_push"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "e_beast_rite": {
+   "ill": [
+    "flame_preacher",
+    0.571,
+    0.52,
+    0.62
+   ],
+   "art": "gift_mountain_roots",
+   "name": "Звериный обряд",
+   "cost": 2,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "beast_buff",
+      "hp": 2,
+      "damage": 1
+     }
+    ],
+    "vfx": "e_war_cry",
+    "power": {
+     "mod": "beast_rite"
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Зверь",
+    "Клич"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "elf",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Древний обряд",
+       "name": "Древний обряд",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "damage": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "mod": "beast_rite"
+        }
+       }
+      },
+      {
+       "label": "Обряд и карта",
+       "name": "Обряд и карта",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "damage": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "mod": "beast_rite"
+        }
+       }
+      },
+      {
+       "label": "Обряд и щит",
+       "name": "Обряд и щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "damage": 1
+         },
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "mod": "beast_rite"
+        }
+       }
+      },
+      {
+       "label": "Обряд и стая",
+       "name": "Обряд и стая",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "damage": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "mod": "beast_rite"
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Обряд и корни",
+       "name": "Обряд и корни",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "damage": 1
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         }
+        ],
+        "vfx": "e_war_cry",
+        "power": {
+         "mod": "beast_rite"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "e_beast_whistle": {
+   "ill": [
+    "deserter",
+    0.578,
+    0.52,
+    0.62
+   ],
+   "art": "gift_ghoul_kiss",
+   "name": "Свисток",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "beast",
+      "beast": "random",
+      "text": "Случайный зверь."
+     },
+     {
+      "op": "note",
+      "text": "Призвать случайного зверя, которого ещё нет на поле."
+     }
+    ],
+    "vfx": "e_raise"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Зверь",
+    "Призыв",
+    "Создание"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "elf",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громкий свист",
+       "name": "Громкий свист",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "random",
+          "text": "Случайный зверь.",
+          "stats": {
+           "hp": 2,
+           "dmg": 1
+          }
+         },
+         {
+          "op": "note",
+          "text": "Призвать случайного зверя, которого ещё нет на поле."
+         }
+        ],
+        "vfx": "e_raise"
+       }
+      },
+      {
+       "label": "Свист и карта",
+       "name": "Свист и карта",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "random",
+          "text": "Случайный зверь."
+         },
+         {
+          "op": "note",
+          "text": "Призвать случайного зверя, которого ещё нет на поле."
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_raise"
+       }
+      },
+      {
+       "label": "Свист и защита",
+       "name": "Свист и защита",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "random",
+          "text": "Случайный зверь."
+         },
+         {
+          "op": "note",
+          "text": "Призвать случайного зверя, которого ещё нет на поле."
+         },
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2
+         }
+        ],
+        "vfx": "e_raise"
+       }
+      },
+      {
+       "label": "Свист и стая",
+       "name": "Свист и стая",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "random",
+          "text": "Случайный зверь."
+         },
+         {
+          "op": "note",
+          "text": "Призвать случайного зверя, которого ещё нет на поле."
+         }
+        ],
+        "vfx": "e_raise",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Свист и корни",
+       "name": "Свист и корни",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "random",
+          "text": "Случайный зверь."
+         },
+         {
+          "op": "note",
+          "text": "Призвать случайного зверя, которого ещё нет на поле."
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         }
+        ],
+        "vfx": "e_raise"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "e_beast_pack": {
+   "ill": [
+    "cult_initiation",
+    0.585,
+    0.52,
+    0.62
+   ],
+   "art": "gift_frost_soul",
+   "name": "Стая",
+   "cost": 2,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "beast",
+      "beast": "wolf",
+      "beast_name": "Лунный волк",
+      "text": "Лунный волк."
+     },
+     {
+      "op": "beast",
+      "beast": "boar",
+      "beast_name": "Вепрь-таран",
+      "text": "Вепрь-таран."
+     },
+     {
+      "op": "note",
+      "text": "Призвать волка и вепря."
+     }
+    ],
+    "vfx": "summon_warrior"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Зверь",
+    "Призыв",
+    "Создание"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "elf",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Большая стая",
+       "name": "Большая стая",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "wolf",
+          "beast_name": "Лунный волк",
+          "text": "Лунный волк.",
+          "stats": {
+           "hp": 2,
+           "dmg": 1
+          }
+         },
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран.",
+          "stats": {
+           "hp": 2,
+           "dmg": 1
+          }
+         },
+         {
+          "op": "note",
+          "text": "Призвать волка и вепря."
+         }
+        ],
+        "vfx": "summon_warrior"
+       }
+      },
+      {
+       "label": "Стая и карта",
+       "name": "Стая и карта",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "wolf",
+          "beast_name": "Лунный волк",
+          "text": "Лунный волк."
+         },
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран."
+         },
+         {
+          "op": "note",
+          "text": "Призвать волка и вепря."
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "summon_warrior"
+       }
+      },
+      {
+       "label": "Стая и защита",
+       "name": "Стая и защита",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "wolf",
+          "beast_name": "Лунный волк",
+          "text": "Лунный волк."
+         },
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран."
+         },
+         {
+          "op": "note",
+          "text": "Призвать волка и вепря."
+         },
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2
+         }
+        ],
+        "vfx": "summon_warrior"
+       }
+      },
+      {
+       "label": "Стая и вой",
+       "name": "Стая и вой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "wolf",
+          "beast_name": "Лунный волк",
+          "text": "Лунный волк."
+         },
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран."
+         },
+         {
+          "op": "note",
+          "text": "Призвать волка и вепря."
+         }
+        ],
+        "vfx": "summon_warrior",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Стая и корни",
+       "name": "Стая и корни",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast",
+          "beast": "wolf",
+          "beast_name": "Лунный волк",
+          "text": "Лунный волк."
+         },
+         {
+          "op": "beast",
+          "beast": "boar",
+          "beast_name": "Вепрь-таран",
+          "text": "Вепрь-таран."
+         },
+         {
+          "op": "note",
+          "text": "Призвать волка и вепря."
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         }
+        ],
+        "vfx": "summon_warrior"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "e_beast_spirit": {
+   "ill": [
+    "flame_preacher",
+    0.592,
+    0.52,
+    0.62
+   ],
+   "art": "gift_mountain_roots",
+   "name": "Дух леса",
+   "cost": 2,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "e_raise",
+    "power": {
+     "mod": "beast_spirit"
+    }
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Зверь",
+    "Клич"
+   ],
+   "category": "hero",
+   "rarity": 3,
+   "fixed_rarity": 3,
+   "owner": "elf",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Сильный дух",
+       "name": "Сильный дух",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "e_raise",
+        "power": {
+         "mod": "beast_spirit"
+        }
+       }
+      },
+      {
+       "label": "Дух и карта",
+       "name": "Дух и карта",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "e_raise",
+        "power": {
+         "mod": "beast_spirit"
+        }
+       }
+      },
+      {
+       "label": "Дух и защита",
+       "name": "Дух и защита",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2
+         }
+        ],
+        "vfx": "e_raise",
+        "power": {
+         "mod": "beast_spirit"
+        }
+       }
+      },
+      {
+       "label": "Дух и стая",
+       "name": "Дух и стая",
+       "main": {
+        "target": "self",
+        "do": [],
+        "vfx": "e_raise",
+        "power": {
+         "mod": "beast_spirit"
+        },
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Дух и корни",
+       "name": "Дух и корни",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         }
+        ],
+        "vfx": "e_raise",
+        "power": {
+         "mod": "beast_spirit"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "e_beast_roots": {
+   "ill": [
+    "drowned_bell",
+    0.599,
+    0.52,
+    0.62
+   ],
+   "art": "gift_giant_slayer",
+   "name": "Корни и клыки",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "beast_buff",
+      "hp": 2,
+      "heal": 2,
+      "damage": 1
+     },
+     {
+      "op": "grow_all_plants",
+      "n": 1
+     }
+    ],
+    "vfx": "rejuvenate"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Зверь",
+    "Призыв"
+   ],
+   "category": "hero",
+   "rarity": 2,
+   "fixed_rarity": 2,
+   "owner": "elf",
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубокие корни",
+       "name": "Глубокие корни",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2,
+          "damage": 1
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         }
+        ],
+        "vfx": "rejuvenate"
+       }
+      },
+      {
+       "label": "Корни и карта",
+       "name": "Корни и карта",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2,
+          "damage": 1
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "rejuvenate"
+       }
+      },
+      {
+       "label": "Корни и щит",
+       "name": "Корни и щит",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2,
+          "damage": 1
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         },
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2
+         }
+        ],
+        "vfx": "rejuvenate"
+       }
+      },
+      {
+       "label": "Корни и стая",
+       "name": "Корни и стая",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2,
+          "damage": 1
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         }
+        ],
+        "vfx": "rejuvenate",
+        "if": [
+         {
+          "when": {
+           "k": "series",
+           "n": 2
+          },
+          "do": [
+           {
+            "op": "draw",
+            "n": 1
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "label": "Корни и клык",
+       "name": "Корни и клык",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "beast_buff",
+          "hp": 2,
+          "heal": 2,
+          "damage": 1
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         },
+         {
+          "op": "grow_all_plants",
+          "n": 1
+         }
+        ],
+        "vfx": "rejuvenate"
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "neutral": [

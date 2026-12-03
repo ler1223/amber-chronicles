@@ -22,7 +22,7 @@ def remaining(run):
 def test_all_remaining_cards_have_five_named_distinct_branches():
     run = M.Run(seed=1, hero="elf")
     cards = remaining(run)
-    assert len(cards) == 58
+    assert len(cards) == 65
     for cid, d in cards.items():
         opts = d["growth"][0]["options"]
         assert len(opts) == 5, cid

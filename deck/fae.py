@@ -40,6 +40,8 @@ BEASTS = {
     "owl": {"name": "Сова-вестник", "hp": 4, "sprite": "shade_fae", "color": (220, 220, 250)},
     "snake": {"name": "Змей-хранитель", "hp": 8, "sprite": "bog_croc", "color": (140, 220, 160)},
     "deer": {"name": "Олень-проводник", "hp": 6, "sprite": "druid_bear", "color": (220, 200, 150)},
+    "bear": {"name": "Медведь-хранитель", "hp": 14, "sprite": "druid_bear", "color": (190, 150, 105)},
+    "boar": {"name": "Вепрь-таран", "hp": 10, "sprite": "frost_wolf", "color": (175, 115, 90)},
 }
 
 # чертёж → (собранное оружие, части)
@@ -65,6 +67,7 @@ class FaeGarden:
         self.blueprint_recipes = {}    # blueprint cid → {"parts", "assemble_min", "weapon_mods"}
         self.crown_used = False
         self.step_bonus = 0
+        self.rite_turn = -1
 
     # ---------- феи ----------
 
@@ -244,6 +247,30 @@ class FaeGarden:
                 if wolf.double and target.alive:
                     yield from b.elf_cast(wolf, "e_claw", wolf.name, target=target)
                     yield from b.strike(wolf, target, wolf.dmg + self.damage_bonus(), kind="melee", anim=False)
+        bear = self.beasts.get("bear")
+        if bear is not None and bear.alive:
+            block = int(getattr(bear, "block_n", 4))
+            b.gain_shield(b.hero, block)
+            b.fx("elf_effect", unit=bear, target=b.hero, look="shield")
+            b.say(f"Медведь-хранитель даёт {block} защиты", (190, 220, 170))
+        boar = self.beasts.get("boar")
+        if boar is not None and boar.alive:
+            foes = b.foes()
+            if foes:
+                target = min(foes, key=lambda f: (cheb(f.cell, boar.cell), f.hp))
+                if cheb(boar.cell, target.cell) <= 1:
+                    b.say(f"Вепрь-таран бьёт {target.name}", (220, 180, 140))
+                    yield from b.elf_cast(boar, "e_slam", boar.name, target=target)
+                    yield from b.strike(boar, target, boar.dmg + self.damage_bonus(), kind="melee", anim=False)
+                    yield from b.push(boar, target, getattr(boar, "push_n", 1))
+                else:
+                    dx = (target.cell[0] > boar.cell[0]) - (target.cell[0] < boar.cell[0])
+                    dy = (target.cell[1] > boar.cell[1]) - (target.cell[1] < boar.cell[1])
+                    nxt = (boar.cell[0] + dx, boar.cell[1] + dy)
+                    if b.free(nxt, exclude=boar):
+                        b.c._place(boar, nxt, 0.2)
+                        yield ("wait", 0.0)
+                        b._enter(boar, nxt)
         for grafts in self.attachments.values():
             for att in grafts:
                 att["growth"] += 1
@@ -681,6 +708,9 @@ class FaeGarden:
 
     def summon_beast(self, kind, bonus=0, extra=None, *, empowered=False, thr=None):
         b = self.b
+        if kind == "random":
+            pool = [k for k in BEASTS if k not in self.beasts or not self.beasts[k].alive]
+            kind = b.rng.choice(pool or list(BEASTS))
         spec = BEASTS[kind]
         fae = self.fae()
         thr = int(thr or 6)
@@ -694,6 +724,17 @@ class FaeGarden:
             stats = {"hp": 8 + fae + bonus, "poison": 2, "root": 1, "root_all": fae >= thr}
         elif kind == "deer":
             stats = {"hp": 6 + fae + bonus, "step_n": 2 if fae >= thr else 1}
+        elif kind == "bear":
+            stats = {"hp": 14 + fae // 2 + bonus, "block_n": 4 + fae // 3}
+        elif kind == "boar":
+            stats = {"hp": 10 + fae // 2 + bonus, "dmg": 4 + fae // 2 + bonus, "push_n": 1}
+        if b.has_mod("beast_rite"):
+            stats["hp"] += 2
+            if "dmg" in stats:
+                stats["dmg"] += 1
+            if self.rite_turn != b.turn:
+                self.rite_turn = b.turn
+                b.draw(1)
         stats["hp"] += int(extra.get("hp", 0))
         if "dmg" in stats:
             stats["dmg"] += int(extra.get("dmg", 0))
@@ -750,6 +791,10 @@ class FaeGarden:
     def beast_died(self, u):
         if self.beasts.get(getattr(u, "beast", None)) is u:
             self.beasts.pop(u.beast, None)
+        if self.b.has_mod("beast_spirit"):
+            self.b.heal_hero(4)
+            self.gain(1)
+            self.b.say("Дух леса: лечение 4 и +1 фея", (180, 240, 180))
 
     def blocker_for(self, u):
         """Ближний враг, которому мешает растение, стена или зверь под рукой."""
