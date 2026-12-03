@@ -10449,6 +10449,49 @@
     "speed": 1900
    },
    "impact": "pierce_hit"
+  },
+  "_fire_arrow": {
+   "travel": {
+    "sfx": "fire_dart_orb",
+    "head": "fire_dart",
+    "ribbon": "fire_arrow",
+    "speed": 1400,
+    "light": "orb_fire"
+   },
+   "impact": "fire_arrows_hit"
+  },
+  "_fire_lance": {
+   "release": "cast_release",
+   "impact": "judgment_beam",
+   "color": [
+    255,
+    170,
+    80
+   ]
+  },
+  "_fire_whip": {
+   "travel": {
+    "prop": "grapple",
+    "ribbon": "chain",
+    "speed": 1100,
+    "arc": 10
+   },
+   "impact": "hook_hit",
+   "color": [
+    255,
+    140,
+    60
+   ]
+  },
+  "_sun_core": {
+   "release": "cast_release",
+   "impact": "meteor_impact",
+   "scale": 1.15,
+   "color": [
+    255,
+    205,
+    90
+   ]
   }
  },
  "defaults": {

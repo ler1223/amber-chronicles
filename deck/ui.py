@@ -23,6 +23,7 @@ from ui.elf_stars import Constellation
 from ui.field_life import FieldLife
 from ui.vfx_textures import make_textures
 
+from . import blister_art as BA
 from . import cardface as CF
 from . import elf_ui as ELF
 from . import hero_menu_art as HM
@@ -212,7 +213,7 @@ class Inspector:
             if c.insight_ready():
                 state = "Прозрение готово — выберите ветку после боя."
             else:
-                state = (f"Шанс {int(M.INSIGHT_CHANCE * 100)}% за основное применение; "
+                state = (f"Шанс {M.INSIGHT_CHANCE * 100:.1f}% за основное применение; "
                          f"гарантия через {max(0, M.INSIGHT_PITY - c.insight_misses)} применений.")
             out.append(("Рост карты", state + (f" Варианты: {opts}." if opts else ""), (255, 214, 120)))
         if c.divine:
@@ -316,6 +317,7 @@ class Inspector:
                 ty = min(mouse[1] + 20, T.SCREEN_H - 120)
                 self._panel(surf, tx, ty, info[0], info[1], (255, 240, 180), hot=True)
         self.draw_made(surf, made, r, mouse)
+        self.draw_tags(surf, r)
         if self.stack:                                                  # открыта созданная карта — путь назад
             prev = self.stack[-1][0]
             label = f"← Назад: {prev.name}"
@@ -328,15 +330,39 @@ class Inspector:
         else:
             self.back_rect = None
         hint = ("наведите на выделенное слово — описание · клик по карте слева — открыть" +
-                (" · ПКМ или Backspace — назад" if self.stack else "") + " · Shift, Esc или клик мимо — закрыть"
+                (" · ПКМ или Backspace — назад" if self.stack else "") +
+                " · Shift — все теги · Esc или клик мимо — закрыть"
                 if self.pinned and made else
-                "наведите на выделенное слово — описание · ПКМ или Backspace — назад · Shift, Esc — закрыть"
+                "наведите на выделенное слово — описание · ПКМ или Backspace — назад"
+                " · Shift — все теги · Esc — закрыть"
                 if self.stack else
-                "наведите на выделенное слово — описание · Shift, Esc или клик мимо — закрыть" if self.pinned else
-                "отпустите — закрыть · Shift — закрепить и читать слова")
+                "наведите на выделенное слово — описание · Shift — все теги · Esc или клик мимо — закрыть"
+                if self.pinned else
+                "отпустите — закрыть · Shift — закрепить, читать слова и теги")
         if self.card.levels:
             hint = "колесо или клик по кружку — уровень (цена в жаре) · " + hint
         T.text(surf, hint, (16, T.SCREEN_H - 26), 13, (210, 200, 180), shadow=True)
+
+    def draw_tags(self, surf, r):
+        """Shift в просмотре: слева — все теги карты, включая скрытые за «+N»."""
+        if not shift_held():
+            return
+        from . import model as M
+        tags = list(dict.fromkeys(self.card.tags)) or ["Нет тегов"]
+        x = 10
+        limit = min((mr.left for mr, _ in self.made_rects), default=r.x - 26)
+        w = max(120, min(210, limit - x - 12))
+        line_h = 21
+        box = pygame.Rect(x, r.y, w, min(42 + line_h * len(tags), T.SCREEN_H - r.y - 22))
+        pygame.draw.rect(surf, (12, 11, 15), box, border_radius=7)
+        pygame.draw.rect(surf, (92, 80, 64), box, 1, border_radius=7)
+        title_text(surf, "ВСЕ ТЕГИ", (x + 12, r.y + 8), 18, (255, 216, 140))
+        for i, tag in enumerate(tags):
+            y = r.y + 36 + i * line_h
+            if y + line_h > box.bottom:
+                break
+            rule = tag != "Нет тегов" and M.tag_id(tag) in M.RULE_TAGS
+            T.text(surf, f"• {tag}", (x + 12, y), 15, (255, 170, 120) if rule else (150, 205, 255))
 
     def draw_made(self, surf, made, r, mouse):
         """Слева от карты — карты, которые она создаёт: подпись «Создаёт», клик — открыть."""
@@ -363,11 +389,13 @@ class Inspector:
 
 
 def reading_event(screen, ev, card_under):
-    """Shift над картой — закрепить чтение (Inspector); Shift/Esc/клик мимо — закрыть. True — событие съедено."""
+    """Shift над картой — закрепить чтение (Inspector); пока Shift зажат, слева видны все теги.
+    Закрыть — Esc или клик мимо. True — событие съедено."""
     r = getattr(screen, "reading", None)
     if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
         if r is not None:
-            screen.reading = None
+            r.pinned = True
+            r.mouse = screen.mouse
         else:
             c = card_under()
             if c is not None:
@@ -1612,10 +1640,8 @@ class BattleScreen:
                     self.select(card, self.hv.mode(card.uid))
             self.press = None
         elif ev.type == pygame.KEYDOWN:
-            if ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):          # Shift — закрепить чтение / закрыть
-                if self.inspect is not None and self.inspect.pinned:
-                    self.inspect = None
-                elif self.inspect is not None:
+            if ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):          # Shift — закрепить чтение и показать все теги
+                if self.inspect is not None:
                     self.inspect.pinned = True
                     self.inspect.mouse = self.mouse
                     self.press = None
@@ -2229,6 +2255,7 @@ class BattleScreen:
               ("aim", "s_mark", (255, 120, 90), "Прицел"), ("veil", "s_veil", (190, 190, 225), "Туман"),
               ("mark", "s_mark", (255, 215, 110), "Метка"),
               ("bleed", "s_bleed", (235, 70, 70), "Кровотечение"), ("counter", "s_counter", (255, 210, 150), "Контратака"),
+              ("fracture", "s_fracture", (230, 190, 140), "Надлом"),
               ("hunt", "s_mark", (255, 170, 90), "Преследование")]
 
     def intent_value(self, u, it):
@@ -2793,14 +2820,21 @@ class BattleScreen:
             sk.pips(surf, r.x + 14, r.y + 30, mx, ds["momentum"], w=(r.w - 28 - 4 * (mx - 1)) / mx, h=10, gap=4)
             return r.y
         if b.mech == "hunter":
-            p = b.hero_def["passives"].get(b.variant, {})
-            lines = [(p.get("name", ""), sk.p["title"])]
-            if b.variant == "mark" and b.prey is not None:
+            lines = []
+            for mod, label in (("hunter_range", "Дальний выстрел"),
+                               ("hunter_mark", "Метка добычи"),
+                               ("hunter_quiver", "Колчан"),
+                               ("hunter_chain", "Цепная реакция")):
+                if b.has_mod(mod):
+                    lines.append((label, sk.p["title"]))
+            if b.prey is not None:
                 lines.append((f"Добыча: {b.prey.name}", (255, 220, 120)))
             if ds["ranged_bonus"]:
                 lines.append((f"Азарт: дальние +{ds['ranged_bonus']}", sk.p["text"]))
             if ds["focus"]:
                 lines.append(("Следующий выстрел ×2", (255, 220, 120)))
+            if not lines:
+                lines = [("Охотница", sk.p["title"])]
         elif b.mech == "heat":
             hd = b.hero_def
             lines = [("Жар: " + ("ПЕРЕГРЕВ в конце хода!" if ds["heat"] > hd.get("overheat", 8)
@@ -3263,10 +3297,11 @@ class GodBranchScreen:
 
 
 class EndScreen:
-    def __init__(self, game, won, text):
+    def __init__(self, game, won, text, title=None):
         self.game = game
         self.won = won
         self.text = text
+        self.title = title
         self.mouse = (0, 0)
         self.btn = pygame.Rect(T.SCREEN_W // 2 - 130, 420, 260, 56)
 
@@ -3288,7 +3323,8 @@ class EndScreen:
         cx = sw // 2
         self.btn.center = (cx, 448)
         name = getattr(getattr(self.game, "run", None), "hero_name", "Герой")
-        T.text(surf, "Глава пройдена!" if self.won else f"{name} пал(а)", (cx, 220), 40,
+        title = self.title or ("Глава пройдена!" if self.won else f"{name} пал(а)")
+        T.text(surf, title, (cx, 220), 40,
                (150, 230, 140) if self.won else (255, 120, 100), True, center=True, shadow=True)
         for i, line in enumerate(self.text):
             T.text(surf, line, (cx, 290 + i * 26), 17, T.TEXT_DIM, center=True)
@@ -3519,6 +3555,7 @@ class MapScreen:
         self.clock = 0.0
         self.pos = {}
         self.deck_rect = pygame.Rect(T.SCREEN_W - 260, T.SCREEN_H - 66, 236, 44)
+        self.pack_rect = pygame.Rect(T.SCREEN_W - 260, T.SCREEN_H - 120, 236, 44)
         self.bag_rect = pygame.Rect(T.SCREEN_W - 520 - 12 - 220, T.SCREEN_H - 66, 220, 44)
         self.res_rect = pygame.Rect(T.SCREEN_W - 520, T.SCREEN_H - 66, 248, 44)
         self.sound_rect = pygame.Rect(24, 76, 214, 28)
@@ -3533,6 +3570,7 @@ class MapScreen:
             return
         self.W = w
         self.deck_rect = pygame.Rect(w - 260, T.SCREEN_H - 66, 236, 44)
+        self.pack_rect = pygame.Rect(w - 260, T.SCREEN_H - 120, 236, 44)
         self.bag_rect = pygame.Rect(w - 520 - 12 - 220, T.SCREEN_H - 66, 220, 44)
         self.res_rect = pygame.Rect(w - 520, T.SCREEN_H - 66, 248, 44)
         self.board = pygame.Rect(40, 110, w - 80, 450)
@@ -3569,6 +3607,9 @@ class MapScreen:
             if self.atlas_rect.collidepoint(ev.pos):
                 self.game.open_atlas()
                 return
+            if self.game.run.uses_blisters and self.pack_rect.collidepoint(ev.pos):
+                self.game.open_blisters()
+                return
             if self.deck_rect.collidepoint(ev.pos):
                 self.game.show_deck()
                 return
@@ -3588,6 +3629,8 @@ class MapScreen:
                 self.game.show_deck()
             elif ev.key == pygame.K_a:
                 self.game.open_atlas()
+            elif ev.key == pygame.K_b and self.game.run.uses_blisters:
+                self.game.open_blisters()
             elif ev.key == pygame.K_m:
                 self.toggle_res()
             elif pygame.K_1 <= ev.key <= pygame.K_9:
@@ -3617,8 +3660,6 @@ class MapScreen:
         mode = ""
         if getattr(run, "difficulty", "easy") == "normal":
             mode = f" · слоты {len(run.relics)}/{run.item_limit}"
-            if run.hero_id == "elf":
-                mode += f" · карты ур. {run.card_level} ({M.CARD_LEVEL_NAMES.get(run.card_level, '')})"
         sk.text(surf, title, (24, 13), 27, sk.p["title"], title=True)
         sk.text(surf, f"Выберите путь · враги этажа: HP ×{hk:.2f}, урон ×{dk:.2f}{mode}", (26, 51), 14, sk.p["text"])
         sk.text(surf, f"Золото · {run.gold}", (w - 26, 15), 20, GOLD, title=True, right=True)
@@ -3677,7 +3718,13 @@ class MapScreen:
         bob = int(2 * math.sin(self.clock * 3))
         surf.blit(img, (x - img.get_width() // 2, y + 10 - img.get_height() + bob))
         self.draw_deck_strip(surf)
-        map_style.button(surf, sk, self.deck_rect, f"Колода ({len(run.deck)}) · D", self.mouse, primary=True)
+        if run.uses_blisters:
+            map_style.button(surf, sk, self.pack_rect, f"Блистеры ({len(run.blisters)}) · B", self.mouse,
+                             primary=bool(run.blisters))
+            BA.blit(surf, "icon_blister", pygame.Rect(self.pack_rect.x + 9, self.pack_rect.y + 8, 28, 28))
+        deck_label = (f"Альбом ({len(run.album)}) · D" if run.uses_blisters
+                      else f"Колода ({len(run.deck)}) · D")
+        map_style.button(surf, sk, self.deck_rect, deck_label, self.mouse, primary=True)
         r = model_res()
         map_style.button(surf, sk, self.res_rect, f"Модели: {r}×{r} · M", self.mouse)
         limit = f"/{run.item_limit}" if getattr(run, "item_limit", None) else ""
@@ -3705,7 +3752,7 @@ class MapScreen:
         ready = [c for c in run.deck if c.growth_next()]
         near = sorted(ready, key=lambda c: c.insight_progress(), reverse=True)[:4]
         if near:
-            T.text(surf, f"Прозрение: {int(M.INSIGHT_CHANCE * 100)}% за применение, "
+            T.text(surf, f"Прозрение: {M.INSIGHT_CHANCE * 100:.1f}% за применение, "
                          f"гарантия на {M.INSIGHT_PITY}-м. Ближе всего: " + ", ".join(
                 f"{c.name} {('готово' if c.insight_ready() else str(c.insight_misses) + '/' + str(M.INSIGHT_PITY))}"
                 for c in near), (44, 600), 14, (255, 220, 140), shadow=True)
@@ -3721,14 +3768,21 @@ class MapScreen:
             for e in f["enemies"]:
                 counts[edefs[e]["name"]] = counts.get(edefs[e]["name"], 0) + 1
             lines += [(f"{k} ×{v}" if v > 1 else k, T.TEXT_DIM) for k, v in counts.items()]
-            lo, hi = run.floor_cfg["gold"][n["type"]]
-            lines.append((f"Награда: карта из трёх, {lo}–{hi} золота", GOLD))
+            lo, hi = run.gold_range(n["type"])
+            if run.uses_blisters:
+                trophy = (" · редкий блистер" if n["type"] == "elite" else
+                          " · эпический блистер" if n["type"] == "boss" else "")
+                lines.append((f"Награда: {lo}–{hi} золота{trophy}", GOLD))
+            else:
+                lines.append((f"Награда: карта из трёх, {lo}–{hi} золота", GOLD))
             if n["type"] == "boss":
                 lines.append(("После — спуск на следующий этаж и отдых", (180, 230, 180)))
         elif n["type"] == "camp":
-            lines.append((f"Отдохнуть (+{int(run.max_hp * 0.3)} HP) или удалить карту", T.TEXT_DIM))
+            extra = "или прозрение карты" if run.uses_blisters else "или удалить карту"
+            lines.append((f"Отдохнуть (+{int(run.max_hp * 0.3)} HP) {extra}", T.TEXT_DIM))
         elif n["type"] == "shop":
-            lines.append(("Карты, предметы, удаление карты, лечебное зелье", T.TEXT_DIM))
+            lines.append(("Блистеры, предметы, лечебное зелье" if run.uses_blisters
+                          else "Карты, предметы, удаление карты, лечебное зелье", T.TEXT_DIM))
         elif n["type"] in ("chest", "altar"):
             lines.append(("Предмет на выбор: 1 из 3", T.TEXT_DIM))
         elif n["type"] == "workshop":
@@ -3936,8 +3990,137 @@ class ChestScreen(ChoiceScreen):
             self.reading.draw(surf, self.reading.mouse or self.mouse)
 
 
+_PACK_CACHE = {}
+
+
+def _mix_color(a, b, t):
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _pack_art(tier, run, size):
+    """Процедурный вид блистера: фольга, полоска отрыва, рубашка героя и тиснение."""
+    key = (tier, run.hero_id, size)
+    hit = _PACK_CACHE.get(key)
+    if hit is not None:
+        return hit
+    w, h = max(1, size[0]), max(1, size[1])
+    info = M.BLISTER_INFO[tier]
+    accent = info["color"]
+    body = pygame.Surface((w, h), pygame.SRCALPHA)
+    dark = _mix_color((24, 20, 18), accent, .18)
+    for y in range(h):
+        t = y / max(1, h - 1)
+        col = _mix_color(dark, _mix_color(accent, (18, 14, 20), .28), t)
+        pygame.draw.line(body, col, (0, y), (w, y))
+    # диагональная фольга
+    for x in range(-h, w + h, max(10, w // 12)):
+        pygame.draw.line(body, (*_mix_color(accent, (255, 255, 255), .55), 26),
+                         (x, 0), (x - h, h), max(2, w // 60))
+    # рубашка героя как крупная эмблема
+    back = CF.back(run.hero_id)
+    inner = pygame.Rect(round(w * .12), round(h * .27), round(w * .76), round(h * .46))
+    if back is not None:
+        img = pygame.transform.smoothscale(back, inner.size)
+        img = img.copy()
+        img.set_alpha(132)
+        body.blit(img, inner)
+        shade = pygame.Surface(inner.size, pygame.SRCALPHA)
+        shade.fill((*accent, 72))
+        body.blit(shade, inner)
+    # рамка и тиснение
+    pygame.draw.rect(body, (*accent, 255), (6, 6, w - 12, h - 12), max(1, w // 80), border_radius=12)
+    pygame.draw.rect(body, (255, 238, 190, 120), (11, 11, w - 22, h - 22), 1, border_radius=9)
+    # Рифление запаянного края входит в сам рисунок пака.
+    strip = pygame.Rect(10, 9, w - 20, max(12, h // 16))
+    for x in range(strip.left, strip.right, max(3, w // 50)):
+        pygame.draw.line(body, accent, (x, strip.top), (x + 1, strip.bottom))
+    # верхние надписи
+    T.text(body, "СПУСК", (w // 2, strip.bottom + max(5, h // 55)), max(9, w // 13), (255, 232, 176),
+           True, center=True, shadow=True)
+    T.text(body, info["short"].upper(), (w // 2, strip.bottom + max(19, h // 24)), max(8, w // 19),
+           (255, 255, 255), True, center=True, shadow=True)
+    # эмблема
+    cy = round(h * .56)
+    pygame.draw.circle(body, (18, 14, 16, 210), (w // 2, cy), max(12, w // 8))
+    pygame.draw.circle(body, (*accent, 255), (w // 2, cy), max(12, w // 8), max(2, w // 50))
+    T.text(body, "3", (w // 2, cy), max(13, w // 7), (255, 244, 210), True, center=True)
+    # низ
+    T.text(body, "3 КАРТЫ", (w // 2, h - max(14, h // 18)), max(8, w // 18), (255, 238, 190),
+           True, center=True)
+    T.text(body, run.hero_name, (w // 2, h - max(4, h // 40)), max(7, w // 25), (245, 225, 190),
+           center=True)
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
+    pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, w, h), border_radius=max(7, w // 18))
+    body.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    _PACK_CACHE[key] = body
+    if len(_PACK_CACHE) > 24:
+        _PACK_CACHE.clear()
+    return body
+
+
+def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255, tear=0, direction=1, flight=0, cap_top=None):
+    dest, body = BA.target(surf, r)
+    shadow = BA.shadow((body.w, max(16, body.h // 11)))
+    if alpha != 255:
+        shadow = shadow.copy()
+        shadow.set_alpha(alpha)
+    dest.blit(shadow, shadow.get_rect(center=(body.centerx, body.bottom - 2)))
+    image = BA.scaled("pack_" + tier, body.size)
+    procedural = image is None
+    if procedural:
+        image = _pack_art(tier, run, body.size)
+    if tear:
+        cap_y = body.y if cap_top is None else BA.target(surf, r.move(0, cap_top - r.y))[1].y
+        BA.draw_torn(dest, image, body, tear, direction, flight, cap_y, alpha)
+    else:
+        if alpha < 255:
+            image = image.copy()
+            image.set_alpha(alpha)
+        dest.blit(image, body)
+    if hot and not tear:
+        phase = (pygame.time.get_ticks() % 1600) / 850
+        if phase < 1:
+            # Две узкие грани пересекают только середину фольги.
+            x = r.x + round(r.w * (.18 + .63 * phase))
+            glint = pygame.Rect(x, r.y + round(r.h * .17), max(5, r.w // 12), round(r.h * .57))
+            native, bounds = BA.target(surf, glint)
+            film = pygame.Surface(bounds.size, pygame.SRCALPHA)
+            pygame.draw.polygon(film, (255, 242, 205, 40), [(bounds.w - 1, 0), (bounds.w - 1, bounds.h // 4),
+                                (1, bounds.h - 1), (0, bounds.h * 3 // 4)])
+            native.blit(film, bounds)
+    if alpha == 255 and not procedural:
+        T.text(surf, f"{M.BLISTER_CARDS} КАРТЫ", (r.centerx, r.y + round(r.h * .85)),
+               max(10, r.w // 14), (255, 238, 199), True, center=True, shadow=True)
+
+
+def _blister_table(surf, w, h, dim):
+    if not BA.blit(surf, "bg_pack_table", pygame.Rect(0, 0, w, h)):
+        backdrop(surf, dim)
+
+
+def _pack_label(surf, panel, tier, hot, price=None, sold=False, affordable=True):
+    info = M.BLISTER_INFO[tier]
+    accent = _mix_color(info["color"], (255, 240, 211), .38)
+    T.frame(surf, panel, 242 if hot else 228, accent=accent, fill=(28, 24, 26), corners=False)
+    cx, y = panel.centerx, panel.y
+    T.text(surf, info["short"], (cx, y + 18), 21, accent, True, center=True)
+    for i, (rarity, chance) in enumerate(info["odds"]):
+        if chance:
+            col = _mix_color(M.CARD_RARITY_COLOR[rarity], (255, 250, 230), .23)
+            x = cx + (1 if i % 2 else -1) * (panel.w // 4 - 1)
+            T.text(surf, f"{M.CARD_RARITY_NAME[rarity]} {chance}%", (x, y + 43 + 17 * (i // 2)),
+                   14 if panel.w >= 232 else 12, col, center=True)
+    lines = T.wrap(M.blister_guarantee_text(tier), 13, panel.w - 14)
+    for i, line in enumerate(lines):
+        T.text(surf, line, (cx, y + 84 + 15 * i), 13, T.TEXT, center=True)
+    if price is not None:
+        color = T.TEXT_DIM if sold else T.AMBER if affordable else (220, 145, 130)
+        T.text(surf, "Продано" if sold else f"{price} золота", (cx, panel.bottom - 17), 16,
+               color, True, center=True)
+
+
 class ShopScreen:
-    """Торговец: 3 карты, удаление карты (цена растёт), лечебное зелье."""
+    """Торговец: 3 карты (обычный) или блистеры (нормальный), предметы и зелье."""
 
     def __init__(self, game):
         self.game = game
@@ -3945,13 +4128,17 @@ class ShopScreen:
         self.art = chapter_art(run, "shop")
         self.scenery = Scenery() if self.art and has_layers(self.art) else None
         self.cfg = run.data["enemies"]["shop"]
-        self.stock = run.shop_stock()
+        self.normal = run.uses_blisters
+        self.stock = [] if self.normal else run.shop_stock()
+        self.blisters = ([(tier, M.BLISTER_INFO[tier]["price"]) for tier in M.BLISTER_TIERS]
+                         if self.normal else [])
         self._stock_ready = 0
         self._stock_width = None
         self.sold = set()
         self.potion = True
         self.mouse = (0, 0)
         self.rects = []
+        self.pack_rects = []
         self.remove_rect = pygame.Rect(T.SCREEN_W // 2 - 480, 520, 300, 56)
         self.potion_rect = pygame.Rect(T.SCREEN_W // 2 - 150, 520, 300, 56)
         self.bag = Bag()
@@ -3984,6 +4171,20 @@ class ShopScreen:
             return False
         run.gold -= price
         self.sold.add(i)
+        return True
+
+    def buy_blister(self, tier):
+        run = self.game.run
+        if tier in self.sold:
+            return False
+        price = M.BLISTER_INFO[tier]["price"]
+        if run.gold < price:
+            self.toast = ("Не хватает золота", 1.2)
+            return False
+        run.gold -= price
+        run.add_blister(tier)
+        self.sold.add(tier)
+        self.toast = (f"Куплен {M.BLISTER_INFO[tier]['name'].lower()} · открыть на карте", 1.6)
         return True
 
     @property
@@ -4060,7 +4261,11 @@ class ShopScreen:
                 if r.collidepoint(ev.pos):
                     self.buy(i)
                     return
-            if self.remove_rect.collidepoint(ev.pos) and run.gold >= run.remove_price:
+            for r, tier in getattr(self, "pack_rects", ()):
+                if r.collidepoint(ev.pos):
+                    self.buy_blister(tier)
+                    return
+            if not self.normal and self.remove_rect.collidepoint(ev.pos) and run.gold >= run.remove_price:
                 self.game.pick_remove(back=self, paid=True)
             elif any(it[2].collidepoint(ev.pos) for it in self.items):
                 self.buy_relic(next(k for k, it in enumerate(self.items) if it[2].collidepoint(ev.pos)))
@@ -4106,11 +4311,14 @@ class ShopScreen:
                center=True, shadow=True)
         T.text(surf, "Услуги", (services_x + side // 2, 537 + move_y), 20, style.paper, True,
                center=True, shadow=True)
-        n = len(self.stock)
+        n = len(self.blisters) if self.normal else len(self.stock)
         gap = max(16, min(50, (sw - 1160) // 5))
         cards_left = shop_offers_left(sw) + move_x
         area = services_x - cards_left - 26
         offers_center = cards_left + area // 2
+        if self.normal:
+            T.text(surf, "Блистеры", (offers_center, 268 + move_y), 20, style.paper, True,
+                   center=True, shadow=True)
         cw = min(232, (area - gap * max(0, n - 1)) // max(1, n))
         stock_width = round(cw * surf.S) if canvas else cw
         if stock_width != self._stock_width:
@@ -4123,28 +4331,44 @@ class ShopScreen:
             it[2] = pygame.Rect(services_x, y0 + 113 * i, side, 103)
         self.leave_rect = pygame.Rect(services_x, T.SCREEN_H - 72 + move_y, side, 46)
         self.rects = []
+        self.pack_rects = []
         deadline = perf_counter() + PREP_BUDGET
-        for i, (card, price) in enumerate(self.stock):
-            place = i - (n - 1) / 2
-            top = min(462, T.SCREEN_H - ch - 56) - round(abs(place) * 33) + move_y
-            r = pygame.Rect(round(offers_center + place * distance - cw / 2), top, cw, ch)
-            sold = i in self.sold
-            hot = r.collidepoint(self.mouse) and not sold
-            tilt = ((self.mouse[0] - r.centerx) / r.w * 2, (self.mouse[1] - r.centery) / r.h * 2) if hot else (0, 0)
-            if i < self._stock_ready or not canvas or perf_counter() < deadline:
-                CF.blit_card(surf, r, card, hot=hot, alpha=100 if sold else 255, tilt=tilt)
-                self._stock_ready = max(self._stock_ready, i + 1)
-            else:
-                T.frame(surf, r, 230, accent=style.trim, fill=style.bottom)
-                T.text(surf, card.name, r.center, 17, T.TEXT, True, center=True)
-            price_box = pygame.Rect(r.centerx - 60, r.bottom + 5, 120, 25)
-            T.frame(surf, price_box, 230, accent=style.trim, fill=style.bottom, corners=False)
-            T.text(surf, "продано" if sold else f"{price} золота", price_box.center, 15,
-                   T.TEXT_DIM if sold else (style.accent if run.gold >= price else (200, 110, 100)),
-                   True, center=True)
-            self.rects.append((r, i))
-        button(surf, self.remove_rect, f"Удалить карту — {run.remove_price}", self.mouse,
-               on=run.gold >= run.remove_price, accent=style.accent)
+        if self.normal:
+            for i, (tier, price) in enumerate(self.blisters):
+                place = i - (n - 1) / 2
+                pw = min(cw - 24, 178)
+                r = pygame.Rect(0, 0, pw, round(pw * 720 / 512))
+                r.midbottom = (round(offers_center + place * distance), 570 + move_y)
+                panel = pygame.Rect(r.centerx - cw // 2, r.bottom + 12, cw, 142)
+                offer = r.union(panel)
+                sold = tier in self.sold
+                hot = offer.collidepoint(self.mouse) and not sold
+                draw_blister_pack(surf, r, tier, run, hot=hot, alpha=100 if sold else 255)
+                _pack_label(surf, panel, tier, hot, price, sold, affordable=run.gold >= price)
+                self.pack_rects.append((offer, tier))
+        else:
+            for i, (card, price) in enumerate(self.stock):
+                place = i - (n - 1) / 2
+                top = min(462, T.SCREEN_H - ch - 56) - round(abs(place) * 33) + move_y
+                r = pygame.Rect(round(offers_center + place * distance - cw / 2), top, cw, ch)
+                sold = i in self.sold
+                hot = r.collidepoint(self.mouse) and not sold
+                tilt = ((self.mouse[0] - r.centerx) / r.w * 2, (self.mouse[1] - r.centery) / r.h * 2) if hot else (0, 0)
+                if i < self._stock_ready or not canvas or perf_counter() < deadline:
+                    CF.blit_card(surf, r, card, hot=hot, alpha=100 if sold else 255, tilt=tilt)
+                    self._stock_ready = max(self._stock_ready, i + 1)
+                else:
+                    T.frame(surf, r, 230, accent=style.trim, fill=style.bottom)
+                    T.text(surf, card.name, r.center, 17, T.TEXT, True, center=True)
+                price_box = pygame.Rect(r.centerx - 60, r.bottom + 5, 120, 25)
+                T.frame(surf, price_box, 230, accent=style.trim, fill=style.bottom, corners=False)
+                T.text(surf, "продано" if sold else f"{price} золота", price_box.center, 15,
+                       T.TEXT_DIM if sold else (style.accent if run.gold >= price else (200, 110, 100)),
+                       True, center=True)
+                self.rects.append((r, i))
+        if not self.normal:
+            button(surf, self.remove_rect, f"Удалить карту — {run.remove_price}", self.mouse,
+                   on=run.gold >= run.remove_price, accent=style.accent)
         pp = self.cfg["potion_price"]
         button(surf, self.potion_rect, f"Зелье +{self.cfg['potion_heal']} HP — {pp}" if self.potion else "Зелье продано",
                self.mouse, on=self.potion and run.gold >= pp and run.hp < run.max_hp, accent=style.accent)
@@ -4175,13 +4399,725 @@ class ShopScreen:
         button(surf, self.leave_rect, "Уйти (Esc)", self.mouse, primary=True, accent=style.accent)
         self.bag.draw(surf, run)
         if self.toast:
-            T.text(surf, self.toast[0], (cx, 337), 18, (255, 190, 135), True, center=True, shadow=True)
+            T.text(surf, self.toast[0], (cx, 214 if self.normal else 337), 18, (255, 190, 135),
+                   True, center=True, shadow=True)
         if getattr(self, "reading", None) is not None:
             self.reading.draw(surf, self.reading.mouse or self.mouse)
 
 
+class BlisterScreen:
+    """Закрытые блистеры: лежат в инвентаре, открываются с карты в любой момент."""
+
+    def __init__(self, game, back=None):
+        self.game = game
+        self.back = back
+        self.mouse = (0, 0)
+        self.scroll = 0
+        self.rects = []
+        self.back_rect = pygame.Rect(T.SCREEN_W // 2 - 110, T.SCREEN_H - 62, 220, 44)
+        self.toast = None
+
+    def update(self, dt):
+        pass
+
+    def draw(self, surf):
+        run = self.game.run
+        self.W = wide_layout(surf)[0]
+        _blister_table(surf, self.W, T.SCREEN_H, 215)
+        T.text(surf, "Блистеры", (self.W // 2, 32), 30, T.AMBER, True, center=True, shadow=True)
+        T.text(surf, "Купите у торговца или получите с элиты и стража. Карты видны после вскрытия.",
+               (self.W // 2, 67), 15, T.TEXT, center=True, shadow=True)
+        self.back_rect.center = (self.W // 2, T.SCREEN_H - 40)
+        self.rects = []
+        if not run.blisters:
+            T.text(surf, "Закрытых блистеров нет", (self.W // 2, 330), 24, T.TEXT, True, center=True)
+            T.text(surf, "Загляните к торговцу или победите элиту / стража", (self.W // 2, 366), 16,
+                   T.TEXT_DIM, center=True)
+        else:
+            cw, ch = (196, 276) if self.W < 1500 else (224, 315)
+            step = cw + 78
+            per = min(len(run.blisters), max(1, (self.W - 80) // step))
+            rows = -(-len(run.blisters) // per)
+            row_h = ch + 146
+            clip = pygame.Rect(0, 96, self.W, T.SCREEN_H - 180)
+            self.max_scroll = max(0, rows * row_h - clip.h)
+            self.scroll = max(0, min(self.scroll, self.max_scroll))
+            top = clip.top + max(8, (clip.h - rows * row_h) // 2)
+            previous_clip = surf.get_clip()
+            surf.set_clip(clip.clip(previous_clip))
+            for i, tier in enumerate(run.blisters):
+                count = min(per, len(run.blisters) - (i // per) * per)
+                cx = self.W // 2 + round((i % per - (count - 1) / 2) * step)
+                r = pygame.Rect(cx - cw // 2, top + (i // per) * row_h - self.scroll, cw, ch)
+                panel = pygame.Rect(r.x - 20, r.bottom + 14, cw + 40, 108)
+                visible = r.union(panel).clip(clip)
+                if not visible:
+                    continue
+                hot = visible.collidepoint(self.mouse)
+                draw_blister_pack(surf, r, tier, run, hot=hot)
+                _pack_label(surf, panel, tier, hot)
+                self.rects.append((visible, i))
+            surf.set_clip(previous_clip)
+        button(surf, self.back_rect, "Назад (Esc)", self.mouse)
+        if self.toast:
+            T.text(surf, self.toast, (self.W // 2, T.SCREEN_H - 92), 17, (255, 190, 135), True,
+                   center=True, shadow=True)
+
+    def handle(self, ev):
+        if ev.type == pygame.MOUSEMOTION:
+            self.mouse = ev.pos
+        elif ev.type == pygame.MOUSEWHEEL:
+            self.scroll -= ev.y * 90
+        elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_b):
+            self.game.scene = self.back or self.game.scene
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            if self.back_rect.collidepoint(ev.pos):
+                self.game.scene = self.back or self.game.scene
+                return
+            for r, i in self.rects:
+                if r.collidepoint(ev.pos):
+                    self.open_pack(i)
+                    return
+
+    def open_pack(self, index):
+        run = self.game.run
+        got = run.open_blister(index=index)
+        if got is None:
+            return
+        tier, cards = got
+        self.game.autosave()
+        self.game.scene = BlisterOpeningScreen(self.game, tier, cards, return_scene=self)
+
+
+class BlisterOpeningScreen:
+    """Вскрытие как реального пака: карты выходят по одной, клик убирает текущую в альбом."""
+
+    def __init__(self, game, tier, cards, return_scene=None):
+        self.game = game
+        self.tier = tier
+        self.cards = sorted(cards, key=lambda c: (c.rarity, c.uid))
+        self.return_scene = return_scene
+        self.stage = "closed" if self.cards else "done"
+        self.t = 0.0
+        self.index = 0
+        self.collected = []
+        self.mouse = (0, 0)
+        self.pack_rect = pygame.Rect(0, 0, 280, 390)
+        self.tear = 0.0
+        self.direction = 1
+        self.grip_x = None
+        self.grip_start = 0.0
+        self.card_rect = pygame.Rect(0, 0, 204, 306)
+        self.done_rect = pygame.Rect(0, 0, 230, 46)
+        self.toast = None
+
+    def update(self, dt):
+        self.t += dt
+        if self.stage == "opening" and self.t >= self._snap_time() + .53:
+            self.stage, self.t = "show", 0.0
+        elif self.stage == "leaving" and self.t >= .26:
+            if self.index < len(self.cards):
+                self.collected.append(self.cards[self.index])
+            self.index += 1
+            if self.index >= len(self.cards):
+                self.stage, self.t = "done", 0.0
+            else:
+                self.stage, self.t = "show", 0.0
+
+    def finish(self):
+        self.game.scene = self.return_scene or self.game.scene
+
+    def take_current(self):
+        if self.stage == "show" and self.t >= self._flip_time():
+            self.stage, self.t = "leaving", 0.0
+
+    def _flip_time(self):
+        return .30 if self.cards[self.index].rarity == 4 else .22
+
+    def _snap_time(self):
+        return .32 * (1 - self.tear)
+
+    def _pull(self, x):
+        if self.grip_x is None:
+            return
+        far_edge = self.pack_rect.right if self.direction == 1 else self.pack_rect.left
+        span = max(self.pack_rect.w * .35, abs(far_edge - self.grip_x))
+        delta = (x - self.grip_x) * self.direction / span
+        self.tear = min(1.0, max(self.tear, self.grip_start + delta * (1 - self.grip_start)))
+        if self.tear >= .88:
+            self.grip_x = None
+            self.stage, self.t = "opening", 0.0
+
+    def handle(self, ev):
+        if ev.type == pygame.MOUSEMOTION:
+            self.mouse = ev.pos
+            if self.stage == "closed":
+                self._pull(ev.pos[0])
+        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+            if self.stage == "closed":
+                self._pull(ev.pos[0])
+            self.grip_x = None
+        elif ev.type == pygame.WINDOWFOCUSLOST:
+            self.grip_x = None
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            if self.stage == "closed":
+                grip = self.pack_rect.inflate(20, 0)
+                grip.y -= round(self.pack_rect.h * .16 * self.tear)
+                grip.height = self.pack_rect.y + round(self.pack_rect.h * .24) - grip.y
+                if grip.collidepoint(ev.pos):
+                    self.grip_x, self.grip_start = ev.pos[0], self.tear
+                    if not self.tear:
+                        self.direction = 1 if self.grip_x <= grip.centerx else -1
+                return
+            if self.stage == "opening":
+                self.stage, self.t = "show", 0.0
+                return
+            if self.stage == "show" and self.card_rect.collidepoint(ev.pos):
+                self.take_current()
+                return
+            if self.stage == "done" and self.done_rect.collidepoint(ev.pos):
+                self.finish()
+                return
+        elif ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                if self.stage == "closed":
+                    self.grip_x = None
+                    self.stage, self.t = "opening", 0.0
+                elif self.stage == "opening":
+                    self.stage, self.t = "show", 0.0
+                elif self.stage == "show":
+                    self.take_current()
+                elif self.stage == "done":
+                    self.finish()
+            elif ev.key == pygame.K_ESCAPE:
+                if self.stage == "done":
+                    self.finish()
+                else:
+                    self.collected = list(self.cards)
+                    self.index = len(self.cards)
+                    self.stage, self.t = "done", 0.0
+
+    def draw(self, surf):
+        w, h = wide_layout(surf)
+        _blister_table(surf, w, h, 205)
+        info = M.BLISTER_INFO[self.tier]
+        T.text(surf, f"Вскрытие · {info['name']}", (w // 2, 30), 27, T.AMBER, True, center=True, shadow=True)
+        T.text(surf, f"{M.blister_odds_text(self.tier)} · {M.blister_guarantee_text(self.tier)}",
+               (w // 2, 62), 14, T.TEXT, center=True, shadow=True)
+        cx = w // 2
+        self.pack_rect = pygame.Rect(cx - 140, 198, 280, 394)
+        cw = 252 if w < 1500 else 280
+        self.card_rect = pygame.Rect(0, 0, cw, round(cw * CF.FH / CF.FW))
+        self.card_rect.center = (cx, 396)
+        if self.stage == "closed":
+            hot = self.pack_rect.collidepoint(self.mouse)
+            draw_blister_pack(surf, self.pack_rect, self.tier, self.game.run, hot=hot,
+                              tear=self.tear, direction=self.direction)
+            if not self.tear:
+                seam_y = self.pack_rect.y + round(self.pack_rect.h * BA.SEAM)
+                for x, sign in ((self.pack_rect.left, 1), (self.pack_rect.right - 1, -1)):
+                    pygame.draw.lines(surf, (244, 215, 164), False,
+                                      [(x, seam_y - 3), (x + sign * 6, seam_y), (x, seam_y + 3)], 2)
+            prompt = "Зажмите верхний угол и потяните вдоль шва"
+            if self.tear:
+                prompt = "Тяните вправо" if self.direction == 1 else "Тяните влево"
+            T.text(surf, prompt, (cx, h - 108), 18,
+                   T.AMBER, True, center=True, shadow=True)
+            T.text(surf, "Пробел — вскрыть", (cx, h - 78), 14, T.TEXT, center=True, shadow=True)
+            return
+        if self.stage == "opening":
+            tear = min(1.0, self.tear + self.t / .32)
+            elapsed = max(0.0, self.t - self._snap_time())
+            flight = min(1.0, elapsed / .34)
+            release = min(1.0, elapsed / .53)
+            ease = release * release * (3 - 2 * release)
+            pack = self.pack_rect.move(0, round((self.card_rect.h + 30) * ease))
+            previous = surf.get_clip()
+            if elapsed:
+                mouth = pack.y + round(pack.h * (BA.SEAM + .02))
+                surf.set_clip(previous.clip(pygame.Rect(0, 0, w, mouth)))
+                self._back(surf, self.card_rect.move(0, round(60 * (1 - ease))), 1)
+                surf.set_clip(previous)
+            draw_blister_pack(surf, pack, self.tier, self.game.run, tear=tear, direction=self.direction,
+                              flight=flight, cap_top=self.pack_rect.y, alpha=round(255 * min(1.0, (1 - ease) * 2)))
+            return
+        if self.stage in ("show", "leaving"):
+            card = self.cards[self.index]
+            self._card_frame(surf, card)
+            if self.stage == "show":
+                label = f"Карта {self.index + 1} из {len(self.cards)}"
+                T.text(surf, label, (cx, 142), 17, T.AMBER, True, center=True)
+                T.text(surf, "Щёлкните по карте — она уйдёт в альбом", (cx, h - 100), 15,
+                       (210, 225, 190), center=True)
+                if card is self.cards[-1] and card.rarity >= max(info["guarantees"]):
+                    T.text(surf, "гарантия пака", (cx, h - 76), 13, (255, 220, 140), center=True)
+        if self.stage == "done":
+            self._collected(surf, cx, h)
+        elif self.stage != "closed":
+            self._thumbnails(surf, h)
+
+    def _back(self, surf, rect, width):
+        dest, bounds = BA.target(surf, rect)
+        back = BA.card_back(self.game.run.hero_id, bounds.size)
+        size = (max(2, round(bounds.w * width)), bounds.h)
+        if back is None:
+            r = pygame.Rect(0, 0, *size)
+            r.center = bounds.center
+            T.frame(dest, r, 235, accent=(140, 120, 85), fill=(34, 28, 22), corners=False)
+            return
+        image = back if size == bounds.size else pygame.transform.scale(back, size)
+        dest.blit(image, image.get_rect(center=bounds.center))
+
+    def _card_frame(self, surf, card):
+        rect = self.card_rect
+        if self.stage == "leaving":
+            q = min(1.0, self.t / .26)
+            CF.blit_card(surf, rect.move(-round(118 * q), round(62 * q)), card, alpha=round(255 * (1 - q)))
+            return
+        duration = self._flip_time()
+        p = min(1.0, self.t / duration)
+        if self.index:
+            rect = rect.move(0, round(30 * (1 - p)))
+        # Золотая карта задерживается ребром перед вспышкой.
+        hold = .08 if card.rarity == 4 else 0
+        turn = max(0, min(.5, self.t / .22)) + max(0, (self.t - .11 - hold) / .22)
+        width = abs(math.cos(math.pi * min(1, turn)))
+        if turn <= .5:
+            self._back(surf, rect, width)
+            return
+        if p < 1:
+            dest, bounds = BA.target(surf, rect)
+            face = CF.face(card, width=bounds.w)
+            image = pygame.transform.scale(face, (max(2, round(bounds.w * width)), bounds.h))
+            dest.blit(image, image.get_rect(center=bounds.center))
+            return
+        age = self.t - duration
+        if age < .28:
+            fx = pygame.Rect(0, 0, round(rect.h * 1.65), rect.h + 56)
+            fx.center = rect.center
+            strength = (65, 138, 220, 255)[card.rarity - 1]
+            BA.blit(surf, "fx_rarity_sheet", fx, round(strength * (1 - age / .28)), cell=card.rarity - 1)
+        CF.blit_card(surf, rect, card, hot=rect.collidepoint(self.mouse))
+        if age < .28:
+            self._sparkles(surf, rect, card.rarity, age / .28)
+        T.text(surf, card.rarity_name, (rect.centerx, rect.bottom + 19), 16,
+               M.CARD_RARITY_COLOR.get(card.rarity, T.TEXT_DIM), True, center=True, shadow=True)
+
+    def _thumbnails(self, surf, h):
+        if not self.collected:
+            return
+        T.text(surf, "В альбоме", (40, h - 158), 13, T.TEXT_DIM)
+        for i, card in enumerate(self.collected[:3]):
+            r = pygame.Rect(40 + i * 62, h - 138, 56, 84)
+            CF.blit_card(surf, r, card, alpha=225)
+        T.text(surf, f"{len(self.collected)}/{len(self.cards)}", (40, h - 48), 12, T.TEXT_DIM)
+
+    def _collected(self, surf, cx, h):
+        cw = 150
+        ch = round(cw * CF.FH / CF.FW)
+        total = len(self.cards) * cw + (len(self.cards) - 1) * 18
+        x0 = cx - total // 2
+        for i, card in enumerate(self.cards):
+            r = pygame.Rect(x0 + i * (cw + 18), 250, cw, ch)
+            CF.blit_card(surf, r, card, alpha=235)
+            T.text(surf, card.rarity_name, (r.centerx, r.bottom + 8), 13,
+                   M.CARD_RARITY_COLOR.get(card.rarity, T.TEXT_DIM), center=True)
+        T.text(surf, "Все карты в альбоме", (cx, 540), 20, (175, 225, 175), True, center=True)
+        T.text(surf, "Их можно взять в колоду через «Альбом»", (cx, 570), 14, T.TEXT_DIM, center=True)
+        self.done_rect = pygame.Rect(cx - 115, h - 76, 230, 46)
+        button(surf, self.done_rect, "Готово", self.mouse, primary=True)
+
+    def _sparkles(self, surf, r, rarity, p):
+        for i in range((2, 6, 12, 18)[rarity - 1]):
+            side = 1 if i % 2 else -1
+            x = r.centerx + side * (r.w / 2 + 6 + (12 + i % 5 * 4) * p)
+            y = r.y + r.h * ((i * .382 + .16) % 1) - 16 * p
+            length = max(1, round((2 + rarity) * (1 - p)))
+            color = (245, 190, 100) if rarity == 4 and i % 3 else M.CARD_RARITY_COLOR[rarity]
+            pygame.draw.line(surf, color, (round(x), round(y)), (round(x + side * length), round(y - length)), 2)
+
+
+class AlbumScreen:
+    """Альбом и колода: крупные карты слева, компактный список колоды справа, постоянный просмотр."""
+
+    def __init__(self, game, back=None):
+        self.game = game
+        self.back = back
+        self.mouse = (0, 0)
+        self.scroll_album = 0
+        self.scroll_deck = 0
+        self.filter = "all"
+        self.kind = "all"
+        self.rarity = 0
+        self.search = ""
+        self.search_active = False
+        self.search_rect = pygame.Rect(0, 0, 180, 24)
+        self.toast = None
+        self.toast_t = 0.0
+        self.reading = None
+        self.preview_card = None
+        self.album_rects = []
+        self.deck_rects = []
+        self.filter_rects = []
+        self.preset_rects = []
+        self.stats = None
+        self.back_rect = pygame.Rect(T.SCREEN_W // 2 - 110, T.SCREEN_H - 56, 220, 44)
+        self.pack_rect = pygame.Rect(T.SCREEN_W // 2 - 390, T.SCREEN_H - 56, 250, 44)
+
+    def update(self, dt):
+        if self.toast_t > 0:
+            self.toast_t = max(0.0, self.toast_t - dt)
+            if self.toast_t <= 0:
+                self.toast = None
+
+    def say(self, text, sec=1.6):
+        self.toast, self.toast_t = text, sec
+
+    def available(self):
+        run = self.game.run
+        cards = [c for c in run.album if c not in run.deck]
+        if self.filter == "hero":
+            cards = [c for c in cards if c.category in ("hero", "basic")]
+        elif self.filter == "neutral":
+            cards = [c for c in cards if c.category == "neutral"]
+        if self.kind != "all":
+            cards = [c for c in cards if c.d.get("type") == self.kind]
+        if self.rarity:
+            cards = [c for c in cards if c.rarity == self.rarity]
+        term = self.search.strip().lower()
+        if term:
+            cards = [c for c in cards if term in c.name.lower() or
+                     any(term in M.tag_label(tag).lower() for tag in c.tag_ids)]
+        return sorted(cards, key=lambda c: (c.name, c.rarity, c.tier, c.uid))
+
+    def _panels(self, w):
+        top, bottom = 124, T.SCREEN_H - 70
+        margin, gap = 20, 12
+        if w < 1500:
+            preview_w, deck_w, card_w = 300, 400, 160
+        else:
+            preview_w, deck_w, card_w = 340, 440, 180
+        album_w = max(420, w - margin * 2 - gap * 2 - preview_w - deck_w)
+        album = pygame.Rect(margin, top, album_w, bottom - top)
+        deck = pygame.Rect(album.right + gap, top, deck_w, bottom - top)
+        preview = pygame.Rect(deck.right + gap, top, preview_w, bottom - top)
+        return album, deck, preview, card_w
+
+    def _layout(self, w):
+        album_panel, deck_panel, preview_panel, card_w = self._panels(w)
+        card_h = round(card_w * CF.FH / CF.FW)
+        gap = 8
+        per_a = max(1, (album_panel.w - 20 + gap) // (card_w + gap))
+        content_a = pygame.Rect(album_panel.x + 10, album_panel.y + 76, album_panel.w - 20, album_panel.h - 86)
+        content_d = pygame.Rect(deck_panel.x + 10, deck_panel.y + 82, deck_panel.w - 20, deck_panel.h - 168)
+        album = self.available()
+        deck = sorted(self.game.run.deck, key=lambda c: (c.name, c.rarity, c.tier, c.uid))
+        rows_a = -(-len(album) // per_a)
+        row_h = 64
+        self.scroll_album = max(0, min(self.scroll_album, max(0, rows_a * (card_h + 20) - content_a.h)))
+        self.scroll_deck = max(0, min(self.scroll_deck, max(0, len(deck) * row_h - content_d.h)))
+        album_rects = [(pygame.Rect(content_a.x + (i % per_a) * (card_w + gap),
+                                    content_a.y + (i // per_a) * (card_h + 20) - self.scroll_album,
+                                    card_w, card_h), c) for i, c in enumerate(album)]
+        deck_rects = [(pygame.Rect(content_d.x, content_d.y + i * row_h - self.scroll_deck,
+                                   content_d.w, row_h - 4), c) for i, c in enumerate(deck)]
+        self.content_a, self.content_d, self.preview_panel = content_a, content_d, preview_panel
+        self.card_w, self.card_h = card_w, card_h
+        return album_panel, deck_panel, preview_panel, content_a, content_d, album_rects, deck_rects
+
+    def card_under(self):
+        if getattr(self, "content_a", None) and self.content_a.collidepoint(self.mouse):
+            for r, c in self.album_rects:
+                if r.collidepoint(self.mouse):
+                    return c
+        if getattr(self, "content_d", None) and self.content_d.collidepoint(self.mouse):
+            for r, c in self.deck_rects:
+                if r.collidepoint(self.mouse):
+                    return c
+        return None
+
+    def handle(self, ev):
+        if reading_event(self, ev, self.card_under):
+            return
+        if ev.type == pygame.MOUSEMOTION:
+            self.mouse = ev.pos
+        elif ev.type == pygame.MOUSEWHEEL:
+            if getattr(self, "preview_panel", None) is not None and self.preview_panel.collidepoint(self.mouse):
+                return
+            over_deck = getattr(self, "deck_panel", None) is not None and self.deck_panel.collidepoint(self.mouse)
+            if over_deck:
+                self.scroll_deck -= ev.y * 90
+            else:
+                self.scroll_album -= ev.y * 90
+        elif ev.type == pygame.KEYDOWN and self.search_active:
+            if ev.key == pygame.K_ESCAPE:
+                self.search = ""
+                self.search_active = False
+            elif ev.key == pygame.K_RETURN:
+                self.search_active = False
+            elif ev.key == pygame.K_BACKSPACE:
+                self.search = self.search[:-1]
+            elif ev.unicode and ev.unicode.isprintable() and len(self.search) < 18:
+                self.search += ev.unicode
+        elif ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_ESCAPE, pygame.K_d):
+                self.game.scene = self.back or self.game.scene
+            elif ev.key == pygame.K_b:
+                self.game.open_blisters()
+            elif ev.key == pygame.K_f:
+                self.filter = {"all": "hero", "hero": "neutral", "neutral": "all"}[self.filter]
+            elif ev.key == pygame.K_t:
+                order = ("all", "attack", "skill", "power")
+                self.kind = order[(order.index(self.kind) + 1) % len(order)]
+            elif ev.key == pygame.K_r:
+                self.rarity = (self.rarity + 1) % 5
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            if self.search_rect.collidepoint(ev.pos):
+                self.search_active = not self.search_active
+                return
+            if self.search_active:
+                self.search_active = False
+                return
+            if self.back_rect.collidepoint(ev.pos):
+                self.game.scene = self.back or self.game.scene
+                return
+            if self.pack_rect.collidepoint(ev.pos):
+                self.game.open_blisters()
+                return
+            for r, action, slot in self.preset_rects:
+                if r.collidepoint(ev.pos):
+                    if action == "save":
+                        self.game.run.save_deck_preset(slot)
+                        self.game.autosave()
+                        self.say(f"Колода сохранена в пресет {slot.upper()}")
+                    elif self.game.run.load_deck_preset(slot):
+                        self.game.autosave()
+                        self.say(f"Колода взята из пресета {slot.upper()}")
+                    else:
+                        self.say("Пресет пуст или в нём меньше 12 карт")
+                    return
+            for r, kind, value in self.filter_rects:
+                if r.collidepoint(ev.pos):
+                    if kind == "filter":
+                        self.filter = value
+                    elif kind == "kind":
+                        self.kind = value
+                    else:
+                        self.rarity = value
+                    return
+            for r, c in self.album_rects:
+                if r.collidepoint(ev.pos):
+                    if self.game.run.add_to_deck(c):
+                        self.game.run.new_cards.discard(c.uid)
+                        self.game.autosave()
+                    else:
+                        self.say("Уникальная карта уже в колоде")
+                    return
+            for r, c in self.deck_rects:
+                if r.collidepoint(ev.pos):
+                    if self.game.run.remove_from_deck(c):
+                        self.game.autosave()
+                    else:
+                        self.say(f"В колоде минимум {M.MIN_DECK} карт")
+                    return
+
+    def draw(self, surf):
+        run = self.game.run
+        self.W = wide_layout(surf)[0]
+        self.album_panel, self.deck_panel, self.preview_panel, content_a, content_d, self.album_rects, \
+            self.deck_rects = self._layout(self.W)
+        backdrop(surf, 215)
+        T.text(surf, "Альбом", (self.W // 2, 26), 29, T.AMBER, True, center=True, shadow=True)
+        T.text(surf, f"{run.hero_name} · в колоде {len(run.deck)} · минимум {M.MIN_DECK} · максимум не ограничен",
+               (self.W // 2, 58), 14, T.TEXT_DIM, center=True)
+        T.text(surf, "Наведите на карту — крупный просмотр · клик по альбому — взять · клик по колоде — убрать",
+               (self.W // 2, 82), 13, (185, 205, 220), center=True)
+        T.frame(surf, self.album_panel, 235, accent=(150, 195, 235), fill=(20, 18, 16))
+        T.frame(surf, self.deck_panel, 235, accent=T.AMBER, fill=(22, 18, 15))
+        T.text(surf, f"Альбом · {len(run.album)}", (self.album_panel.x + 14, self.album_panel.y + 10),
+               18, (175, 215, 245), True)
+        T.text(surf, f"показано {len(self.available())}", (self.album_panel.x + 150, self.album_panel.y + 12),
+               12, T.TEXT_DIM)
+        self._draw_search(surf)
+        self.stats = run.deck_stats()
+        T.text(surf, f"Колода · {self.stats['count']}", (self.deck_panel.x + 14, self.deck_panel.y + 8), 18,
+               T.AMBER, True)
+        T.text(surf, "клик по строке — убрать", (self.deck_panel.right - 132, self.deck_panel.y + 12), 11,
+               T.TEXT_DIM)
+        T.text(surf, f"ср. {self.stats['average']:.1f} · атаки {self.stats['types'].get('attack', 0)}"
+                     f" · защита {self.stats['tags'].get('block', 0)}"
+                     f" · силы {self.stats['types'].get('power', 0)}",
+               (self.deck_panel.x + 14, self.deck_panel.y + 31), 11, T.TEXT_DIM)
+        self._draw_presets(surf)
+        self._draw_deck_stats(surf)
+        self._filters(surf)
+        under = self.card_under()
+        if under is not None:
+            self.preview_card = under
+        if not run.album:
+            T.text(surf, "Альбом пуст", content_a.center, 16, T.TEXT_DIM, center=True)
+        if not run.deck:
+            T.text(surf, "Колода пуста", content_d.center, 16, T.TEXT_DIM, center=True)
+        self._draw_grid(surf, self.album_rects, content_a)
+        self._draw_deck_list(surf, self.deck_rects, content_d)
+        self._draw_preview(surf, run)
+        if self.toast:
+            T.text(surf, self.toast, (self.W // 2, 108), 15, (255, 185, 135), True,
+                   center=True, shadow=True)
+        self.pack_rect = pygame.Rect(self.W // 2 - 390, T.SCREEN_H - 54, 250, 42)
+        self.back_rect = pygame.Rect(self.W // 2 - 110, T.SCREEN_H - 54, 220, 42)
+        button(surf, self.pack_rect, f"Блистеры ({len(run.blisters)}) · B", self.mouse)
+        button(surf, self.back_rect, "Назад (Esc)", self.mouse, primary=True)
+        if self.reading is not None:
+            self.reading.draw(surf, self.reading.mouse or self.mouse)
+
+    def _filters(self, surf):
+        x, y = self.album_panel.x + 10, self.album_panel.y + 40
+        labels = (("all", "Все"), ("hero", "Герой"), ("neutral", "Нейтрал"))
+        self.filter_rects = []
+        for key, label in labels:
+            r = pygame.Rect(x, y, 68, 26)
+            button(surf, r, label, self.mouse, primary=self.filter == key, accent=(150, 200, 240))
+            self.filter_rects.append((r, "filter", key))
+            x += 74
+        names = ["все", "обыч.", "необыч.", "редкая", "легенд."]
+        r = pygame.Rect(x + 4, y, 160, 26)
+        button(surf, r, f"Редк.: {names[self.rarity]}", self.mouse, primary=bool(self.rarity),
+               accent=(150, 200, 240))
+        self.filter_rects.append((r, "rarity", (self.rarity + 1) % 5))
+        kinds = (("all", "все"), ("attack", "атака"), ("skill", "умение"), ("power", "сила"))
+        r = pygame.Rect(x + 170, y, 96, 26)
+        button(surf, r, "Тип: " + dict(kinds)[self.kind], self.mouse, primary=self.kind != "all",
+               accent=(150, 200, 240))
+        order = [key for key, _ in kinds]
+        self.filter_rects.append((r, "kind", order[(order.index(self.kind) + 1) % len(order)]))
+
+    def _draw_search(self, surf):
+        r = pygame.Rect(self.album_panel.right - 192, self.album_panel.y + 6, 182, 24)
+        self.search_rect = r
+        T.frame(surf, r, 238, accent=T.SELECT if self.search_active else (95, 84, 66),
+                fill=(30, 25, 20), corners=False)
+        text = self.search or "Поиск по имени или тегу"
+        if self.search_active:
+            text += "|"
+        T.text(surf, text, (r.x + 8, r.y + 4), 12,
+               T.TEXT if self.search or self.search_active else T.TEXT_DIM)
+
+    def _draw_presets(self, surf):
+        self.preset_rects = []
+        x, y = self.deck_panel.x + 10, self.deck_panel.y + 52
+        for slot in ("a", "b"):
+            for action, label in (("save", f"Сохр. {slot.upper()}"), ("load", f"Взять {slot.upper()}")):
+                r = pygame.Rect(x, y, 88, 22)
+                saved = slot in self.game.run.deck_presets
+                button(surf, r, label, self.mouse, primary=saved and action == "load",
+                       accent=(170, 150, 100))
+                self.preset_rects.append((r, action, slot))
+                x += 94
+
+    def _draw_deck_stats(self, surf):
+        s = self.stats or {"costs": {}, "warnings": [], "top_tags": []}
+        panel = self.deck_panel
+        footer = panel.bottom - 80
+        pygame.draw.line(surf, (75, 62, 45), (panel.x + 10, footer), (panel.right - 10, footer))
+        T.text(surf, f"Стоимость · ср. {s.get('average', 0):.1f}", (panel.x + 14, footer + 5), 11,
+               T.TEXT_DIM)
+        counts = []
+        for cost in range(5):
+            counts.append(s["costs"].get(cost, 0))
+        counts.append(sum(n for cost, n in s["costs"].items() if cost >= 5))
+        top = max(counts) or 1
+        bx = panel.x + 14
+        for cost, n in enumerate(counts):
+            h = max(2, round(24 * n / top)) if n else 2
+            r = pygame.Rect(bx + cost * 30, footer + 44 - h, 20, h)
+            pygame.draw.rect(surf, (190, 150, 80) if n else (55, 46, 35), r)
+            T.text(surf, str(cost) if cost < 5 else "5+", (r.centerx, footer + 47), 9, T.TEXT_DIM,
+                   center=True)
+        warnings = s.get("warnings") or []
+        if warnings:
+            line = "⚠ " + " · ".join(warnings[:2])
+            color = (240, 150, 110)
+        elif s.get("top_tags"):
+            line = "Теги: " + " · ".join(f"{name} {n}" for name, n in s["top_tags"])
+            color = T.TEXT_DIM
+        else:
+            line = "Добавьте карты в колоду"
+            color = T.TEXT_DIM
+        for k, ln in enumerate(T.wrap(line, 11, panel.w - 28)[:1]):
+            T.text(surf, ln, (panel.x + 14, panel.bottom - 20 + k * 12), 11, color)
+
+    def _draw_grid(self, surf, rects, clip_rect):
+        surf.set_clip(clip_rect)
+        for r, c in rects:
+            if r.bottom < clip_rect.top or r.top > clip_rect.bottom:
+                continue
+            hot = r.collidepoint(self.mouse)
+            CF.blit_card(surf, r, c, hot=hot)
+            if c.uid in self.game.run.new_cards:
+                badge = pygame.Rect(r.right - 38, r.y + 4, 34, 15)
+                T.frame(surf, badge, 242, accent=(255, 220, 120), fill=(105, 70, 25), corners=False)
+                T.text(surf, "NEW", badge.center, 9, (255, 240, 190), True, center=True)
+            T.text(surf, c.rarity_name, (r.centerx, r.bottom + 3), 10,
+                   M.CARD_RARITY_COLOR.get(c.rarity, T.TEXT_DIM), center=True)
+            if c.growth_next() is not None:
+                pct = c.insight_progress()
+                bar = pygame.Rect(r.x + 4, r.bottom + 15, r.w - 8, 3)
+                pygame.draw.rect(surf, (45, 38, 30), bar)
+                pygame.draw.rect(surf, (255, 210, 120), (bar.x, bar.y, round(bar.w * pct), bar.h))
+        surf.set_clip(None)
+
+    def _draw_deck_list(self, surf, rects, clip_rect):
+        surf.set_clip(clip_rect)
+        for r, c in rects:
+            if r.bottom < clip_rect.top or r.top > clip_rect.bottom:
+                continue
+            hot = r.collidepoint(self.mouse)
+            T.frame(surf, r, 242 if hot else 220, accent=T.AMBER if hot else (92, 74, 48),
+                    fill=(40, 31, 22) if hot else (26, 22, 18), corners=False)
+            thumb = pygame.Rect(r.x + 6, r.y + 4, 36, 54)
+            CF.blit_card(surf, thumb, c)
+            tx = r.x + 50
+            tw = r.w - 62
+            lines = T.wrap(c.name, 14, tw, True)[:2]
+            for k, line in enumerate(lines):
+                T.text(surf, line, (tx, r.y + 5 + k * 17), 14, T.TEXT, True)
+            meta = f"{c.rarity_name} · {c.cost_label}"
+            T.text(surf, meta, (tx, r.bottom - 19), 11,
+                   M.CARD_RARITY_COLOR.get(c.rarity, T.TEXT_DIM))
+            if c.growth_next() is not None:
+                pct = c.insight_progress()
+                bar = pygame.Rect(tx, r.bottom - 6, tw, 2)
+                pygame.draw.rect(surf, (45, 38, 30), bar)
+                pygame.draw.rect(surf, (255, 210, 120), (bar.x, bar.y, round(bar.w * pct), bar.h))
+        surf.set_clip(None)
+
+    def _draw_preview(self, surf, run):
+        panel = self.preview_panel
+        T.frame(surf, panel, 235, accent=(190, 170, 120), fill=(24, 20, 16))
+        T.text(surf, "Просмотр", (panel.centerx, panel.y + 12), 17, T.AMBER, True, center=True)
+        card = self.preview_card
+        if card is None:
+            T.text(surf, "Наведите на карту", (panel.centerx, panel.centery - 10), 15, T.TEXT_DIM,
+                   center=True)
+            T.text(surf, "текст будет крупным", (panel.centerx, panel.centery + 14), 12, T.TEXT_DIM,
+                   center=True)
+            return
+        max_w = panel.w - 28
+        max_h = panel.h - 92
+        w = min(max_w, round(max_h * CF.FW / CF.FH))
+        h = round(w * CF.FH / CF.FW)
+        r = pygame.Rect(0, 0, w, h)
+        r.centerx = panel.centerx
+        r.y = panel.y + 42
+        CF.blit_card(surf, r, card)
+        in_deck = card in run.deck
+        hint = "клик — убрать из колоды" if in_deck else "клик — взять в колоду"
+        T.text(surf, hint, (panel.centerx, panel.bottom - 24), 12, (210, 220, 190), center=True)
+
+
 class StarterDeckScreen:
-    """Своя стартовая колода: 6 базовых + 4 карты 1 тира.
+    """Своя стартовая колода: 6 базовых + 4 карты 1 тира (в нормальном режиме — 12 карт).
 
     Компоновка: слева — собранная колода со счётчиками ×N, справа сверху — герой и пассивка,
     справа снизу — доступные карты 1 тира. Shift над картой открывает её как в забеге.
@@ -4195,6 +5131,7 @@ class StarterDeckScreen:
         self.difficulty = difficulty
         self.h = self.data["heroes"]["heroes"][hero]
         self.basic = M.basic_starter(self.data, hero)
+        self.extra = (self.basic[:1] + self.basic[2:3]) if difficulty == "normal" else []
         self.pool = [M.Card(cid, self.data["cards"]["cards"]) for cid in M.tier1_pool(self.data, hero)]
         self.pool.sort(key=lambda c: (c.name, c.cid))
         self.selected = []
@@ -4232,12 +5169,12 @@ class StarterDeckScreen:
         if not self.ready:
             return False
         self._leave()
-        self.game.start_run(self.hero, self.variant, starter=self.basic + self.selected,
+        self.game.start_run(self.hero, self.variant, starter=self.basic + self.extra + self.selected,
                             difficulty=self.difficulty)
         return True
 
     def deck_ids(self):
-        return self.basic + self.selected
+        return self.basic + self.extra + self.selected
 
     def deck_counts(self):
         out = {}
@@ -4330,20 +5267,21 @@ class StarterDeckScreen:
         T.text(surf, f"Стартовая колода · {self.h['name']}", (self.W // 2, 22), 27, T.AMBER,
                True, center=True, shadow=True)
         passive = (self.h.get("passives") or {}).get(self.variant, {})
-        sub = " · ".join(x for x in (passive.get("name", ""), "базовых: 6", f"выбрано: {len(self.selected)}/4") if x)
+        sub = " · ".join(x for x in (passive.get("name", ""), f"базовых: {len(self.basic) + len(self.extra)}",
+                                     f"выбрано: {len(self.selected)}/4") if x)
         T.text(surf, sub, (self.W // 2, 53), 14, T.TEXT_DIM, center=True)
 
         # ---------- слева: собранная колода ----------
         lr = pygame.Rect(16, 76, self.left_w, self.H - 150)
         T.frame(surf, lr, 232, accent=T.AMBER, fill=(24, 19, 15))
-        T.text(surf, f"Колода  {len(self.deck_ids())}/10", (lr.x + 14, lr.y + 8), 18, T.AMBER, True)
+        T.text(surf, f"Колода  {len(self.deck_ids())}", (lr.x + 14, lr.y + 8), 18, T.AMBER, True)
         T.text(surf, "повторяющиеся карты показаны как ×N", (lr.x + 14, lr.y + 32), 11, T.TEXT_DIM)
         self.deck_rects = []
-        cw = 78 if self.left_w < 330 else 90
+        cw = 74 if self.left_w < 330 else 88
         ch = round(cw * CF.FH / CF.FW)
         for i, (cid, n) in enumerate(self.deck_counts()):
             c = M.Card(cid, self.data["cards"]["cards"])
-            r = pygame.Rect(lr.x + 14 + (i % 2) * (cw + 10), lr.y + 58 + (i // 2) * (ch + 8), cw, ch)
+            r = pygame.Rect(lr.x + 14 + (i % 3) * (cw + 10), lr.y + 58 + (i // 3) * (ch + 8), cw, ch)
             CF.blit_card(surf, r, c)
             if n > 1:
                 T.text(surf, f"×{n}", (r.right - 8, r.bottom - 16), 14, T.AMBER, True, center=True)
@@ -4402,8 +5340,70 @@ class StarterDeckScreen:
             self.reading.draw(surf, self.reading.mouse or self.mouse)
 
 
+class NormalModeIntro:
+    """Короткое объяснение нормального режима: золото → блистеры → альбом → колода."""
+
+    ROWS = (
+        ("Золото", "Обычный бой даёт золото; карточной награды после него больше нет."),
+        ("Блистеры", "Элита даёт редкий блистер, страж — эпический. Ещё паки продаёт торговец."),
+        ("Вскрытие", "Закрытые блистеры открываются отдельной кнопкой · B, когда удобно."),
+        ("Альбом", "Вскрытые карты попадают в альбом. В колоду берутся конкретные копии вручную."),
+        ("Колода", "Минимум 12 карт, максимума нет. Собирай колоду под следующего противника."),
+        ("Костёр", "Костёр даёт отдых или прозрение карты; магазин продаёт паки и предметы."),
+    )
+
+    def __init__(self, game, hero, variant=None, difficulty="normal"):
+        self.game = game
+        self.hero = hero
+        self.variant = variant
+        self.difficulty = difficulty
+        self.mouse = (0, 0)
+        self.btn = pygame.Rect(T.SCREEN_W // 2 - 120, T.SCREEN_H - 82, 240, 46)
+
+    def update(self, dt):
+        pass
+
+    def done(self):
+        from ui import settings
+        settings.SETTINGS["descent_normal_intro"] = True
+        if getattr(self.game, "save_settings", True):
+            settings.save()
+        self.game.open_starter(self.hero, self.variant, self.difficulty)
+
+    def handle(self, ev):
+        if ev.type == pygame.MOUSEMOTION:
+            self.mouse = ev.pos
+        elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
+            self.done()
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.btn.collidepoint(ev.pos):
+            self.done()
+
+    def draw(self, surf):
+        sw, sh = wide_layout(surf)
+        backdrop(surf, 208)
+        cx = sw // 2
+        T.text(surf, "Нормальный режим", (cx, 54), 36, T.AMBER, True, center=True, shadow=True)
+        T.text(surf, "Блистеры, альбом и своя колода", (cx, 96), 17, T.TEXT_DIM, center=True)
+        panel = pygame.Rect(cx - 390, 132, 780, 450)
+        T.frame(surf, panel, 240, accent=(190, 165, 110), fill=(24, 20, 16))
+        y = panel.y + 24
+        for i, (head, text) in enumerate(self.ROWS):
+            circle = (panel.x + 34, y + 17)
+            pygame.draw.circle(surf, (52, 40, 25), circle, 15)
+            pygame.draw.circle(surf, (210, 175, 105), circle, 15, 1)
+            T.text(surf, str(i + 1), circle, 14, (255, 225, 160), True, center=True)
+            T.text(surf, head, (panel.x + 62, y), 17, T.AMBER, True)
+            for k, line in enumerate(T.wrap(text, 15, panel.w - 96)[:2]):
+                T.text(surf, line, (panel.x + 62, y + 23 + k * 19), 14, T.TEXT)
+            y += 67
+        T.text(surf, "Это короткое объяснение показывается один раз.", (cx, panel.bottom - 24), 12,
+               T.TEXT_DIM, center=True)
+        self.btn.center = (cx, sh - 56)
+        button(surf, self.btn, "Понятно", self.mouse, primary=True)
+
+
 class HeroSelect:
-    """Выбор героя перед спуском: у каждого своя механика; у Охотницы — ещё и пассивка на выбор."""
+    """Выбор героя перед спуском: у каждого своя механика; у Охотницы стиль задают карты-улучшения."""
 
     def __init__(self, game):
         self.game = game
@@ -4419,6 +5419,7 @@ class HeroSelect:
         self.sound_rect = pygame.Rect(0, 0, 211, 38)
         self.atlas_rect = pygame.Rect(0, 0, 193, 42)
         self.sandbox_rect = pygame.Rect(0, 0, 193, 38)
+        self.rush_rect = pygame.Rect(0, 0, 260, 30)
         self.diff_rect = pygame.Rect(0, 0, 193, 30)
         self.difficulty = "easy"
         self.saved = game.has_save()
@@ -4435,6 +5436,9 @@ class HeroSelect:
                 return
             if self.sandbox_rect.collidepoint(ev.pos):
                 self.game.open_sandbox()
+                return
+            if self.rush_rect.collidepoint(ev.pos):
+                self.start_rush()
                 return
             if self.diff_rect.collidepoint(ev.pos):
                 self.difficulty = "normal" if self.difficulty == "easy" else "easy"
@@ -4467,6 +5471,8 @@ class HeroSelect:
                 self.start()
             elif ev.key == pygame.K_t:
                 self.game.open_sandbox()
+            elif ev.key == pygame.K_r:
+                self.start_rush()
             elif ev.key == pygame.K_n:
                 self.difficulty = "normal" if self.difficulty == "easy" else "easy"
             elif ev.key == pygame.K_c and self.saved:
@@ -4477,6 +5483,9 @@ class HeroSelect:
     def start(self):
         self.game.open_starter(self.pick, self.variant.get(self.pick), self.difficulty)
 
+    def start_rush(self):
+        self.game.start_boss_rush(self.pick, self.variant.get(self.pick), self.difficulty)
+
     def draw(self, surf):
         sw, sh = wide_layout(surf)
         neutral = HM.skin("merc")
@@ -4485,6 +5494,7 @@ class HeroSelect:
         self.sound_rect.topright = (sw - 28, 24)
         self.atlas_rect.midleft = (28, sh - 39)
         self.sandbox_rect.midleft = (28, 24)
+        self.rush_rect.midbottom = (sw // 2, sh - 64)
         self.diff_rect.midleft = (28, sh - 76)
         backdrop(surf, 139, full=True)
         title = pygame.Rect(sw // 2 - 291, 15, 582, 53)
@@ -4553,6 +5563,7 @@ class HeroSelect:
         label = f"Начать спуск: {h['name']}"
         if h.get("passives"):
             label += f" · {h['passives'][self.variant[self.pick]]['name']}"
+        HM.button(surf, self.rush_rect, "Boss rush: все стражи · R", self.mouse, neutral)
         HM.button(surf, self.go, label, self.mouse, HM.skin(self.pick), primary=True)
         if self.saved:                                     # сохранённый забег — продолжить
             HM.button(surf, self.cont, "Продолжить забег (C)", self.mouse, neutral)

@@ -192,7 +192,7 @@ class CardAtlasScreen:
             self.reading.mouse = ev.pos
         elif ev.type == pygame.MOUSEWHEEL:
             self.reading.wheel(ev.y)
-        elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_LSHIFT, pygame.K_RSHIFT):
+        elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
             self.reading = None
         elif ev.type == pygame.MOUSEBUTTONDOWN:
             r = self.insight_button()

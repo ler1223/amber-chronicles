@@ -32,7 +32,7 @@ STYLE = {   # рамка (светлая, тёмная), лента, свече�
     "skill": ((96, 150, 214), (30, 52, 92), (40, 70, 120), (150, 200, 255)),
     "power": ((176, 120, 230), (60, 30, 96), (86, 46, 130), (220, 170, 255)),
 }
-TYPE_NAME = {"attack": "Атака", "skill": "Умение", "power": "Сила"}
+TYPE_NAME = {"attack": "Атака", "skill": "Умение", "power": "Постоянство"}
 GOLD = (255, 214, 120)
 LIT = (140, 255, 130)       # выполненное условие
 TAG = (150, 205, 255)       # тег
@@ -389,7 +389,7 @@ def _levels(s, card, rect, heat, lit=(), k=1.0, boxes=None):
     ok = heat is None or L["heat"] <= heat
     top = cy + round(pr * 1.25) + round(5 * k)
     tr = pygame.Rect(rect.x, top, rect.w, rect.bottom - top)
-    txt = phrase(L["main"], lit=lit, preview=(card.preview or {}).get("main"))
+    txt = phrase(L["main"], card.d.get("exhaust"), lit=lit, preview=(card.preview or {}).get("main"))
     size = round(21 * k)
     while size > round(9 * k) and rich(_MEASURE, txt, tr, size, (0, 0, 0)) > tr.h:
         size -= 1

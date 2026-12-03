@@ -19,7 +19,10 @@ Thumbs.db
 
 # Локальные инструменты и настройки редактора
 /.agents/
-/.claude/
+/.claude/*
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/descent-collaboration/
 /.codex/
 /.opencode/
 /.vscode/

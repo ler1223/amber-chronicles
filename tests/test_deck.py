@@ -42,7 +42,7 @@ def test_cards_have_main_and_free_alt_and_insights():
         c = M.Card(cid, run.defs)
         assert c.text("main") or d.get("react"), cid                         # реакция — только откликом
         assert c.text("alt") or c.d["alt"]["target"] == "none", cid           # простое — не у всех
-        if d.get("token") or d.get("battle_only") or d.get("status") or d.get("meaning"):
+        if d.get("token") or d.get("battle_only") or d.get("status") or d.get("meaning") or d.get("no_insight"):
             continue
         assert len(d["growth"]) == 1 and len(d["growth"][0]["options"]) == 5, cid   # прозрение: 5 вариантов
         for v in d["growth"][0]["options"]:
@@ -50,7 +50,9 @@ def test_cards_have_main_and_free_alt_and_insights():
             assert "cost" not in v or v["cost"] >= d["cost"] or any(
                 o.get("op") == "lose_hp" for o in v.get("main", {}).get("do", ())), cid
             for L1, L2 in zip(d.get("levels", []), v.get("levels", [])):
-                assert L1["heat"] == L2["heat"], cid
+                # цена в жаре может расти; удешевление — только с платой жизнью
+                assert L2["heat"] >= L1["heat"] or any(
+                    o.get("op") == "lose_hp" for o in (L2.get("main") or {}).get("do", ())), cid
     s = M.Card("strike", run.defs)
     assert not s.insight_ready()
     s.ready = True
@@ -119,6 +121,9 @@ def test_step_reach_and_push_collision():
     for u in b.foes():
         put(b, u, (0, 5 - b.foes().index(u)))
     put(b, foe, (wall_x, 2))
+    press = card(b, "m_up_press")
+    b.energy = 9
+    finish(b.play(press, "main", h))
     ram = card(b, "shield_ram")
     b.energy = 3
     hp = foe.hp
@@ -531,28 +536,40 @@ def test_merc_momentum_steps_add_damage_and_reset():
     assert h.ds["momentum"] == 0 or not h.alive                                # в конце хода гаснет
 
 
-def test_hunter_passives_range_mark_quiver():
-    b, _ = hero_battle("hunter", "range")
-    assert len(b.hand) == 5
+def play_upgrade(b, cid):
+    c = card(b, cid)
+    b.energy = 9
+    finish(b.play(c, "main", b.hero))
+    return c
+
+
+def test_hunter_upgrade_cards_replace_passives():
+    b, _ = hero_battle("hunter")
+    assert b.variant is None
     h = b.hero
     foe = b.foes()[0]
     put(b, foe, (h.cell[0] + 6, h.cell[1]))
     for u in b.foes()[1:]:
         put(b, u, (0, 0))
+    play_upgrade(b, "h_up_range")
     shot = card(b, "h_shot")
     hp = foe.hp
     if b.los(h.cell, foe.cell):
         finish(b.play(shot, "main", foe))
         assert hp - foe.hp == 5 + 3                                            # 6 клеток: +3 за дистанцию
-    b2, _ = hero_battle("hunter", "mark")
+
+    b2, _ = hero_battle("hunter")
+    play_upgrade(b2, "h_up_mark")
     prey = b2.prey
     assert prey is not None and prey in b2.foes()
     e = b2.energy
     b2.hurt(prey, 999, b2.hero)
     assert b2.prey is not prey and b2.energy == e + 1                          # метка перешла, +энергия
-    b3, _ = hero_battle("hunter", "quiver")
-    assert len(b3.hand) == 6
-    assert any(c.cid == "arrow" for c in b3.hand)                              # стрела в руке с первого хода
+
+    b3, _ = hero_battle("hunter")
+    play_upgrade(b3, "h_up_quiver")
+    finish(b3.end_turn())
+    assert any(c.cid == "arrow" for c in b3.hand)                              # стрела в руке
     arrow = next(c for c in b3.hand if c.cid == "arrow")
     assert arrow.cost == 0 and arrow.d.get("token")
     finish(b3.end_turn())
@@ -702,7 +719,7 @@ def test_cards_and_mechanics_emit_effects():
     foe = b.foes()[0]
     put(b, foe, (h.cell[0] + 2, h.cell[1]))
     seen = []
-    for lv in (0, 1, 2):                                                       # уровни — разные эффекты
+    for lv in (0, 1, 2):                                                       # уровни — один образ стрелы
         h.ds["heat"] = 6
         foe.hp = foe.max_hp
         c = card(b, "p_bolt")
@@ -711,7 +728,7 @@ def test_cards_and_mechanics_emit_effects():
         b.c.events.clear()
         finish(b.play(c, "main", foe))
         seen += fx_of(b)[0]
-    assert len(set(seen)) == 3
+    assert set(seen) == {"_fire_arrow"} and len(seen) == 3
     h.ds["heat"] = 11
     b.c.events.clear()
     finish(b.end_turn())
@@ -967,6 +984,8 @@ def test_merc_catalog_reactions_return_empower_temper_and_conditions():
     assert M.Card("war_cry", run.defs).d["alt"]["target"] == "none"            # без простого
     for cid in dict.fromkeys(run.hero["starter"] + run.hero["rewards"]):        # подсветка условий — у любой карты
         for k in [None] + list(range(5)):
+            if k is not None and not (run.defs[cid].get("growth") or []):
+                continue
             b.lit(M.Card(cid, run.defs, picks=[] if k is None else [k]))
     b.hand = [counter]
     put(b, foe, (h.cell[0] + 1, h.cell[1]))
@@ -1664,19 +1683,21 @@ def test_priest_every_god_every_meaning():
 
 
 def test_hero_select_variant_click():
-    """Выбор героя: клик по пассивке Охотницы и по пантеону Жреца выбирает вариант (а не только героя)."""
+    """Выбор героя: у Охотницы пассивок больше нет, у Жреца пантеон по-прежнему кликается."""
     import pygame
     from deck.game import DescentGame
     from deck.ui import HeroSelect
     from tests.test_expedition_ui import SCREEN
     g = DescentGame(seed=1)
+    assert "passives" not in g.data["heroes"]["heroes"]["hunter"]
     sc = HeroSelect(g)
     sc.draw(SCREEN)
-    for hid, pid in (("hunter", "quiver"), ("priest", "forge")):
-        r = next(r for r, w in sc.hits if w == ("variant", hid, pid))
-        sc.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=r.center))
-        assert sc.pick == hid and sc.variant[hid] == pid
-        sc.draw(SCREEN)
+    assert not any(w[0] == "variant" and w[1] == "hunter" for _, w in sc.hits)
+    hid, pid = "priest", "forge"
+    r = next(r for r, w in sc.hits if w == ("variant", hid, pid))
+    sc.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=r.center))
+    assert sc.pick == hid and sc.variant[hid] == pid
+    sc.draw(SCREEN)
 
 
 def test_hero_select_opens_sound_panel():

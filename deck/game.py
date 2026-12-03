@@ -7,14 +7,14 @@ import pygame
 from sim import expedition as X
 from sim.data import GameData
 
-from ui import audio, theme as T
+from ui import audio, settings, theme as T
 from . import cardface as CF
 from . import model as M
 from .battle import Battle
 from .relic_run import CREST, RELICS as RUN_RELICS, tagged_candidates, tagged_card
 from .sound import SoundPanel
-from .ui import (BattleScreen, ChestScreen, ChoiceScreen, DeckScreen, EndScreen, HeroSelect, MapScreen, PauseMenu,
-                 ShopScreen, chapter_art)
+from .ui import (AlbumScreen, BattleScreen, BlisterScreen, ChestScreen, ChoiceScreen, DeckScreen, EndScreen,
+                 HeroSelect, MapScreen, PauseMenu, ShopScreen, chapter_art)
 
 CAMP_HEAL = 0.3
 
@@ -39,6 +39,9 @@ class DescentGame:
         self.sandbox_active = False                       # идёт тестовый бой с полигона
         self.sandbox_screen = None
         self._sandbox_seed_before = None
+        self.boss_rush_active = False
+        self.boss_rush_fights = []
+        self.boss_rush_index = 0
         self.new_run()
 
     def new_run(self):
@@ -48,6 +51,9 @@ class DescentGame:
         self.node = None
         self.frame = None
         self.pause = None
+        self.boss_rush_active = False
+        self.boss_rush_fights = []
+        self.boss_rush_index = 0
         self.scene = HeroSelect(self)
 
     def open_sandbox(self):
@@ -89,12 +95,49 @@ class DescentGame:
         self.node = None
         self.to_map()
 
-    def open_starter(self, hero, variant=None, difficulty="easy"):
-        """Выбор стартовой колоды: 6 базовых + 4 карты первого тира.
+    def start_boss_rush(self, hero="merc", variant=None, difficulty="normal"):
+        """Испытание: все стражи подряд с готовой колодой, без карт и магазина."""
+        fights = M.boss_rush_fights(self.data)
+        if not fights:
+            self.new_run()
+            return
+        starter = M.campaign_deck(self.data, hero, variant)
+        run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant, starter=starter,
+                    difficulty=difficulty)
+        run.album = list(run.deck)
+        run.hp = run.max_hp
+        run.boss_rush = True
+        self.run = run
+        self.node = None
+        self.pause = None
+        self.boss_rush_active = True
+        self.boss_rush_fights = fights
+        self.boss_rush_index = 0
+        audio.set_context("boss")
+        self.start_boss_rush_fight(0)
 
-        Жрец и Эльф — исключения: у них своя готовая колода и своя механика,
-        поэтому экран сборки им не показывается.
+    def start_boss_rush_fight(self, index):
+        if not self.boss_rush_active or not (0 <= index < len(self.boss_rush_fights)):
+            return
+        self.boss_rush_index = index
+        self.run.depth = index + 1
+        fight = self.boss_rush_fights[index]
+        self.node = {"id": f"boss_rush_{index}", "type": "boss", "fight": fight}
+        self.start_battle(fight)
+
+    def open_starter(self, hero, variant=None, difficulty="easy"):
+        """Выбор стартовой колоды: 6 базовых + 4 карты первого тира (обычный режим).
+
+        В нормальном режиме стартовая колода выдаётся сразу, без экрана сборки.
+        Жрец и Эльф и в обычном режиме идут со своей готовой колодой.
         """
+        if difficulty == "normal" and not settings.SETTINGS.get("descent_normal_intro"):
+            from .ui import NormalModeIntro
+            self.scene = NormalModeIntro(self, hero, variant, difficulty)
+            return
+        if difficulty == "normal":                         # нормальный режим: стартовая колода сразу, без сборки
+            self.start_run(hero, variant, difficulty="normal")
+            return
         if (self.data["heroes"]["heroes"].get(hero) or {}).get("mechanic") in ("idols", "fae"):
             self.start_run(hero, variant, difficulty=difficulty)
             return
@@ -120,13 +163,14 @@ class DescentGame:
 
     def has_save(self):
         from . import save as SV
-        return SV.exists(self.save_path)
+        return SV.current(self.save_path)
 
     def continue_run(self):
         """Продолжить сохранённый забег — с карты этажа."""
         from . import save as SV
         got = SV.load(self.data, self.save_path) if self.save_path else None
         if got is None:
+            SV.delete(self.save_path)
             return False
         self.run, nid = got
         self.node = self.run.floor.nodes.get(nid) if nid and self.run.floor else None
@@ -136,7 +180,7 @@ class DescentGame:
     def end_run(self):
         """Забег кончился (гибель или победа) — сохранение стирается."""
         audio.set_context("end")
-        if self.save_path:
+        if self.save_path and not self.boss_rush_active:
             from . import save as SV
             SV.delete(self.save_path)
 
@@ -155,12 +199,10 @@ class DescentGame:
 
     def to_map(self, toast=None):
         self.autosave()
-        run = self.run
-        note = getattr(run, "card_level_unlocked", None) if run is not None else None
+        note = getattr(self, "_reward_note", None)
         if note:
-            run.card_level_unlocked = None
-            msg = f"Открыт уровень карт {note}: {M.CARD_LEVEL_NAMES.get(note, '')}"
-            toast = f"{toast}. {msg}" if toast else msg
+            self._reward_note = None
+            toast = f"{toast}. {note}" if toast else note
         audio.set_context(self.map_context())
         self.scene = MapScreen(self)
         if toast:
@@ -197,7 +239,10 @@ class DescentGame:
             self.offer_workshop()
         elif n["type"] == "chest":
             audio.set_context("camp")
-            self.scene = ChestScreen(self, self.run.reward_offer(3))
+            if self.run.uses_blisters:                    # в нормальном режиме сундук — предмет, не карта
+                self.offer_relics(3, "Сундук", self.to_map, source="chest")
+            else:
+                self.scene = ChestScreen(self, self.run.reward_offer(3))
         elif n["type"] == "altar":
             audio.set_context("camp")
             self.offer_relics(3, "Алтарь", self.to_map, source="chest")
@@ -208,7 +253,8 @@ class DescentGame:
     def offer_workshop(self):
         """Мастерская: выбрать карту, затем 1 из 3 улучшений её простого применения (одно на карту)."""
         run = self.run
-        fit = sorted([c for c in run.deck if c.alt_options(run.hero_id)], key=lambda c: (c.cid, c.tier))
+        pool = run.album if run.uses_blisters else run.deck
+        fit = sorted([c for c in pool if c.alt_options(run.hero_id)], key=lambda c: (c.cid, c.tier))
         if not fit:
             self.to_map("Мастерская: улучшать нечего")
             return
@@ -241,9 +287,10 @@ class DescentGame:
         return out[:3]
 
     def _tag_altar_cards(self):
-        """3 разные карты колоды, которым можно наложить тег."""
+        """3 разные карты альбома (в обычном режиме — колоды), которым можно наложить тег."""
         seen, cards = set(), []
-        for c in self.run.deck:
+        pool = self.run.album if self.run.uses_blisters else self.run.deck
+        for c in pool:
             if c.cid in seen or c.added_tags:
                 continue
             d = c.d
@@ -291,7 +338,8 @@ class DescentGame:
         run = self.run
         self.pause = None                                 # в бою пауза-выход недоступна
         audio.set_context("boss" if (self.node or {}).get("type") == "boss" else "battle")
-        b = Battle(self.gd, run, fight, seed=(self.seed or 0) * 1000 + run.depth * 50 + len(run.floor.path))
+        step = self.boss_rush_index if self.boss_rush_active else len(run.floor.path)
+        b = Battle(self.gd, run, fight, seed=(self.seed or 0) * 1000 + run.depth * 50 + step)
         self.scene = BattleScreen(self, b)
         if b.run_relics.owned:
             self.scene.run_job(b.run_relics.opening())
@@ -319,8 +367,34 @@ class DescentGame:
         if what == "rest":
             run.hp = min(run.max_hp, run.hp + int(run.max_hp * CAMP_HEAL))
             self.to_map("Отдохнули у костра")
+        elif what == "insight":
+            self.offer_camp_insight()
         else:
             self.pick_remove(back=None, paid=False)
+
+    def offer_camp_insight(self):
+        """Костёр: выбрать карту альбома и одно из трёх её прозрений."""
+        run = self.run
+        cards = sorted([c for c in run.album if c.growth_next()], key=lambda c: (c.cid, c.tier, c.uid))
+        if not cards:
+            self.enter_again_camp()
+            return
+
+        def picked(card):
+            opts = card.options()
+            if not opts:
+                self.enter_again_camp()
+                return
+
+            def done(k):
+                card.choose(k)
+                self.to_map(f"Прозрение у костра: «{card.name}» — {opts[k][0]}")
+            self.scene = ChoiceScreen(self, f"Прозрение: {card.name}",
+                                      f"«{card.name}» получит одну из трёх ветвей. Цена может вырасти.",
+                                      [(label, c, k) for k, (label, c) in enumerate(opts)], done,
+                                      skip=lambda: self.enter_again_camp(), back=self.frame)
+        self.scene = DeckScreen(self, "Прозрение у костра", cards, lambda: self.enter_again_camp(), on_pick=picked,
+                                sub="Выберите карту из альбома: она получит ветвь прозрения")
 
     def pick_remove(self, back=None, paid=False):
         """Удалить карту: у торговца — за золото (цена растёт), у костра — даром. back — экран, куда вернуться."""
@@ -349,17 +423,35 @@ class DescentGame:
     def enter_again_camp(self):
         from .items import mod
 
-        heal = int(self.run.max_hp * CAMP_HEAL)
-        rest = [] if mod(self.run, "no_camp_heal") else [(f"Отдохнуть · +{heal} HP", None, "rest")]
+        run = self.run
+        heal = int(run.max_hp * CAMP_HEAL)
+        rest = [] if mod(run, "no_camp_heal") else [(f"Отдохнуть · +{heal} HP", None, "rest")]
+        if run.uses_blisters:
+            has_insight = any(c.growth_next() for c in run.album)
+            extra = [("Прозрение карты", None, "insight")] if has_insight else []
+        else:
+            extra = [("Удалить карту", None, "remove")]
+        opts = rest + extra
+        if not opts:
+            self.to_map("Костёр: нечего делать")
+            return
         self.scene = ChoiceScreen(self, "Костёр", "" if rest else "Котелок бодрости не даёт уснуть",
-                                  rest + [("Удалить карту", None, "remove")], self._camp,
-                                  bg=chapter_art(self.run, "camp") or "camp")
+                                  opts, self._camp,
+                                  bg=chapter_art(run, "camp") or "camp")
 
     def show_deck(self):
         back = self.scene
+        if self.run is not None and self.run.uses_blisters:
+            self.scene = AlbumScreen(self, back)
+            return
         self.scene = DeckScreen(self, f"Колода ({len(self.run.deck)})", sorted(self.run.deck, key=lambda c: (c.cid, c.tier)),
                                 lambda: setattr(self, "scene", back),
                                 sub="Полоска внизу карты — путь к прозрению (основные применения)")
+
+    def open_blisters(self):
+        """Закрытые блистеры: открыть можно с карты в любой момент."""
+        back = self.scene
+        self.scene = BlisterScreen(self, back)
 
     def open_atlas(self):
         """Открыть атлас карт и предметов; Esc вернёт на прежний экран."""
@@ -384,6 +476,47 @@ class DescentGame:
             else:
                 self.new_run()
             return
+        if self.boss_rush_active:
+            b.finish_into_run()
+            run = self.run
+            for c in run.deck:
+                c.preview = None
+                c.preview_cost = None
+            defeated = self.boss_rush_index + 1
+            total = len(self.boss_rush_fights)
+            if b.result != "victory":
+                self.end_run()
+                self.boss_rush_active = False
+                self.scene = EndScreen(self, False, [
+                    f"Побеждено стражей: {self.boss_rush_index} из {total}.",
+                    f"Пал на «{b.fight['name']}».",
+                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"],
+                    title="Boss rush прерван")
+                return
+            run.fight += 1
+            if defeated >= total:
+                self.end_run()
+                self.boss_rush_active = False
+                self.scene = EndScreen(self, True, [
+                    f"Побеждено стражей: {total} из {total}.",
+                    f"Герой: {run.hero_name} · HP {run.hp}/{run.max_hp}.",
+                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"],
+                    title="Boss rush пройден!")
+                return
+            heal = max(1, round(run.max_hp * 0.30))
+            run.hp = min(run.max_hp, run.hp + heal)
+            next_fight = self.boss_rush_fights[defeated]
+            label = f"В бой: {next_fight['name']}"
+
+            def next_boss(_=None):
+                self.start_boss_rush_fight(defeated)
+
+            self.scene = ChoiceScreen(
+                self, "Страж повержен",
+                f"{defeated} из {total} · HP {run.hp}/{run.max_hp} · отдых +{heal}. "
+                f"Следующий: {next_fight['name']}",
+                [(label, None, None)], next_boss)
+            return
         b.finish_into_run()
         run = self.run
         for c in run.deck:                                 # зелёный прогноз — только в бою
@@ -406,6 +539,16 @@ class DescentGame:
         self._elite = kind == "elite"
         self._gold = gold
         self._battle_run_relics = getattr(b, "run_relics", None)
+        self._reward_note = None
+        if run.uses_blisters:
+            note = f"Победа: +{gold} золота"
+            if kind == "elite":
+                run.add_blister("rare")
+                note += " · трофей элиты: редкий блистер"
+            elif kind == "boss":
+                run.add_blister("epic")
+                note += " · трофей стража: эпический блистер"
+            self._reward_note = note
         choices = list(self._battle_run_relics.victory_choices()) if self._battle_run_relics else []
         self._victory_relic_choices(choices)
 
@@ -440,6 +583,10 @@ class DescentGame:
                 self._branches()
             from .ui import GodBranchScreen
             self.scene = GodBranchScreen(self, gdef, level, opts, pick, back=self.frame)
+            return
+        if run.uses_blisters:                             # нормальный режим: карты — только из блистеров
+            self._battle_run_relics = None
+            self._next_insight()
             return
         self._card_reward()
 
@@ -479,9 +626,7 @@ class DescentGame:
 
     def _show_card_reward(self, offer):
         run = self.run
-        lvl = (f" · карты ур. {run.card_level}" if getattr(run, "difficulty", "easy") == "normal"
-               and run.hero_id == "elf" else "")
-        self.scene = ChoiceScreen(self, f"Победа!{lvl}", f"+{self._gold} золота · HP {run.hp}/{run.max_hp} (между боями "
+        self.scene = ChoiceScreen(self, "Победа!", f"+{self._gold} золота · HP {run.hp}/{run.max_hp} (между боями "
                                   "не восстанавливается). Возьмите карту в колоду:", [("", c, c) for c in offer],
                                   self._took, skip=lambda: self._took(None), back=self.frame)
 
@@ -500,7 +645,7 @@ class DescentGame:
         opts = card.options()                              # 3 случайных из 5 вариантов (как эпифании)
         self.scene = ChoiceScreen(self, f"Прозрение: {card.name}",
                                   f"Прозрение сработало за {card.uses} основных применений — какой она станет? "
-                                  "(цена не меняется)",
+                                  "(цена может вырасти)",
                                   [(label, c, k) for k, (label, c) in enumerate(opts)],
                                   lambda k: (card.choose(k), self._next_insight()), back=self.frame)
 

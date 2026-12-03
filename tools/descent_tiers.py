@@ -95,6 +95,10 @@ def has_area(c):
 def assign(cid, c, heroes):
     if (c.get("source") or {}).get("game") == "CZN":
         return
+    if c.get("fixed_rarity"):
+        c["category"] = "hero"
+        c["rarity"] = int(c["fixed_rarity"])
+        return
     if c.get("token") or c.get("battle_only") or c.get("status") or c.get("meaning") and cid.startswith("slime_"):
         c["category"] = "token"
         c["rarity"] = 0
@@ -155,9 +159,10 @@ def main():
             h["rewards"] = [c for c in h.get("rewards", []) if c not in basics]
             for pool in (h.get("rewards_by_variant") or {}).values():
                 pool[:] = [c for c in pool if c not in basics]
-            h["reward_guarantee"] = {
-                k: [c for c in v if c not in basics] for k, v in (h.get("reward_guarantee") or {}).items()
-            }
+            if h.get("reward_guarantee") is not None:
+                h["reward_guarantee"] = {
+                    k: [c for c in v if c not in basics] for k, v in h["reward_guarantee"].items()
+                }
     json.dump(cards_data, open(P_CARDS, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(heroes, open(P_HEROES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 

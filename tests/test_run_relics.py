@@ -88,9 +88,13 @@ def test_oath_upgrades_a_priest_scroll_without_changing_catalogue():
 
     run = M.Run(seed=3, hero="priest")
     sample = tagged_card(run, "scroll", [], insight=True)
-    assert sample.cid.startswith("sc_g")
-    assert max(act.get("q", 1) for act in Idols.acts(sample)) >= 2
-    assert sample.cid not in run.data["cards"]["cards"]
+    if sample.cid.startswith("sc_g"):
+        assert max(act.get("q", 1) for act in Idols.acts(sample)) >= 2
+        assert sample.cid not in run.data["cards"]["cards"]
+    else:
+        # У статического свитка теперь есть growth-комбинации: зарок берёт одну из них.
+        assert sample.tier == 1
+        assert sample.cid in run.data["cards"]["cards"]
 
 
 def test_debt_can_be_paid_on_first_positive_cost_strike_only():

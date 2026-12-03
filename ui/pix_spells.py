@@ -315,29 +315,37 @@ class Spells:
         v += nv * 0.35 + np.array([0.0, 0.0, lift])
         return v / (np.linalg.norm(v, axis=1, keepdims=True) + 1e-9)
 
-    def _burst(self, p, normal, s=1.0, wet=False):
+    def _burst(self, p, normal, s=1.0, wet=False, full=False):
         """Удар как разрыв боевой части: вспышка, расширяющаяся раскалённая оболочка, осколки-искры с огромной
         скоростью (штрихами), огненный клуб — вырывается, тормозит, всплывает и коптит; кольцо ударной волны
         вокруг точки удара, тёмный дым, угли. normal — от поверхности (от цели к стрелку, от земли вверх).
+        full — разлёт во все стороны (взрыв в воздухе, как у солнечного ядра).
         s — масштаб навыка (класс S/M/L/XL, art_style.md, раздел 6): размеры ~ s, количество ~ s^1.5."""
         ps, r = self.ps, self.rng
         q = s ** 1.5
+
+        def dirs(n, lift=0.2):
+            if not full:
+                return self._hemi(n, normal, lift)
+            v = r.normal(0, 1, (n, 3))
+            return v / (np.linalg.norm(v, axis=1, keepdims=True) + 1e-9)
+
         z = min(s, 1.6)                          # крупнее удар — больше частиц, а не крупнее пиксели
         smoke = "steam" if wet else "dust"       # над водой не копоть, а пар
         ps.spawn(int(50 * q), p, life=0.08, temp=1.0, cool=0.0, size=1.8 * z, pal="fire", smoke=None,
                  jitter=0.14 * s, life_var=0.3)
         n = int(40 * q)                          # раскалённая оболочка: белая, расширяется за пару кадров
-        v = self._hemi(n, normal, 0.1)
+        v = dirs(n, 0.1)
         sp = 3.2 * s
         ps.spawn(n, p, (v[:, 0] * sp, v[:, 1] * sp, v[:, 2] * sp), life=0.13, temp=1.0, cool=1.8, drag=14.0,
                  size=1.7 * z, pal="fire", smoke=None, life_var=0.2)
         n = int(60 * q)                          # осколки: очень быстрые, белое → жёлтое → оранжевое
-        v = self._hemi(n, normal)
+        v = dirs(n)
         sp = r.uniform(8, 16, n) * (0.7 + 0.3 * s)
         ps.spawn(n, p, (v[:, 0] * sp, v[:, 1] * sp, v[:, 2] * sp), life=r.uniform(0.12, 0.32, n), temp=1.0, cool=3.0,
                  drag=5.0, grav=4.0, size=1.0 + 0.2 * z, pal="fire", smoke=None, streak=0.045, life_var=0.0)
         n = int(70 * q)                          # огненный клуб: крупный, тормозит, всплывает, уходит в копоть
-        v = self._hemi(n, normal, 0.35)
+        v = dirs(n, 0.35)
         sp = r.uniform(2.0, 5.5, n) * (0.55 + 0.45 * s)
         ps.spawn(n, p, (v[:, 0] * sp, v[:, 1] * sp, v[:, 2] * sp), life=0.7, temp=1.0, cool=1.7, drag=7.0,
                  buoy=2.2, size=1.8 * z, grow=1.2, pal="fire", smoke=smoke, smoke_at=0.25, life_var=0.3)
@@ -355,7 +363,7 @@ class Spells:
         else:
             self._smoke(p, int(20 * q), life=1.9, buoy=0.9, size=1.8 * z, spread=0.35 * s)
         n = int(14 * s)                          # угли падают и тлеют на земле
-        v = self._hemi(n, normal, 0.5)
+        v = dirs(n, 0.5)
         sp = r.uniform(1.5, 3.5, n) * s
         ps.spawn(n, p, (v[:, 0] * sp, v[:, 1] * sp, v[:, 2] * sp), life=1.4, temp=0.9, cool=0.6, grav=G, drag=0.5,
                  pal="fire", smoke=None, land=STICK)
@@ -419,6 +427,10 @@ class Spells:
         # один след на весь удар: под целью и до мест, куда упали осколки
         self.scorch_mark(p[0], p[1], (radius + 0.55) if radius else 0.45 * scale, dirv, embers, crater=0.0)
         self._impact_fx(p, s)
+
+    def sun_burst(self, x, y, z=1.05, s=1.8):
+        """Взрыв солнечного ядра в воздухе: огненная сфера, искры во все стороны и угли, падающие на землю."""
+        self._burst((x, y, z), (0.0, 0.0, 1.0), s, full=True)
 
     def fire_hit_ground(self, p, dirv, area=(), big=False, radius=0):
         """Удар в землю: разрыв вверх от земли, огонь и пыль стелются до края площади, комья по дугам,

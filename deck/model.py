@@ -4,6 +4,7 @@ import json
 import os
 import random
 import re
+from collections import Counter
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "deck")
 BALLISTA_HP = 12
@@ -85,6 +86,22 @@ def card_reactions(d, event):
     return ()
 
 
+def boss_rush_fights(data):
+    """Все стражи глав по порядку — для испытания «Boss rush»."""
+    out = []
+    for chapter in data["enemies"].get("chapters") or []:
+        for floor in chapter.get("floors") or []:
+            for pool in (floor.get("pools") or {}).get("boss") or []:
+                enemies = list(pool.get("enemies") or [])
+                if not enemies:
+                    continue
+                maps = pool.get("maps") or []
+                out.append({"name": pool["name"], "map": maps[0] if maps else None, "enemies": enemies,
+                            "boss": True, "elite": False, "env": dict(pool.get("env") or {}),
+                            "chapter": chapter.get("name", ""), "floor": floor.get("name", "")})
+    return out
+
+
 def load():
     out = {}
     for name in ("cards", "enemies", "heroes", "gods", "relics"):
@@ -132,6 +149,15 @@ def _op_text(op):
         "lose_hp": lambda: f"потерять {n} HP",
         "strength": lambda: f"+{n} мощи",
         "bleed": lambda: f"кровотечение {n}",
+        "fracture": lambda: f"Надлом {n}",
+        "clear_fracture": lambda: "потратить Надлом",
+        "spend_momentum": lambda: f"потратить до {n} Разгона: +{op.get('strength', 1)} Мощи за каждый",
+        "tlen_exhaust": lambda: op.get("text") or "изгнать весь «Тлен»",
+        "tlen_discard": lambda: f"сбросить {n} «Тлен»",
+        "repeat_rhythm": lambda: "повторить последнюю [Ритм]-атаку",
+        "rhythm_repeat": lambda: "следующая [Ритм]-карта повторяется",
+        "rhythm_discount": lambda: "следующая [Ритм]-карта стоит 0",
+        "rhythm_return": lambda: "вернуть последнюю [Ритм]-карту из сброса; она стоит 0",
         "counter": lambda: f"контратака {n}",
         "block_double": lambda: f"защита ×2 при {op.get('min', 8)}+, иначе {n} защиты",
         "grow_random_plant": lambda: "случайное растение растёт на 1",
@@ -214,6 +240,28 @@ def _low(s):
 def _op_phrase(op, dmg=None):
     t = op["op"]
     n = op.get("n")
+    if op.get("text") and t == "damage":
+        return op["text"]
+    if t == "fracture":
+        return f"Наложить *Надлом* {_n(n)}."
+    if t == "clear_fracture":
+        return "Потратить весь *Надлом*."
+    if t == "spend_momentum":
+        return f"Потратить до {_n(n)} *Разгона*: {_n('+' + str(op.get('strength', 1)))} *Мощи* за каждый."
+    if t == "tlen_exhaust":
+        s = op.get("text") or "изгнать весь «Тлен»"
+        s = s[:1].upper() + s[1:]
+        return s + ("" if s.endswith(".") else ".")
+    if t == "tlen_discard":
+        return f"Сбросить {_n(n)} «Тлен»."
+    if t == "repeat_rhythm":
+        return "Повторить последнюю [Ритм]-атаку."
+    if t == "rhythm_repeat":
+        return "Следующая [Ритм]-карта повторяется."
+    if t == "rhythm_discount":
+        return "Следующая [Ритм]-карта стоит 0."
+    if t == "rhythm_return":
+        return "Вернуть последнюю [Ритм]-карту из сброса; она стоит 0."
     if t == "body_slam":
         if n:
             if dmg is not None:
@@ -567,6 +615,9 @@ PER_TEXT = {
     "powers": "за каждую сыгранную *Силу*",
     "garden": "за каждое растение или зверя",
     "fae": "за каждую *фею*",
+    "fracture": "за каждый *Надлом* цели",
+    "tlen_hand": "за каждую «Тлен» в руке",
+    "rhythm": "за каждую карту [Ритм] в этот ход",
 }
 
 
@@ -595,12 +646,19 @@ POWER_MOD = {"burn_keep": "*Горение* врагов не спадает.", 
              "block_pct": "Вся получаемая защита: {n}%.",
              "reflect_pct": "Удар вплотную по вам отражается: враг получает {n}% урона.",
              "garden_damage": "Растения и звери наносят {n} урона.",
-             "heal_pct": "Лечение: {n}%; избыток лечения становится защитой."}
+             "heal_pct": "Лечение: {n}%; избыток лечения становится защитой.",
+             "hunter_range": "Дальние выстрелы: +1 урона за клетку сверх 3 (до +4).",
+             "hunter_mark": "Добыча: +3 по ней; убийство даёт +1 энергию и карту.",
+             "hunter_quiver": "В начале хода в руку приходит Стрела.",
+             "hunter_chain": "Первые две *Цепочки* за ход берут карту.",
+             "merc_press": "Толчок даёт +1 *Разгон*; столкновения бьют сильнее на 2.",
+             "fracture_collision": "Столкновения +2 и накладывают *Надлом* 1.",
+             "tlen_transmute": "Создаваемый «Тлен» становится «Угольком»."}
 
 
 def power_text(pw):
-    """Сила до конца боя: «В начале хода: …» или постоянное правило."""
-    out = ["*Сила до конца боя*."]
+    """Карта до конца боя: «В начале хода: …» или постоянное правило."""
+    out = ["До конца боя."]
     for part in [pw, *list(pw.get("also") or ())]:
         if part.get("mod") == "spell_echo":
             n = int(part.get("n", 3))
@@ -609,14 +667,14 @@ def power_text(pw):
         elif part.get("mod"):
             out.append(POWER_MOD[part["mod"]].replace("{n}", _n("+" + str(part.get("n", 0)))))
         if part.get("on"):
-            head = POWER_ON[part["on"]]
+            head = "Первый шаг за ход" if part.get("on") == "step" and part.get("once") else POWER_ON[part["on"]]
             if part.get("when"):
                 head += f" ({cond_text(part['when'])})"
             if part.get("tag"):
                 head += f" [{tag_label(part['tag'])}]"
             ops = _low(" ".join(_ops_phrases(part.get("do", []))))
             out.append(f"{head}: {POWER_AIM.get(part.get('aim'), '')}{ops}" +
-                       (" Раз за ход." if part.get("once") else ""))
+                       (" Раз за ход." if part.get("once") and not head.startswith("Первый шаг") else ""))
     return " ".join(out)
 
 
@@ -628,14 +686,15 @@ COND_NAMES = {"series": "Серия", "after": "Вслед за", "resonance": "
               "momentum": "Разгон", "shielded": "Под щитом", "hurt": "Сам ранен", "duel": "Один на один",
               "back_wall": "Спиной к стене", "stunned": "По оглушённому", "weakened": "По ослабленному",
               "guarded": "Цель со щитом", "vulnerable": "По уязвимому", "bleeding": "По кровоточащему",
-              "rooted": "В корнях", "full_hp": "Нетронутая", "foes_max": "Врагов",
+              "fracture": "По надломленному", "rooted": "В корнях", "full_hp": "Нетронутая", "foes_max": "Врагов",
               "fae": "Феи", "fae_min": "Феи", "linked_hand": "Связь в руке", "had_lead": "Была скидка",
               "fae_before": "Феи до карты", "second_fae": "Второе применение",
               "hand_max": "Мало карт в руке", "garden": "Сад на поле",
-              "position": "Позиция", "fae_max": "Нет фей"}
+              "position": "Позиция", "fae_max": "Нет фей", "tlen": "Тлен в руке",
+              "rhythm": "После [Ритм]", "rhythm_attack": "После [Ритм]-атаки"}
 # условия, которым нужна цель (проверяются по цели удара)
 TARGET_CONDS = {"adjacent", "far", "wall", "burning", "wet", "poisoned", "marked", "wounded", "stunned", "weakened",
-                "guarded", "vulnerable", "bleeding", "rooted", "full_hp"}
+                "guarded", "vulnerable", "bleeding", "rooted", "full_hp", "fracture"}
 # события для Отклика: карта в руке срабатывает сама
 EVENT_NAMES = {"kill": "убийство", "hit": "получил удар", "near": "враг вплотную"}
 NOALT = {"target": "none", "do": []}           # у карты нет простого применения
@@ -661,6 +720,8 @@ def cond_text(c, lit=False):
         return f"{mark}Врагов{mark} не больше {_n(c.get('n', 0))}"
     if k == "garden":
         return f"{mark}Сад{mark} на поле"
+    if k == "tlen":
+        return f"{mark}Тлен{mark} в руке {_n(c.get('n', 1))}+"
     stop = {"в", "во", "из", "на", "без", "с", "со", "по", "за", "к", "ко", "о", "об", "от", "до"}
     name = " ".join(f"{mark}{w}{mark}" if w.lower() not in stop else w for w in COND_NAMES[k].split())
     if k == "linked_hand":
@@ -954,6 +1015,7 @@ TAG_ARCHETYPE = {"Связь", "Прививка", "Тишина", "Сборка
 TAG_PROPERTY = {
     "Защита", "Область", "Шаг", "Комбо", "Ловушка", "Сохранение", "Изгнание", "Сила", "Клич",
     "Наведение", "Инициация", "Мимолётная", "Поле", "Удар", "Дробление", "Финал", "Благословение", "Создание",
+    "Надлом", "Тлен", "Ритм", "Постоянство", "Сила",
 }
 TAG_RULE = {"Изгнание 2", "Неактивируемая"}
 
@@ -1018,6 +1080,9 @@ TAG_LABELS = {
     "bullet": "Пуля",
     "finale": "Финал",
     "unactivatable": "Неактивируемая",
+    "fracture": "Надлом",
+    "tlen": "Тлен",
+    "rhythm": "Ритм",
 }
 TAG_IDS_BY_LABEL = {label: key for key, label in TAG_LABELS.items()}
 
@@ -1080,6 +1145,13 @@ def use_tags(u):
         tags.add("shout")
     if "mark" in ops:
         tags.add("mark")
+    if "fracture" in ops or "clear_fracture" in ops:
+        tags.add("fracture")
+    if {"tlen_exhaust", "tlen_discard"} & set(ops) or any(
+            o.get("op") == "add_card" and o.get("card") in ("t_tlen", "t_tlen_ember") for o in u.get("do", [])):
+        tags.add("tlen")
+    if {"repeat_rhythm", "rhythm_repeat", "rhythm_discount", "rhythm_return"} & set(ops):
+        tags.add("rhythm")
     if "poison" in ops:
         tags.add("poison")
     if {"trap", "root"} & set(ops):
@@ -1168,7 +1240,13 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("созда", "Создать", "Временные карты в руку: играются как обычные, после розыгрыша — Изгнание; в колоду не "
                          "попадают."),
     ("молни", "Молния", "Перескакивает с цели на ближайших врагов (до 3 клеток между ними)."),
-    ("сила до", "Сила", "Карта-Сила: после розыгрыша не уходит в сброс, а действует до конца боя."),
+    ("надлом", "Надлом", "Стаки на враге. Столкновение со стеной, краем или юнитом наносит +N урона и тратит 1 стак."),
+    ("по надломленному", "По надломленному", "Условие: на цели есть Надлом."),
+    ("тлен", "Тлен", "Неактивируемая карта с Сохранением: занимает руку, пока её не сбросят или не изгонят пейоффом."),
+    ("ритм", "Ритм", "Карты [Ритм] задают мотив; пейоффы повторяют последнюю [Ритм]-карту или усиливаются вслед за ней."),
+    ("после [ритм", "После [Ритм]", "Условие: предыдущая сыгранная карта была с тегом [Ритм]."),
+    ("сила до", "Постоянство", "Карта до конца боя: после розыгрыша не уходит в сброс."),
+    ("постоян", "Постоянство", "Карта до конца боя: после розыгрыша не уходит в сброс."),
     ("оборон", "Оборона", "Половина защиты, что осталась к концу хода, переходит на следующий ход."),
     ("скован", "Скован", "Волхв: если в начале хода враг стоит вплотную, за ход можно отойти только на 1 клетку."),
     ("с ходу", "С ходу", "Враг, прошедший к герою больше половины своего хода, бьёт вполсилы."),
@@ -1205,7 +1283,7 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("подж", "Поджечь", "Клетки горят: кто стоит или входит — получает горение 2. Пиромантка на своём огне не горит."),
     ("сгора", "Сгорает", "После основного применения карта уходит до конца боя."),
     ("защит", "Защита", "Поглощает урон от ударов (не от горения и яда). Спадает в начале вашего следующего хода."),
-    ("сил", "Сила", "+N к урону каждого удара до конца боя."),
+    ("сил", "Мощь", "+N к урону каждого удара до конца боя."),
     ("энерги", "Энергия", "Плата за основное применение карты; восполняется каждый ход."),
     ("шаг", "Шаг", "Пройти до N клеток, обходя препятствия (по диагонали — тоже одна клетка)."),
     ("рывок", "Рывок", "Пройти по прямой до N клеток."),
@@ -1434,27 +1512,61 @@ def plain(s):
 # ---------- карта ----------
 
 OFFER = 3          # сколько вариантов прозрения предлагается
-INSIGHT_CHANCE = 0.05   # шанс прозрения за основное применение карты
+INSIGHT_CHANCE = 0.015  # шанс прозрения за основное применение карты
 INSIGHT_PITY = 20       # после стольких неудач — гарантированное прозрение
 
 CARD_RARITY_NAME = {0: "Базовая", 1: "Обычная", 2: "Необычная", 3: "Редкая", 4: "Легендарная"}
 CARD_RARITY_COLOR = {0: (170, 170, 170), 1: (190, 190, 170), 2: (120, 210, 170),
                      3: (120, 170, 255), 4: (235, 160, 255)}
 CARD_TIER_WEIGHTS = {1: 55, 2: 28, 3: 13, 4: 4}
-CARD_LEVEL_NAMES = {1: "Обычные", 2: "Необычные", 3: "Редкие", 4: "Финальные"}
-# Прототип нормального режима: только Эльф. Эти карты — вершина его сборки.
-ELF_FINAL_CARDS = frozenset({
-    "e_fae_crown", "e_world_tree", "e_full_moon", "e_grove_echo", "e_ancient_bark",
-    "e_mirror_carapace", "e_grove_heart", "e_forest_pact", "e_last_star", "e_eclipse",
-    "e_fae_roar", "e_fate_thread",
-})
+MIN_DECK = 12
+
+# ---------- блистеры: закрытые наборы карт (нормальный режим) ----------
+
+BLISTER_TIERS = ("basic", "rare", "epic")
+BLISTER_INFO = {
+    "basic": {
+        "name": "Базовый блистер",
+        "short": "Базовый",
+        "price": 50,
+        "odds": ((1, 70), (2, 25), (3, 5), (4, 0)),
+        "guarantees": (2,),
+        "color": (196, 146, 76),
+    },
+    "rare": {
+        "name": "Редкий блистер",
+        "short": "Редкий",
+        "price": 100,
+        "odds": ((1, 45), (2, 35), (3, 18), (4, 2)),
+        "guarantees": (3,),
+        "color": (82, 138, 238),
+    },
+    "epic": {
+        "name": "Эпический блистер",
+        "short": "Эпический",
+        "price": 200,
+        "odds": ((1, 10), (2, 35), (3, 40), (4, 15)),
+        "guarantees": (3, 2),
+        "color": (178, 92, 230),
+    },
+}
+BLISTER_CARDS = 3
 
 
-def elf_card_level(cid, d):
-    """Уровень карты для нормального Эльфа: 1–3 по редкости, 4 — финальные карты."""
-    if cid in ELF_FINAL_CARDS:
-        return 4
-    return max(1, min(4, int(d.get("rarity", 1) or 1)))
+def blister_odds_text(tier):
+    """Шансы редкости строкой для витрины и закрытого пака."""
+    info = BLISTER_INFO[tier]
+    parts = [f"{CARD_RARITY_NAME[rarity]} {weight}%" for rarity, weight in info["odds"] if weight]
+    return " · ".join(parts)
+
+
+def blister_guarantee_text(tier):
+    need = BLISTER_INFO[tier]["guarantees"]
+    words = []
+    for rarity in need:
+        word = CARD_RARITY_NAME[rarity].lower()
+        words.append(word + "+")
+    return "Гарантия: " + " и ".join(words)
 
 
 
@@ -1791,7 +1903,7 @@ class Card:
         return self.growth_next() is not None and self.ready
 
     def insight_progress(self):
-        """Заполнение полоски до гарантии (сам шанс — 5% за использование)."""
+        """Заполнение полоски до гарантии (сам шанс — 1.5% за основное применение)."""
         if self.insight_ready():
             return 1.0
         return min(1.0, self.insight_misses / INSIGHT_PITY)
@@ -1893,6 +2005,41 @@ def tier1_pool(data, hero_id):
     return out
 
 
+def campaign_deck(data, hero_id, variant=None, target=22):
+    """Готовая колода для испытаний: старт героя + классовые карты до target."""
+    cards = data["cards"]["cards"]
+    h = data["heroes"]["heroes"][hero_id]
+    starter = list((h.get("starter_by_variant") or {}).get(variant) or h.get("starter") or [])
+    used = set(starter)
+    names = {cards[cid].get("name") for cid in starter if cid in cards}
+    prefix = hero_prefix(hero_id)
+    extra = []
+    for cid, d in cards.items():
+        if not cid.startswith(prefix) or cid in used:
+            continue
+        if d.get("category") in ("basic", "token") or d.get("token") or d.get("status") or d.get("battle_only"):
+            continue
+        if cid in BALLISTA_COMMANDS or d.get("name") in names:
+            continue
+        extra.append(cid)
+    extra.sort(key=lambda cid: (cards[cid].get("rarity", 0), cards[cid].get("cost", 0),
+                                cards[cid].get("name", "")))
+    out = starter + extra[:max(0, target - len(starter))]
+    if len(out) < target:
+        for cid in data["cards"].get("neutral", []):
+            if len(out) >= target:
+                break
+            d = cards.get(cid)
+            if not d or cid in used or d.get("token") or d.get("status") or d.get("battle_only"):
+                continue
+            if d.get("category") in ("basic", "token") or d.get("name") in names:
+                continue
+            out.append(cid)
+            used.add(cid)
+            names.add(d.get("name"))
+    return out
+
+
 def deck_limit_reached(cid, defs, deck_ids):
     return bool(defs.get(cid, {}).get("deck_unique") and cid in deck_ids)
 
@@ -1921,13 +2068,20 @@ class Run:
             chosen = (h.get("starter_by_variant") or {}).get(self.variant) or h["starter"]
         self.deck = [Card(cid, self.defs) for cid in chosen]
         self.normalize_ballista_deck()
+        if self.uses_blisters:
+            self._pad_starter()
+        self.album = list(self.deck)     # все карты забега; в колоду берётся подмножество
+        self._mark_heat_payment(self.album)
+        self.blisters = []               # закрытые блистеры: ["basic", "rare", "epic", ...]
+        self.deck_presets = {}           # сохранённые наборы колоды: {"a": [uid, ...], "b": [...]}
+        self.new_cards = set()           # uid карт из свежих блистеров — для метки NEW в альбоме
+        self.boss_rush = False           # испытание: бойцы не масштабируются по глубине
         self.fight = 0                   # сколько боёв выиграно
         self.result = None
         fl = self.data["enemies"]["floor"]
         self.gold = fl["start_gold"]
         self.depth = 0
         self.floor = None
-        self.card_level_unlocked = None
         self.remove_price = self.data["enemies"]["shop"]["remove_price"]
         self.kills = 0
         self.god_xp = {}                 # Волхв: опыт богов за поход (свитки через их статуи) → уровни
@@ -1935,6 +2089,19 @@ class Run:
         self.god_pending = []            # Волхв: новые уровни, ветка выбирается после боя — [(бог, уровень)]
         self.relics = []                 # реликвии (data/deck/relics.json) — словари с id
         self.next_floor()
+
+    @property
+    def uses_blisters(self):
+        """Блистеры, альбом и колода без максимума — только нормальный режим."""
+        return self.difficulty == "normal"
+
+    def _pad_starter(self):
+        """Нормальный режим начинает с 12 карт: добираем базовые, если набор героя короче."""
+        basic = self.hero.get("basic") or {}
+        extra = [basic.get("attack"), basic.get("defense"), basic.get("movement")]
+        extra = [cid for cid in extra if cid in self.defs]
+        while len(self.deck) < MIN_DECK and extra:
+            self.deck.append(Card(extra[(len(self.deck) - 1) % len(extra)], self.defs))
 
     def normalize_ballista_deck(self):
         """Старые карты команд заменяет установка, повторные установки убирает."""
@@ -1952,6 +2119,177 @@ class Run:
                 deck.append(card)
                 seen.add(card.cid)
         self.deck = deck
+
+    def _album_ids(self):
+        return [c.cid for c in (getattr(self, "album", None) or self.deck)]
+
+    def _mark_heat_payment(self, cards):
+        """Пиромантка платит жаром за любые карты, включая нейтральные и базовые."""
+        if self.hero_id == "pyro":
+            for card in cards:
+                card.heat_payment = True
+
+    def add_blister(self, tier):
+        if tier in BLISTER_INFO:
+            self.blisters.append(tier)
+            return True
+        return False
+
+    def open_blister(self, index=None, tier=None):
+        """Вскрыть блистер: убрать из инвентаря, бросить 3 карты и положить их в альбом."""
+        if isinstance(index, str) and tier is None:
+            tier, index = index, None
+        if not self.blisters:
+            return None
+        if index is None:
+            if tier not in self.blisters:
+                return None
+            index = self.blisters.index(tier)
+        if not (0 <= index < len(self.blisters)):
+            return None
+        tier = self.blisters.pop(index)
+        cards = self.roll_blister(tier)
+        self.album.extend(cards)
+        self._mark_heat_payment(cards)
+        self.new_cards.update(c.uid for c in cards)
+        return tier, cards
+
+    def blister_pool(self):
+        """Пул блистера: награды героя всех вариантов + нейтральные карты."""
+        neutral = list(self.data["cards"].get("neutral", []))
+        ids = list(self.hero.get("rewards", [])) + list(self.hero.get("starter", []))
+        for group in (self.hero.get("rewards_by_variant") or {}).values():
+            ids += list(group or ())
+        for group in (self.hero.get("starter_by_variant") or {}).values():
+            ids += list(group or ())
+        ids += neutral
+        out, seen = [], set()
+        for cid in ids:
+            d = self.defs.get(cid)
+            if not d or cid in seen:
+                continue
+            if d.get("category") in ("basic", "token") or int(d.get("rarity", 0) or 0) <= 0:
+                continue
+            if d.get("deck_unique") and cid in self._album_ids():
+                continue
+            seen.add(cid)
+            out.append(cid)
+        return out
+
+    def _roll_blister_card(self, tier, used):
+        by = {}
+        for cid in self.blister_pool():
+            if cid in used:
+                continue
+            by.setdefault(int(self.defs[cid].get("rarity", 1) or 1), []).append(cid)
+        if not by:
+            return None
+        odds = [(rarity, weight) for rarity, weight in BLISTER_INFO[tier]["odds"]
+                if weight > 0 and by.get(rarity)]
+        if not odds:
+            odds = [(rarity, 1) for rarity in by]
+        rarity = self.rng.choices([r for r, _ in odds], [w for _, w in odds], k=1)[0]
+        cid = self.rng.choice(by[rarity])
+        used.add(cid)
+        return cid
+
+    def _blister_guarantee(self, tier, cids):
+        """Гарантия поднимает худшие карты пачки, а не добавляет четвёртую.
+        Каждая гарантия — отдельная карта: эпик просит редкую И необычную, а не одну редкую."""
+        for need, threshold in enumerate(BLISTER_INFO[tier]["guarantees"]):
+            have = sum(1 for cid in cids if int(self.defs[cid].get("rarity", 1) or 1) >= threshold)
+            if have > need:
+                continue
+            pool = [cid for cid in self.blister_pool()
+                    if cid not in cids and int(self.defs[cid].get("rarity", 1) or 1) >= threshold]
+            if not pool:
+                continue
+            weakest = min(range(len(cids)), key=lambda i: int(self.defs[cids[i]].get("rarity", 1) or 1))
+            cids[weakest] = self.rng.choice(pool)
+        return cids
+
+    def roll_blister(self, tier):
+        """3 карты: редкость по шансам блистера, без повторов внутри пачки, затем гарантия."""
+        used = set()
+        cids = []
+        while len(cids) < BLISTER_CARDS:
+            cid = self._roll_blister_card(tier, used)
+            if cid is None:
+                break
+            cids.append(cid)
+        if not cids:
+            return []
+        cids = self._blister_guarantee(tier, cids)
+        return [Card(cid, self.defs) for cid in cids]
+
+    def add_to_deck(self, card):
+        """Альбом → колода: конкретная копия, уникальная — только одна."""
+        if not self.uses_blisters or card not in self.album or card in self.deck:
+            return False
+        if deck_limit_reached(card.cid, self.defs, (c.cid for c in self.deck)):
+            return False
+        self._mark_heat_payment([card])
+        self.deck.append(card)
+        return True
+
+    def remove_from_deck(self, card):
+        """Колода → альбом. Минимум 12 карт; максимума нет."""
+        if card not in self.deck:
+            return False
+        if len(self.deck) <= MIN_DECK:
+            return False
+        self.deck.remove(card)
+        return True
+
+    def save_deck_preset(self, slot):
+        """Запомнить текущую колоду как пресет (копии — по uid)."""
+        if not self.uses_blisters:
+            return False
+        self.deck_presets[str(slot)] = [c.uid for c in self.deck]
+        return True
+
+    def load_deck_preset(self, slot):
+        """Вернуть колоду из пресета, если все копии ещё в альбоме и их хватает."""
+        uids = self.deck_presets.get(str(slot))
+        if not uids:
+            return False
+        by_uid = {c.uid: c for c in self.album}
+        cards = [by_uid[uid] for uid in uids if uid in by_uid]
+        if len(cards) != len(uids) or len(cards) < MIN_DECK:
+            return False
+        self._mark_heat_payment(cards)
+        self.deck = cards
+        return True
+
+    def deck_stats(self):
+        """Сводка колоды для экрана сборки: цена, типы, теги и предупреждения."""
+        cards = list(self.deck)
+        costs = [c.cost if isinstance(c.cost, int) else 0 for c in cards]
+        types = Counter(c.d.get("type", "skill") for c in cards)
+        tags = Counter(tag for c in cards for tag in c.tag_ids)
+        warnings = []
+        if len(cards) < MIN_DECK:
+            warnings.append("мало карт")
+        if not tags.get("block"):
+            warnings.append("нет защиты")
+        if not types.get("attack"):
+            warnings.append("нет атак")
+        expensive = sum(1 for cost in costs if cost >= 3)
+        if cards and expensive > max(2, len(cards) // 3):
+            warnings.append("много дорогих")
+        if len(cards) > 24:
+            warnings.append("колода раздута")
+        top_tags = [(tag_label(tag), n) for tag, n in tags.most_common(6)
+                    if tag not in ("unique", "exhaust", "retain", "merge")][:3]
+        return {
+            "count": len(cards),
+            "average": (sum(costs) / len(costs)) if costs else 0.0,
+            "types": types,
+            "tags": tags,
+            "top_tags": top_tags,
+            "warnings": warnings,
+            "costs": Counter(costs),
+        }
 
     @property
     def fights(self):
@@ -2028,25 +2366,18 @@ class Run:
 
     def next_floor(self):
         from .floor import Floor
-        old_level = self.card_level
         self.depth += 1
         self.floor = Floor(self.floor_cfg, self.rng, self.depth)
-        self.card_level_unlocked = self.card_level if self.card_level > old_level else None
 
     @property
     def item_limit(self):
         """Нормальный режим: не больше 6 предметов. Обычный — без лимита."""
         return 6 if self.difficulty == "normal" else None
 
-    @property
-    def card_level(self):
-        """Уровень доступных карт: у Эльфа в нормальном режиме растёт с глубиной."""
-        if self.difficulty != "normal" or self.hero_id != "elf":
-            return 4
-        return max(1, min(4, int(self.depth or 1)))
-
     def scale(self):
         """Сила врагов на этой глубине: (×HP, ×урон)."""
+        if getattr(self, "boss_rush", False):
+            return 1.0, 1.0
         fl = self.floor_cfg
         d = max(0, self.depth - 1)
         curve = fl.get("difficulty_by_depth", ())
@@ -2058,8 +2389,16 @@ class Run:
             return hp + fl["hp_per_depth"] * extra, dmg + fl["dmg_per_depth"] * extra
         return 1 + fl["hp_per_depth"] * d, 1 + fl["dmg_per_depth"] * d
 
-    def gold_for(self, kind):
+    NORMAL_GOLD_MULT = 4
+
+    def gold_range(self, kind):
+        """Диапазон золота за узел; в нормальном режиме награда вчетверо больше."""
         lo, hi = self.floor_cfg["gold"].get(kind, [10, 15])
+        mult = self.NORMAL_GOLD_MULT if self.uses_blisters else 1
+        return lo * mult, hi * mult
+
+    def gold_for(self, kind):
+        lo, hi = self.gold_range(kind)
         return self.rng.randint(lo, hi)
 
     def shop_stock(self):
@@ -2070,10 +2409,8 @@ class Run:
         d = self.defs.get(cid)
         if not (d and d.get("category") not in ("basic", "token") and d.get("rarity", 1) > 0):
             return False
-        if (self.difficulty == "normal" and self.hero_id == "elf"
-                and elf_card_level(cid, d) > self.card_level):
-            return False
-        return not deck_limit_reached(cid, self.defs, (c.cid for c in self.deck))
+        owned = self._album_ids() if self.uses_blisters else (c.cid for c in self.deck)
+        return not deck_limit_reached(cid, self.defs, owned)
 
     def weighted_pick(self, pool):
         pool = [cid for cid in pool if self.rewardable(cid)]
@@ -2126,10 +2463,19 @@ class Run:
         return [Card(cid, self.defs) for cid in picks]
 
     def take(self, card):
+        self._mark_heat_payment([card])
+        if self.uses_blisters:
+            if deck_limit_reached(card.cid, self.defs, self._album_ids()):
+                return False
+            self.album.append(card)
+            return True
         if deck_limit_reached(card.cid, self.defs, (c.cid for c in self.deck)):
             return False
         self.deck.append(card)
+        if card not in self.album:
+            self.album.append(card)
         return True
 
     def insights(self):
-        return [c for c in self.deck if c.insight_ready()]
+        cards = self.album if self.uses_blisters else self.deck
+        return [c for c in cards if c.insight_ready()]
