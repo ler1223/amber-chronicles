@@ -1,6 +1,7 @@
 """Забег «Спуска»: карта этажа → узел (бой, элита, костёр, торговец, страж) → награда, прозрения → карта →
 … страж лестницы → следующий этаж (враги сильнее). Конец — гибель героя: итог — глубина."""
 from collections import OrderedDict
+from pathlib import Path
 
 import pygame
 
@@ -15,6 +16,8 @@ from .relic_run import CREST, RELICS as RUN_RELICS, tagged_candidates, tagged_ca
 from .sound import SoundPanel
 from .ui import (AlbumScreen, BattleScreen, BlisterScreen, ChestScreen, ChoiceScreen, DeckScreen, EndScreen,
                  HeroSelect, MapScreen, PauseMenu, ShopScreen, chapter_art)
+from .party import PartyBattle, PartyRun, ROUTE
+from .party_ui import PartyBattleScreen, PartyCamp, PartySelect
 
 CAMP_HEAL = 0.3
 
@@ -23,6 +26,8 @@ class DescentGame:
     def __init__(self, seed=None, gd=None, save_path=None):
         """save_path — куда сохранять забег (descent.py: save/descent_run.json); None — не сохранять (тесты)."""
         self.save_path = save_path
+        path = Path(save_path) if save_path else None
+        self.party_save_path = str(path.with_stem(path.stem + "_party")) if path else None
         self.save_error = None
         from .terrain import warm_up
         warm_up()                                         # материалы земли — в фоне, к первому бою готовы
@@ -65,6 +70,69 @@ class DescentGame:
         self.pause = None
         audio.set_context("menu")
         self.scene = self.sandbox_screen
+
+    def open_party(self):
+        self.scene = PartySelect(self, self.scene)
+
+    def start_party(self, heroes):
+        self.run = PartyRun(self.data, heroes, self.seed)
+        self.start_party_battle()
+
+    def continue_party(self):
+        from . import save as SV
+
+        loaded = SV.load(self.data, self.party_save_path, mode="party") if self.party_save_path else None
+        if loaded is None:
+            return False
+        self.run, _ = loaded
+        if self.run.at_camp:
+            self.open_party_camp()
+        else:
+            self.start_party_battle()
+        return True
+
+    def save_party(self):
+        if not self.party_save_path:
+            return
+        from . import save as SV
+
+        try:
+            SV.save(self.run, path=self.party_save_path)
+            self.save_error = None
+        except OSError as exc:
+            self.save_error = str(exc)
+            self.scene.toast = (f"Не удалось сохранить отряд: {exc}", 4.0)
+
+    def start_party_battle(self):
+        self.node = None
+        self.pause = None
+        self.frame = None
+        audio.set_context("battle")
+        self.scene = PartyBattleScreen(self, PartyBattle(self.gd, self.run))
+        self.save_party()
+
+    def open_party_camp(self):
+        audio.set_context("camp")
+        self.scene = PartyCamp(self)
+        self.save_party()
+
+    def leave_party_camp(self):
+        self.run.rest()
+        self.start_party_battle()
+
+    def party_over(self, battle):
+        run = self.run
+        battle.finish_into_run()
+        won = battle.result == "victory"
+        if won:
+            run.fight += 1
+            if run.fight < len(ROUTE):
+                run.at_camp = True
+                self.open_party_camp()
+                return
+        self.end_run()
+        self.scene = EndScreen(self, won, [f"Выиграно боёв: {run.fight} из {len(ROUTE)}"],
+                               title="Отряд прошёл спуск" if won else "Отряд пал")
 
     def abandon_run(self):
         """Выйти из забега в выбор героя (сохранение удаляется)."""
@@ -180,6 +248,10 @@ class DescentGame:
     def end_run(self):
         """Забег кончился (гибель или победа) — сохранение стирается."""
         audio.set_context("end")
+        if isinstance(self.run, PartyRun):
+            from . import save as SV
+            SV.delete(self.party_save_path)
+            return
         if self.save_path and not self.boss_rush_active:
             from . import save as SV
             SV.delete(self.save_path)
@@ -463,6 +535,9 @@ class DescentGame:
     # ---------- после боя ----------
 
     def battle_over(self, b):
+        if isinstance(b, PartyBattle):
+            self.party_over(b)
+            return
         if self.sandbox_active:                            # полигон: не награды, а назад к выбору
             b.finish_into_run()
             self.sandbox_active = False

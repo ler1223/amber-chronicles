@@ -1714,7 +1714,7 @@ class Card:
     _n = 0
 
     def __init__(self, cid, defs, tier=0, uses=0, picks=None, insight_ready=False, insight_misses=0, uid=None,
-                 added_tags=()):
+                 added_tags=(), party_owner=None):
         if uid is None:
             Card._n += 1
             self.uid = Card._n
@@ -1722,6 +1722,7 @@ class Card:
             self.uid = int(uid)
             Card._n = max(Card._n, self.uid)
         self.cid = cid
+        self.party_owner = party_owner
         self.base = defs[cid]
         self.uses = uses                 # основные применения за забег (история карты)
         self.picks = list(picks or [])   # выбранные ветки прозрений по ступеням

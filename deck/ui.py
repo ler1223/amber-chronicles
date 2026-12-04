@@ -677,7 +677,9 @@ class BattleScreen:
         self.hints = Hints()
         self.garden_rows = []
         self.plant_blooms = []
-        self.fae_flight = FaeFlight(battle.garden.fae()) if battle.garden is not None else None
+        self.fae_actor = battle.fae_actor()
+        self.fae_flight = FaeFlight(self.fae_actor.ds["fae"]) if self.fae_actor is not None else None
+        self.elf_energy = battle.garden is not None
         self.ground = Ground()                           # земля: HD-пиксель с рельефом (deck/terrain.py)
         self.ground.prepare(self.combat, self.view.painter)
         self.view.height_at = self.ground.height_at      # декор, трава, вороны — на буграх
@@ -884,9 +886,9 @@ class BattleScreen:
         if self.b.idols is not None:
             step_delta = self.b.walk_left - self.shown_steps
             self.shown_steps += step_delta if abs(step_delta) < .02 else step_delta * (1 - math.exp(-13 * real))
-        if self.b.garden is not None:
-            self.set_fae_visual_count(self.b.garden.fae())
-            self.fae_flight.update(real, self.view.feet_pos(self.b.hero))
+        if self.fae_flight is not None:
+            self.set_fae_visual_count(self.fae_actor.ds["fae"] if self.fae_actor.alive else 0)
+            self.fae_flight.update(real, self.view.feet_pos(self.fae_actor))
             self.plant_blooms = [(plant, left - real) for plant, left in self.plant_blooms if left > real]
         dt = real
         if self.press and not self.drag and self.press[1] == 1 and self.inspect is None:   # держат без движения
@@ -1079,7 +1081,7 @@ class BattleScreen:
         before = len(flight.arrivals)
         if count == before:
             return
-        hero, view = self.b.hero, self.view
+        hero, view = self.fae_actor, self.view
         feet = pygame.Vector2(view.feet_pos(hero))
         # Use the most recent model bounds, anchored to the hero's current feet.
         rect = next((r for r, unit in view.sprite_rects if unit is hero), None)
@@ -1301,8 +1303,8 @@ class BattleScreen:
             return next((c for c in ts if c.uid == uid), None)
         if pos[1] >= self.hand_area.y + 30:
             return None
-        hero = self.b.hero
-        if use.get("allow_stay") and hero.cell in ts and self.pick_target_unit(pos, [hero]) is hero:
+        hero = self.b.card_actor(card)
+        if hero is not None and use.get("allow_stay") and hero.cell in ts and self.pick_target_unit(pos, [hero]) is hero:
             return hero.cell
         if self.shot_pick and self.shot_pick[:2] == sel:
             victim = self.shot_pick[2]
@@ -1353,8 +1355,9 @@ class BattleScreen:
             return
         self.shot_pick = None
         self.hand_picks.clear()
-        if card.d[mode]["target"] == "self" and ts == [self.b.hero]:
-            self.fire(card, mode, self.b.hero)
+        actor = self.b.card_actor(card)
+        if card.d[mode]["target"] == "self" and ts == [actor]:
+            self.fire(card, mode, actor)
             return
         self.sel = (card, mode)
 
@@ -1614,9 +1617,9 @@ class BattleScreen:
                     return
                 if not self.b.targets(card, mode):
                     self.toast = (self.unplayable_reason(card, mode), 1.4)
-                elif card.d[mode]["target"] == "self" and self.b.targets(card, mode) == [self.b.hero]:
+                elif card.d[mode]["target"] == "self" and self.b.targets(card, mode) == [self.b.card_actor(card)]:
                     if ev.pos[1] < self.hand_area.y:
-                        self.fire(card, mode, self.b.hero)
+                        self.fire(card, mode, self.b.card_actor(card))
                 else:
                     t = self.target_at(ev.pos)
                     if t is None and ev.pos[1] < self.hand_area.y:      # атаку просто разыграли — ближайшему
@@ -1887,25 +1890,27 @@ class BattleScreen:
         for u in b.foes():                                # намерения: зоны и линии
             it = u.intent or {}
             k = it.get("kind")
+            target = b.enemy_target(u)
             if k == "zone":
                 h.zone(b.zone_hit_cells(it), (255, 70, 50), int(45 + 45 * pulse), 235, 2.5)
             elif k == "charge":                           # линия рывка — отмечена заранее
                 h.zone(it.get("cells", []), (255, 110, 60), int(40 + 40 * pulse), 230, 2.5)
             elif k == "pull":                             # досягаемость утягивания
                 h.zone(b.fire_zone(u, it), (90, 170, 255), int(18 + 16 * pulse), 150, 1.5, glow=False)
-                if b.in_fire_zone(u, it):
-                    h.line(self.feet(u), self.feet(hero), (120, 200, 255), 230, 3)
+                if target is not None and b.in_fire_zone(u, it):
+                    h.line(self.feet(u), self.feet(target), (120, 200, 255), 230, 3)
             elif k == "shot":                             # зона обстрела: стрелок стоит и бьёт сюда
                 h.zone(b.fire_zone(u, it), (255, 160, 70), int(22 + 18 * pulse), 170, 1.5, glow=False)
-                if b.in_fire_zone(u, it):
-                    h.line(self.feet(u), self.feet(hero), (255, 170, 80), 230, 3)
+                if target is not None and b.in_fire_zone(u, it):
+                    h.line(self.feet(u), self.feet(target), (255, 170, 80), 230, 3)
         if b.mech == "momentum" and hero.ds["momentum"] and hero.alive:     # разгон — свечение под героем
             k = hero.ds["momentum"] / max(1, b.hero_def.get("momentum_max", 5))
             h.ring(self.feet(hero), 0.42 + 0.2 * k, (255, 180, 90), int(120 + 100 * k * pulse), 2.2, squash=0.55)
         for u in b.foes():                                # прицел стрелка — красная нить к герою
-            if u.ds["aim"] > 1 and hero.alive:
-                h.line(self.feet(u), self.feet(hero), (255, 50, 50), int(110 + 140 * pulse), 3)
-                h.ring(self.feet(hero), 0.3, (255, 70, 70), 220, 2)
+            target = b.enemy_target(u)
+            if u.ds["aim"] > 1 and target is not None and target.alive:
+                h.line(self.feet(u), self.feet(target), (255, 50, 50), int(110 + 140 * pulse), 3)
+                h.ring(self.feet(target), 0.3, (255, 70, 70), 220, 2)
         if self.zone_t > 0:
             h.zone(getattr(self, "_zone_cells", []), (255, 200, 120), int(200 * self.zone_t / 0.6), 0)
         for cue in self.view.vfx.cues:
@@ -1918,6 +1923,9 @@ class BattleScreen:
             h.zone(b.paths(hov, hov.speed), (255, 130, 100), 34, 150, 1.5, glow=False)
         if self.sel:
             card, mode = self.sel
+            hero = b.card_actor(card)
+            if hero is None:
+                return
             u = card.d[mode]
             if u["target"] in M.HAND_TARGETS:
                 return
@@ -1983,7 +1991,7 @@ class BattleScreen:
                         h.line(self.feet(shooter), self.feet(t), (255, 206, 115), 245, 3.5)
                 path = None
                 if u["target"] == "cell_step":
-                    path = b.paths(hero, u.get("step", 1)).get(p)
+                    path = b.paths(hero, b.move_value(u, "step", card)).get(p)
                 elif u["target"] == "cell_dash":
                     path = b.dash_paths(u.get("dash", 1)).get(p)
                 elif u["target"] == "reach":
@@ -2060,8 +2068,8 @@ class BattleScreen:
             img = v.scaled(v.sprite_of(plant), v.depth(plant)).copy()
             img.set_alpha(round(255 * min(1, left / .28)))
             surf.blit(img, (round(x - img.get_width() / 2), round(y - img.get_height() + 4)))
-        if self.fae_flight is not None and self.b.hero.alive:
-            hero = self.b.hero
+        if self.fae_flight is not None and self.fae_actor.alive:
+            hero = self.fae_actor
             rect = next((r for r, unit in v.sprite_rects if unit is hero), None)
             if rect is not None:
                 self.fae_flight.draw(surf, self.skin, rect, v.anim(hero).facing)
@@ -2219,14 +2227,15 @@ class BattleScreen:
         shot_origin = t.ballista if isinstance(t, BallistaShot) else None
         if shot_origin is not None:
             t = t.victim
-        if t is None or not hasattr(t, "cell") or t is self.b.hero:
+        hero = self.b.card_actor(card)
+        if t is None or not hasattr(t, "cell") or hero is None or t is hero:
             return None
         dmg = 0
         for op in card.d[mode].get("do", []):
             if op["op"] == "damage":
-                dmg += self.b.hit_value(self.b.hero, t, op["n"])
+                dmg += self.b.hit_value(hero, t, op["n"])
             elif op["op"] == "body_slam":
-                dmg += self.b.hit_value(self.b.hero, t, self.b.hero.shield + op.get("n", 0))
+                dmg += self.b.hit_value(hero, t, hero.shield + op.get("n", 0))
             elif op["op"] == "ballista_fire":
                 shooters = self.b.ballista_shooters(t, card.d[mode].get("range", 6))
                 if shot_origin is not None or len(shooters) == 1:
@@ -2266,7 +2275,8 @@ class BattleScreen:
         if k == "shot":
             return self.b.intent_damage(u) if self.b.in_fire_zone(u, it) else "—"
         if k == "charge":
-            return self.b.hit_value(u, self.b.hero, it.get("dmg", 0))
+            target = self.b.enemy_target(u)
+            return self.b.hit_value(u, target, it.get("dmg", 0)) if target is not None else None
         if k == "aim":
             return f"×{it.get('mult', 2)}"
         if k in ("block", "heal", "guard"):
@@ -2726,7 +2736,7 @@ class BattleScreen:
                     self.shown_heat, self.hv.t)
         elif b.idols is not None:                               # Жрец: шаги этого хода
             HR.beads(surf, sk, (ex, ey - 10), b.walk_left, b.walk_max, self.shown_steps, self.hv.t)
-        elif b.garden is not None:
+        elif self.elf_energy:
             ELF.draw_energy(surf, sk, ex, ey - 24, b.energy, b.max_energy,
                             fraction=self.shown_energy, t=self.hv.t)
         else:
@@ -5419,6 +5429,7 @@ class HeroSelect:
         self.sound_rect = pygame.Rect(0, 0, 211, 38)
         self.atlas_rect = pygame.Rect(0, 0, 193, 42)
         self.sandbox_rect = pygame.Rect(0, 0, 193, 38)
+        self.party_rect = pygame.Rect(0, 0, 138, 30)
         self.rush_rect = pygame.Rect(0, 0, 260, 30)
         self.diff_rect = pygame.Rect(0, 0, 193, 30)
         self.difficulty = "easy"
@@ -5436,6 +5447,9 @@ class HeroSelect:
                 return
             if self.sandbox_rect.collidepoint(ev.pos):
                 self.game.open_sandbox()
+                return
+            if self.party_rect.collidepoint(ev.pos):
+                self.game.open_party()
                 return
             if self.rush_rect.collidepoint(ev.pos):
                 self.start_rush()
@@ -5495,6 +5509,7 @@ class HeroSelect:
         self.atlas_rect.midleft = (28, sh - 39)
         self.sandbox_rect.midleft = (28, 24)
         self.rush_rect.midbottom = (sw // 2, sh - 64)
+        self.party_rect.midleft = (self.rush_rect.right + 12, self.rush_rect.centery)
         self.diff_rect.midleft = (28, sh - 76)
         backdrop(surf, 139, full=True)
         title = pygame.Rect(sw // 2 - 291, 15, 582, 53)
@@ -5564,6 +5579,7 @@ class HeroSelect:
         if h.get("passives"):
             label += f" · {h['passives'][self.variant[self.pick]]['name']}"
         HM.button(surf, self.rush_rect, "Boss rush: все стражи · R", self.mouse, neutral)
+        HM.button(surf, self.party_rect, "Отряд", self.mouse, neutral)
         HM.button(surf, self.go, label, self.mouse, HM.skin(self.pick), primary=True)
         if self.saved:                                     # сохранённый забег — продолжить
             HM.button(surf, self.cont, "Продолжить забег (C)", self.mouse, neutral)
