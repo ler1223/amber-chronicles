@@ -207,7 +207,6 @@ def test_entry_ui_save_resume_and_all_three_fights(data, tmp_path, monkeypatch):
     game.update(.04)
     owners = [card.party_owner for card in game.scene.hand_order()]
     assert owners == sorted(owners, key=list(battle.heroes).index)
-    assert [hid for _, _, hid in game.scene.hv.separators] == ["elf"]
     assert {name: n for _, name, n in game.scene._state_tips} == {"Защита": 7, "Яд": 2, "Контратака": 1}
     battle.hurt(battle.heroes["elf"], 1000)
     game.update(.01)

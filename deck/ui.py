@@ -2743,7 +2743,7 @@ class BattleScreen:
             ELF.draw_energy(surf, sk, ex, ey - 24, b.energy, b.max_energy,
                             fraction=self.shown_energy, t=self.hv.t)
         else:
-            HR.liquid_orb(surf, sk, (ex, ey), b.energy, b.max_energy, self.shown_energy, self.hv.t)
+            self.draw_energy_orb(surf, sk, (ex, ey))
         if self.ui_hidden:                                    # скрыт интерфейс: только карты и энергия
             self.deck_pile_rect = self.discard_pile_rect = None
             self.hv.draw(surf, self.state_of)
@@ -2812,6 +2812,9 @@ class BattleScreen:
                center=True, shadow=True)
         CF.blit_card(surf, cr, c, main_ok=True, alt_ok=False, hot=True, alpha=int(255 * k),
                      lit=("chain",))
+
+    def draw_energy_orb(self, surf, sk, center):
+        HR.liquid_orb(surf, sk, center, self.b.energy, self.b.max_energy, self.shown_energy, self.hv.t)
 
     def draw_mechanic(self, surf, x, y):
         """Особенность героя — плашкой над энергией: разгон, пассивка Охотницы, жар и перегрев."""

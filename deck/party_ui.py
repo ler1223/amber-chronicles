@@ -3,7 +3,7 @@ import pygame
 
 from ui import theme as T
 
-from . import elf_ui as ELF, gfx as G, hero_menu_art as HM, save, skin as SK
+from . import cardart, elf_ui as ELF, gfx as G, hero_menu_art as HM, save, skin as SK
 from .party import HERO_NAMES, ROUTE, SAVE_COUNT, SAVE_LIMIT, STARTERS, SavingThrow
 from .ui import BattleScreen, backdrop, wide_layout
 
@@ -195,15 +195,22 @@ class PartyBattleScreen(BattleScreen):
         order = {hid: i for i, hid in enumerate(self.b.heroes)}
         return sorted(self.b.hand, key=lambda card: order.get(card.party_owner, len(order)))
 
-    def draw_hand(self, surf):
-        super().draw_hand(surf)
-        if self.hv.sink:
-            return
-        for x, y, hid in self.hv.separators:
-            if hid in self.b.heroes:
-                sk = SK.use(hid)
-                sk.badge(surf, (x, y), 13, "", COLORS[hid])
-                sk.text(surf, self.b.heroes[hid].name[0], (x, y), 15, COLORS[hid], center=True, title=True)
+    def draw_energy_orb(self, surf, sk, center):
+        native, scale, pt = SK.ctx(surf)
+        size = round(116 * scale)
+        crystal = SK._remember(("party-energy", size), lambda: pygame.transform.smoothscale(
+            cardart.img("ui", "party_energy.png"), (size, size)))
+        def depleted():
+            dark = pygame.transform.grayscale(crystal)
+            dark.fill((78, 92, 103, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            return dark
+        dest = crystal.get_rect(center=pt(center))
+        native.blit(SK._remember(("party-energy-empty", size), depleted), dest)
+        fill = round(size * max(0, min(1, self.shown_energy)))
+        if fill:
+            native.blit(crystal, (dest.x, dest.bottom - fill), (0, size - fill, size, fill))
+        sk.text(surf, f"{self.b.energy}/{self.b.max_energy}", center, 26, (248, 255, 249),
+                center=True, title=True)
 
     @property
     def skin(self):
@@ -234,7 +241,7 @@ class PartyBattleScreen(BattleScreen):
         for i, (hid, unit) in enumerate(self.b.heroes.items()):
             badges = self.hero_badges(unit) if unit.alive else []
             rows = (len(badges) + 7) // 8
-            height = 116 + 28 * max(1, rows)
+            height = 128 + 28 * max(1, rows)
             rect = pygame.Rect(14 + i * 287, 10, 280, height)
             panels.append((hid, unit, rect, badges))
         return panels
@@ -298,17 +305,17 @@ class PartyBattleScreen(BattleScreen):
             self.draw_save_pips(surf, sk, rect, self.b.saves[hid])
             return
         resource, charge, cap = self.passive_charge(hid, unit)
-        sk.text(surf, f"{resource}  {charge}/{cap}", (rect.x + 16, rect.y + 76), 16, color, title=True)
-        slots_width = 92
-        sk.pips(surf, rect.right - slots_width - 12, rect.y + 79, cap, charge,
-                w=slots_width / cap - 2, h=13, gap=2, col=color)
-        pygame.draw.line(native, sk.p["dim"], pt((rect.x + 15, rect.y + 103)),
-                         pt((rect.right - 15, rect.y + 103)), max(1, round(scale)))
+        sk.text(surf, resource, (rect.x + 16, rect.y + 72), 16, color, title=True)
+        sk.text(surf, f"{charge}/{cap}", (rect.right - 16, rect.y + 72), 16, color, right=True, title=True)
+        pip_width = min(19, (rect.w - 30) / cap - 4)
+        sk.pips(surf, rect.x + 15, rect.y + 96, cap, charge, w=pip_width, h=12, gap=4, col=color)
+        pygame.draw.line(native, sk.p["dim"], pt((rect.x + 15, rect.y + 117)),
+                         pt((rect.right - 15, rect.y + 117)), max(1, round(scale)))
         if not badges:
-            sk.text(surf, "Нет эффектов", (rect.x + 16, rect.y + 116), 14, sk.p["dim"])
+            sk.text(surf, "Нет эффектов", (rect.x + 16, rect.y + 130), 14, sk.p["dim"])
         for i, (icon, tint, value, name, n) in enumerate(self.stack_slots(badges)):
             row, col = divmod(i, 8)
-            center = rect.x + 23 + col * 32, rect.y + 124 + row * 28
+            center = rect.x + 23 + col * 32, rect.y + 138 + row * 28
             sk.badge(surf, center, 12, icon, tint, value)
             self._state_tips.append((pygame.Rect(center[0] - 14, center[1] - 14, 28, 28), name, n))
 

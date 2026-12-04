@@ -55,7 +55,6 @@ class HandView:
     def __init__(self, card_size, draw_pos, discard_pos):
         self.cw, self.ch = card_size
         self.group_by_owner = False
-        self.separators = []
         self.draw_pos = draw_pos
         self.discard_pos = discard_pos
         self.sprites = {}        # uid карты -> спрайт в руке
@@ -119,7 +118,6 @@ class HandView:
     def layout(self, hand, area, mouse, *, effect_uid=None):
         """Цели спрайтов: веер по дуге; под мышью — выше, крупнее, прямее; соседи расступаются."""
         n = len(hand)
-        self.separators.clear()
         if not n:
             return
         cx = area.centerx
@@ -134,9 +132,6 @@ class HandView:
         hov = next((i for i, c in enumerate(hand) if c.uid == self.hover), None)
         for i, c in enumerate(hand):
             if i in boundaries:
-                marker_x = cx + (i - mid - .5) * step + offset + gap / 2
-                marker_y = base - self.ch * .5 + (i - mid - .5) ** 2 * 2.2 - 13
-                self.separators.append((marker_x, marker_y, c.party_owner))
                 offset += gap
             sp = self.sprites.get(c.uid)
             if sp is None or c.uid == self.drag:
