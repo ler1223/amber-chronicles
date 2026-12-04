@@ -259,14 +259,17 @@ def base_layer(t, has_alt=True):
     return s
 
 
-def near_layer(t):
+def near_layer(t, owner=None):
     """Накладки: уголки, навершие, кольцо цены, планка — ближе к глазу."""
-    key = ("near", t)
+    key = ("near", t, owner)
     if key in _layers:
         return _layers[key]
     m = meta()[t]
     s = pygame.Surface((FW, FH), pygame.SRCALPHA)
-    corner = img("parts", f"{t}_corner.png")
+    rim = img(f"frame_party_{owner}.png") if owner else None
+    if rim is not None:
+        s.blit(rim, (0, 0))
+    corner = img("parts", f"{t}_corner.png") if rim is None else None
     if corner is not None:
         cw, ch = corner.get_size()
         e = 4
@@ -653,7 +656,8 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     ox, oy = round(tx * 4) / 4, round(ty * 4) / 4                 # шаг наклона — для кэша
     S = round(width / FW, 3) if width and abs(width - FW) > 2 else 1.0
     # _under — отдельный слой: иначе готовое лицо с текстом может подменить «рамку без текста» и текст удвоится.
-    key = (title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
+    owner = getattr(card, "party_owner", None)
+    key = (title_style(), owner, card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
            card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key(), ox, oy, S, _under)
     if key in _faces:
@@ -667,9 +671,9 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
         under = compose(card, main_ok, alt_ok, False, heat, lit, tilt, None, _under=True)
         s = pygame.transform.smoothscale(under, (W, H))
         s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit, S)[0], (0, 0))
-        nk = ("near_s", t, W)
+        nk = ("near_s", t, owner, W)
         if nk not in _layers:
-            _layers[nk] = pygame.transform.smoothscale(near_layer(t), (W, H))
+            _layers[nk] = pygame.transform.smoothscale(near_layer(t, owner), (W, H))
         s.blit(_layers[nk], (round(ox * DEPTH_NEAR[0] * S), round(oy * DEPTH_NEAR[1] * S)))
         if not main_ok and not alt_ok and not card.d.get("react"):
             dim = pygame.Surface((W, H), pygame.SRCALPHA)
@@ -690,7 +694,7 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     if _under:                                                    # только рисунок и рамка — текст ляжет поверх
         return s
     s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit)[0], (0, 0))
-    s.blit(near_layer(t), (round(ox * DEPTH_NEAR[0]), round(oy * DEPTH_NEAR[1])))
+    s.blit(near_layer(t, owner), (round(ox * DEPTH_NEAR[0]), round(oy * DEPTH_NEAR[1])))
     if not main_ok and not alt_ok and not card.d.get("react"):
         dim = pygame.Surface((FW, FH), pygame.SRCALPHA)
         pygame.draw.rect(dim, (0, 0, 0, 80), dim.get_rect(), border_radius=36)

@@ -191,13 +191,16 @@ def test_entry_ui_save_resume_and_all_three_fights(data, tmp_path, monkeypatch):
     draw()
     merc = battle.heroes["merc"]
     merc.shield = 7
-    merc.ds.update(poison=2, counter=1)
+    merc.ds.update(poison=2, counter=1, momentum=3)
+    battle.heroes["elf"].ds["fae"] = 4
     draw()
     panels = game.scene.hero_panels()
     assert [hid for hid, _, _, _ in panels] == ["merc", "elf"]
     assert panels[0][2].left == 14
     assert all(rect.top == 10 for _, _, rect, _ in panels)
     assert not panels[0][2].colliderect(panels[1][2])
+    assert game.scene.passive_charge("merc", merc) == ("Разгон", 3, battle.run.hero_defs["merc"].get("momentum_max", 5))
+    assert game.scene.passive_charge("elf", battle.heroes["elf"]) == ("Феи", 4, battle.fae_cap())
     slots = game.scene.stack_slots(panels[0][3])
     assert [s[2] for s in slots if s[3] == "Защита"] == [7]
     assert [s[2] for s in slots if s[3] == "Яд"] == [None, None]

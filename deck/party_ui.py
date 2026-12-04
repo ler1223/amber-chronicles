@@ -3,7 +3,7 @@ import pygame
 
 from ui import theme as T
 
-from . import cardface as CF, elf_ui as ELF, gfx as G, hero_menu_art as HM, save, skin as SK
+from . import elf_ui as ELF, gfx as G, hero_menu_art as HM, save, skin as SK
 from .party import HERO_NAMES, ROUTE, SAVE_COUNT, SAVE_LIMIT, STARTERS, SavingThrow
 from .ui import BattleScreen, backdrop, wide_layout
 
@@ -150,7 +150,6 @@ class PartyBattleScreen(BattleScreen):
         super().__init__(game, battle)
         self.flash = None
         self.elf_energy = False
-        self.hv.face_tilt = self.tilted_face
         self.hv.group_by_owner = True
         self.selected_units = battle.living_heroes()
 
@@ -206,19 +205,6 @@ class PartyBattleScreen(BattleScreen):
                 sk.badge(surf, (x, y), 13, "", COLORS[hid])
                 sk.text(surf, self.b.heroes[hid].name[0], (x, y), 15, COLORS[hid], center=True, title=True)
 
-    def card_face(self, card, state, zoom=1.0):
-        return self.tilted_face(card, state, None, zoom)
-
-    def tilted_face(self, card, state, tilt, zoom=1.0):
-        face = CF.face(card, *state, tilt=tilt, width=self.face_w(zoom)).copy()
-        hid = card.party_owner
-        if hid not in self.b.heroes:
-            return face
-        w = face.get_width()
-        pygame.draw.rect(face, COLORS[hid], face.get_bounding_rect(min_alpha=96),
-                         width=max(3, round(w * .023)), border_radius=round(w * .055))
-        return face
-
     @property
     def skin(self):
         return SK.use("merc")
@@ -233,12 +219,11 @@ class PartyBattleScreen(BattleScreen):
         return pygame.Rect(self.W - 204, 14, 190, 30)
 
     def hero_badges(self, unit):
-        badges = self.state_badges(unit)
+        badges = [b for b in self.state_badges(unit) if b[0] != "s_momentum" and b[3] != "Преследование"]
         for key, icon, name in (("ranged_bonus", "i_shot", "Дальний урон"),
                                 ("evasion", "i_guard", "Уклонение"),
                                 ("hex", "s_weak", "Сглаз"),
                                 ("root", "s_frost", "Корни"),
-                                ("fae", "fae", "Феи"),
                                 ("keep_mom", "s_momentum", "Разгон сохранён")):
             if n := unit.ds.get(key, 0):
                 badges.append((icon, COLORS[unit.party_id], n, name))
@@ -249,8 +234,8 @@ class PartyBattleScreen(BattleScreen):
         for i, (hid, unit) in enumerate(self.b.heroes.items()):
             badges = self.hero_badges(unit) if unit.alive else []
             rows = (len(badges) + 7) // 8
-            height = 48 + 24 * rows if unit.alive else 113
-            rect = pygame.Rect(14 + i * 182, 10, 176, height)
+            height = 116 + 28 * max(1, rows)
+            rect = pygame.Rect(14 + i * 287, 10, 280, height)
             panels.append((hid, unit, rect, badges))
         return panels
 
@@ -286,7 +271,7 @@ class PartyBattleScreen(BattleScreen):
         hot = rect.collidepoint(self.mouse) or (self.sel and self.b.card_actor(self.sel[0]) is unit)
         sk.panel(surf, rect, 245 if hot else 229, accent=bool(hot), cut=6)
         native, scale, pt = SK.ctx(surf)
-        portrait_size = (round(36 * scale),) * 2
+        portrait_size = (round(62 * scale),) * 2
         art = sk.art("portrait")
         if hid == "elf":
             portrait = ELF.portrait(portrait_size)
@@ -295,7 +280,7 @@ class PartyBattleScreen(BattleScreen):
                                     lambda: pygame.transform.smoothscale(art, portrait_size))
         else:
             portrait = None
-        center = rect.x + 28, rect.y + 29
+        center = rect.x + 41, rect.y + 40
         if portrait is None:
             sk.badge(surf, center, 15, "", color, unit.name[0])
         else:
@@ -303,36 +288,46 @@ class PartyBattleScreen(BattleScreen):
                 portrait = portrait.copy()
                 portrait.set_alpha(104)
             native.blit(portrait, portrait.get_rect(center=pt(center)))
-        x, y = rect.x + 53, rect.y + 9
-        sk.text(surf, unit.name, (x, y), 17, color, title=True)
-        bar = pygame.Rect(x, y + 23, rect.right - x - 10, 14)
-        self.hp_bar(surf, bar, unit.hp, unit.max_hp, unit.shield, col=color)
+        x, y = rect.x + 79, rect.y + 9
+        sk.text(surf, unit.name, (x, y), 23, color, title=True)
+        bar = pygame.Rect(x, y + 30, rect.right - x - 14, 21)
+        self.hp_bar(surf, bar, unit.hp, unit.max_hp, unit.shield, col=(75, 181, 116))
         hp = f"{unit.hp}/{unit.max_hp} HP" if unit.alive else "Пал"
-        sk.text(surf, hp, bar.center, 11, sk.p["text"], center=True)
+        sk.text(surf, hp, bar.center, 15, sk.p["text"], center=True, title=True)
         if not unit.alive:
             self.draw_save_pips(surf, sk, rect, self.b.saves[hid])
             return
+        resource, charge, cap = self.passive_charge(hid, unit)
+        sk.text(surf, f"{resource}  {charge}/{cap}", (rect.x + 16, rect.y + 76), 16, color, title=True)
+        slots_width = 92
+        sk.pips(surf, rect.right - slots_width - 12, rect.y + 79, cap, charge,
+                w=slots_width / cap - 2, h=13, gap=2, col=color)
+        pygame.draw.line(native, sk.p["dim"], pt((rect.x + 15, rect.y + 103)),
+                         pt((rect.right - 15, rect.y + 103)), max(1, round(scale)))
+        if not badges:
+            sk.text(surf, "Нет эффектов", (rect.x + 16, rect.y + 116), 14, sk.p["dim"])
         for i, (icon, tint, value, name, n) in enumerate(self.stack_slots(badges)):
             row, col = divmod(i, 8)
-            center = rect.x + 14 + col * 21, rect.y + 59 + row * 24
-            if icon == "fae":
-                ELF._fae_glyph(surf, *center, tint, True)
-                if value is not None:
-                    sk.text(surf, str(value), (center[0] + 5, center[1] + 4), 11,
-                            sk.p["text"], center=True, title=True)
-            else:
-                sk.badge(surf, center, 8, icon, tint, value)
-            self._state_tips.append((pygame.Rect(center[0] - 10, center[1] - 10, 20, 20), name, n))
+            center = rect.x + 23 + col * 32, rect.y + 124 + row * 28
+            sk.badge(surf, center, 12, icon, tint, value)
+            self._state_tips.append((pygame.Rect(center[0] - 14, center[1] - 14, 28, 28), name, n))
+
+    def passive_charge(self, hid, unit):
+        if hid == "merc":
+            return "Разгон", unit.ds["momentum"], self.b.run.hero_defs[hid].get("momentum_max", 5)
+        if hid == "hunter":
+            return "Преследование", unit.ds["hunt"], 5
+        return "Феи", unit.ds["fae"], self.b.fae_cap()
 
     def draw_save_pips(self, surf, sk, rect, state):
         label = "До костра" if state.failures == SAVE_LIMIT else f"Спасброски {state.remaining}/{SAVE_COUNT}"
-        sk.text(surf, label, (rect.centerx, rect.y + 60), 14, sk.p["text"], center=True)
+        sk.text(surf, label, (rect.centerx, rect.y + 82), 16, sk.p["text"], center=True)
         native, scale, pt = SK.ctx(surf)
         for name, color, n, x in (("Успех", SUCCESS, state.successes, rect.x + 51),
                                   ("Провал", FAILURE, state.failures, rect.right - 51)):
-            sk.text(surf, name, (x, rect.y + 81), 11, color, center=True)
+            sk.text(surf, name, (x, rect.y + 104), 14, color, center=True)
             for i in range(SAVE_LIMIT):
-                pygame.draw.circle(native, color, pt((x + (i - 1) * 15, rect.y + 100)),
+                pygame.draw.circle(native, color, pt((x + (i - 1) * 15, rect.y + 124)),
                                    max(2, round(4 * scale)), 0 if i < n else max(1, round(scale)))
 
     def draw_mechanic(self, surf, x, y):
