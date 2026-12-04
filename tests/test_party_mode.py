@@ -195,8 +195,16 @@ def test_entry_ui_save_resume_and_all_three_fights(data, tmp_path, monkeypatch):
     draw()
     panels = game.scene.hero_panels()
     assert [hid for hid, _, _, _ in panels] == ["merc", "elf"]
-    assert all(rect.right < game.scene.hand_area.left for _, _, rect, _ in panels)
+    assert panels[0][2].left == 14
+    assert all(rect.top == 10 for _, _, rect, _ in panels)
     assert not panels[0][2].colliderect(panels[1][2])
+    slots = game.scene.stack_slots(panels[0][3])
+    assert [s[2] for s in slots if s[3] == "Защита"] == [7]
+    assert [s[2] for s in slots if s[3] == "Яд"] == [None, None]
+    game.update(.04)
+    owners = [card.party_owner for card in game.scene.hand_order()]
+    assert owners == sorted(owners, key=list(battle.heroes).index)
+    assert [hid for _, _, hid in game.scene.hv.separators] == ["elf"]
     assert {name: n for _, name, n in game.scene._state_tips} == {"Защита": 7, "Яд": 2, "Контратака": 1}
     battle.hurt(battle.heroes["elf"], 1000)
     game.update(.01)

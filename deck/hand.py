@@ -54,6 +54,8 @@ class Sprite:
 class HandView:
     def __init__(self, card_size, draw_pos, discard_pos):
         self.cw, self.ch = card_size
+        self.group_by_owner = False
+        self.separators = []
         self.draw_pos = draw_pos
         self.discard_pos = discard_pos
         self.sprites = {}        # uid карты -> спрайт в руке
@@ -117,14 +119,25 @@ class HandView:
     def layout(self, hand, area, mouse, *, effect_uid=None):
         """Цели спрайтов: веер по дуге; под мышью — выше, крупнее, прямее; соседи расступаются."""
         n = len(hand)
+        self.separators.clear()
         if not n:
             return
         cx = area.centerx
         base = area.bottom - self.ch * 0.5 - 16            # в покое карта видна целиком, с простым внизу
-        step = min(self.cw * 0.86, (area.w - self.cw) / max(1, n - 1)) if n > 1 else 0
+        boundaries = {i for i in range(1, n) if self.group_by_owner and
+                      hand[i].party_owner != hand[i - 1].party_owner}
+        gap = 38
+        gaps_width = len(boundaries) * gap
+        step = min(self.cw * 0.86, (area.w - self.cw - gaps_width) / max(1, n - 1)) if n > 1 else 0
+        offset = -gaps_width / 2
         mid = (n - 1) / 2
         hov = next((i for i, c in enumerate(hand) if c.uid == self.hover), None)
         for i, c in enumerate(hand):
+            if i in boundaries:
+                marker_x = cx + (i - mid - .5) * step + offset + gap / 2
+                marker_y = base - self.ch * .5 + (i - mid - .5) ** 2 * 2.2 - 13
+                self.separators.append((marker_x, marker_y, c.party_owner))
+                offset += gap
             sp = self.sprites.get(c.uid)
             if sp is None or c.uid == self.drag:
                 continue
@@ -132,7 +145,7 @@ class HandView:
                 sp.tx, sp.ty, sp.ts = sp.x, sp.y, sp.s
                 continue
             k = i - mid
-            x = cx + k * step
+            x = cx + k * step + offset
             if hov is not None and i != hov:                  # соседи расступаются
                 x += 46 * (1 if i > hov else -1) * max(0.0, 1 - abs(i - hov) * 0.35)
             y = base + (k * k) * 2.2

@@ -915,7 +915,7 @@ class BattleScreen:
         hv.lifted = self.sel[0].uid if self.sel and (lift or not self.drag) else None
         aiming = (self.sel and self.sel[0].d[self.sel[1]]["target"] != "self") or self.prayer or self.pick
         hv.sink = bool(aiming) and self.mouse[1] < self.hand_area.y + 40 and hv.hover is None
-        hv.layout(self.b.hand, self.hand_area, hand_mouse, effect_uid=self.b.hand_effect_uid)
+        hv.layout(self.hand_order(), self.hand_area, hand_mouse, effect_uid=self.b.hand_effect_uid)
         hv.update(dt, hand_mouse)
         self.update_merge(dt)
         if self.toast:
@@ -1670,7 +1670,7 @@ class BattleScreen:
             elif pygame.K_1 <= ev.key <= pygame.K_9:
                 i = ev.key - pygame.K_1
                 if i < len(self.b.hand):
-                    c = self.b.hand[i]
+                    c = self.hand_order()[i]
                     if pygame.key.get_mods() & pygame.KMOD_SHIFT:       # Shift+цифра — повернуть
                         self.hv.flip(c.uid)
                     else:
@@ -2725,6 +2725,9 @@ class BattleScreen:
                True, center=True, shadow=True)
         T.text(surf, "сработала", (r.centerx, r.bottom + 10), 11, self.skin.p["dim"], center=True,
                shadow=True)
+
+    def hand_order(self):
+        return self.b.hand
 
     def draw_hand(self, surf):
         b = self.b
