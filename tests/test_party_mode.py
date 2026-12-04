@@ -189,6 +189,15 @@ def test_entry_ui_save_resume_and_all_three_fights(data, tmp_path, monkeypatch):
     battle = game.scene.b
     game.sync_ground = True
     draw()
+    merc = battle.heroes["merc"]
+    merc.shield = 7
+    merc.ds.update(poison=2, counter=1)
+    draw()
+    panels = game.scene.hero_panels()
+    assert [hid for hid, _, _, _ in panels] == ["merc", "elf"]
+    assert all(rect.right < game.scene.hand_area.left for _, _, rect, _ in panels)
+    assert not panels[0][2].colliderect(panels[1][2])
+    assert {name: n for _, name, n in game.scene._state_tips} == {"Защита": 7, "Яд": 2, "Контратака": 1}
     battle.hurt(battle.heroes["elf"], 1000)
     game.update(.01)
     draw()
