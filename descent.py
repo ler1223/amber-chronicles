@@ -62,7 +62,10 @@ def main():
     from ui import display as DISP
 
     class WindowView:
-        """Окно → логические 1280×800: GL рисует внутренний кадр и сам вписывает его в окно."""
+        """Окно → логический холст (1280×800 или шире на 16:9/21:9): без полей и растяжения."""
+
+        def __init__(self):
+            self.logical = (T.SCREEN_W, T.SCREEN_H)
 
         def size(self):
             try:
@@ -72,17 +75,20 @@ def main():
 
         def view(self):
             w, h = self.size()
-            k = min(w / T.SCREEN_W, h / T.SCREEN_H)
-            vw, vh = max(1, round(T.SCREEN_W * k)), max(1, round(T.SCREEN_H * k))
+            lw, lh = self.logical
+            k = min(w / lw, h / lh)
+            vw, vh = max(1, round(lw * k)), max(1, round(lh * k))
             return (w - vw) // 2, (h - vh) // 2, vw, vh
 
         def to_logical(self, pos):
             x, y, vw, vh = self.view()
-            return ((pos[0] - x) * T.SCREEN_W / vw, (pos[1] - y) * T.SCREEN_H / vh)
+            lw, lh = self.logical
+            return ((pos[0] - x) * lw / vw, (pos[1] - y) * lh / vh)
 
         def rel_scale(self):
             _, _, vw, vh = self.view()
-            return T.SCREEN_W / vw, T.SCREEN_H / vh
+            lw, lh = self.logical
+            return lw / vw, lh / vh
 
     view = WindowView()
     screen = canvas = presenter = None
@@ -92,9 +98,10 @@ def main():
             fps = int(settings.SETTINGS.get("fps_limit", 144) or 0)
             vsync = 1 if fps == 60 else 0        # 144/без лимита — без привязки к 60 Гц
             window = pygame.display.set_mode((0, 0) if full else (T.SCREEN_W, T.SCREEN_H), flags, vsync=vsync)
-            p = Presenter(window, use_gl=True, window=True)
+            p = Presenter(window, use_gl=True, window=True, wide=True)
             if p.gl is None:
                 raise RuntimeError("контекст OpenGL не создан")
+            view.logical = p.size
             DISP.CURRENT = view
             return window, p
 

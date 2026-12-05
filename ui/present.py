@@ -45,10 +45,11 @@ def side_frames(w, h):
 
 
 class Presenter:
-    def __init__(self, screen, use_gl=True, window=True):
+    def __init__(self, screen, use_gl=True, window=True, wide=False):
         self.screen = screen
         self.window = window
-        self.size = (T.SCREEN_W, T.SCREEN_H)
+        self.wide = wide
+        self.size = self._target_size() if wide else (T.SCREEN_W, T.SCREEN_H)
         self.gl = None
         if use_gl:
             try:
@@ -65,6 +66,15 @@ class Presenter:
 
     # ---------- поверхности ----------
 
+    def _target_size(self):
+        """Логический холст по окну: высота та же, ширина — под 16:10, 16:9, 21:9. Без полей и растяжения."""
+        try:
+            w, h = pygame.display.get_window_size()
+        except pygame.error:
+            w, h = T.SCREEN_W, T.SCREEN_H
+        rw = max(T.SCREEN_W, min(L.MAX_W, round(T.SCREEN_H * max(1, w) / max(1, h))))
+        return rw, T.SCREEN_H
+
     def _alloc(self):
         if self.gl:
             self.world = pygame.Surface(self.size)
@@ -78,7 +88,7 @@ class Presenter:
 
     def resize(self):
         """Логический холст изменился (окно потянули/полный экран): новые поверхности и FBO."""
-        size = (T.SCREEN_W, T.SCREEN_H)
+        size = self._target_size() if self.wide else (T.SCREEN_W, T.SCREEN_H)
         if size == self.size:
             return
         self.size = size
@@ -87,10 +97,11 @@ class Presenter:
         self._alloc()
 
     def _ensure_size(self):
-        if (T.SCREEN_W, T.SCREEN_H) != self.size:
-            self.size = (T.SCREEN_W, T.SCREEN_H)
+        size = self._target_size() if self.wide else (T.SCREEN_W, T.SCREEN_H)
+        if size != self.size:
+            self.size = size
             if self.gl:
-                self.gl.resize(*self.size)
+                self.gl.resize(*size)
             self._alloc()
 
     def _ambient(self, canvas, w, h):
@@ -102,7 +113,7 @@ class Presenter:
 
     def _stage_background(self):
         """Поля stage-экрана на широком окне: статичные боковые рамки «тёмное дерево и янтарь» (без копии сцены)."""
-        size = (T.SCREEN_W, T.SCREEN_H)
+        size = self.size
         if self._stage_amb is None or self._stage_amb.get_size() != size:
             self._stage_amb = side_frames(*size)
         return self._stage_amb
@@ -113,12 +124,14 @@ class Presenter:
         from ui import display
         self._ensure_size()
         disp = display.CURRENT if self.window else None
+        if disp is not None and self.wide and hasattr(disp, "logical"):
+            disp.logical = self.size
         stage = getattr(scene, "stage", False)
 
         if stage:
             with T.design():
                 scene.draw(self.stage)
-            ox = T.content_ox()
+            ox = (self.size[0] - self.stage.get_width()) // 2
             bg = self._stage_background()
             if self.gl:
                 self.world.blit(bg, (0, 0))
@@ -164,7 +177,10 @@ class Presenter:
                            upload_ui=getattr(scene, "ui_dirty", True),
                            upload_units=getattr(scene, "units_dirty", True))
         else:
-            scene.draw(self.world)
+            from deck import gfx as G
+            canvas = G.Canvas(self.world)
+            canvas.set_layout(*self.size)
+            scene.draw(canvas)
             self.gl.render(self.world)
 
     def _blit_cpu(self, screen, disp):

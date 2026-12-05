@@ -1149,8 +1149,9 @@ class PixelPilot:
         self.gpu = self.glow_used                 # частицы рисует видеокарта (gpu_particles), не pygame
         if not self.glow_used:
             return
-        if self.glow is None or self.glow.get_size() != (T.SCREEN_W, T.SCREEN_H):
-            self.glow = pygame.Surface((T.SCREEN_W, T.SCREEN_H), pygame.SRCALPHA)
+        gw, gh = getattr(self.view, "fx_bounds", (0, 0, T.SCREEN_W, T.SCREEN_H))[2:]
+        if self.glow is None or self.glow.get_size() != (gw, gh):
+            self.glow = pygame.Surface((max(1, gw), max(1, gh)), pygame.SRCALPHA)
         elif self.glow_dirty:
             self.glow.fill((0, 0, 0, 0))
         self.glow_dirty = False

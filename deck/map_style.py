@@ -80,20 +80,42 @@ def _landscape(key, size):
     return pygame.transform.smoothscale(src, size)
 
 
+_BACKDROP_CACHE = {}
+
+
 def backdrop(surf, style, board):
     native, scale, point = SK.ctx(surf)
-    native.blit(_surroundings(style, native.get_size()), (0, 0))
     sk = SK.use(style.skin) if style.skin != "elf" else SK.Skin("elf", "grove")
-    sk.panel(surf, board, 250, accent=True)
-    inside = board.inflate(-22, -22)
-    size = (max(1, round(inside.w * scale)), max(1, round(inside.h * scale)))
-    x, y = map(round, point(inside.topleft))
-    art = pygame.Rect((x, y), size)
-    native.blit(_landscape(style.art, size), art)
-    outlines = ((art.inflate(6, 6), style.trim), (art, style.bottom))
-    for rect, color in outlines:
-        pygame.draw.rect(native, color, rect, max(1, round(scale)))
-    return sk
+    if abs(scale - 1.0) > 1e-6:                                   # масштабированный холст — прежний путь
+        native.blit(_surroundings(style, native.get_size()), (0, 0))
+        sk.panel(surf, board, 250, accent=True)
+        inside = board.inflate(-22, -22)
+        size = (max(1, round(inside.w * scale)), max(1, round(inside.h * scale)))
+        x, y = map(round, point(inside.topleft))
+        art = pygame.Rect((x, y), size)
+        native.blit(_landscape(style.art, size), art)
+        for rect, color in ((art.inflate(6, 6), style.trim), (art, style.bottom)):
+            pygame.draw.rect(native, color, rect, max(1, round(scale)))
+        return sk
+    key = (style.art, style.skin, native.get_size(), tuple(board), round(scale, 3))
+    hit = _BACKDROP_CACHE.get(key)
+    if hit is None:
+        img = pygame.Surface(native.get_size(), pygame.SRCALPHA)
+        img.blit(_surroundings(style, native.get_size()), (0, 0))
+        sk.panel(img, board, 250, accent=True)
+        inside = board.inflate(-22, -22)
+        size = (max(1, round(inside.w * scale)), max(1, round(inside.h * scale)))
+        x, y = map(round, point(inside.topleft))
+        art = pygame.Rect((x, y), size)
+        img.blit(_landscape(style.art, size), art)
+        outlines = ((art.inflate(6, 6), style.trim), (art, style.bottom))
+        for rect, color in outlines:
+            pygame.draw.rect(img, color, rect, max(1, round(scale)))
+        if len(_BACKDROP_CACHE) > 6:
+            _BACKDROP_CACHE.clear()
+        _BACKDROP_CACHE[key] = hit = (img, sk)
+    native.blit(hit[0], (0, 0))
+    return hit[1]
 
 
 def button(surf, sk, rect, text, mouse, *, primary=False):

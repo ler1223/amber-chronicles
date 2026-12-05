@@ -2210,13 +2210,16 @@ class BattleScreen:
 
     def draw_layers(self, world, ui, units=None):
         """OpenGL: земля и фигурки — в world/units, частицы — на видеокарте, интерфейс — в ui."""
-        self.relayout(T.SCREEN_W, T.SCREEN_H)
+        w, h = world.get_size()
+        self.relayout(w, h)
         self._refresh_state()
         due = self._ui_due()
         self.ui_dirty = due
         v = self.view
         v.painter.props(self.combat)
-        ground = self.ground.surface(G.Canvas(world), self.combat, v.painter, self.life.decal_list(), wait=True)
+        world_canvas = G.Canvas(world)
+        world_canvas.set_layout(w, h)
+        ground = self.ground.surface(world_canvas, self.combat, v.painter, self.life.decal_list(), wait=True)
         if ground is None:
             world.fill(T.BG)
             intro = G.Canvas(ui)
@@ -2255,6 +2258,7 @@ class BattleScreen:
                 self._units_ready = True
         if due:
             ui_canvas = G.Canvas(ui)
+            ui_canvas.set_layout(w, h)
             hover = self.hv.drag or self.hv.lifted or self.hv.hover
             intro = any(not sp.fly and sp.age < 0.25 for sp in self.hv.sprites.values())
             flying = list(self.hv.flying)
