@@ -3206,80 +3206,89 @@
    "type": "skill",
    "main": {
     "target": "cell_step",
-    "step": 1,
     "do": [
      {
-      "op": "block",
-      "n": 4
+      "op": "evasion",
+      "n": 1
      }
     ],
+    "step": 1,
     "vfx": "vanish"
    },
    "alt": {
     "target": "self",
     "do": [
      {
-      "op": "block",
-      "n": 2
+      "op": "evasion",
+      "n": 1
      }
     ]
    },
    "growth": [
     {
-     "uses": 4,
+     "uses": 3,
      "options": [
       {
-       "label": "Скольжение",
+       "label": "Второй уворот",
+       "name": "Второй уворот",
        "main": {
         "target": "cell_step",
-        "step": 1,
         "do": [
          {
-          "op": "block",
-          "n": 5
+          "op": "evasion",
+          "n": 2
          }
         ],
+        "step": 1,
         "vfx": "vanish"
        }
       },
       {
-       "label": "В окружении",
+       "label": "Длинный шаг",
+       "name": "Длинный шаг",
        "main": {
         "target": "cell_step",
-        "step": 1,
         "do": [
          {
-          "op": "block",
-          "n": 4
+          "op": "evasion",
+          "n": 1
          }
         ],
-        "vfx": "vanish",
-        "if": [
-         {
-          "when": {
-           "k": "surrounded"
-          },
-          "do": [
-           {
-            "op": "block",
-            "n": 4
-           }
-          ]
-         }
-        ]
+        "step": 2,
+        "vfx": "vanish"
        }
       },
       {
-       "label": "Веерный обстрел",
+       "label": "Уворот и карта",
+       "name": "Уворот и карта",
        "main": {
         "target": "cell_step",
-        "step": 1,
         "do": [
          {
-          "op": "block",
-          "n": 4
+          "op": "evasion",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
          }
         ],
+        "step": 1,
+        "vfx": "vanish"
+       }
+      },
+      {
+       "label": "Уворот в серии",
+       "name": "Уворот в серии",
+       "main": {
+        "target": "cell_step",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 1
+         }
+        ],
+        "step": 1,
         "vfx": "vanish",
         "if": [
          {
@@ -3298,28 +3307,22 @@
        }
       },
       {
-       "label": "С шипами",
-       "main": {
-        "target": "cell_step",
-        "step": 1,
-        "do": [
-         {
-          "op": "block",
-          "n": 4
-         },
-         {
-          "op": "thorns",
-          "n": 2
-         }
-        ],
-        "vfx": "vanish"
-       }
-      },
-      {
-       "label": "Выжидать",
+       "label": "Уворот и задел",
+       "name": "Уворот и задел",
        "keep": {
         "k": "series",
         "n": 3
+       },
+       "main": {
+        "target": "cell_step",
+        "do": [
+         {
+          "op": "evasion",
+          "n": 1
+         }
+        ],
+        "step": 1,
+        "vfx": "vanish"
        }
       }
      ]
@@ -3327,7 +3330,10 @@
    ],
    "category": "basic",
    "basic_role": "defense",
-   "rarity": 0
+   "rarity": 0,
+   "tags": [
+    "Шаг"
+   ]
   },
   "h_kick": {
    "ill": [

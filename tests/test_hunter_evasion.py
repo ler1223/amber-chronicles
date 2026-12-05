@@ -47,9 +47,17 @@ def test_evasion_stacks_and_makes_attacks_miss():
 
 def test_reworked_cards_have_no_block():
     data = M.load()["cards"]["cards"]
-    for cid in ("h_brush", "h_chain_guard", "h_trail", "h_rng_repose", "h_rng_tactical"):
+    for cid in ("h_dodge", "h_brush", "h_chain_guard", "h_trail", "h_rng_repose", "h_rng_tactical"):
         ops = json.dumps(data[cid]["main"], ensure_ascii=False)
         assert '"op": "block"' not in ops, cid
+
+
+def test_dodge_grants_evasion_not_shield():
+    b, h, foe, card = battle("h_dodge")
+    h.shield = 0
+    play(b, card, b.targets(card, "main")[0])
+    assert h.shield == 0
+    assert h.ds["evasion"] == 1
 
 
 def test_riposte_spends_evasion_for_damage():

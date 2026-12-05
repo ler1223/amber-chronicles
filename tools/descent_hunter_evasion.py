@@ -130,6 +130,23 @@ def main():
                 clamp_evasion(option.get("main"))
     ids = []
 
+    rewrite(cards, "h_dodge", use("cell_step", [op("evasion", 1)], step=1, vfx="vanish"),
+            ["Шаг"], ["Второй уворот", "Длинный шаг", "Уворот и карта", "Уворот в серии", "Уворот и задел"])
+    cards["h_dodge"]["alt"] = use("self", [op("evasion", 1)])
+    cards["h_dodge"]["growth"] = [{"uses": 3, "options": [
+        {"label": "Второй уворот", "name": "Второй уворот",
+         "main": use("cell_step", [op("evasion", 2)], step=1, vfx="vanish")},
+        {"label": "Длинный шаг", "name": "Длинный шаг",
+         "main": use("cell_step", [op("evasion", 1)], step=2, vfx="vanish")},
+        {"label": "Уворот и карта", "name": "Уворот и карта",
+         "main": use("cell_step", [op("evasion", 1), op("draw", 1)], step=1, vfx="vanish")},
+        {"label": "Уворот в серии", "name": "Уворот в серии",
+         "main": use("cell_step", [op("evasion", 1)], step=1, vfx="vanish",
+                     if_=[{"when": {"k": "series", "n": 2}, "do": [op("draw", 1)]}])},
+        {"label": "Уворот и задел", "name": "Уворот и задел", "keep": {"k": "series", "n": 3},
+         "main": use("cell_step", [op("evasion", 1)], step=1, vfx="vanish")},
+    ]}]
+
     rewrite(cards, "h_brush", use("self", [op("evasion", 2), op("draw", 1)],
                                   vfx="vanish",
                                   if_=[{"when": {"k": "no_adjacent"}, "do": [op("heal", 2)]}]),
