@@ -72,7 +72,6 @@ class HandView:
         self.lead_glow = None    # функция: (карта, состояние) -> зелёное свечение (сработало «Наведение»)
         self.back = None         # рубашка героя — у карты, только что взятой из колоды
         self.mouse = (0, 0)
-        self._still = 1.0        # сколько мышь стоит на месте: объёмную карту собираем только когда она замерла
         self._shadow_cache = {}
         self._last_face = {}     # (uid, zoom) -> последнее готовое лицо (пока новое собирается)
         self._pending = []       # (карта, состояние, zoom, ключ) — новые лица, по одному за кадр
@@ -191,10 +190,6 @@ class HandView:
 
     def update(self, dt, mouse):
         self.t += dt
-        if mouse != self.mouse:
-            self._still = 0.0
-        else:
-            self._still += dt
         self.mouse = mouse
         for uid, sp in self.sprites.items():            # наклон: к мыши у карты под ней, от скорости — у взятой
             sp.age += dt
@@ -293,7 +288,7 @@ class HandView:
                    sp.card.lvl, sp.card.spirit_rank, st, zoom, sp.card.preview_key())
             face = self.cache.get(key)
             tilted = self.face_tilt is not None and abs(sp.tilt[0]) + abs(sp.tilt[1]) > 0.05
-            use_tilt = tilted and self._still >= 2.0       # объём — только когда карту долго держат неподвижно
+            use_tilt = tilted                              # наклон следует за мышью сразу, без ожидания
             back = self.back is not None and (sp.back_only or (sp.age < 0.22 and not sp.fly))
             if back:                                                             # рубашкой
                 face = self.back

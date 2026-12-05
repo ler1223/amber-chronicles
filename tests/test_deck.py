@@ -237,6 +237,38 @@ def test_floor_map_generation_and_scaling():
         assert all(new > old for old, new in zip(previous, run.scale()))
 
 
+def test_hand_hover_tilts_immediately(monkeypatch):
+    from deck import gfx
+    from deck.hand import HandView
+
+    display = pygame.display.set_mode((1280, 800))
+    canvas = gfx.Canvas(display)
+    card = M.Run(seed=1).deck[0]
+    hv = HandView((128, 178), (60, 770), (1040, 760))
+    hv.sync([card])
+    area = pygame.Rect(150, 582, 900, 218)
+    face = pygame.Surface((128, 178), pygame.SRCALPHA)
+    hv.face_tilt = lambda *_args: face
+    hv.hover = card.uid
+    sp = hv.sprites[card.uid]
+    mouse = (area.centerx + 30, area.bottom - 90)
+    for _ in range(12):
+        hv.layout([card], area, mouse)
+        hv.update(1 / 60, mouse)
+    assert abs(sp.tilt[0]) + abs(sp.tilt[1]) > 0.05
+
+    seen = []
+    import deck.hand as H
+
+    def fake_decorate(img, _card, _angles=None, *, tilt=None, time=None):
+        seen.append(tilt)
+        return img
+
+    monkeypatch.setattr(H, "decorate", fake_decorate)
+    hv.draw(canvas, lambda _card: (True, True))
+    assert any(tilt is not None and abs(tilt[0]) + abs(tilt[1]) > 0.05 for tilt in seen)
+
+
 def test_hand_view_springs_drag_and_play():
     from deck.hand import HandView
     run = M.Run(seed=1)
