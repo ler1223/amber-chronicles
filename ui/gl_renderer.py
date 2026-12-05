@@ -1047,14 +1047,10 @@ class GLRenderer:
         for unit in range(5):
             self.dummy.use(unit)
 
-    def render_ui_only(self, gpu_ui, update=True):
-        """Меню без мира: нативный GPU-батч прямо в окно, без текстурной загрузки UI."""
-        if gpu_ui is None:
-            return
+    def _present_ui_tex(self, flipv):
+        """Вывести tex_ui на экран: общий хвост для GPU-батча и CPU-поверхности."""
         ctx = self.ctx
         sw, sh = (self.window_size or (self.ui_w, self.ui_h)) if self.window else (self.ui_w, self.ui_h)
-        if update:
-            gpu_ui.flush(fbo=self.fbo_ui, viewport=(0, 0, self.ui_w, self.ui_h), clear=(0, 0, 0, 0))
         ctx.screen.use()
         ctx.viewport = (0, 0, sw, sh)
         ctx.screen.clear(T.BG[0] / 255, T.BG[1] / 255, T.BG[2] / 255, 1.0)
@@ -1062,12 +1058,28 @@ class GLRenderer:
         ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
         self.tex_ui.use(0)
         self.prog_ui["u_tex"] = 0
-        self.prog_ui["u_flipv"] = 0.0
+        self.prog_ui["u_flipv"] = flipv
         self.prog_ui["u_tint"] = (1.0, 1.0, 1.0, 1.0)
         self.vao["ui"].render(moderngl.TRIANGLE_STRIP)
         ctx.disable(moderngl.BLEND)
         for unit in range(5):
             self.dummy.use(unit)
+
+    def render_ui_only(self, gpu_ui, update=True):
+        """Меню без мира: нативный GPU-батч прямо в окно, без текстурной загрузки UI."""
+        if gpu_ui is None:
+            return
+        if update:
+            gpu_ui.flush(fbo=self.fbo_ui, viewport=(0, 0, self.ui_w, self.ui_h), clear=(0, 0, 0, 0))
+        self._present_ui_tex(0.0)                    # FBO уже в GL-ориентации
+
+    def render_ui_surface(self, surface, update=True):
+        """Меню на CPU-холсте: рисуем в нативную поверхность и грузим её текстурой."""
+        if surface is None:
+            return
+        if update:
+            self._upload(self.tex_ui, surface)
+        self._present_ui_tex(1.0)                    # поверхность pygame — сверху вниз
 
     def read(self):
         """Кадр внеэкранного буфера как pygame.Surface (для скриншотов и тестов)."""

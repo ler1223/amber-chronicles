@@ -221,11 +221,18 @@ class Presenter:
         else:
             from deck import gfx as G
             inner = getattr(scene, "scene", None)
-            if self.ui_canvas is not None and getattr(inner, "gpu_ui", True):
-                self.ui_canvas.set_layout(self.size[0], 800)
-                with G.native(self.ui_canvas):
-                    scene.draw(self.ui_canvas)
-                self.gl.render_ui_only(self.ui_canvas)
+            if self.ui_canvas is not None:
+                if getattr(inner, "gpu_ui", True):
+                    self.ui_canvas.set_layout(self.size[0], 800)
+                    with G.native(self.ui_canvas):
+                        scene.draw(self.ui_canvas)
+                    self.gl.render_ui_only(self.ui_canvas)
+                    return
+                canvas = G.Canvas(self.ui)            # нативный CPU-холст: без растяжения текста
+                canvas.set_layout(self.size[0], 800)
+                with G.native(canvas):
+                    scene.draw(canvas)
+                self.gl.render_ui_surface(self.ui)
                 return
             canvas = G.Canvas(self.world)
             canvas.set_layout(*self.size)

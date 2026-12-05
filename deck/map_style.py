@@ -103,17 +103,28 @@ def backdrop(surf, style, board):
             _BACKDROP_CACHE[key] = hit = (img, sk)
         surf.blit(hit[0], (0, 0))
         return hit[1]
-    if abs(scale - 1.0) > 1e-6:                                   # масштабированный холст — прежний путь
-        native.blit(_surroundings(style, native.get_size()), (0, 0))
-        sk.panel(surf, board, 250, accent=True)
-        inside = board.inflate(-22, -22)
-        size = (max(1, round(inside.w * scale)), max(1, round(inside.h * scale)))
-        x, y = map(round, point(inside.topleft))
-        art = pygame.Rect((x, y), size)
-        native.blit(_landscape(style.art, size), art)
-        for rect, color in ((art.inflate(6, 6), style.trim), (art, style.bottom)):
-            pygame.draw.rect(native, color, rect, max(1, round(scale)))
-        return sk
+    if abs(scale - 1.0) > 1e-6:                                  # масштабированный холст: кэш в нативном размере
+        key = ("cpu", style.art, style.skin, native.get_size(), tuple(board), round(scale, 3))
+        hit = _BACKDROP_CACHE.get(key)
+        if hit is None:
+            from . import gfx as G
+            img = pygame.Surface(native.get_size(), pygame.SRCALPHA)
+            img.blit(_surroundings(style, native.get_size()), (0, 0))
+            tmp = G.Canvas(img)
+            tmp.set_layout(surf.LW, surf.LH)
+            sk.panel(tmp, board, 250, accent=True)
+            inside = board.inflate(-22, -22)
+            size = (max(1, round(inside.w * scale)), max(1, round(inside.h * scale)))
+            x, y = map(round, point(inside.topleft))
+            art = pygame.Rect((x, y), size)
+            img.blit(_landscape(style.art, size), art)
+            for rect, color in ((art.inflate(6, 6), style.trim), (art, style.bottom)):
+                pygame.draw.rect(img, color, rect, max(1, round(scale)))
+            if len(_BACKDROP_CACHE) > 6:
+                _BACKDROP_CACHE.clear()
+            _BACKDROP_CACHE[key] = hit = (img, sk)
+        native.blit(hit[0], (0, 0))
+        return hit[1]
     key = (style.art, style.skin, native.get_size(), tuple(board), round(scale, 3))
     hit = _BACKDROP_CACHE.get(key)
     if hit is None:
