@@ -84,7 +84,14 @@ class Presenter:
             w, h = pygame.display.get_window_size()
         except pygame.error:
             w, h = T.SCREEN_W, T.SCREEN_H
-        return max(1, w), max(1, h)
+        if w < 8 or h < 8:                       # свёрнутое окно: не пересоздаём текстуры в 1×1
+            if hasattr(self, "ui_size"):
+                return self.ui_size
+            try:
+                return pygame.display.get_desktop_sizes()[0]
+            except (pygame.error, IndexError):
+                return T.SCREEN_W, T.SCREEN_H
+        return w, h
 
     def _target_size(self):
         """Логический холст по окну: высота та же, ширина — под 16:10, 16:9, 21:9. Без полей и растяжения."""

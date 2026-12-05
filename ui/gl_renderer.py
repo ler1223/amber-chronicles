@@ -607,7 +607,9 @@ class GLRenderer:
             data = fbo.read(components=4)
             if prev is not None:
                 prev.use()
-                ctx.viewport = vp
+            else:
+                ctx.screen.use()                 # не оставляем крошечный тестовый FBO текущим
+            ctx.viewport = vp
             for item in (fbo, out, tex):
                 item.release()
             a = tuple(data[0:4])
@@ -630,7 +632,6 @@ class GLRenderer:
         self.tex_glow_alt = ctx.texture((self.w, self.h), 4)
         self.tex_ui = ctx.texture((self.ui_w, self.ui_h), 4)
         self.tex_ui.filter = (moderngl.LINEAR, moderngl.LINEAR)
-        self.tex_ui_alt = ctx.texture((self.ui_w, self.ui_h), 4)
         self.tex_ui_static = ctx.texture((self.ui_w, self.ui_h), 4)
         self.tex_ui_static.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.fbo_ui = ctx.framebuffer([self.tex_ui])
@@ -671,7 +672,7 @@ class GLRenderer:
         if (w, h) == (self.w, self.h):
             return
         old = [self.tex_ground, self.tex_units, self.tex_units_alt, self.tex_glow, self.tex_glow_alt,
-               self.tex_ui, self.tex_ui_alt, self.tex_ui_static, self.fbo_ui, self.fbo_ui_static,
+               self.tex_ui, self.tex_ui_static, self.fbo_ui, self.fbo_ui_static,
                self.tex_depth, self.scene, self.fbo_scene,
                self.light, self.fbo_light, self.lightmap, self.fbo_lightmap, self.dist, self.fbo_dist,
                self.out, self.fbo_out, self.bg_tex, self.fbo_bg]
@@ -696,7 +697,7 @@ class GLRenderer:
         w, h = max(1, int(w)), max(1, int(h))
         if (w, h) == (self.ui_w, self.ui_h):
             return
-        for item in (self.fbo_ui, self.fbo_ui_static, self.tex_ui, self.tex_ui_alt, self.tex_ui_static):
+        for item in (self.fbo_ui, self.fbo_ui_static, self.tex_ui, self.tex_ui_static):
             try:
                 item.release()
             except Exception:
@@ -704,7 +705,6 @@ class GLRenderer:
         self.ui_w, self.ui_h = w, h
         self.tex_ui = self.ctx.texture((w, h), 4)
         self.tex_ui.filter = (moderngl.LINEAR, moderngl.LINEAR)
-        self.tex_ui_alt = self.ctx.texture((w, h), 4)
         self.tex_ui_static = self.ctx.texture((w, h), 4)
         self.tex_ui_static.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.fbo_ui = self.ctx.framebuffer([self.tex_ui])
@@ -1005,8 +1005,7 @@ class GLRenderer:
             ctx.disable(moderngl.BLEND)
         if ui is not None:
             if upload_ui:
-                self.tex_ui, self.tex_ui_alt = self.tex_ui_alt, self.tex_ui
-                self._upload(self.tex_ui, ui)
+                self._upload(self.tex_ui, ui)          # fbo_ui привязан к этой же текстуре — не меняем её местами
             ctx.enable(moderngl.BLEND)
             ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
             self.tex_ui.use(0)
@@ -1016,6 +1015,8 @@ class GLRenderer:
             ctx.disable(moderngl.BLEND)
         if self.window:                        # 9. в окно: кадр по центру, поля — размытый фон (без «призраков» UI)
             sw, sh = self.window_size or ctx.screen.size
+            if not sw or not sh:               # окно свернули: не отдаём GL нулевой viewport
+                sw, sh = self.ui_w, self.ui_h
             x, y, w, h = self.view or (0, 0, self.w, self.h)
             ctx.disable(moderngl.BLEND)
             ctx.screen.use()                     # поля — ровный тёмный фон: лишний проход 3440×1440 не греет кадр
@@ -1029,11 +1030,16 @@ class GLRenderer:
             self.vao["ui"].render(moderngl.TRIANGLE_STRIP)
         if gpu_ui is not None:
             sw, sh = (self.window_size or (self.ui_w, self.ui_h)) if self.window else (self.ui_w, self.ui_h)
+            if not sw or not sh:
+                sw, sh = self.ui_w, self.ui_h
             if update_gpu_ui_static and gpu_ui_static is not None:
                 gpu_ui_static.flush(fbo=self.fbo_ui_static, viewport=(0, 0, self.ui_w, self.ui_h),
                                     clear=(0, 0, 0, 0))
+                # FBO пишет RGBA; после CPU-экрана тут мог остаться BGRA от загрузки pygame.
+                self.tex_ui_static.swizzle = "RGBA"
             if update_gpu_ui:
                 gpu_ui.flush(fbo=self.fbo_ui, viewport=(0, 0, self.ui_w, self.ui_h), clear=(0, 0, 0, 0))
+                self.tex_ui.swizzle = "RGBA"
             ctx.screen.use()
             ctx.viewport = (0, 0, sw, sh)
             ctx.enable(moderngl.BLEND)
@@ -1051,6 +1057,8 @@ class GLRenderer:
         """Вывести tex_ui на экран: общий хвост для GPU-батча и CPU-поверхности."""
         ctx = self.ctx
         sw, sh = (self.window_size or (self.ui_w, self.ui_h)) if self.window else (self.ui_w, self.ui_h)
+        if not sw or not sh:
+            sw, sh = self.ui_w, self.ui_h
         ctx.screen.use()
         ctx.viewport = (0, 0, sw, sh)
         ctx.screen.clear(T.BG[0] / 255, T.BG[1] / 255, T.BG[2] / 255, 1.0)
@@ -1071,6 +1079,7 @@ class GLRenderer:
             return
         if update:
             gpu_ui.flush(fbo=self.fbo_ui, viewport=(0, 0, self.ui_w, self.ui_h), clear=(0, 0, 0, 0))
+            self.tex_ui.swizzle = "RGBA"             # после CPU-экрана тут мог остаться BGRA
         self._present_ui_tex(0.0)                    # FBO уже в GL-ориентации
 
     def render_ui_surface(self, surface, update=True):

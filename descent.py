@@ -102,6 +102,13 @@ def main():
             p = Presenter(window, use_gl=True, window=True, wide=True)
             if p.gl is None:
                 raise RuntimeError("контекст OpenGL не создан")
+            try:                                    # тёмный кадр на время загрузки — без белой/синей вспышки
+                ctx = p.gl.ctx
+                ctx.screen.use()
+                ctx.clear(T.BG[0] / 255, T.BG[1] / 255, T.BG[2] / 255, 1.0)
+                pygame.display.flip()
+            except Exception:
+                pass
             view.logical = p.size
             DISP.CURRENT = view
             return window, p
