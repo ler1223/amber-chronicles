@@ -483,7 +483,7 @@ def _op_phrase(op, dmg=None):
         if op.get("x"):
             s += f" +{_n(op['x'])}×X"
         if op.get("mom_k"):
-            s += f" {_n('+' + str(op['mom_k']))}×*разгон*"
+            s += f" {_n('+' + str(op['mom_k']))} × *разгон*"
         if op.get("far"):
             s += f"; цель дальше {_n(op['far']['d'])} — ещё {_n('+' + str(op['far']['bonus']))}"
         if op.get("ignore_shield"):
@@ -520,7 +520,7 @@ def _op_phrase(op, dmg=None):
     if t == "block":
         s = f"Получить {_n(n)} *защиты*"
         if op.get("mom_k"):
-            s += f" {_n('+' + str(op['mom_k']))}×*разгон*"
+            s += f" {_n('+' + str(op['mom_k']))} × *разгон*"
         return s + "."
     if t == "heat":
         return f"{_n(_signed(n))} *жара*."

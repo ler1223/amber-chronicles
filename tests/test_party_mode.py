@@ -4,7 +4,7 @@ from collections import Counter
 import pygame
 import pytest
 
-from deck import gfx, model, save
+from deck import cardart, gfx, model, save
 from deck.battle import finish
 from deck.game import DescentGame
 from deck.party import PartyBattle, PartyRun, SavingThrow
@@ -33,6 +33,20 @@ def take(battle, cid):
         battle.draw_pile.remove(card)
         battle.hand.append(card)
     return card
+
+
+@pytest.mark.parametrize("owner", ["merc", "hunter", "elf"])
+def test_party_card_bevels_stay_transparent(data, owner):
+    pygame.init()
+    cards, _ = data
+    run = PartyRun(cards, (owner, "elf" if owner != "elf" else "merc"), seed=7)
+    card = next(card for card in run.deck if card.party_owner == owner)
+    for width in (170, 512):
+        face = cardart.compose(card, False, False, True, width=width, tilt=(.5, -.5))
+        w, h = face.get_size()
+        corners = ((1, 1), (w - 2, 1), (1, h - 2), (w - 2, h - 2))
+        assert all(face.get_at(p).a == 0 for p in corners)
+        assert face.get_at((w // 2, h // 2)).a >= 250
 
 
 def cards_in_battle(battle):
