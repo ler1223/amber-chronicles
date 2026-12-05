@@ -287,9 +287,9 @@ def base_layer(t, has_alt=True, owner=None):
     return s
 
 
-def near_layer(t, owner=None):
+def near_layer(t, owner=None, custom_dodge=False):
     """Накладки: уголки, навершие, кольцо цены, планка — ближе к глазу."""
-    key = ("near", t, owner)
+    key = ("near", t, owner, custom_dodge)
     if key in _layers:
         return _layers[key]
     m = meta()[t]
@@ -304,6 +304,10 @@ def near_layer(t, owner=None):
         s.blit(pygame.transform.flip(corner, True, True), (FW - cw - e, FH - ch - e))
     if crest is not None:
         s.blit(crest, (FW // 2 - crest.get_width() // 2, 2))
+    if custom_dodge:
+        s.blit(img("parts", "hunter_dodge_relief.png"), (0, 0))
+        _layers[key] = s
+        return s
     bar = img("parts", f"{t}_bar.png")
     if bar is not None:
         s.blit(bar, (FW // 2 - bar.get_width() // 2, FH - bar.get_height() - 4))
@@ -692,14 +696,15 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     t = kind(card)
     m = face_layout(card)
     ck = key[:-4]
+    custom_dodge = owner == "hunter" and card.cid == "h_dodge"
     if S != 1.0:                                                  # под размер на экране
         W, H = round(FW * S), round(FH * S)
         under = compose(card, main_ok, alt_ok, False, heat, lit, tilt, None, _under=True)
         s = pygame.transform.smoothscale(under, (W, H))
         s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit, S)[0], (0, 0))
-        nk = ("near_s", t, owner, W)
+        nk = ("near_s", t, owner, custom_dodge, W)
         if nk not in _layers:
-            _layers[nk] = pygame.transform.smoothscale(near_layer(t, owner), (W, H))
+            _layers[nk] = pygame.transform.smoothscale(near_layer(t, owner, custom_dodge), (W, H))
         s.blit(_layers[nk], (round(ox * DEPTH_NEAR[0] * S), round(oy * DEPTH_NEAR[1] * S)))
         if not main_ok and not alt_ok and not card.d.get("react"):
             dim = pygame.Surface((W, H), pygame.SRCALPHA)
@@ -712,18 +717,25 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
         return s
     s = pygame.Surface((FW, FH), pygame.SRCALPHA)
     win = pygame.Rect(m["window"])
-    s.set_clip(win.inflate(8, 8))
-    s.blit(art_layer(card), (win.x - PAD + round(ox * DEPTH_ART[0]), win.y - PAD + round(oy * DEPTH_ART[1])))
+    aperture = pygame.Rect(30, 38, 455, 333) if custom_dodge else win.inflate(8, 8)
+    s.set_clip(aperture)
+    art = art_layer(card)
+    origin = win.inflate(2 * PAD, 2 * PAD)
+    if custom_dodge:
+        origin = aperture.inflate(2 * PAD, 2 * PAD)
+        art = pygame.transform.smoothscale(art, origin.size)
+    s.blit(art, (origin.x + round(ox * DEPTH_ART[0]), origin.y + round(oy * DEPTH_ART[1])))
     if ox or oy:                                                  # блик стекла ходит по наклону
         s.blit(glare(), (round(-FW * 0.5 + ox * 220), 0), special_flags=pygame.BLEND_RGB_ADD)
     s.set_clip(None)
     has_alt = card.d["alt"]["target"] != "none"
-    s.blit(base_layer(t, has_alt, owner), (0, 0))
+    body = img("parts", "hunter_dodge_face.png") if custom_dodge else base_layer(t, has_alt, owner)
+    s.blit(body, (0, 0))
     if _under:                                                    # только рисунок и рамка — текст ляжет поверх
         _clip_party_corners(s, owner)
         return s
     s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit)[0], (0, 0))
-    s.blit(near_layer(t, owner), (round(ox * DEPTH_NEAR[0]), round(oy * DEPTH_NEAR[1])))
+    s.blit(near_layer(t, owner, custom_dodge), (round(ox * DEPTH_NEAR[0]), round(oy * DEPTH_NEAR[1])))
     if not main_ok and not alt_ok and not card.d.get("react"):
         dim = pygame.Surface((FW, FH), pygame.SRCALPHA)
         pygame.draw.rect(dim, (0, 0, 0, 80), dim.get_rect(), border_radius=36)

@@ -55,6 +55,22 @@ def test_party_card_keeps_solo_face_inside_owner_frame(data, owner):
         assert pygame.image.tobytes(face, "RGB") != pygame.image.tobytes(solo, "RGB")
 
 
+def test_huntress_dodge_layers_move_independently(data):
+    pygame.init()
+    cards, _ = data
+    run = PartyRun(cards, ("merc", "hunter"), seed=7)
+    card = next(card for card in run.deck if card.cid == "h_dodge")
+    flat = cardart.compose(card)
+    tilted = cardart.compose(card, tilt=(1, 1))
+
+    def region(face, rect):
+        return pygame.image.tobytes(face.subsurface(rect), "RGBA")
+
+    for rect in ((120, 115, 270, 160), (190, 620, 135, 49)):
+        assert region(flat, rect) != region(tilted, rect)
+    assert region(flat, (116, 378, 280, 56)) == region(tilted, (116, 378, 280, 56))
+
+
 def cards_in_battle(battle):
     return list(itertools.chain.from_iterable(battle.card_piles()))
 
