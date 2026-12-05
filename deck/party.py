@@ -1,4 +1,4 @@
-"""Короткий забег отрядом и адаптер карточного боя для двух владельцев."""
+"""Полный забег отрядом: маршрут глав, этажи, блистеры, альбом и адаптер боя двух владельцев."""
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 import random
@@ -17,49 +17,162 @@ STARTERS = {
             "e_firefly", "e_moon_arrow", "e_moon_shield"),
 }
 HERO_NAMES = {"merc": "Наёмник", "hunter": "Охотница", "elf": "Эльфийка"}
-ROUTE = (("battle", 0), ("battle", 2), ("elite", 0))
 SAVE_COUNT = 5
 SAVE_LIMIT = 3
+CAMP_HEAL = .3
 
 
-class PartyRun:
+class PartyRun(M.Run):
+    """Тот же путь, что у одиночного забега, но с общей колодой и личными HP двух героев.
+
+    Маршрут, этажи, золото, блистеры, альбом и предметы берутся у `model.Run`; здесь только
+    общая колода с владельцами карт и здоровье каждого героя.
+    """
+
     def __init__(self, data, heroes, seed=None):
         hero_ids = set(heroes)
         if len(heroes) != 2 or len(hero_ids) != 2 or not hero_ids <= STARTERS.keys():
             raise ValueError("Выберите двух разных героев отряда")
-        self.data = data
         self.hero_ids = tuple(hid for hid in STARTERS if hid in hero_ids)
-        self.defs = data["cards"]["cards"]
+        self.hp_by_hero = {hid: data["heroes"]["heroes"][hid]["hp"] for hid in self.hero_ids}
+        self._party_ready = False
         self.seed = random.Random(seed).getrandbits(64)
-        self.hp_by_hero = {hid: self.hero_defs[hid]["hp"] for hid in self.hero_ids}
-        self.fight = 0
-        self.depth = 1
-        self.at_camp = False
-        self.gold = 0
-        self.relics = []
-        self.relic_state = {}
+        super().__init__(data=data, seed=seed, hero=self.hero_ids[0], difficulty="normal")
         self.deck = [M.Card(cid, self.defs, party_owner=hid)
                      for hid in self.hero_ids for cid in STARTERS[hid]]
+        self.album = list(self.deck)
+        self.hp_by_hero = {hid: self.hero_defs[hid]["hp"] for hid in self.hero_ids}
+        self.fight = 0
+        self.kills = 0
+        self.relic_state = {}
+        self.hero_name = " и ".join(HERO_NAMES[hid] for hid in self.hero_ids)
+        self._party_ready = True
 
     @property
     def hero_defs(self):
         return self.data["heroes"]["heroes"]
 
     @property
-    def hero(self):
-        return self.hero_defs["elf"] if "elf" in self.hero_ids else self.hero_defs[self.hero_ids[0]]
+    def max_hp(self):
+        """Здоровье отряда — сумма максимумов двух героев."""
+        if not getattr(self, "hp_by_hero", None):
+            return max(1, getattr(self, "_max_hp_fallback", 1))
+        return sum(self.hero_defs[hid]["hp"] for hid in self.hero_ids)
+
+    @max_hp.setter
+    def max_hp(self, value):
+        self._max_hp_fallback = value
 
     @property
-    def current_fight(self):
-        kind, index = ROUTE[self.fight]
-        pool = self.data["enemies"]["chapters"][0]["floors"][0]["pools"][kind][index]
-        return {"name": pool["name"], "map": pool["maps"][0], "enemies": pool["enemies"]}
+    def hp(self):
+        if not getattr(self, "hp_by_hero", None):
+            return getattr(self, "_hp_fallback", 0)
+        return sum(self.hp_by_hero.values())
+
+    @hp.setter
+    def hp(self, value):
+        """Совместимость с одиночными экранами (зелье, пауза): суммарное HP отряда."""
+        if not getattr(self, "_party_ready", False):
+            self._hp_fallback = value
+            return
+        self._set_total_hp(int(value))
+
+    def _set_total_hp(self, total):
+        total = max(0, min(total, self.max_hp))
+        if total >= self.hp:
+            left = total - self.hp
+            for hid in self.hero_ids:
+                hp = self.hp_by_hero[hid]
+                gain = min(self.hero_defs[hid]["hp"] - hp, left)
+                self.hp_by_hero[hid] = hp + gain
+                left -= gain
+                if not left:
+                    return
+            return
+        left = self.hp - total
+        for hid in sorted(self.hero_ids, key=lambda h: self.hp_by_hero[h], reverse=True):
+            cut = min(self.hp_by_hero[hid], left)
+            self.hp_by_hero[hid] -= cut
+            left -= cut
+            if not left:
+                return
+
+    def heal_living(self, fraction):
+        """Полечить живых героев на долю их максимума (после боя)."""
+        for hid in self.hero_ids:
+            hp = self.hp_by_hero[hid]
+            if hp <= 0:
+                continue
+            cap = self.hero_defs[hid]["hp"]
+            self.hp_by_hero[hid] = min(cap, hp + int(cap * fraction))
+
+    def can_rest(self):
+        return any(hp < self.hero_defs[hid]["hp"] for hid, hp in self.hp_by_hero.items())
 
     def rest(self):
+        """Костёр: живые лечатся на 30%, павшие возвращаются с 50% максимума."""
         for hid in self.hero_ids:
-            if self.hp_by_hero[hid] == 0:
-                self.hp_by_hero[hid] = max(1, self.hero_defs[hid]["hp"] // 2)
-        self.at_camp = False
+            cap = self.hero_defs[hid]["hp"]
+            hp = self.hp_by_hero[hid]
+            if hp <= 0:
+                self.hp_by_hero[hid] = max(1, cap // 2)
+            else:
+                self.hp_by_hero[hid] = min(cap, hp + int(cap * CAMP_HEAL))
+
+    def relic_heroes(self):
+        return self.hero_ids
+
+    def _owner_for(self, cid):
+        for hid in self.hero_ids:
+            if cid.startswith(M.hero_prefix(hid)):
+                return hid
+        return self.rng.choice(self.hero_ids)
+
+    def owned_card(self, cid, owner=None):
+        return M.Card(cid, self.defs, party_owner=owner or self._owner_for(cid))
+
+    def blister_pool(self):
+        """Пул блистера отряда: карты обоих героев и нейтральные, без базовых и токенов."""
+        neutral = list(self.data["cards"].get("neutral", []))
+        ids = []
+        for hid in self.hero_ids:
+            h = self.hero_defs[hid]
+            ids += list(h.get("rewards", [])) + list(h.get("starter", []))
+            for group in (h.get("rewards_by_variant") or {}).values():
+                ids += list(group or ())
+            for group in (h.get("starter_by_variant") or {}).values():
+                ids += list(group or ())
+        ids += neutral
+        album = set(self._album_ids())
+        out, seen = [], set()
+        for cid in ids:
+            d = self.defs.get(cid)
+            if not d or cid in seen:
+                continue
+            if d.get("category") in ("basic", "token") or int(d.get("rarity", 0) or 0) <= 0:
+                continue
+            if (d.get("deck_unique") or d.get("unique")) and cid in album:
+                continue
+            seen.add(cid)
+            out.append(cid)
+        return out
+
+    def roll_blister(self, tier):
+        """Три карты пачки; каждая сразу получает владельца из отряда."""
+        return [self.owned_card(card.cid) for card in super().roll_blister(tier)]
+
+    def take(self, card):
+        """Карта в альбом отряда; нейтральная получает случайного владельца."""
+        if card.party_owner is None:
+            card.party_owner = self._owner_for(card.cid)
+        if card.party_owner not in self.hero_ids:
+            return False
+        if M.deck_limit_reached(card.cid, self.defs, self._album_ids()):
+            return False
+        self._mark_heat_payment([card])
+        if card not in self.album:
+            self.album.append(card)
+        return True
 
 
 class SavingThrow(M.Card):
@@ -86,13 +199,13 @@ class Saves:
 
 
 class PartyBattle(Battle):
-    def __init__(self, gd, run, fight=None, seed=None):
+    def __init__(self, gd, run, fight, seed=None):
         self.saves = {}
         self.casting = []
         self.actor_depth = 0
         self.opening_draw = True
-        super().__init__(gd, run, run.current_fight if fight is None else fight,
-                         seed=run.seed + run.fight if seed is None else seed)
+        super().__init__(gd, run, fight,
+                         seed=run.seed + run.depth * 100 + run.fight if seed is None else seed)
 
     def hero_spawns(self, gd, enc, hero_pos, foes):
         occupied = {tuple(pos) for _, pos in foes} | {tuple(hero_pos)}
@@ -128,6 +241,7 @@ class PartyBattle(Battle):
             if not unit.alive:
                 self.fall(unit, locked=True)
         self.set_actor(self.default_actor())
+        super().battle_start_mods()
 
     def living_heroes(self):
         return [u for u in self.heroes.values() if u.alive]
@@ -245,9 +359,6 @@ class PartyBattle(Battle):
                         if card in pile:
                             pile.remove(card)
 
-    def try_insight(self, card):
-        pass
-
     def enemy_target(self, enemy):
         return min(self.living_heroes(), key=lambda u: (cheb(enemy.cell, u.cell), u.hp), default=None)
 
@@ -336,6 +447,7 @@ class PartyBattle(Battle):
         yield ("wait", 0.42)
 
     def finish_into_run(self):
+        self.hand_relics.clear_fleeting()
         for hid, unit in self.heroes.items():
             self.run.hp_by_hero[hid] = max(0, unit.hp)
         for card in self.run.deck:

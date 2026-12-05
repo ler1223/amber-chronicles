@@ -8,7 +8,7 @@ from deck import cardart, cardface, gfx, model, save
 from deck.battle import finish
 from deck.game import DescentGame
 from deck.party import PartyBattle, PartyRun, SavingThrow
-from deck.party_ui import FAILURE, SUCCESS, PartyBattleScreen, PartyCamp, PartySelect
+from deck.party_ui import FAILURE, SUCCESS, PartyBattleScreen, PartyCamp, PartyMapScreen, PartySelect
 from deck.ui import EndScreen
 from sim.data import GameData
 from sim.expedition import expedition_data
@@ -86,11 +86,12 @@ def cards_in_battle(battle):
 def test_fixed_decks_and_opening_hand(data, heroes, first, second):
     cards, gd = data
     party = PartyRun(cards, heroes, seed=7)
+    fight = {"map": "reeds", "name": "Проверка", "hero": (1, 4), "enemies": [("slime_small", (4, 4))]}
     assert len(party.deck) == len({c.uid for c in party.deck}) == 16
     assert Counter(c.party_owner for c in party.deck) == dict.fromkeys(heroes, 8)
     assert Counter(c.cid for c in party.deck)[first] == Counter(c.cid for c in party.deck)[second] == 2
     for seed in range(8):
-        b = PartyBattle(gd, party, seed=seed)
+        b = PartyBattle(gd, party, fight, seed=seed)
         assert {c.party_owner for c in b.hand} == set(heroes)
         assert len(b.hand) == 5
         assert len({u.cell for u in b.living_heroes()}) == 2
@@ -192,7 +193,7 @@ def test_fall_save_rolls_and_restore(battle, monkeypatch, succeeds):
         battle.finish_into_run()
         battle.run.rest()
         assert battle.run.hp_by_hero["merc"] == merc.max_hp // 2
-        next_battle = PartyBattle(battle.gd, battle.run)
+        next_battle = PartyBattle(battle.gd, battle.run, battle.fight)
         assert all(c in cards_in_battle(next_battle) for c in originals)
 
 
@@ -200,7 +201,7 @@ def click(game, rect):
     game.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=rect.center))
 
 
-def test_entry_ui_save_resume_and_all_three_fights(data, tmp_path, monkeypatch):
+def test_entry_ui_save_resume_and_full_run(data, tmp_path, monkeypatch):
     pygame.init()
     display = pygame.display.set_mode((1280, 800))
     canvas = gfx.Canvas(display)
@@ -224,7 +225,17 @@ def test_entry_ui_save_resume_and_all_three_fights(data, tmp_path, monkeypatch):
     click(game, game.scene.hits["hunter"])
     assert game.scene.picks == {"merc", "elf"}
     click(game, game.scene.buttons["start"])
+    assert isinstance(game.scene, PartyMapScreen)
+    assert game.run.depth == 1 and len(game.run.chapters) == 3
+    assert sum(len(ch["floors"]) for ch in game.run.chapters) == 9
+    assert game.run.uses_blisters and game.run.item_limit == 6
+    assert game.run.gold == game.run.data["enemies"]["floor"]["start_gold"]
+    draw()
+
+    nid = sorted(game.run.floor.available())[0]
+    game.enter_node(nid)
     assert isinstance(game.scene, PartyBattleScreen)
+    assert save.current(game.party_save_path, mode="party")          # точка до входа в бой
     battle = game.scene.b
     game.sync_ground = True
     draw()
@@ -264,35 +275,95 @@ def test_entry_ui_save_resume_and_all_three_fights(data, tmp_path, monkeypatch):
         for _ in range(20):
             game.update(.04)
 
-    for i in range(3):
-        battle = game.scene.b
-        assert game.run.fight == i
-        while battle.foes():
-            for foe in battle.foes():
-                battle.hurt(foe, 1000)
-        assert battle.result == "victory"
-        game.update(.01)
-        if i == 2:
-            break
-        assert isinstance(game.scene, PartyCamp)
-        draw()
-        deck_uids = [c.uid for c in game.run.deck]
-        game.new_run()
-        assert game.continue_party()
-        assert isinstance(game.scene, PartyCamp)
-        assert [c.uid for c in game.run.deck] == deck_uids
-        draw()
-        click(game, game.scene.go)
-        assert isinstance(game.scene, PartyBattleScreen)
-        assert game.scene.b.heroes["elf"].hp == game.scene.b.heroes["elf"].max_hp // 2
-        game.new_run()
-        assert game.continue_party()
-        assert isinstance(game.scene, PartyBattleScreen)
-
-    assert isinstance(game.scene, EndScreen) and game.scene.won
+    start_gold = game.run.gold
+    guard = 0
+    while battle.foes() and guard < 30:
+        for foe in list(battle.foes()):
+            battle.hurt(foe, 1000)
+        guard += 1
+    assert battle.result == "victory"
+    game.update(.01)
+    assert isinstance(game.scene, PartyMapScreen)
+    assert game.run.fight == 1 and game.run.gold > start_gold
     draw()
-    click(game, game.scene.btn)
-    assert isinstance(game.scene, PartySelect)
-    assert not save.exists(game.party_save_path)
+
+    deck_uids = [c.uid for c in game.run.deck]
+    game.new_run()
+    assert game.continue_party()
+    assert isinstance(game.scene, PartyMapScreen)
+    assert [c.uid for c in game.run.deck] == deck_uids
+    draw()
+
+    camp = next(n for n in game.run.floor.nodes.values() if n["type"] == "camp")
+    game.run.hp_by_hero["elf"] = 0
+    game.enter_node(camp["id"])
+    assert isinstance(game.scene, PartyCamp)
+    draw()
+    click(game, game.scene.rest)
+    assert isinstance(game.scene, PartyMapScreen)
+    assert game.run.hp_by_hero["elf"] > 0
+    draw()
+
+    game.run.add_blister("basic")
+    game.open_blisters()
+    draw()
+    game.scene.open_pack(0)
+    draw()
+    assert {card.party_owner for card in game.scene.cards} <= {"merc", "elf"}
+
     assert solo_path.read_bytes() == solo_bytes
     assert save.load(cards, solo_path)[0].hero_id == solo.hero_id
+
+
+def test_party_save_roundtrip_keeps_route_floor_album_and_blisters(data, tmp_path):
+    cards, gd = data
+    run = PartyRun(cards, ("hunter", "elf"), seed=11)
+    run.gold = 321
+    run.add_blister("rare")
+    tier, opened = run.open_blister(tier="rare")
+    assert tier == "rare" and len(opened) == 3
+    assert run.add_to_deck(opened[0])
+    run.add_blister("epic")
+    run.floor.enter(next(iter(run.floor.available())))
+    path = tmp_path / "party.json"
+    save.save(run, path=path, node="n0_0")
+    loaded, node = save.load(cards, path, mode="party")
+    assert node == "n0_0"
+    assert loaded.hero_ids == run.hero_ids and loaded.seed == run.seed
+    assert loaded.depth == run.depth and loaded.gold == 321
+    assert [ch.get("id") for ch in loaded.route] == [ch.get("id") for ch in run.route]
+    assert loaded.floor.node == run.floor.node and loaded.floor.nodes == run.floor.nodes
+    assert [c.uid for c in loaded.album] == [c.uid for c in run.album]
+    assert [c.uid for c in loaded.deck] == [c.uid for c in run.deck]
+    assert loaded.blisters == ["epic"]
+    assert loaded.hp_by_hero == run.hp_by_hero
+    assert all(c.party_owner in run.hero_ids for c in loaded.album)
+
+
+def test_party_blisters_roll_only_both_heroes_and_neutral(data):
+    cards, _ = data
+    run = PartyRun(cards, ("merc", "hunter"), seed=5)
+    pool = run.blister_pool()
+    assert pool and all(cid.startswith(("m_", "h_")) or run.defs[cid].get("category") == "neutral"
+                        for cid in pool)
+    for _ in range(12):
+        for card in run.roll_blister("epic"):
+            assert card.party_owner in run.hero_ids
+            if not run.defs[card.cid].get("category") == "neutral":
+                assert card.cid.startswith(("m_", "h_"))
+
+
+def test_party_boss_victory_ends_full_run(data):
+    pygame.init()
+    cards, gd = data
+    run = PartyRun(cards, ("merc", "elf"), seed=3)
+    run.depth = sum(len(ch["floors"]) for ch in run.chapters)
+    boss = next(n for n in run.floor.nodes.values() if n["type"] == "boss")
+    game = DescentGame(seed=3, gd=gd)
+    game.run = run
+    game.node = boss
+    battle = PartyBattle(gd, run, boss["fight"], seed=1)
+    battle.result = "victory"
+    game.party_over(battle)
+    assert isinstance(game.scene, EndScreen) and game.scene.won
+    assert run.blisters == ["epic"] and run.gold > 0

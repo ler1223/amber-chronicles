@@ -3970,6 +3970,23 @@ class MapScreen:
         self.rad = {}
         self.relayout(T.SCREEN_W)
 
+    def health_text(self):
+        run = self.game.run
+        return f"Здоровье · {run.hp}/{run.max_hp}"
+
+    def draw_avatar(self, surf, board, x, y):
+        img = self.game.hero_img()
+        bob = int(2 * math.sin(self.clock * 3))
+        surf.blit(img, (max(board.left + 5, x - img.get_width() // 2), y + 10 - img.get_height() + bob))
+
+    def camp_hint(self):
+        run = self.game.run
+        extra = "или прозрение карты" if run.uses_blisters else "или удалить карту"
+        if run.hp >= run.max_hp:
+            return "Здоровье полное · " + extra.removeprefix("или ")
+        heal = min(run.max_hp - run.hp, int(run.max_hp * 0.3))
+        return f"Отдохнуть (+{heal} HP) {extra}"
+
     def relayout(self, w):
         if w == self.W:
             return
@@ -4065,7 +4082,7 @@ class MapScreen:
         T.heading(surf, title, (24, 10))
         sk.text(surf, f"Выберите путь · враги этажа: HP ×{hk:.2f}, урон ×{dk:.2f}{mode}", (26, 51), 14, sk.p["text"])
         sk.text(surf, f"Золото · {run.gold}", (w - 26, 15), 20, GOLD, title=True, right=True)
-        sk.text(surf, f"Здоровье · {run.hp}/{run.max_hp}", (w - 26, 46), 16, sk.p["text"], right=True)
+        sk.text(surf, self.health_text(), (w - 26, 46), 16, sk.p["text"], right=True)
         self.bag.bar(surf, run, (w - 40, 74), self.mouse, right=True)
         map_style.button(surf, sk, self.sound_rect, f"Звук: {audio.volume_text()} · F10", self.mouse)
         map_style.button(surf, sk, self.atlas_rect, "Атлас · A", self.mouse)
@@ -4124,9 +4141,7 @@ class MapScreen:
             x -= 34
         else:
             x, y = board.left + 27, board.centery
-        img = self.game.hero_img()
-        bob = int(2 * math.sin(self.clock * 3))
-        surf.blit(img, (max(board.left + 5, x - img.get_width() // 2), y + 10 - img.get_height() + bob))
+        self.draw_avatar(surf, board, x, y)
         self.draw_deck_strip(surf)
         if run.uses_blisters:
             map_style.button(surf, sk, self.pack_rect, f"Блистеры ({len(run.blisters)}) · B", self.mouse,
@@ -4190,9 +4205,7 @@ class MapScreen:
             if n["type"] == "boss":
                 lines.append(("После — спуск на следующий этаж и отдых", (180, 230, 180)))
         elif n["type"] == "camp":
-            extra = "или прозрение карты" if run.uses_blisters else "или удалить карту"
-            rest = f"Отдохнуть (+{min(run.max_hp - run.hp, int(run.max_hp * 0.3))} HP) {extra}"
-            lines.append((rest if run.hp < run.max_hp else "Здоровье полное · " + extra.removeprefix("или "), T.TEXT_DIM))
+            lines.append((self.camp_hint(), T.TEXT_DIM))
         elif n["type"] == "shop":
             lines.append(("Блистеры, предметы, лечебное зелье" if run.uses_blisters
                           else "Карты, предметы, удаление карты, лечебное зелье", T.TEXT_DIM))

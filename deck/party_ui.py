@@ -1,11 +1,13 @@
-"""Выбор отряда, костёр и интерфейс боя."""
+"""Выбор отряда, карта этажа, костёр и интерфейс боя."""
+import math
+
 import pygame
 
 from ui import theme as T
 
 from . import cardart, gfx as G, hero_menu_art as HM, save, skin as SK
-from .party import HERO_NAMES, ROUTE, SAVE_COUNT, SAVE_LIMIT, STARTERS, SavingThrow
-from .ui import BattleScreen, backdrop, wide_layout
+from .party import HERO_NAMES, SAVE_COUNT, SAVE_LIMIT, STARTERS, SavingThrow
+from .ui import BattleScreen, MapScreen, backdrop, chapter_art, wide_layout
 
 
 COLORS = {"merc": (255, 181, 108), "hunter": (123, 212, 255), "elf": (149, 235, 169)}
@@ -65,6 +67,8 @@ class PartySelect:
         sk = HM.skin("merc")
         HM.banner(surf, pygame.Rect(w // 2 - 200, 30, 400, 56), "Отряд", sk, 32)
         T.text(surf, f"Выберите двух героев · {len(self.picks)}/2", (w // 2, 114), 21, T.TEXT, center=True)
+        T.text(surf, "Общая колода · маршрут этажей · блистеры и альбом", (w // 2, 138), 14, T.TEXT_DIM,
+               center=True)
         width, gap = min(280, (w - 72) // 3), 16
         left = (w - 3 * width - 2 * gap) // 2
         self.hits.clear()
@@ -86,7 +90,7 @@ class PartySelect:
         start = pygame.Rect(w // 2 - 130, 500, 260, 46)
         back = pygame.Rect(28, h - 68, 166, 42)
         self.buttons = {"start": start, "back": back}
-        sk.button(surf, start, "Новый забег" if self.saved else "В бой", hover=start.collidepoint(self.mouse),
+        sk.button(surf, start, "Новый забег", hover=start.collidepoint(self.mouse),
                   on=len(self.picks) == 2, primary=True, size=17)
         HM.button(surf, back, "Назад", self.mouse, sk)
         if self.saved:
@@ -97,12 +101,44 @@ class PartySelect:
             T.text(surf, "Сохранение отряда не читается", (w // 2, 632), 17, FAILURE, center=True)
 
 
+class PartyMapScreen(MapScreen):
+    """Карта этажа отряда: два героя на маршруте и здоровье каждого в шапке."""
+
+    def health_text(self):
+        run = self.game.run
+        return " · ".join(f"{HERO_NAMES[hid]} {hp}/{run.hero_defs[hid]['hp']}"
+                          for hid, hp in run.hp_by_hero.items())
+
+    def draw_avatar(self, surf, board, x, y):
+        run = self.game.run
+        images = []
+        for hid in run.hero_ids:
+            hero = run.hero_defs[hid]
+            img = self.game.hero_img(hero.get("art_sprite", hero["sprite"]), .58)
+            if run.hp_by_hero[hid] <= 0:
+                img = pygame.transform.grayscale(img)
+            images.append(img)
+        bob = int(2 * math.sin(self.clock * 3))
+        gap = min(img.get_width() for img in images) - 8 if images else 0
+        for i, img in enumerate(images):
+            offset = round((i - (len(images) - 1) / 2) * gap)
+            left = max(board.left + 5, min(board.right - img.get_width() - 5,
+                                           x + offset - img.get_width() // 2))
+            surf.blit(img, (left, y + 10 - img.get_height() + bob))
+
+    def camp_hint(self):
+        return "Отдых: +30% живых и павший встаёт с 50% HP, или прозрение карты"
+
+
 class PartyCamp:
+    """Костёр отряда: отдых, возврат павших или прозрение карты."""
+
     def __init__(self, game):
         self.game = game
         self.mouse = (0, 0)
+        self.rest = pygame.Rect(0, 0, 330, 46)
+        self.insight = pygame.Rect(0, 0, 330, 46)
         self.go = pygame.Rect(0, 0, 260, 46)
-        self.menu = pygame.Rect(28, 0, 166, 42)
         self.toast = None
 
     def update(self, dt):
@@ -110,39 +146,68 @@ class PartyCamp:
             msg, left = self.toast
             self.toast = (msg, left - dt) if left > dt else None
 
+    def can_insight(self):
+        return any(c.growth_next() for c in self.game.run.album)
+
     def handle(self, ev):
         if ev.type == pygame.MOUSEMOTION:
             self.mouse = ev.pos
         elif ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
-                self.game.new_run()
+                self.game.open_pause()
             elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self.game.leave_party_camp()
+            elif ev.key == pygame.K_1 and self.game.run.can_rest():
+                self.game.party_camp_rest()
+            elif ev.key == pygame.K_2 and self.can_insight():
+                self.game.party_camp_insight()
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            if self.go.collidepoint(ev.pos):
+            if self.rest.collidepoint(ev.pos) and self.game.run.can_rest():
+                self.game.party_camp_rest()
+            elif self.insight.collidepoint(ev.pos) and self.can_insight():
+                self.game.party_camp_insight()
+            elif self.go.collidepoint(ev.pos):
                 self.game.leave_party_camp()
-            elif self.menu.collidepoint(ev.pos):
-                self.game.new_run()
 
     def draw(self, surf):
         w, h = wide_layout(surf)
         run = self.game.run
         sk = HM.skin("merc")
-        backdrop(surf, 165, full=True)
-        HM.banner(surf, pygame.Rect(w // 2 - 170, 114, 340, 56), "Костёр", sk, 32)
+        backdrop(surf, 165, chapter_art(run, "camp") or "act_0", full=True)
+        HM.banner(surf, pygame.Rect(w // 2 - 170, 76, 340, 56), "Костёр", sk, 32)
+        T.text(surf, "Отряд у огня: можно отдохнуть или увидеть новую ветвь карты.",
+               (w // 2, 146), 16, T.TEXT_DIM, center=True)
         for i, (hid, hp) in enumerate(run.hp_by_hero.items()):
-            hero = run.hero_defs[hid]
-            maximum = hero["hp"]
-            status = f"{hp}/{maximum} HP" if hp else f"Возвращается с {maximum // 2}/{maximum} HP"
-            T.text(surf, f"{HERO_NAMES[hid]} · {status}", (w // 2, 220 + 38 * i), 20, COLORS[hid], center=True)
-        T.text(surf, f"Следующий бой {run.fight + 1} из {len(ROUTE)} · {run.current_fight['name']}",
-               (w // 2, 344), 18, T.TEXT, center=True)
-        self.go.center = (w // 2, 405)
-        self.menu.bottom = h - 26
-        HM.button(surf, self.go, "Дальше", self.mouse, sk, primary=True)
-        HM.button(surf, self.menu, "В меню", self.mouse, sk)
+            maximum = run.hero_defs[hid]["hp"]
+            if hp:
+                status = f"{hp}/{maximum} HP"
+            else:
+                status = f"Пал · встанет с {max(1, maximum // 2)}/{maximum} HP"
+            T.text(surf, f"{HERO_NAMES[hid]} · {status}", (w // 2, 196 + 32 * i), 20, COLORS[hid],
+                   center=True, bold=True)
+        T.text(surf, f"Этаж {run.depth} · {run.floor_name} · выиграно боёв: {run.fight}",
+               (w // 2, 276), 16, T.TEXT, center=True)
+        self.rest.center = (w // 2, 344)
+        self.insight.center = (w // 2, 402)
+        self.go.center = (w // 2, 488)
+        can_rest, can_insight = run.can_rest(), self.can_insight()
+        if can_rest:
+            HM.button(surf, self.rest, "Отдохнуть · +30% живых, павшие с 50%", self.mouse, sk, primary=True)
+        else:
+            self._dim_button(surf, self.rest, "Отдохнуть · здоровье полное")
+        if can_insight:
+            HM.button(surf, self.insight, "Прозрение карты из альбома", self.mouse, sk)
+        else:
+            self._dim_button(surf, self.insight, "Прозрение · готовых карт нет")
+        HM.button(surf, self.go, "Дальше", self.mouse, sk, primary=not can_rest and not can_insight)
+        T.text(surf, "1 — отдых · 2 — прозрение · Enter — дальше", (w // 2, 540), 14, T.TEXT_DIM,
+               center=True)
         if self.toast:
-            T.text(surf, self.toast[0], (w // 2, 470), 16, FAILURE, center=True)
+            T.text(surf, self.toast[0], (w // 2, 590), 16, FAILURE, center=True)
+
+    def _dim_button(self, surf, rect, label):
+        sk = HM.skin("merc")
+        sk.button(surf, rect, label, on=False, size=17)
 
 
 class PartyBattleScreen(BattleScreen):

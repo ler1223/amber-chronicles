@@ -1957,7 +1957,8 @@ class Card:
             return []
         out = []
         for label, alt in alt_options(self.d, hero):
-            c = Card(self.cid, {self.cid: self.base}, uses=self.uses, picks=self.picks)
+            c = Card(self.cid, {self.cid: self.base}, uses=self.uses, picks=self.picks,
+                     party_owner=self.party_owner)
             c.divine = self.divine
             c.alt_up = alt
             out.append((label, c))
@@ -2396,14 +2397,20 @@ class Run:
         at = self.chapter_at()
         return bool(at) and at[2] == len(at[1]["floors"]) - 1
 
+    def relic_heroes(self):
+        """Кому подходят предметы забега (у отряда — обоим героям)."""
+        return (self.hero_id,)
+
     def relic_offer(self, n, source="chest"):
         """n предметов, которых ещё нет: редкость — по источнику (сундук, элита, торговец, страж), только общие и
         своего класса (deck/items.py)."""
         from .items import OFFER_WEIGHTS, fits
         have = {r["id"] for r in self.relics}
         weights = OFFER_WEIGHTS.get(source, OFFER_WEIGHTS["chest"])
+        heroes = self.relic_heroes()
         pool = [dict(r, id=rid) for rid, r in self.data["relics"]["relics"].items()
-                if rid not in have and fits(r, self.hero_id) and r.get("rarity", "common") in weights]
+                if rid not in have and any(fits(r, hero) for hero in heroes)
+                and r.get("rarity", "common") in weights]
         required = {r["needs_tag"] for r in pool if r.get("needs_tag")}
         if required:
             available = required.intersection(tag for c in self.deck for tag in c.tag_ids)

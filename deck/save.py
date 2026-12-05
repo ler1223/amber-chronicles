@@ -51,9 +51,20 @@ def run_to(run, node=None):
     from .party import PartyRun
 
     if isinstance(run, PartyRun):
-        return {"version": VERSION, "mode": "party", "heroes": run.hero_ids, "hp": run.hp_by_hero,
-                "fight": run.fight, "camp": run.at_camp, "seed": run.seed,
-                "deck": [card_to(c) for c in run.deck]}
+        fl = run.floor
+        return {
+            "version": VERSION, "mode": "party", "heroes": run.hero_ids, "hp": run.hp_by_hero,
+            "fight": run.fight, "kills": run.kills, "gold": run.gold, "depth": run.depth,
+            "route": [ch.get("id") or ch.get("name") for ch in run.chapters],
+            "seed": run.seed, "remove_price": run.remove_price,
+            "deck": [card_to(c) for c in run.deck], "album": [card_to(c) for c in run.album],
+            "blisters": list(run.blisters),
+            "deck_presets": {str(k): list(v) for k, v in run.deck_presets.items()},
+            "new_cards": sorted(run.new_cards),
+            "relics": [r["id"] for r in run.relics], "relic_state": run.relic_state,
+            "floor": {"depth": fl.depth, "nodes": fl.nodes, "node": fl.node, "path": fl.path} if fl else None,
+            "node": node,
+        }
     base = run.data["cards"]["cards"]
     album = getattr(run, "album", None) or run.deck
     if not getattr(run, "uses_blisters", False):
@@ -84,30 +95,87 @@ def run_to(run, node=None):
 def run_from(data, d):
     """Словарь → забег (данные игры — нынешние: правки карт и врагов подхватываются)."""
     if d.get("mode") == "party":
-        from .party import PartyRun, ROUTE, STARTERS
+        from .floor import Floor
+        from .party import PartyRun, STARTERS
 
-        run = PartyRun(data, d["heroes"], seed=0)
+        hero_ids = d.get("heroes")
+        if not isinstance(hero_ids, list) or len(hero_ids) != 2 or len(set(hero_ids)) != 2 \
+                or any(hid not in STARTERS for hid in hero_ids):
+            raise ValueError("Некорректный состав отряда")
+        run = PartyRun(data, hero_ids, seed=0)
         run.seed = d["seed"]
         run.fight = d["fight"]
-        run.at_camp = d["camp"]
-        if not isinstance(run.seed, int) or not isinstance(run.at_camp, bool) or not 0 <= run.fight < len(ROUTE):
+        run.kills = d.get("kills", 0)
+        run.gold = d["gold"]
+        run.depth = d["depth"]
+        run.remove_price = d.get("remove_price", data["enemies"]["shop"]["remove_price"])
+        if not isinstance(run.seed, int) or not isinstance(run.fight, int) or run.fight < 0:
             raise ValueError("Некорректный этап забега отряда")
-        if run.at_camp and run.fight == 0:
-            raise ValueError("Первый этап отряда — бой")
-        run.hp_by_hero = {hid: d["hp"][hid] for hid in run.hero_ids}
-        if (not any(run.hp_by_hero.values())
-                or any(not isinstance(hp, int) or not 0 <= hp <= run.hero_defs[hid]["hp"]
-                       for hid, hp in run.hp_by_hero.items())):
+        if not isinstance(run.gold, int) or not isinstance(run.depth, int) or run.depth < 1:
+            raise ValueError("Некорректное состояние забега отряда")
+        chapters = data["enemies"].get("chapters") or []
+        by_id = {ch.get("id") or ch.get("name"): ch for ch in chapters}
+        route = [by_id[i] for i in d.get("route", []) if i in by_id]
+        if not route:
+            raise ValueError("Некорректный маршрут отряда")
+        run.route = route
+        hp = d.get("hp")
+        if not isinstance(hp, dict):
             raise ValueError("Некорректное здоровье отряда")
-        expected = [(hid, cid) for hid in run.hero_ids for cid in STARTERS[hid]]
-        deck = d["deck"]
-        if not isinstance(deck, list) or any(not isinstance(c, dict) for c in deck):
-            raise ValueError("Некорректная колода отряда")
-        if [(c.get("party_owner"), c.get("cid")) for c in deck] != expected:
-            raise ValueError("Некорректная колода отряда")
-        run.deck = [card_from(c, run.defs, {}) for c in deck]
-        if len({c.uid for c in run.deck}) != len(run.deck):
+        run.hp_by_hero = {}
+        for hid in run.hero_ids:
+            value = hp.get(hid)
+            if not isinstance(value, int) or not 0 <= value <= run.hero_defs[hid]["hp"]:
+                raise ValueError("Некорректное здоровье отряда")
+            run.hp_by_hero[hid] = value
+        if not any(run.hp_by_hero.values()):
+            raise ValueError("Отряд не может продолжаться без живых героев")
+        base = data["cards"]["cards"]
+        gods = data["gods"]["gods"]
+        album = []
+        for rec in d.get("album", d.get("deck", [])):
+            if not isinstance(rec, dict) or rec.get("party_owner") not in run.hero_ids:
+                raise ValueError("Некорректная карта альбома отряда")
+            if rec.get("cid") not in base:
+                continue
+            album.append(card_from(rec, base, gods))
+        by_uid = {c.uid: c for c in album}
+        deck = []
+        for rec in d.get("deck", []):
+            if not isinstance(rec, dict) or rec.get("party_owner") not in run.hero_ids:
+                raise ValueError("Некорректная колода отряда")
+            if rec.get("cid") not in base:
+                continue
+            card = by_uid.get(rec.get("uid"))
+            if card is None:
+                card = card_from(rec, base, gods)
+                album.append(card)
+                by_uid[card.uid] = card
+            deck.append(card)
+        if len(album) != len({c.uid for c in album}) or len(deck) != len({c.uid for c in deck}):
             raise ValueError("Повторяющиеся экземпляры карт в сохранении отряда")
+        if len(deck) < M.MIN_DECK or any(c.uid not in by_uid for c in deck):
+            raise ValueError("Некорректная колода отряда")
+        seen = set()
+        for card in deck:
+            if M.deck_limit_reached(card.cid, base, seen):
+                raise ValueError("Некорректная колода отряда")
+            seen.add(card.cid)
+        run.album, run.deck = album, deck
+        run.blisters = [t for t in d.get("blisters", []) if t in M.BLISTER_INFO]
+        run.deck_presets = {str(k): list(v) for k, v in d.get("deck_presets", {}).items()}
+        run.new_cards = set(d.get("new_cards", []))
+        rel = data["relics"]["relics"]
+        run.relics = [dict(rel[i], id=i) for i in d.get("relics", []) if i in rel]
+        run.relic_state = dict(d.get("relic_state", {}))
+        f = d.get("floor")
+        if not isinstance(f, dict) or not isinstance(f.get("nodes"), dict):
+            raise ValueError("Некорректная карта этажа отряда")
+        fl = Floor.__new__(Floor)
+        fl.depth, fl.nodes, fl.node, fl.path = f["depth"], f["nodes"], f["node"], f["path"]
+        if fl.node and fl.node not in fl.nodes:
+            raise ValueError("Некорректный узел карты отряда")
+        run.floor = fl
         return run
 
     from .floor import Floor
@@ -203,7 +271,11 @@ def current(path=PATH, *, mode=None):
     try:
         with open(path, encoding="utf-8") as f:
             d = json.load(f)
-            return isinstance(d, dict) and d.get("version") == VERSION and d.get("mode") == mode
+            if not isinstance(d, dict) or d.get("version") != VERSION or d.get("mode") != mode:
+                return False
+            if mode == "party":                       # старый короткий MVP-забег не продолжаем
+                return all(key in d for key in ("floor", "route", "gold", "album", "depth"))
+            return True
     except (OSError, ValueError, TypeError):
         return False
 

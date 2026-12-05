@@ -16,8 +16,8 @@ from .relic_run import CREST, RELICS as RUN_RELICS, tagged_candidates, tagged_ca
 from .sound import SoundPanel
 from .ui import (AlbumScreen, BattleScreen, BlisterScreen, ChestScreen, ChoiceScreen, DeckScreen, EndScreen,
                  HeroSelect, MapScreen, PauseMenu, ShopScreen, chapter_art)
-from .party import PartyBattle, PartyRun, ROUTE
-from .party_ui import PartyBattleScreen, PartyCamp, PartySelect
+from .party import PartyBattle, PartyRun
+from .party_ui import PartyBattleScreen, PartyCamp, PartyMapScreen, PartySelect
 
 CAMP_HEAL = 0.3
 
@@ -77,7 +77,10 @@ class DescentGame:
 
     def start_party(self, heroes):
         self.run = PartyRun(self.data, heroes, self.seed)
-        self.start_party_battle()
+        self.node = None
+        self.frame = None
+        self.pause = None
+        self.to_party_map()
 
     def continue_party(self):
         from . import save as SV
@@ -85,55 +88,170 @@ class DescentGame:
         loaded = SV.load(self.data, self.party_save_path, mode="party") if self.party_save_path else None
         if loaded is None:
             return False
-        self.run, _ = loaded
-        if self.run.at_camp:
-            self.open_party_camp()
-        else:
-            self.start_party_battle()
+        self.run, nid = loaded
+        self.node = self.run.floor.nodes.get(nid) if nid and self.run.floor else None
+        self.to_party_map()
         return True
 
     def save_party(self):
-        if not self.party_save_path:
+        if not self.party_save_path or self.run is None or self.run.hp <= 0:
             return
         from . import save as SV
 
+        node = self.node["id"] if self.node else self.run.floor.node if self.run.floor else None
         try:
-            SV.save(self.run, path=self.party_save_path)
+            SV.save(self.run, path=self.party_save_path, node=node)
             self.save_error = None
         except OSError as exc:
             self.save_error = str(exc)
-            self.scene.toast = (f"Не удалось сохранить отряд: {exc}", 4.0)
+            if hasattr(self.scene, "toast"):
+                self.scene.toast = (f"Не удалось сохранить отряд: {exc}", 4.0)
 
-    def start_party_battle(self):
-        self.node = None
+    def start_party_battle(self, fight=None):
         self.pause = None
         self.frame = None
-        audio.set_context("battle")
-        self.scene = PartyBattleScreen(self, PartyBattle(self.gd, self.run))
-        self.save_party()
+        audio.set_context("boss" if (self.node or {}).get("type") == "boss" else "battle")
+        fight = fight or (self.node or {}).get("fight")
+        if fight is None:
+            return
+        self.scene = PartyBattleScreen(self, PartyBattle(self.gd, self.run, fight))
 
-    def open_party_camp(self):
-        audio.set_context("camp")
-        self.scene = PartyCamp(self)
-        self.save_party()
+    def party_camp_rest(self):
+        run = self.run
+        if not run.can_rest():
+            self.to_party_map("Костёр: здоровье полное")
+            return
+        run.rest()
+        self.to_party_map("Костёр: отряд отдохнул, павшие вернулись")
+
+    def party_camp_insight(self):
+        """Костёр отряда: прозрение карты из общего альбома."""
+        run = self.run
+        cards = sorted([c for c in run.album if c.growth_next()], key=lambda c: (c.cid, c.tier, c.uid))
+        if not cards:
+            self.to_party_map("Костёр: прозревать нечего")
+            return
+
+        def picked(card):
+            opts = card.options()
+            if not opts:
+                self.scene = PartyCamp(self)
+                return
+
+            def done(k):
+                card.choose(k)
+                self.to_party_map(f"Прозрение у костра: «{card.name}» — {opts[k][0]}")
+            self.scene = ChoiceScreen(self, f"Прозрение: {card.name}",
+                                      f"«{card.name}» получит одну из трёх ветвей. Цена может вырасти.",
+                                      [(label, c, k) for k, (label, c) in enumerate(opts)], done,
+                                      skip=lambda: setattr(self, "scene", PartyCamp(self)), back=self.frame)
+        self.scene = DeckScreen(self, "Прозрение у костра", cards,
+                                lambda: setattr(self, "scene", PartyCamp(self)), on_pick=picked,
+                                sub="Выберите карту из альбома отряда: она получит ветвь прозрения")
 
     def leave_party_camp(self):
-        self.run.rest()
-        self.start_party_battle()
+        self.to_party_map()
+
+    def to_party_map(self, toast=None):
+        self.autosave()
+        audio.set_context(self.map_context())
+        self.scene = PartyMapScreen(self)
+        if toast:
+            self.scene.toast = (toast, 4.0)
 
     def party_over(self, battle):
         run = self.run
         battle.finish_into_run()
         won = battle.result == "victory"
-        if won:
-            run.fight += 1
-            if run.fight < len(ROUTE):
-                run.at_camp = True
-                self.open_party_camp()
+        if not won:
+            self.end_run()
+            self.scene = EndScreen(self, False, [
+                f"Последний бой · «{battle.fight['name']}»",
+                f"Побеждено врагов · {run.kills}",
+                f"Глава · {run.chapter_name or '—'} · этаж {run.depth}"],
+                title="Отряд пал")
+            return
+        run.fight += 1
+        run.heal_living(.1)
+        kind = (self.node or {}).get("type", "battle")
+        gold = run.gold_for(kind)
+        run.gold += gold
+        note = f"Победа: +{gold} золота"
+        if kind == "elite":
+            run.add_blister("rare")
+            note += " · трофей элиты: редкий блистер"
+        elif kind == "boss":
+            run.add_blister("epic")
+            note += " · трофей стража: эпический блистер"
+        self._party_note = note
+        self._elite = kind == "elite"
+        self._boss = kind == "boss"
+        self._battle_run_relics = getattr(battle, "run_relics", None)
+        choices = list(self._battle_run_relics.victory_choices()) if self._battle_run_relics else []
+        self._victory_relic_choices(choices, then=self._party_insight)
+
+    def _party_insight(self):
+        ready = self.run.insights()
+        if not ready:
+            self._party_after_rewards()
+            return
+        audio.set_context("camp")
+        card = ready[0]
+        opts = card.options()
+        self.scene = ChoiceScreen(self, f"Прозрение: {card.name}",
+                                  f"Прозрение сработало за {card.uses} основных применений — какой она станет? "
+                                  "(цена может вырасти)",
+                                  [(label, c, k) for k, (label, c) in enumerate(opts)],
+                                  lambda k: (card.choose(k), self._party_insight()), back=self.frame)
+
+    def _party_heal(self, k):
+        for hid in self.run.hero_ids:
+            cap = self.run.hero_defs[hid]["hp"]
+            hp = self.run.hp_by_hero[hid]
+            if hp > 0:
+                self.run.hp_by_hero[hid] = hp + int((cap - hp) * k)
+
+    def _party_after_rewards(self):
+        run = self.run
+        if getattr(self, "_elite", False):
+            self._elite = False
+            self._battle_run_relics = None
+
+            def after_elite(toast=None):
+                msg = f"{self._party_note}. {toast}" if toast else self._party_note
+                self.to_party_map(msg)
+            self.offer_relics(2, "Трофей элиты", after_elite, source="elite")
+            return
+        if getattr(self, "_boss", False):
+            self._boss = False
+            self._battle_run_relics = None
+            if run.last_floor:
+                self.end_run()
+                n = len(run.chapters)
+                self.scene = EndScreen(self, True, [
+                    f"Пройдено глав: {n} — до «{run.chapter_name}» включительно. Отряд у самого дна.",
+                    f"Выиграно боёв: {run.fight} · убито врагов: {run.kills} · реликвий: {len(run.relics)}",
+                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}",
+                    f"Золото: {run.gold}"], title="Отряд прошёл спуск")
                 return
-        self.end_run()
-        self.scene = EndScreen(self, won, [f"Выиграно боёв: {run.fight} из {len(ROUTE)}"],
-                               title="Отряд прошёл спуск" if won else "Отряд пал")
+            new_chapter = run.chapter_end
+
+            def down(toast=None):
+                k = 1.0 if new_chapter else run.floor_cfg["boss_heal"]
+                self._party_heal(k)
+                run.next_floor()
+                self.node = None
+                if new_chapter:
+                    i = run.chapter_at()[0] + 1
+                    msg = f"Глава {i}: {run.chapter_name}. Этаж {run.depth} — {run.floor_name}"
+                else:
+                    msg = f"Спуск: этаж {run.depth} — {run.floor_name}"
+                parts = [self._party_note, toast, msg]
+                self.to_party_map(". ".join(p for p in parts if p))
+            self.offer_relics(3, "Сокровище стража", down, source="boss")
+            return
+        self._battle_run_relics = None
+        self.to_party_map(self._party_note)
 
     def abandon_run(self):
         """Выйти из забега в выбор героя (сохранение удаляется)."""
@@ -218,7 +336,12 @@ class DescentGame:
 
     def autosave(self):
         """Забег — в файл, когда герой на карте этажа (после каждого узла)."""
-        if not self.save_path or self.run is None or self.run.hp <= 0:
+        if self.run is None or self.run.hp <= 0:
+            return
+        if isinstance(self.run, PartyRun):
+            self.save_party()
+            return
+        if not self.save_path:
             return
         from . import save as SV
         try:
@@ -271,6 +394,9 @@ class DescentGame:
         return "swamp"
 
     def to_map(self, toast=None):
+        if isinstance(self.run, PartyRun):
+            self.to_party_map(toast)
+            return
         self.autosave()
         note = getattr(self, "_reward_note", None)
         if note:
@@ -297,13 +423,22 @@ class DescentGame:
     # ---------- узлы ----------
 
     def enter_node(self, nid):
-        n = self.run.floor.enter(nid)
+        n = self.run.floor.nodes[nid]
+        if isinstance(self.run, PartyRun) and n["type"] in ("battle", "elite", "boss"):
+            self.save_party()                             # контрольная точка — до входа в бой
+        self.run.floor.enter(nid)
         self.node = n
         if n["type"] in ("battle", "elite", "boss"):
-            self.start_battle(n["fight"])
+            if isinstance(self.run, PartyRun):
+                self.start_party_battle(n["fight"])
+            else:
+                self.start_battle(n["fight"])
         elif n["type"] == "camp":
             audio.set_context("camp")
-            self.enter_again_camp()
+            if isinstance(self.run, PartyRun):
+                self.scene = PartyCamp(self)
+            else:
+                self.enter_again_camp()
         elif n["type"] == "shop":
             audio.set_context("shop")
             self.scene = ShopScreen(self)
@@ -327,13 +462,14 @@ class DescentGame:
         """Мастерская: выбрать карту, затем 1 из 3 улучшений её простого применения (одно на карту)."""
         run = self.run
         pool = run.album if run.uses_blisters else run.deck
-        fit = sorted([c for c in pool if c.alt_options(run.hero_id)], key=lambda c: (c.cid, c.tier))
+        fit = sorted([c for c in pool if c.alt_options(c.party_owner or run.hero_id)],
+                     key=lambda c: (c.cid, c.tier))
         if not fit:
             self.to_map("Мастерская: улучшать нечего")
             return
 
         def picked(card):
-            opts = card.alt_options(run.hero_id)
+            opts = card.alt_options(card.party_owner or run.hero_id)
 
             def done(k):
                 card.upgrade_alt(opts[k][1].alt_up)
@@ -408,6 +544,9 @@ class DescentGame:
                                 sub="Выберите карту: школа не меняет эффект, тег-правило — меняет.")
 
     def start_battle(self, fight):
+        if isinstance(self.run, PartyRun):
+            self.start_party_battle(fight)
+            return
         run = self.run
         self.pause = None                                 # в бою пауза-выход недоступна
         audio.set_context("boss" if (self.node or {}).get("type") == "boss" else "battle")
@@ -629,9 +768,9 @@ class DescentGame:
         choices = list(self._battle_run_relics.victory_choices()) if self._battle_run_relics else []
         self._victory_relic_choices(choices)
 
-    def _victory_relic_choices(self, choices):
+    def _victory_relic_choices(self, choices, then=None):
         if not choices:
-            self._branches()
+            (then or self._branches)()
             return
         (relic, cards), *rest = choices
         sub = ("Отложить одну из изгнанных карт до первой перетасовки следующего боя."
@@ -640,7 +779,7 @@ class DescentGame:
         def proceed(card=None):
             if card is not None:
                 self._battle_run_relics.record_choice(relic, card)
-            self._victory_relic_choices(rest)
+            self._victory_relic_choices(rest, then)
 
         self.scene = DeckScreen(self, RUN_RELICS[relic]["name"], cards, proceed, on_pick=proceed, sub=sub)
 
@@ -750,6 +889,7 @@ class DescentGame:
                 heal = int((run.max_hp - run.hp) * k)
                 run.hp += heal
                 run.next_floor()
+                self.node = None
                 if new_chapter:
                     i = run.chapter_at()[0] + 1
                     self.to_map(f"Глава {i}: {run.chapter_name}. Этаж {run.depth} — {run.floor_name}. +{heal} HP")
