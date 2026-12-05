@@ -223,8 +223,9 @@ def test_opening_without_optional_art_on_wide_canvas(monkeypatch, tmp_path):
         assert canvas.get_rect().contains(opening.done_rect)
 
 
-def test_foil_tear_tracks_drag_and_resumes_from_either_side():
+def test_foil_tear_tracks_drag_and_resumes_from_either_side(monkeypatch):
     import pygame
+    from deck import blister_art
     from deck.game import DescentGame
     from deck.ui import BlisterOpeningScreen
 
@@ -233,6 +234,15 @@ def test_foil_tear_tracks_drag_and_resumes_from_either_side():
     game = DescentGame(seed=8)
     game.start_run(hero="merc", difficulty="normal")
     cards = game.run.roll_blister("rare")
+    light = []
+    draw_light = blister_art.draw_seam_light
+
+    def record_light(surf, pack, rarity, color, progress, direction, release):
+        light.append((rarity, progress, direction, release))
+        draw_light(surf, pack, rarity, color, progress, direction, release)
+
+    monkeypatch.setattr(blister_art, "draw_seam_light", record_light)
+    rarity = max(card.rarity for card in cards)
     for direction in (1, -1):
         opening = BlisterOpeningScreen(game, "rare", cards)
         opening.draw(screen)
@@ -257,10 +267,13 @@ def test_foil_tear_tracks_drag_and_resumes_from_either_side():
         opening.update(1)
         opening.draw(screen)
         assert opening.stage == "closed" and opening.tear == held
+        assert light[-1] == (rarity, held, direction, 0)
         pointer(pygame.MOUSEBUTTONDOWN, mid)
         pointer(pygame.MOUSEBUTTONUP, far)
         assert opening.stage == "opening"
         opening.update(.1)
         opening.draw(screen)
+        assert light[-1][:3] == (rarity, 1, direction)
+        assert 0 < light[-1][3] < 1
         opening.update(.5)
         assert opening.stage == "show" and opening.index == 0

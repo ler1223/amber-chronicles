@@ -4494,7 +4494,8 @@ def _pack_art(tier, run, size):
     return body
 
 
-def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255, tear=0, direction=1, flight=0, cap_top=None):
+def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255, tear=0, direction=1, flight=0, cap_top=None,
+                      seam_light=None):
     dest, body = BA.target(surf, r)
     shadow = BA.shadow((body.w, max(16, body.h // 11)))
     if alpha != 255:
@@ -4507,7 +4508,7 @@ def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255, tear=0, directio
         image = _pack_art(tier, run, body.size)
     if tear:
         cap_y = body.y if cap_top is None else BA.target(surf, r.move(0, cap_top - r.y))[1].y
-        BA.draw_torn(dest, image, body, tear, direction, flight, cap_y, alpha)
+        BA.draw_torn(dest, image, body, tear, direction, flight, cap_y, alpha, seam_light)
     else:
         if alpha < 255:
             image = image.copy()
@@ -5054,7 +5055,7 @@ class BlisterOpeningScreen:
         if self.stage == "closed":
             hot = self.pack_rect.collidepoint(self.mouse)
             draw_blister_pack(surf, self.pack_rect, self.tier, self.game.run, hot=hot,
-                              tear=self.tear, direction=self.direction)
+                              tear=self.tear, direction=self.direction, seam_light=self._seam_light())
             if not self.tear:
                 seam_y = self.pack_rect.y + round(self.pack_rect.h * BA.SEAM)
                 for x, sign in ((self.pack_rect.left, 1), (self.pack_rect.right - 1, -1)):
@@ -5081,7 +5082,8 @@ class BlisterOpeningScreen:
                 self._back(surf, self.card_rect.move(0, round(60 * (1 - ease))), 1)
                 surf.set_clip(previous)
             draw_blister_pack(surf, pack, self.tier, self.game.run, tear=tear, direction=self.direction,
-                              flight=flight, cap_top=self.pack_rect.y, alpha=round(255 * min(1.0, (1 - ease) * 2)))
+                              flight=flight, cap_top=self.pack_rect.y, alpha=round(255 * min(1.0, (1 - ease) * 2)),
+                              seam_light=self._seam_light(release))
             return
         if self.stage in ("show", "leaving"):
             card = self.cards[self.index]
@@ -5097,6 +5099,10 @@ class BlisterOpeningScreen:
             self._collected(surf, cx, h)
         elif self.stage != "closed":
             self._thumbnails(surf, h)
+
+    def _seam_light(self, release=0.0):
+        rarity = self.cards[-1].rarity
+        return rarity, M.CARD_RARITY_COLOR[rarity], release
 
     def _back(self, surf, rect, width):
         dest, bounds = BA.target(surf, rect)
