@@ -36,23 +36,26 @@ def take(battle, cid):
 
 
 @pytest.mark.parametrize("owner", ["merc", "hunter", "elf"])
-def test_party_card_keeps_solo_face_inside_owner_frame(data, owner):
+def test_party_cards_use_owner_layout_and_keep_readable_content(data, owner):
     pygame.init()
     cards, _ = data
     run = PartyRun(cards, (owner, "elf" if owner != "elf" else "merc"), seed=7)
-    card = next(card for card in run.deck if card.party_owner == owner)
-    for width in (170, 512):
-        face = cardart.compose(card, False, False, True, width=width, tilt=(.5, -.5))
-        w, h = face.get_size()
-        corners = ((1, 1), (w - 2, 1), (1, h - 2), (w - 2, h - 2))
-        assert all(face.get_at(p).a == 0 for p in corners)
-        assert face.get_at((w // 2, h // 2)).a >= 250
+    deck = [card for card in run.deck if card.party_owner == owner]
+    for card in [*deck, SavingThrow(deck[0])]:
+        has_alt = card.d["alt"]["target"] != "none"
+        layout = cardart.face_layout(card)
+        assert bool(layout["alt"]) == has_alt
+        assert not cardart.text_clipped(card)
+        for width in (184, 512):
+            face = cardart.compose(card, False, False, True, width=width, tilt=(1, -1))
+            w, h = face.get_size()
+            corners = ((1, 1), (w - 2, 1), (1, h - 2), (w - 2, h - 2))
+            assert all(face.get_at(p).a == 0 for p in corners)
+            assert face.get_at((w // 2, h // 2)).a >= 250
         card.party_owner = None
-        solo = cardart.compose(card, False, False, True, width=width, tilt=(.5, -.5))
+        assert cardart.face_layout(card) == cardart.meta()[cardart.kind(card)]
+        assert cardart.face_layout(card) != layout
         card.party_owner = owner
-        inner = pygame.Rect(w // 8, h // 8, w * 3 // 4, h * 3 // 4)
-        assert pygame.image.tobytes(face.subsurface(inner), "RGBA") == pygame.image.tobytes(solo.subsurface(inner), "RGBA")
-        assert pygame.image.tobytes(face, "RGB") != pygame.image.tobytes(solo, "RGB")
 
 
 def test_huntress_dodge_layers_move_independently(data):
