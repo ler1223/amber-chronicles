@@ -2289,6 +2289,10 @@ class Run:
     def deck_stats(self):
         """Сводка колоды для экрана сборки: цена, типы, теги и предупреждения."""
         cards = list(self.deck)
+        key = tuple((c.uid, c.cost, c.lvl, c.insight_misses, tuple(c.added_tags or ())) for c in cards)
+        hit = getattr(self, "_deck_stats_cache", None)
+        if hit is not None and hit[0] == key:
+            return hit[1]
         costs = [c.cost if isinstance(c.cost, int) else 0 for c in cards]
         types = Counter(c.d.get("type", "skill") for c in cards)
         tags = Counter(tag for c in cards for tag in c.tag_ids)
@@ -2310,7 +2314,7 @@ class Run:
             warnings.append("дубли единственной")
         top_tags = [(tag_label(tag), n) for tag, n in tags.most_common(6)
                     if tag not in ("unique", "exhaust", "retain", "merge")][:3]
-        return {
+        out = {
             "count": len(cards),
             "average": (sum(costs) / len(costs)) if costs else 0.0,
             "types": types,
@@ -2319,6 +2323,8 @@ class Run:
             "warnings": warnings,
             "costs": Counter(costs),
         }
+        self._deck_stats_cache = (key, out)
+        return out
 
     @property
     def fights(self):

@@ -2,12 +2,15 @@
 
 import math
 import os
+from collections import OrderedDict
 from functools import lru_cache
 
 import pygame
 
 from ui import pixfx
 from . import skin as SK
+
+_ORB_CACHE = OrderedDict()          # готовая колба с волной: (вид, значения, кадр) → картинка
 
 
 def _glass(radius, colors):
@@ -28,6 +31,15 @@ def liquid_orb(surf, sk, center, value, maximum, fraction, t):
     native, scale, point = SK.ctx(surf)
     radius = max(4, round(36 * scale))
     colors = sk.p["energy"]
+    # Волна живёт медленно: кадр колбы кэшируется на 1/30 секунды — 144 кадра игры не пересобирают её каждый раз.
+    key = ("orb", sk.id, radius, colors, value, maximum, round(fraction * 96), int(t * 30))
+    orb = _ORB_CACHE.get(key)
+    dest = point(center)
+    if orb is not None:
+        _ORB_CACHE.move_to_end(key)
+        native.blit(orb, orb.get_rect(center=dest))
+        sk.text(surf, f"{value}/{maximum}", center, 22, (255, 250, 231), center=True, title=True)
+        return
     aperture, empty, liquid, reflection = SK._remember(
         ("hero-liquid", radius, colors), lambda: _glass(radius, colors))
     glass = empty.copy()
@@ -52,18 +64,24 @@ def liquid_orb(surf, sk, center, value, maximum, fraction, t):
     glass.blit(reflection, (0, 0))
     glass = SK.apply_mask(glass, aperture)
     ring = SK._remember(("ring", sk.id, radius, round(scale, 3)), lambda: sk._ring(radius, scale))
-    dest = point(center)
-    native.blit(glass, glass.get_rect(center=dest))
-    native.blit(ring, ring.get_rect(center=dest))
+    pad = round(ring.get_width() / 2 + 9 * scale)
+    balloon = pygame.Surface((pad * 2, pad * 2), pygame.SRCALPHA)
+    c = (pad, pad)
+    balloon.blit(glass, glass.get_rect(center=c))
+    balloon.blit(ring, ring.get_rect(center=c))
     for i in range(maximum):
         angle = math.pi * (1.15 + .7 * (i + .5) / maximum)
         distance = ring.get_width() / 2 + 2 * scale
-        x = dest[0] + math.cos(angle) * distance
-        y = dest[1] + math.sin(angle) * distance
-        pygame.draw.aacircle(native, SK.darker(sk.p["metal"][2], .4), (x, y), 5.2 * scale)
-        pygame.draw.aacircle(native, colors[1] if i < value else (60, 50, 44), (x, y), 3.8 * scale)
+        x = c[0] + math.cos(angle) * distance
+        y = c[1] + math.sin(angle) * distance
+        pygame.draw.aacircle(balloon, SK.darker(sk.p["metal"][2], .4), (x, y), 5.2 * scale)
+        pygame.draw.aacircle(balloon, colors[1] if i < value else (60, 50, 44), (x, y), 3.8 * scale)
         if i < value:
-            pygame.draw.aacircle(native, colors[0], (x - scale, y - scale), 1.6 * scale)
+            pygame.draw.aacircle(balloon, colors[0], (x - scale, y - scale), 1.6 * scale)
+    if len(_ORB_CACHE) > 120:
+        _ORB_CACHE.popitem(last=False)
+    _ORB_CACHE[key] = balloon
+    native.blit(balloon, balloon.get_rect(center=dest))
     sk.text(surf, f"{value}/{maximum}", center, 22, (255, 250, 231), center=True, title=True)
 
 

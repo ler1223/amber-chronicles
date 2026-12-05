@@ -43,6 +43,9 @@ class Hints:
         self._layer = None
         self._soft = {}
         self._glow = None
+        self._layer_sig = None
+        self._layer_box = None
+        self._layer_tick = -1
 
     def clear(self):
         self.fills, self.edges, self.rings, self.dots, self.blobs, self.ovals = [], [], [], [], [], []
@@ -207,7 +210,18 @@ class Hints:
             xs += [p[0] - r, p[0] + r]
             ys += [p[1] - r, p[1] + r]
         if xs:                                                 # зоны и линии — через прозрачный слой (только их рамка)
-            self._layer_draw(native, S, fills, edges, rings, dots, xs, ys)
+            sig = (S, native.get_size(),
+                   tuple((tuple(p), col) for p, col in fills),
+                   tuple(edges),
+                   tuple((tuple(p), col, w, glow) for p, col, w, glow in rings),
+                   tuple(dots))
+            tick = pygame.time.get_ticks() // 33
+            if sig != self._layer_sig and tick != self._layer_tick:   # слой не чаще 30 раз в секунду
+                self._layer_sig = sig
+                self._layer_tick = tick
+                self._layer_draw(native, S, fills, edges, rings, dots, xs, ys)
+            if self._layer is not None and self._layer_box is not None:
+                native.blit(self._layer, self._layer_box.topleft, area=self._layer_box)
         for rr, col, w, glow, fill in ovals:                   # кольца — готовыми овалами, прямо по экрану
             img = self._oval_img(rr.w, rr.h, (*col[:3], 255), w, glow, fill)
             img.set_alpha(col[3])
@@ -231,9 +245,11 @@ class Hints:
         box = pygame.Rect(int(min(xs)) - pad, int(min(ys)) - pad, int(max(xs) - min(xs)) + 2 * pad,
                           int(max(ys) - min(ys)) + 2 * pad).clip(native.get_rect())
         if box.w < 2 or box.h < 2:
+            self._layer_box = None
             return
         if self._layer is None or self._layer.get_size() != native.get_size():
             self._layer = pygame.Surface(native.get_size(), pygame.SRCALPHA)
+        self._layer_box = box
         L = self._layer
         L.fill((0, 0, 0, 0), box)
         ox, oy = box.topleft
@@ -270,4 +286,3 @@ class Hints:
                 pygame.draw.aaline(L, col, a, b, max(1, round(w)))
         for p, r, col in dots:
             pygame.draw.aacircle(L, col, p, max(1, r), 0)
-        native.blit(L, box.topleft, area=box)

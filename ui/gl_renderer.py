@@ -574,6 +574,7 @@ class GLRenderer:
         # быстрая загрузка (память поверхности + swizzle текстуры) — только если драйвер её честно понимает;
         # иначе (часть Mac на Intel, старые драйверы) — надёжный путь через RGBA-байты
         self.safe_upload = SETTINGS.get("gl_safe_upload") or not self._swizzle_ok()
+        self._world_valid = False        # в tex_ground уже лежит актуальный мир (не грузим его каждый кадр)
 
     def _swizzle_ok(self):
         """Самопроверка: прозрачный красный и непрозрачный синий пиксели загружаются быстрым путём и рисуются в
@@ -623,8 +624,11 @@ class GLRenderer:
         ctx = self.ctx
         self.tex_ground = ctx.texture((self.w, self.h), 4)
         self.tex_units = ctx.texture((self.w, self.h), 4)
+        self.tex_units_alt = ctx.texture((self.w, self.h), 4)   # двойной буфер: 3440×1440 не ждёт прошлый кадр
         self.tex_glow = ctx.texture((self.w, self.h), 4)     # яркие пиксели пиксельных эффектов (ui/pixfx.py)
+        self.tex_glow_alt = ctx.texture((self.w, self.h), 4)
         self.tex_ui = ctx.texture((self.w, self.h), 4)
+        self.tex_ui_alt = ctx.texture((self.w, self.h), 4)
         self.tex_depth = ctx.texture((self.w, self.h), 4)    # глубина фигурок для пиксельных частиц
         self.tex_depth.filter = (moderngl.NEAREST, moderngl.NEAREST)
         self.scene = ctx.texture((self.w, self.h), 4, dtype="f2")
@@ -653,13 +657,16 @@ class GLRenderer:
         self.bg_tex = ctx.texture((bw, bh), 4)
         self.bg_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.fbo_bg = ctx.framebuffer([self.bg_tex])
+        self._world_valid = False
 
     def resize(self, w, h):
         """Холст стал другим (окно потянули/полный экран): пересоздать буферы."""
         w, h = max(1, int(w)), max(1, int(h))
         if (w, h) == (self.w, self.h):
             return
-        old = [self.tex_ground, self.tex_units, self.tex_glow, self.tex_ui, self.tex_depth, self.scene, self.fbo_scene,
+        old = [self.tex_ground, self.tex_units, self.tex_units_alt, self.tex_glow, self.tex_glow_alt,
+               self.tex_ui, self.tex_ui_alt,
+               self.tex_depth, self.scene, self.fbo_scene,
                self.light, self.fbo_light, self.lightmap, self.fbo_lightmap, self.dist, self.fbo_dist,
                self.out, self.fbo_out, self.bg_tex, self.fbo_bg]
         for item in old:
@@ -676,6 +683,7 @@ class GLRenderer:
         self.levels = []
         self.w, self.h = w, h
         self._alloc_targets()
+        self._world_valid = False
 
     # ---------- загрузка поверхностей ----------
 
@@ -815,17 +823,23 @@ class GLRenderer:
             self.lab_gl = LabGL(self.ctx, self.noise)
         return self.lab_gl
 
-    def render(self, world, vfx=None, ui=None, units=None, plane=None, glow=None, lab=None, pix=None):
+    def render(self, world, vfx=None, ui=None, units=None, plane=None, glow=None, lab=None, pix=None,
+               upload_world=True, upload_ui=True, upload_units=True):
         """world — земля (или весь мир, если units нет), units — прозрачный слой юнитов, ui — интерфейс.
-        plane — (плоская карта, цвет дымки): земля HD-2D вместо world. glow — яркие пиксели эффектов для bloom."""
+        plane — (плоская карта, цвет дымки): земля HD-2D вместо world. glow — яркие пиксели эффектов для bloom.
+        upload_world=False — мир не менялся с прошлого кадра, текстура уже актуальна."""
         ctx = self.ctx
         sc = vfx.screen if vfx else None
         add = (moderngl.ONE, moderngl.ONE)
         if plane is None:
-            self._upload(self.tex_ground, world)
-        if units is not None:
+            if upload_world or not self._world_valid:
+                self._upload(self.tex_ground, world)
+                self._world_valid = True
+        if units is not None and upload_units:
+            self.tex_units, self.tex_units_alt = self.tex_units_alt, self.tex_units
             self._upload(self.tex_units, units)
         if glow is not None:
+            self.tex_glow, self.tex_glow_alt = self.tex_glow_alt, self.tex_glow
             self._upload(self.tex_glow, glow)
         n_pix = 0
         if pix is not None:                    # (строки частиц, карта глубины фигурок)
@@ -952,9 +966,11 @@ class GLRenderer:
         p["u_bars"] = float(sc.bars) if sc else 0.0
         p["u_vignette"] = 0.18 + (0.3 * sc.dim if sc else 0.0)
         self.vao["combine"].render(moderngl.TRIANGLE_STRIP)
-        # 8. интерфейс поверх (обычная альфа)
+        # 8. интерфейс поверх (обычная альфа); не изменился — берём прошлую текстуру
         if ui is not None:
-            self._upload(self.tex_ui, ui)
+            if upload_ui:
+                self.tex_ui, self.tex_ui_alt = self.tex_ui_alt, self.tex_ui
+                self._upload(self.tex_ui, ui)
             ctx.enable(moderngl.BLEND)
             ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
             self.tex_ui.use(0)
@@ -966,25 +982,9 @@ class GLRenderer:
             sw, sh = self.window_size or ctx.screen.size
             x, y, w, h = self.view or (0, 0, self.w, self.h)
             ctx.disable(moderngl.BLEND)
-            if (x, y, w, h) != (0, 0, sw, sh):
-                # маленькая копия кадра → растянуть на всё окно: мягкий фон вместо чёрных полос
-                self.fbo_bg.use()
-                ctx.viewport = (0, 0, *self.bg_tex.size)
-                self.out.use(0)
-                self.prog_ui["u_tex"] = 0
-                self.prog_ui["u_flipv"] = 0.0
-                self.prog_ui["u_tint"] = (1.0, 1.0, 1.0, 1.0)
-                self.vao["ui"].render(moderngl.TRIANGLE_STRIP)
-                ctx.screen.use()
-                ctx.viewport = (0, 0, sw, sh)
-                ctx.screen.clear(T.BG[0] / 255, T.BG[1] / 255, T.BG[2] / 255, 1.0)
-                self.bg_tex.use(0)
-                self.prog_ui["u_tint"] = (0.55, 0.56, 0.62, 1.0)
-                self.vao["ui"].render(moderngl.TRIANGLE_STRIP)
-            else:
-                ctx.screen.use()
-                ctx.viewport = (0, 0, sw, sh)
-                ctx.screen.clear(T.BG[0] / 255, T.BG[1] / 255, T.BG[2] / 255, 1.0)
+            ctx.screen.use()                     # поля — ровный тёмный фон: лишний проход 3440×1440 не греет кадр
+            ctx.viewport = (0, 0, sw, sh)
+            ctx.screen.clear(T.BG[0] / 255, T.BG[1] / 255, T.BG[2] / 255, 1.0)
             self.out.use(0)
             self.prog_ui["u_tex"] = 0
             self.prog_ui["u_flipv"] = 0.0

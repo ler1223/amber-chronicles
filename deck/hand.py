@@ -72,6 +72,12 @@ class HandView:
         self.lead_glow = None    # функция: (карта, состояние) -> зелёное свечение (сработало «Наведение»)
         self.back = None         # рубашка героя — у карты, только что взятой из колоды
         self.mouse = (0, 0)
+        self._still = 1.0        # сколько мышь стоит на месте: объёмную карту собираем только когда она замерла
+        self._shadow_cache = {}
+        self._last_face = {}     # (uid, zoom) -> последнее готовое лицо (пока новое собирается)
+        self._pending = []       # (карта, состояние, zoom, ключ) — новые лица, по одному за кадр
+        self._pending_keys = set()
+        self.face_epoch = 0
         self.zoom = 1.4          # увеличение карты под мышью
         self.sink = False        # цель выбирают на поле — рука уходит вниз, нижние клетки видны
 
@@ -170,8 +176,25 @@ class HandView:
                 y = min(y, area.bottom - half_h)
             sp.tx, sp.ty, sp.ta, sp.ts = x, y, a, s
 
+    def process_pending(self):
+        """Одно новое лицо за кадр: после розыгрыша карты рука не собирает все лица разом."""
+        if not self._pending:
+            return
+        card, st, zoom, key = self._pending.pop(0)
+        self._pending_keys.discard(key)
+        face = self.face(card, st, zoom)
+        self.cache[key] = face
+        self._last_face[(card.uid, zoom)] = face
+        if len(self.cache) > 120:
+            self.cache.popitem(last=False)
+        self.face_epoch += 1
+
     def update(self, dt, mouse):
         self.t += dt
+        if mouse != self.mouse:
+            self._still = 0.0
+        else:
+            self._still += dt
         self.mouse = mouse
         for uid, sp in self.sprites.items():            # наклон: к мыши у карты под ней, от скорости — у взятой
             sp.age += dt
@@ -255,33 +278,50 @@ class HandView:
 
     # ---------- отрисовка ----------
 
-    def draw(self, surf, state_of):
-        """state_of(карта) -> ключ состояния лица (доступность, выбор) — лицо перерисовывается при смене."""
-        items = sorted(self.sprites.values(), key=lambda sp: sp.order) + self.flying
+    def draw(self, surf, state_of, skip=None, only=None, flying=True):
+        """state_of(карта) -> ключ состояния лица (доступность, выбор) — лицо перерисовывается при смене.
+        skip — не рисовать карту, only — нарисовать только её, flying — рисовать улетающие карты."""
+        items = sorted(self.sprites.values(), key=lambda sp: sp.order) + (self.flying if flying else [])
         for sp in items:
+            if only is not None and sp.card.uid != only:
+                continue
+            if skip is not None and sp.card.uid == skip:
+                continue
             st = state_of(sp.card)
             zoom = self.zoom if sp.s > 1.15 else 1.0                       # лицо — под размер: в покое или крупно
             key = (title_style(), sp.card.uid, sp.card.tier, sp.card.uses, sp.card.ready, sp.card.insight_misses,
                    sp.card.lvl, sp.card.spirit_rank, st, zoom, sp.card.preview_key())
             face = self.cache.get(key)
             tilted = self.face_tilt is not None and abs(sp.tilt[0]) + abs(sp.tilt[1]) > 0.05
+            use_tilt = tilted and self._still >= 2.0       # объём — только когда карту долго держат неподвижно
             back = self.back is not None and (sp.back_only or (sp.age < 0.22 and not sp.fly))
             if back:                                                             # рубашкой
                 face = self.back
-            elif tilted:                                                        # объём: слои по наклону
+            elif use_tilt:                                                      # объём: слои по наклону
                 face = self.face_tilt(sp.card, st, sp.tilt, zoom)
             elif face is None:
-                face = self.face(sp.card, st, zoom)
-                self.cache[key] = face
-                if len(self.cache) > 120:
-                    self.cache.popitem(last=False)
+                prev = self._last_face.get((sp.card.uid, zoom))
+                if prev is not None:                    # новое лицо соберём позже, кадр не ждём
+                    face = prev
+                    self.cache[key] = face              # ключ состояния уже есть; лицо заменим, когда соберём
+                    if key not in self._pending_keys:
+                        self._pending.append((sp.card, st, zoom, key))
+                        self._pending_keys.add(key)
+                else:
+                    face = self.face(sp.card, st, zoom)
+                    self.cache[key] = face
+                    self._last_face[(sp.card.uid, zoom)] = face
+                    if len(self.cache) > 120:
+                        self.cache.popitem(last=False)
             else:
                 self.cache.move_to_end(key)
+                self._last_face[(sp.card.uid, zoom)] = face
             face_width = face.get_width()
             if not back:
                 active = sp.card.uid in (self.hover, self.lifted, self.drag)   # растения качаются только у карты в работе
                 motion = sp.graft_motion.angles if active and sp.graft_motion else None
-                face = decorate(face, sp.card, motion, tilt=sp.tilt, time=sp.age if active else None)
+                face = decorate(face, sp.card, motion, tilt=sp.tilt if use_tilt else None,
+                                time=sp.age if active else None)
             glowing = self.glow is not None and self.glow(sp.card, st) and not sp.fly
             lead = self.lead_glow is not None and self.lead_glow(sp.card, st) and not sp.fly
             bump, dy = sp.flip_bump()
@@ -291,7 +331,9 @@ class HandView:
             lift = max(0.0, s_ - 1.0) * 6 + (1.0 if sp.card.uid == self.drag else 0.0) - dy * 0.05
             off = 6 + lift * 10
             if hasattr(surf, "blit_hd"):                    # окно в родном разрешении: сразу из лица
-                surf.blit_hd(self.shadow(), (x + off * 0.6, y + off), a, s_, alpha=int(110 * sp.alpha / 255))
+                sh = self.shadow_at(s_, int(110 * sp.alpha / 255))
+                surf.native.blit(sh, (round(x + off * 0.6 - sh.get_width() / 2),
+                                      round(y + off - sh.get_height() / 2)))
                 if lead:                                    # «Наведение»: скидка сработала — зелёный ореол
                     pulse = 0.5 + 0.5 * math.sin(self.t * 3.2 + sp.order)
                     surf.blit_hd(self.halo((130, 255, 160)), (x, y), a, s_,
@@ -299,7 +341,7 @@ class HandView:
                 elif glowing:                               # условие выполнено — мягкий ореол вокруг карты
                     pulse = 0.5 + 0.5 * math.sin(self.t * 3.2 + sp.order)
                     surf.blit_hd(self.halo(), (x, y), a, s_, alpha=int((185 + 70 * pulse) * sp.alpha / 255))
-                if tilted and hasattr(surf, "blit_card3d"):           # карта поворачивается вся, в 3D
+                if use_tilt and hasattr(surf, "blit_card3d"):         # карта поворачивается вся, в 3D
                     surf.blit_card3d(face, (x, y), a, s_ * self.cw / face_width, sp.tilt, alpha=sp.alpha)
                 else:
                     surf.blit_hd(face, (x, y), a, s_ * self.cw / face_width, alpha=sp.alpha)
@@ -339,6 +381,19 @@ class HandView:
             pygame.draw.rect(s, (0, 0, 0, 255), s.get_rect(), border_radius=10)
             self.cache["shadow"] = s
         return s
+
+    def shadow_at(self, s, alpha):
+        """Тень под картой: без поворота и лишних копий — готовая картинка нужного размера."""
+        key = (round(s * 20), max(0, min(255, int(alpha))) // 8 * 8)
+        img = self._shadow_cache.get(key)
+        if img is None:
+            base = self.shadow()
+            img = pygame.transform.smoothscale(base, (max(1, round(self.cw * s)), max(1, round(self.ch * s))))
+            img.set_alpha(key[1])
+            if len(self._shadow_cache) > 32:
+                self._shadow_cache.clear()
+            self._shadow_cache[key] = img
+        return img
 
 
 def arrow(surf, a, b, color, t=0.0):

@@ -171,6 +171,14 @@ class BattleView:
         self._weapon_ids = WEAPON_SKILLS
         self._skill_now = None     # последний применённый навык (его события — урон, щит, линия — идут следом)
         self.depth_surf = None     # с OpenGL: глубина фигурок по силуэтам (частицы прячутся за ближними)
+        self._depth_cache = {}     # (силуэт, размер, глубина) → готовый цветной отпечаток для карты глубины
+        self._depth_props = None   # статичные укрытия: их силуэты в карту глубины не пересобираются каждый кадр
+        self._depth_props_key = None
+        self._depth_marks = []     # где в прошлом кадре были силуэты юнитов (стереть точечно)
+        self._props_key = None     # (вид, камера) → готовые экранные картинки укрытий
+        self._props_proj = []
+        self._decor_layer = None   # укрытия вокруг доски одним статичным слоем
+        self._decor_size = None
         self.enemies_collapsed = False   # сюжет и экспедиция: список врагов свёрнут
         self.toggle_rect = None
         self.info_close = None      # крестик открытой карточки юнита
@@ -2015,11 +2023,19 @@ class BattleView:
         c = scene.combat
         items = []
         self.unit_blits = []
-        hz = self.height_at                              # «Спуск»: неплоская земля — декор стоит на ней
-        for gx, gy, kind, col, vk, flip in self.painter.props(c):
-            x, y, k = P.project(gx, gy, hz(gx, gy) if hz else 0.0)
-            if -120 < x < getattr(scene, "W", T.SCREEN_W) + 120 and -40 < y < T.SCREEN_H + 200:
-                items.append((y, 0, "prop", (x, y, k * vk, kind, col, gy, flip)))
+        self._prepare_props(scene)
+        life = getattr(self, "life", None)               # живое поле (ui/field_life.py) — только где включено
+        if self.gl_camera:                               # укрытия вокруг доски уже в world, трава — под фигурками
+            if life is not None:
+                layer = life.field_layer(surf.get_size())
+                if layer is not None:
+                    surf.blit(layer, (0, 0))
+            for y, img, pos, on_board in self._props_proj:
+                if on_board:
+                    items.append((y, 0, "prop_img", (img, pos)))
+        else:
+            for y, img, pos, _on_board in self._props_proj:
+                items.append((y, 0, "prop_img", (img, pos)))
         for u in c.units:
             if (scene.dragging and u is scene.picked) or u.id in self.gone or (u.obj and not u.alive) \
                     or u.merged > 0:
@@ -2030,16 +2046,28 @@ class BattleView:
             items.append((fy - (40 if u.id in self.fallen else 0), 1, "unit", u))
         self.pix.begin_frame(self.gl_camera)
         if self.gl_camera:
-            if self.depth_surf is None or self.depth_surf.get_size() != surf.get_size():
+            fresh = self.depth_surf is None or self.depth_surf.get_size() != surf.get_size()
+            if fresh:
                 self.depth_surf = pygame.Surface(surf.get_size(), pygame.SRCALPHA)
-            self.depth_surf.fill((0, 0, 0, 0))
+                self._depth_props = None
+                self._depth_marks = []
+            else:                                       # стереть только силуэты прошлого кадра, укрытия оставить
+                box = None
+                for x, y, w, h in self._depth_marks:
+                    self.depth_surf.fill((0, 0, 0, 0), (x, y, w, h))
+                    r = pygame.Rect(x, y, w, h)
+                    box = r if box is None else box.union(r)
+                self._depth_marks = []
+                if box is not None and self._depth_props is not None:
+                    self.depth_surf.blit(self._depth_props, box.topleft, area=box)
+            if fresh:
+                self._blit_prop_depth(surf.get_size())
         items += self.pix.world_items(c)
         if self.elf_particles is not None and self.elf_particles.prepare():
             for y, part in self.elf_particles.buckets():
                 items.append((y, 2, "pix", (self.elf_particles.draw, (None, part))))
         self.ghosts = [g for g in self.ghosts if self.clock - g[3] < g[4]]
         items += [(g[2] - 0.5, 0, "ghost", g) for g in self.ghosts]
-        life = getattr(self, "life", None)               # живое поле (ui/field_life.py) — только где включено
         if life is not None:
             items += life.world_items(self)
         items.sort(key=lambda it: (it[0], it[1]))
@@ -2047,11 +2075,16 @@ class BattleView:
         for _, _, kind, obj in items:
             if kind == "pix":
                 obj[0](surf, *obj[1])
+            elif kind == "plant":                     # трава: кадры и позиция посчитаны заранее
+                frames, x, y, ph, base, w = obj
+                s = math.sin(life.t * 1.6 + ph) * 0.4 + w * base
+                im = frames[max(0, min(len(frames) - 1, round((s + 1) / 2 * (len(frames) - 1))))]
+                surf.blit(im, (round(x - im.get_width() / 2), round(y - im.get_height() + 1)))
             elif kind == "ghost":
                 obj[0].set_alpha(int(150 * (1 - (self.clock - obj[3]) / obj[4])))
                 surf.blit(obj[0], obj[1])
-            elif kind == "prop":
-                self._draw_prop(surf, *obj)
+            elif kind == "prop_img":
+                surf.blit(obj[0], obj[1])
             elif obj.id in self.fallen:
                 self._draw_downed(surf, obj)
             else:      # живой — или только что павший, чья смерть ещё «в полёте» снаряда
@@ -2060,8 +2093,8 @@ class BattleView:
         if life is not None:
             life.draw_air(surf, self)
 
-    def _draw_prop(self, surf, x, y, k, kind, col, gy, flip=False):
-        """Укрытие, дерево или декор: билборд у ног (x, y), масштаб k; вдали — тонет в дымке, как и земля."""
+    def _prop_image(self, kind, col, gy, flip):
+        """Картинка укрытия с дымкой по глубине; собирается один раз на вид."""
         fog = int(max(0.0, min(0.85, (-gy - 0.5) / 9.0)) * 10)
         key = (kind, col, fog, flip)
         img = self._prop_imgs.get(key)
@@ -2075,20 +2108,71 @@ class BattleView:
                 img.fill((int(255 * (1 - f)),) * 3, special_flags=pygame.BLEND_RGB_MULT)
                 img.fill(tuple(int(255 * c * f) for c in fc), special_flags=pygame.BLEND_RGB_ADD)
             self._prop_imgs[key] = img
-        img = self.scaled(img, k)
-        pos = (x - img.get_width() / 2, y - img.get_height() + 4)
-        surf.blit(img, pos)
-        self._mark_depth(img, pos, y)
+        return img
+
+    def _prepare_props(self, scene):
+        """Экранные позиции укрытий — один раз на бой: их не надо проецировать и масштабировать каждый кадр."""
+        c = scene.combat
+        hz = self.height_at
+        key = (P.view_key(), id(c), self.painter.style(c), hz is not None)
+        if key == self._props_key:
+            return
+        self._props_key = key
+        out = []
+        grid = getattr(c, "grid", None)
+        for gx, gy, kind, col, vk, flip in self.painter.props(c):
+            x, y, k = P.project(gx, gy, hz(gx, gy) if hz else 0.0)
+            if -120 < x < getattr(scene, "W", T.SCREEN_W) + 120 and -40 < y < T.SCREEN_H + 200:
+                img = self.scaled(self._prop_image(kind, col, gy, flip), k * vk)
+                on_board = grid is not None and 0 <= gx < grid.w and 0 <= gy < grid.h
+                out.append((y, img, (x - img.get_width() / 2, y - img.get_height() + 4), on_board))
+        out.sort(key=lambda it: it[0])
+        self._props_proj = out
+        self._depth_props = None
+        self._decor_layer = None
+
+    def _decor_surface(self, size):
+        """Укрытия вокруг доски одним статичным слоем: их не рисуем по одному каждый кадр."""
+        if self._decor_layer is None or self._decor_size != size:
+            layer = pygame.Surface(size, pygame.SRCALPHA)
+            for y, img, pos, on_board in self._props_proj:
+                if not on_board:
+                    layer.blit(img, pos)
+            self._decor_layer, self._decor_size = layer, size
+        return self._decor_layer
+
+    def _blit_prop_depth(self, size):
+        """Силуэты укрытий в карту глубины — готовым слоем, а не 70 масками каждый кадр."""
+        if self._depth_props is None or self._depth_props_key != size:
+            layer = pygame.Surface(size, pygame.SRCALPHA)
+            for y, img, pos, _on_board in self._props_proj:
+                stamp = self._depth_stamp(img, y)
+                if stamp is not None:
+                    layer.blit(stamp, (int(pos[0]), int(pos[1])))
+            self._depth_props, self._depth_props_key = layer, size
+        self.depth_surf.blit(self._depth_props, (0, 0))
+
+    def _depth_stamp(self, img, ground_y):
+        v = max(0, min(65535, int(ground_y * 16)))
+        key = (id(img), img.get_size(), v)
+        hit = self._depth_cache.get(key)
+        if hit is None or hit[0] is not img:
+            mask = pygame.mask.from_surface(img, 100)
+            hit = (img, mask.to_surface(setcolor=(v >> 8, v & 255, 0, 255), unsetcolor=None))
+            if len(self._depth_cache) > 512:
+                self._depth_cache.clear()
+            self._depth_cache[key] = hit
+        return hit[1]
 
     def _mark_depth(self, img, pos, ground_y):
         """Силуэт фигурки в карту глубины: цвет — экранная y её ног (ближе к камере — больше). По ней видеокарта
         прячет частицы, которые стоят дальше фигурки, — огонь горит то перед героем, то за ним."""
         if self.depth_surf is None or not self.gl_camera:
             return
-        v = max(0, min(65535, int(ground_y * 16)))
-        mask = pygame.mask.from_surface(img, 100)
-        mask.to_surface(self.depth_surf, setcolor=(v >> 8, v & 255, 0, 255), unsetcolor=None,
-                        dest=(int(pos[0]), int(pos[1])))
+        stamp = self._depth_stamp(img, ground_y)
+        x, y = int(pos[0]), int(pos[1])
+        self.depth_surf.blit(stamp, (x, y))
+        self._depth_marks.append((x, y, stamp.get_width(), stamp.get_height()))
 
     def _draw_cracks(self, surf, r, pos):
         """Трещины на клетке: несколько ломаных лучей с расщелинами и светлой кромкой."""

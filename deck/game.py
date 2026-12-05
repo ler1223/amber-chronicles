@@ -823,6 +823,23 @@ class DescentGame:
                 self.sound.draw(ui)
 
     @property
+    def world_dirty(self):
+        """Мир сцены изменился? Нет — OpenGL не грузит его текстуру заново."""
+        return getattr(self.scene, "world_dirty", True)
+
+    @property
+    def ui_dirty(self):
+        return getattr(self.scene, "ui_dirty", True)
+
+    @property
+    def units_dirty(self):
+        return getattr(self.scene, "units_dirty", True)
+
+    @property
+    def ui_self_cleared(self):
+        return getattr(self.scene, "ui_self_cleared", False)
+
+    @property
     def vfx(self):
         return getattr(self.scene, "vfx", None)
 

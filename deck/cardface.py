@@ -39,6 +39,7 @@ TAG = (150, 205, 255)       # тег
 NUM = (255, 255, 255)
 DMG = (135, 255, 125)       # реальный урон с баффами — зелёным
 _cache = OrderedDict()
+_blit_cache = OrderedDict()      # карта уже нужного размера и поворота (меню, списки)
 _ill = {}
 FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts")
 _fonts = {}
@@ -551,9 +552,22 @@ def blit_card(surf, r, card, main_ok=True, alt_ok=True, hot=False, angle=0.0, al
         return
     img = decorate(face(card, main_ok, alt_ok, hot, heat, lit, tilt=tilt), card, tilt=tilt)
     k = r.w / FW
-    img = pygame.transform.rotozoom(img, angle, k) if angle else pygame.transform.smoothscale(
-        img, (round(img.get_width() * k), round(img.get_height() * k)))
-    if alpha < 255:
+    if alpha >= 255:                                      # готовую карту в размере кэшируем: меню не скейлит её каждый кадр
+        key = (id(img), round(r.w), round(r.h), round(angle, 1))
+        hit = _blit_cache.get(key)
+        if hit is None or hit[0] is not img:
+            scaled = pygame.transform.rotozoom(img, angle, k) if angle else pygame.transform.smoothscale(
+                img, (round(img.get_width() * k), round(img.get_height() * k)))
+            hit = (img, scaled)
+            if len(_blit_cache) > 128:
+                _blit_cache.clear()
+            _blit_cache[key] = hit
+        else:
+            _blit_cache.move_to_end(key)
+        img = hit[1]
+    else:
+        img = pygame.transform.rotozoom(img, angle, k) if angle else pygame.transform.smoothscale(
+            img, (round(img.get_width() * k), round(img.get_height() * k)))
         img.set_alpha(alpha)
     surf.blit(img, (r.centerx - img.get_width() // 2, r.centery - img.get_height() // 2))
 

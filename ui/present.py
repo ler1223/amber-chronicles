@@ -152,13 +152,17 @@ class Presenter:
             self.gl.view = disp.view()
             self.gl.window_size = disp.size()
         if hasattr(scene, "draw_layers"):
-            self.ui.fill((0, 0, 0, 0))
+            if not getattr(scene, "ui_self_cleared", False):
+                self.ui.fill((0, 0, 0, 0))
             scene.draw_layers(self.world, self.ui, self.units)
             plane = scene.plane() if hasattr(scene, "plane") else None
             glow = scene.glow_layer() if hasattr(scene, "glow_layer") else None
             lab = scene.lab_frame() if hasattr(scene, "lab_frame") else None
             pix = scene.gpu_particles() if hasattr(scene, "gpu_particles") else None
-            self.gl.render(self.world, scene.vfx, self.ui, self.units, plane=plane, glow=glow, lab=lab, pix=pix)
+            self.gl.render(self.world, scene.vfx, self.ui, self.units, plane=plane, glow=glow, lab=lab, pix=pix,
+                           upload_world=getattr(scene, "world_dirty", True),
+                           upload_ui=getattr(scene, "ui_dirty", True),
+                           upload_units=getattr(scene, "units_dirty", True))
         else:
             scene.draw(self.world)
             self.gl.render(self.world)

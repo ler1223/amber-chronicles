@@ -19,6 +19,7 @@ from ui import theme as T
 
 LW, LH = 1280, 800
 _rot = OrderedDict()
+_alpha = OrderedDict()                 # готовые копии с прозрачностью: (id картинки, альфа) → копия
 
 
 class Canvas(pygame.Surface):
@@ -34,6 +35,7 @@ class Canvas(pygame.Surface):
         self.S = min(w / self.LW, h / self.LH)
         self.ox = (w - self.LW * self.S) / 2
         self.oy = (h - self.LH * self.S) / 2
+        self._sync_identity()
         self.pixel = False             # мир с пиксельными фигурками: всё увеличивать ближайшими пикселями
         self._turns = 0                # дорогие повороты карт за кадр (blit_hd)
         self._seen, self._seen_new = set(), set()
@@ -46,6 +48,11 @@ class Canvas(pygame.Surface):
         self.S = min(w / self.LW, h / self.LH)
         self.ox = (w - self.LW * self.S) / 2
         self.oy = (h - self.LH * self.S) / 2
+        self._sync_identity()
+
+    def _sync_identity(self):
+        """Холст совпадает с окном пиксель в пиксель: можно рисовать напрямую, без пересчёта координат."""
+        self.identity = abs(self.S - 1.0) < 1e-6 and abs(self.ox) < 1e-6 and abs(self.oy) < 1e-6
 
     def reset_layout(self):
         self.set_layout(LW, LH)
@@ -90,6 +97,8 @@ class Canvas(pygame.Surface):
         if area is not None:
             src = src.subsurface(area)
         pos = dest.topleft if isinstance(dest, pygame.Rect) else dest
+        if self.identity:                             # холст = окно: без масштаба и пересчёта
+            return self.native.blit(src, (round(pos[0]), round(pos[1])), special_flags=special_flags)
         w, h = src.get_size()
         tw, th = max(1, round(w * self.S)), max(1, round(h * self.S))
         if self.pixel:                                # мир: пиксель-арт ×S ближайшими, повторы — из кэша
@@ -136,9 +145,7 @@ class Canvas(pygame.Surface):
             return None
         x, y = self.pt(center)
         pos = (round(x - out.get_width() / 2), round(y - out.get_height() / 2))
-        if alpha < 255:
-            out = out.copy()
-            out.set_alpha(alpha)
+        out = _alpha_copy(out, alpha)
         self.native.blit(out, pos)
         return out
 
@@ -148,7 +155,7 @@ class Canvas(pygame.Surface):
         дорогих (сглаженных) — не больше BUDGET за кадр: сверх него карта в движении рисуется дёшево, а чисто —
         как только остановится (тогда её размер и угол уже в кэше)."""
         k = round(scale * self.S, 2)
-        key = (id(img), float(round(angle)), k)
+        key = (id(img), float(round(angle / 2) * 2), k)      # шаг 2°: кадры поворота не плодятся каждый кадр
         out = _rot.get(key)
         if out is None or out[0] is not img:
             size = (max(1, round(img.get_width() * k)), max(1, round(img.get_height() * k)))
@@ -166,10 +173,7 @@ class Canvas(pygame.Surface):
             out = (img, res)
         else:
             _rot.move_to_end(key)
-        out = out[1]
-        if alpha < 255:
-            out = out.copy()
-            out.set_alpha(alpha)
+        out = _alpha_copy(out[1], alpha)
         x, y = self.pt(center)
         self.native.blit(out, (round(x - out.get_width() / 2), round(y - out.get_height() / 2)))
         return out
@@ -191,6 +195,26 @@ class Canvas(pygame.Surface):
 
     def copy(self):
         return self.native.copy()
+
+
+def _alpha_copy(img, alpha):
+    """Копия картинки с прозрачностью из кэша: кадр не делает copy() на каждую карту и ореол."""
+    a = max(0, min(255, int(alpha)))
+    if a >= 255:
+        return img
+    a = min(248, (a + 4) // 8 * 8)                  # шаг 8: глаз не различает, кэш не пухнет
+    key = (id(img), a)
+    hit = _alpha.get(key)
+    if hit is None or hit[0] is not img:
+        out = img.copy()
+        out.set_alpha(a)
+        _alpha[key] = (img, out)
+        if len(_alpha) > 160:
+            _alpha.popitem(last=False)
+    else:
+        _alpha.move_to_end(key)
+        out = hit[1]
+    return out
 
 
 MAX_TILT = 24.0          # наибольший поворот карты в 3D, градусов
@@ -259,6 +283,7 @@ class FaceCanvas(Canvas):
         self.LW, self.LH = lw, lh
         self.S = native.get_width() / lw
         self.ox = self.oy = 0.0
+        self._sync_identity()
         self.pixel = False
         self._px = {}
         self._turns = 0
@@ -311,6 +336,8 @@ def _d_rect(surf, color, rect, width=0, *a, **kw):
     if not is_canvas(surf):
         return _orig["rect"](surf, color, rect, width, *a, **kw)
     c = surf
+    if c.identity:                                  # холст = окно: координаты уже настоящие
+        return _orig["rect"](c.native, color, rect, width, *a, **kw)
     if a:                                           # border_radius позиционно
         a = tuple(max(1, round(v * c.S)) if v > 0 else v for v in a)
     return _orig["rect"](c.native, color, c.rect(rect), c.w(width), *a, **_rect_kw(c, kw))
@@ -320,6 +347,8 @@ def _d_circle(surf, color, center, radius, width=0, *a, **kw):
     if not is_canvas(surf):
         return _orig["circle"](surf, color, center, radius, width, *a, **kw)
     c = surf
+    if c.identity:
+        return _orig["circle"](c.native, color, center, radius, width, *a, **kw)
     return _orig["circle"](c.native, color, c.pt(center), max(1, radius * c.S), c.w(width), *a, **kw)
 
 
@@ -327,6 +356,8 @@ def _d_line(surf, color, a, b, width=1):
     if not is_canvas(surf):
         return _orig["line"](surf, color, a, b, width)
     c = surf
+    if c.identity:
+        return _orig["line"](c.native, color, a, b, width)
     return _orig["line"](c.native, color, c.pt(a), c.pt(b), c.w(width) or 1)
 
 
@@ -334,6 +365,8 @@ def _d_lines(surf, color, closed, points, width=1):
     if not is_canvas(surf):
         return _orig["lines"](surf, color, closed, points, width)
     c = surf
+    if c.identity:
+        return _orig["lines"](c.native, color, closed, points, width)
     return _orig["lines"](c.native, color, closed, [c.pt(p) for p in points], c.w(width) or 1)
 
 
@@ -341,6 +374,8 @@ def _d_polygon(surf, color, points, width=0):
     if not is_canvas(surf):
         return _orig["polygon"](surf, color, points, width)
     c = surf
+    if c.identity:
+        return _orig["polygon"](c.native, color, points, width)
     return _orig["polygon"](c.native, color, [c.pt(p) for p in points], c.w(width))
 
 
@@ -348,6 +383,8 @@ def _d_ellipse(surf, color, rect, width=0):
     if not is_canvas(surf):
         return _orig["ellipse"](surf, color, rect, width)
     c = surf
+    if c.identity:
+        return _orig["ellipse"](c.native, color, rect, width)
     return _orig["ellipse"](c.native, color, c.rect(rect), c.w(width))
 
 
@@ -355,6 +392,8 @@ def _d_aaline(surf, color, a, b, *rest):
     if not is_canvas(surf):
         return _orig["aaline"](surf, color, a, b, *rest)
     c = surf
+    if c.identity:
+        return _orig["aaline"](c.native, color, a, b, *rest)
     return _orig["aaline"](c.native, color, c.pt(a), c.pt(b), *rest)
 
 
@@ -363,6 +402,17 @@ def _t_text(surf, s, pos, size=16, color=T.TEXT, bold=False, center=False, shado
     if not is_canvas(surf):
         return _orig["text"](surf, s, pos, size, color, bold, center, shadow)
     c = surf
+    if c.identity:                                   # холст = окно: один рендер, без промежуточного прямоугольника
+        img = T.render(s, size, color, bold)
+        nr = img.get_rect()
+        if center:
+            nr.center = pos
+        else:
+            nr.topleft = pos
+        if shadow:
+            c.native.blit(T.render(s, size, (0, 0, 0), bold), nr.move(1, 1))
+        c.native.blit(img, nr)
+        return nr
     lr = T.render(s, size, color, bold).get_rect()
     if center:
         lr.center = pos
@@ -385,7 +435,10 @@ def _t_frame(surf, rect, alpha=238, accent=None, corners=True, radius=7, fill=No
     if not is_canvas(surf):
         return _orig["frame"](surf, rect, alpha, accent, corners, radius, fill, corner)
     c = surf
-    _orig["frame"](c.native, c.rect(rect), alpha, accent, corners, max(1, round(radius * c.S)), fill, corner)
+    if c.identity:
+        _orig["frame"](c.native, rect, alpha, accent, corners, radius, fill, corner)
+    else:
+        _orig["frame"](c.native, c.rect(rect), alpha, accent, corners, max(1, round(radius * c.S)), fill, corner)
     return pygame.Rect(rect)
 
 

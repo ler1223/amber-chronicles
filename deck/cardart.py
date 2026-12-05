@@ -38,8 +38,15 @@ _faces = OrderedDict()
 _meta = None
 
 
+_available = None
+
+
 def available():
-    return os.path.exists(os.path.join(DIR, "frames.json")) and os.path.exists(os.path.join(DIR, "frame_attack.png"))
+    global _available
+    if _available is None:                               # файлы рамок не меняются во время игры — не проверяем их 40 раз в кадр
+        _available = (os.path.exists(os.path.join(DIR, "frames.json"))
+                      and os.path.exists(os.path.join(DIR, "frame_attack.png")))
+    return _available
 
 
 def meta():

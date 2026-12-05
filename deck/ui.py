@@ -471,6 +471,7 @@ def sk_wrap(sk, text, size, width):
 
 
 _ITEM_IMG = {}
+_ITEM_SCALED = {}
 
 
 def item_icon(surf, r, center, size, alpha=255):
@@ -489,9 +490,14 @@ def item_icon(surf, r, center, size, alpha=255):
     if hasattr(surf, "blit_hd"):
         surf.blit_hd(img, center, 0.0, size / img.get_width(), alpha=alpha)
     else:
-        sm = pygame.transform.smoothscale(img, (size, size))
-        if alpha < 255:
-            sm.set_alpha(alpha)
+        key = (iid, size, alpha // 8 * 8)
+        sm = _ITEM_SCALED.get(key)
+        if sm is None:
+            sm = pygame.transform.smoothscale(img, (size, size))
+            sm.set_alpha(key[2])
+            if len(_ITEM_SCALED) > 128:
+                _ITEM_SCALED.clear()
+            _ITEM_SCALED[key] = sm
         surf.blit(sm, (center[0] - size // 2, center[1] - size // 2))
     return True
 
@@ -685,13 +691,33 @@ class BattleScreen:
         self.view.crisp = True                           # подсказки и кольца у ног — чётким слоем (deck/hints.py)
         self.hints = Hints()
         self.garden_rows = []
+        self._state_cache = {}                           # состояние карт: can_play/цель не считаются по 3 раза
+        self._state_sig = None
+        self._panel_cache = {}                           # верх/бок/механика: меняются редко — не рисуем каждый кадр
+        self._warm_i = 0                                 # лица карт под мышью собираем заранее, по одному за кадр
+        self._warm_zoom = 1
+        self._ui_bg_surf = None                          # фон интерфейса (панели + рука) для кадров без наведения
+        self._ui_bg_key = None
+        self.ui_self_cleared = True                      # слой ui чистит и рисует сама сцена (не каждый кадр)
+        self.ui_dirty = True
+        self.units_dirty = True                          # на кадре интерфейса мир можно не перерисовывать
+        self._units_ready = False
+        self._ui_t = -1.0
+        self._ui_mouse = None
+        self._ui_sig = None
         self.plant_blooms = []
         self.fae_actor = battle.fae_actor()
         self.fae_flight = FaeFlight(self.fae_actor.ds["fae"]) if self.fae_actor is not None else None
         self.elf_energy = battle.garden is not None
         self.ground = Ground()                           # земля: HD-пиксель с рельефом (deck/terrain.py)
         self.ground.prepare(self.combat, self.view.painter)
+        self._world_src = None                           # что уже лежит в мировом слое (для OpenGL-загрузки)
+        self._world_size = None
+        self._world_decor = None
+        self.world_dirty = True
         self.view.height_at = self.ground.height_at      # декор, трава, вороны — на буграх
+        if self.life.ready:                               # сразу посчитать траву: первый кадр боя без рывка
+            self.life.prepare(self.view)
         self.phase = "battle"
         self.selected = battle.hero
         self.selected_units = [battle.hero]
@@ -749,7 +775,12 @@ class BattleScreen:
         self.help_open = False             # справка по управлению (? / H / F1)
         self.bag = Bag()                   # сумка предметов (I или клик по значкам)
         from ui import settings
-        self.ui_hidden = bool(settings.SETTINGS.get("descent_hide_ui", False))   # Tab: только карты, энергия, намерения
+        self.ui_hidden = bool(settings.SETTINGS.get("descent_hide_ui", False))
+        try:                                           # базовые лица руки — заранее: иначе арт грузится посреди боя
+            for c in self.b.hand:
+                self.hv.face(c, self.state_of(c), 1.0)
+        except Exception:
+            pass   # Tab: только карты, энергия, намерения
         self.log_open = False              # журнал в панели героя (L)
         self._state_tips = []
 
@@ -926,6 +957,8 @@ class BattleScreen:
         hv.sink = bool(aiming) and self.mouse[1] < self.hand_area.y + 40 and hv.hover is None
         hv.layout(self.hand_order(), self.hand_area, hand_mouse, effect_uid=self.b.hand_effect_uid)
         hv.update(dt, hand_mouse)
+        if self.job is None and self.wait <= 0:      # во время розыгрыша лица не пересобираем — не крадём кадр
+            hv.process_pending()
         self.update_merge(dt)
         if self.toast:
             self.toast = (self.toast[0], self.toast[1] - dt)
@@ -1825,7 +1858,8 @@ class BattleScreen:
     def collect_hints(self, h):
         """Подсказки на поле — чётким слоем (deck/hints.py): зоны врагов, дальность и цели карты, путь, кольца."""
         b = self.b
-        pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 180)
+        ms = pygame.time.get_ticks() // 33 * 33                 # подсказки обновляются 30 раз в секунду
+        pulse = 0.5 + 0.5 * math.sin(ms / 180)
         hero = b.hero
         grid = self.combat.grid
         alpha = 115 if self.sel else 70
@@ -1860,7 +1894,7 @@ class BattleScreen:
             if cell.hazard in ("poison", "fire"):
                 for i in range(3):                        # пузыри / угли
                     q = (pos[0] + 0.2 + 0.3 * ((pos[0] * 7 + i * 5) % 3), pos[1] + 0.25 + 0.25 * i)
-                    h.ring(q, 0.05 + 0.02 * math.sin(pygame.time.get_ticks() / 300 + i), col, 200, 1.2, glow=False)
+                    h.ring(q, 0.05 + 0.02 * math.sin(ms / 300 + i), col, 200, 1.2, glow=False)
             elif cell.hazard == "cracks":                 # трещина: кольца по заряду
                 for i in range(b.cracks_at(pos)):
                     h.ring((pos[0] + 0.5, pos[1] + 0.5), 0.12 + 0.07 * i, col, 210, 1.4, glow=False)
@@ -1900,7 +1934,7 @@ class BattleScreen:
             h.ring(fp, rr, col, 220, 1.8, glow=False, squash=0.5)
         hov = self.view.pick_unit(self.mouse) if not self.sel and self.mouse[1] < self.hand_area.y else None
         if hov is not None and hov.alive:                 # под курсором — белое кольцо
-            h.ring(self.feet(hov), 0.46 + 0.03 * math.sin(pygame.time.get_ticks() / 120), (255, 255, 255), 230, 2.2,
+            h.ring(self.feet(hov), 0.46 + 0.03 * math.sin(ms / 120), (255, 255, 255), 230, 2.2,
                    squash=0.55)
         for u in b.foes():                                # намерения: зоны и линии
             it = u.intent or {}
@@ -1972,7 +2006,7 @@ class BattleScreen:
                     if victim is not None:
                         h.line(self.feet(shooter), self.feet(victim), (255, 206, 115), 130, 2, glow=False)
             if self.pick:                                  # рядом несколько — кого бить?
-                pp = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 140)
+                pp = 0.5 + 0.5 * math.sin(ms / 140)
                 h.cell(self.pick[2], (120, 220, 255), 60, 240, 0.04, 3, glow=True)
                 for f in self.pick[3]:
                     h.ring(self.feet(f), 0.5, (255, 120, 80), int(120 + 120 * pp), 3)
@@ -1989,7 +2023,7 @@ class BattleScreen:
                 p = t.cell if hasattr(t, "cell") else t
                 h.cell(p, (255, 250, 210), 40, 250, 0.0, 3, glow=True)
                 if auto:                                   # отпустят где угодно — ударит сюда
-                    pp = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 140)
+                    pp = 0.5 + 0.5 * math.sin(ms / 140)
                     h.ring(self.feet(t) if hasattr(t, "cell") else c(p), 0.55, (255, 120, 80), int(120 + 120 * pp), 3)
                 if u["target"] == "area":                  # область удара вокруг выбранной клетки
                     h.zone([q for q in b.c.grid.in_radius(p, b.effect_radius(u)) if q in b.c.grid.cells],
@@ -2026,6 +2060,9 @@ class BattleScreen:
 
     def refresh_damage_previews(self):
         """Обновить зелёные числа на картах в руке под текущие баффы героя."""
+        if getattr(self, "_preview_sig", None) == getattr(self, "_state_sig", None):
+            return
+        self._preview_sig = self._state_sig
         for c in getattr(self.game.run, "deck", []):
             c.preview = None
             c.preview_cost = None
@@ -2036,6 +2073,7 @@ class BattleScreen:
 
     def draw(self, surf):
         self.relayout(*wide_layout(surf))
+        self._refresh_state()
         self.refresh_damage_previews()
         v = self.view
         if v._cpu_tex is None:
@@ -2080,8 +2118,8 @@ class BattleScreen:
             v.vfx.draw_cpu(surf, v._cpu_tex, v._cpu_cache, props=v.props)
         self.draw_ui_overlay(surf)
 
-    def draw_ui_overlay(self, surf):
-        """Интерфейс боя без земли и фигурок — для OpenGL-слоя или общей отрисовки."""
+    def draw_ui_dynamic(self, surf):
+        """Поле поверх фона: цветы, фея, HP, намерения и цифры урона."""
         v = self.view
         for plant, left in self.plant_blooms:
             x, y = v.feet_pos(plant)
@@ -2101,11 +2139,9 @@ class BattleScreen:
         self.draw_intents(surf)
         self.draw_idol_intents(surf)
         v._draw_fx(surf)                                   # цифры урона — поверх табличек намерений
-        if not self.ui_hidden:
-            self.draw_top(surf)
-            self.draw_side(surf)
-            self.draw_mechanics(surf)
-        self.draw_hand(surf)
+
+    def draw_ui_top(self, surf):
+        """Верхние мелочи поверх руки: сброс, цепочка, глаз, подсказка, тост, чтение, мешок."""
         if self.b.pending_discard:
             self.draw_discard_choice(surf)
         self.draw_chain_show(surf)
@@ -2122,14 +2158,64 @@ class BattleScreen:
         if self.relic_choice is not None:
             self.draw_relic_choice(surf)
 
+    def draw_ui_overlay(self, surf):
+        """Интерфейс боя без земли и фигурок — для OpenGL-слоя или общей отрисовки."""
+        self.draw_ui_dynamic(surf)
+        if not self.ui_hidden:
+            self._draw_panels(surf)
+        self.draw_hand(surf)
+        self.draw_ui_top(surf)
+
+    def _blit_ui_bg(self, surf, skip=None):
+        """Панели и рука — готовым фоном; карта под мышью рисуется поверх отдельно."""
+        key = (self._state_sig[:-1], self.ui_hidden, self.help_open,
+               len(self.b.draw_pile), len(self.b.discard), skip, self.hv.face_epoch)
+        bg = self._ui_bg_surf
+        if bg is None or bg.get_size() != surf.native.get_size():
+            bg = self._ui_bg_surf = pygame.Surface(surf.native.get_size(), pygame.SRCALPHA)
+            self._ui_bg_key = None
+        if key != self._ui_bg_key:
+            self._ui_bg_key = key
+            bg.fill((0, 0, 0, 0))
+            canvas = G.Canvas(bg)
+            if not self.ui_hidden:
+                self._draw_panels(canvas)
+            self.draw_hand(canvas, energy=False, skip=skip, flying=False)
+        surf.native.blit(bg, (0, 0))
+
+    def draw_ui_fast(self, surf):
+        self._blit_ui_bg(surf)
+        self.draw_hand_energy(surf)
+        self.draw_ui_dynamic(surf)
+        self.draw_ui_top(surf)
+
+    def _hand_animating(self):
+        """Карты ещё выезжают/летят: рука живая, фон интерфейса пока не кэшируем."""
+        if self.hv.flying:
+            return True
+        return any(not sp.fly and sp.age < 0.25 for sp in self.hv.sprites.values())
+
+    def _ui_due(self):
+        """Интерфейс в покое не перерисовывается; при наведении — 60 раз в секунду, в бою — каждый кадр."""
+        b = self.b
+        if self._ui_sig is None or self._state_sig != self._ui_sig:
+            return True
+        active = (b.enemy_phase or b.result is not None or self.job is not None or self.wait > 0
+                  or self.inspect is not None or self.sel or self.hv.drag or self.hv.hover or self.hv.lifted
+                  or self.hand_picks or self.discard_pick or self.chain_show
+                  or self.relic_choice is not None or self.mouse != self._ui_mouse
+                  or self._hand_animating())
+        # В покое рука и панели стоят, но колба/подсказки/HP живут: дешёвый слой 60 раз в секунду.
+        return self.hv.t - self._ui_t >= 1 / 60
+
     def draw_layers(self, world, ui, units=None):
         """OpenGL: земля и фигурки — в world/units, частицы — на видеокарте, интерфейс — в ui."""
         self.relayout(T.SCREEN_W, T.SCREEN_H)
-        self.refresh_damage_previews()
+        self._refresh_state()
+        due = self._ui_due()
+        self.ui_dirty = due
         v = self.view
         v.painter.props(self.combat)
-        self.hints.clear()
-        self.collect_hints(self.hints)
         ground = self.ground.surface(G.Canvas(world), self.combat, v.painter, self.life.decal_list(), wait=True)
         if ground is None:
             world.fill(T.BG)
@@ -2137,17 +2223,63 @@ class BattleScreen:
             with G.native(intro):
                 self.draw_intro(intro)
             return
-        world.fill(T.BG)
-        world.blit(ground, (0, 0))
+        if due:                                         # заставка ещё шла — интерфейс рисуем на первом кадре боя
+            self._ui_t, self._ui_mouse = self.hv.t, self.mouse
+            self._ui_sig = self._state_sig
+            self.refresh_damage_previews()
+            self.hints.clear()
+            self.collect_hints(self.hints)
+            ui.fill((0, 0, 0, 0))
+        v._prepare_props(self)
+        decor = v._decor_surface(world.get_size())
+        if ground is not self._world_src or world.get_size() != self._world_size or decor is not self._world_decor:
+            world.fill(T.BG)                            # земля не меняется — не грузим мир в GL каждый кадр
+            world.blit(ground, (0, 0))
+            world.blit(decor, (0, 0))
+            self._world_src, self._world_size, self._world_decor = ground, world.get_size(), decor
+            self.world_dirty = True
+        else:
+            self.world_dirty = False
+        skip_world = due and self._units_ready          # на кадре интерфейса мир берём с прошлого кадра
+        self.units_dirty = not skip_world
         if units is None:
             units = pygame.Surface(world.get_size(), pygame.SRCALPHA)
-        units.fill((0, 0, 0, 0))
-        v.gl_camera = True
-        v._draw_world(units, self)
-        ui_canvas = G.Canvas(ui)
-        with G.native(ui_canvas):
-            self.hints.draw(Plain(ui_canvas))
-            self.draw_ui_overlay(ui_canvas)
+        if not skip_world:
+            units.fill((0, 0, 0, 0))
+            v.gl_camera = True
+            v.plant_layer = True                        # трава вокруг доски уже нарисована — не рисуем её второй раз
+            try:
+                v._draw_world(units, self)
+            finally:
+                v.plant_layer = False
+                self._units_ready = True
+        if due:
+            ui_canvas = G.Canvas(ui)
+            hover = self.hv.drag or self.hv.lifted or self.hv.hover
+            intro = any(not sp.fly and sp.age < 0.25 for sp in self.hv.sprites.values())
+            flying = list(self.hv.flying)
+            other = bool(self.inspect is not None or self.sel or self.hand_picks or self.discard_pick
+                         or self.chain_show or self.relic_choice is not None or intro)
+            with G.native(ui_canvas):
+                if other:
+                    self.hints.draw(Plain(ui_canvas))
+                    self.draw_ui_overlay(ui_canvas)
+                elif hover or flying:
+                    self._blit_ui_bg(ui_canvas, skip=hover)
+                    self.hints.draw(Plain(ui_canvas))
+                    self.draw_hand_energy(ui_canvas)
+                    self.draw_ui_dynamic(ui_canvas)
+                    if hover:
+                        self.hv.draw(ui_canvas, self.state_of, only=hover)
+                    for sp in flying:
+                        self.hv.draw(ui_canvas, self.state_of, only=sp.card.uid)
+                    self.draw_ui_top(ui_canvas)
+                else:
+                    self._blit_ui_bg(ui_canvas)
+                    self.hints.draw(Plain(ui_canvas))
+                    self.draw_hand_energy(ui_canvas)
+                    self.draw_ui_dynamic(ui_canvas)
+                    self.draw_ui_top(ui_canvas)
 
     @property
     def vfx(self):
@@ -2510,6 +2642,32 @@ class BattleScreen:
                 sk.text(surf, part, (r.centerx, y), 14, color, center=True, title=not dim)
                 y += 20
 
+    def _draw_panels(self, surf):
+        """Верх, список врагов и механика — редко меняющиеся панели: кэш на состояние боя."""
+        if not (G.is_canvas(surf) and surf.identity):
+            self.draw_top(surf)
+            self.draw_side(surf)
+            self.draw_mechanics(surf)
+            return
+        key = (self._state_sig[:-1], self.help_open, self.ui_hidden)
+        img = self._panel_cache.get("all")
+        if img is None or img[0] != key or img[1].get_size() != surf.native.get_size():
+            if img is None or img[1].get_size() != surf.native.get_size():
+                img = (key, pygame.Surface(surf.native.get_size(), pygame.SRCALPHA))
+            else:
+                img = (key, img[1])
+                img[1].fill((0, 0, 0, 0))
+            self.draw_top(img[1])
+            self.draw_side(img[1])
+            self.draw_mechanics(img[1])
+            self._panel_cache["all"] = img
+        src = img[1]
+        w = src.get_width()
+        for area in (pygame.Rect(0, 0, w, 150), pygame.Rect(w - 280, 0, 280, 330),
+                     pygame.Rect(w // 2 - 390, 76, 780, 120)):
+            area = area.clip(src.get_rect())
+            surf.native.blit(src, area.topleft, area=area)
+
     def draw_top(self, surf):
         """Слева сверху — плашка этажа: название боя, ход, золото; реликвии рядом."""
         b = self.b
@@ -2698,11 +2856,40 @@ class BattleScreen:
     def card_face(self, card, st, zoom=1.0):
         return CF.face(card, *st, width=self.face_w(zoom), inverted=True)
 
+    def _refresh_state(self):
+        """Пока бой не изменился, карты не пересчитывают цели заново каждый кадр."""
+        b = self.b
+        units = tuple((u.id, u.cell, u.alive, u.hp, u.shield, repr(u.intent),
+                       tuple(sorted((k, v) for k, v in u.ds.items()
+                                    if isinstance(v, (int, float, bool, str))))) for u in b.c.units)
+        hazards = tuple(sorted((p, c.hazard) for p, c in b.c.grid.cells.items() if c.hazard))
+        sig = (b.turn, b.energy, b.played, tuple(c.uid for c in b.hand), units, hazards,
+               b.result is not None,
+               b.hero.ds.get("heat"), b.hero.ds.get("fae"), b.hero.ds.get("momentum"),
+               getattr(self.game.run, "gold", 0),
+               self.sel[0].uid if self.sel else None, self.hv.hover)
+        if sig != self._state_sig:
+            self._state_sig = sig
+            self._state_cache.clear()
+
     def state_of(self, c):
+        hit = self._state_cache.get(c.uid)
+        if hit is not None:
+            return hit
         b = self.b
         sel_uid = self.sel[0].uid if self.sel else None
-        return (b.can_play(c, "main"), b.can_play(c, "alt"), c.uid in (self.hv.hover, sel_uid),
-                b.hero.ds["heat"] if c.levels else None, b.lit(c))
+        hit = self._state_cache[c.uid] = (
+            b.can_play(c, "main"), b.can_play(c, "alt"), c.uid in (self.hv.hover, sel_uid),
+            b.hero.ds["heat"] if c.levels else None, b.lit(c))
+        return hit
+
+    def can_play_cached(self, c, mode):
+        """can_play на время одного кадра: несколько панелей спрашивают одно и то же."""
+        key = (c.uid, mode)
+        hit = self._state_cache.get(key)
+        if hit is None:
+            hit = self._state_cache[key] = self.b.can_play(c, mode)
+        return hit
 
 
     def hint_text(self):
@@ -2753,7 +2940,7 @@ class BattleScreen:
             return "Выберите цель · ПКМ — повернуть карту"
         if b.idols is not None and b.walk_left > 0:
             return f"Кликните клетку — пройти (шагов: {b.walk_left}) · тяните свиток на статую"
-        if not any(b.can_play(c, "main") or b.can_play(c, "alt") for c in b.hand):
+        if not any(self.can_play_cached(c, "main") or self.can_play_cached(c, "alt") for c in b.hand):
             return "Ходов больше нет — Space: конец хода"
         return None
 
@@ -2797,15 +2984,19 @@ class BattleScreen:
     def hand_order(self):
         return self.b.hand
 
-    def draw_hand(self, surf):
+    def _draw_hand_cached(self, surf, skip=None, flying=True):
+        """Рука рисуется прямо: пять карт дешевле, чем большой прозрачный слой с ними."""
+        self.hv.draw(surf, self.state_of, skip=skip, flying=flying)
+
+    def draw_hand_energy(self, surf):
+        """Колба энергии (или жар, бусы, энергия эльфа) — меняется каждый кадр, поэтому вне общего слоя руки."""
         b = self.b
         sk = self.skin
-        sk.tray(surf, self.H - 220, self.H, alpha=68)
-        ex, ey = 70, T.SCREEN_H - 112                    # энергия (или жар) и стопки
+        ex, ey = 70, T.SCREEN_H - 112
         if b.mech == "heat":
             HR.heat(surf, sk, (ex, ey - 10), b.hero.ds["heat"], b.hero_def.get("overheat", 8),
                     self.shown_heat, self.hv.t)
-        elif b.idols is not None:                               # Жрец: шаги этого хода
+        elif b.idols is not None:
             HR.beads(surf, sk, (ex, ey - 10), b.walk_left, b.walk_max, self.shown_steps, self.hv.t)
         elif self.elf_energy:
             ELF.draw_energy(surf, sk, ex, ey - 24, b.energy, b.max_energy,
@@ -2813,16 +3004,31 @@ class BattleScreen:
         else:
             self.draw_energy_orb(surf, sk, (ex, ey))
             sk.text(surf, "энергия", (ex, ey - 48), 15, T.AMBER, center=True, title=True)
+
+    def draw_hand(self, surf, energy=True, skip=None, flying=True):
+        b = self.b
+        sk = self.skin
+        if self._warm_i < len(b.hand) and self.hv.face is not None:
+            card = b.hand[self._warm_i]
+            st = self.state_of(card)
+            self.hv.face(card, (st[0], st[1], True, st[3], st[4]), 1.4 if self._warm_zoom else 1.0)
+            if not self._warm_zoom:
+                self._warm_i += 1
+            self._warm_zoom = not self._warm_zoom
+        sk.tray(surf, self.H - 220, self.H, alpha=68)
+        ex, ey = 70, T.SCREEN_H - 112                    # энергия (или жар) и стопки
+        if energy:
+            self.draw_hand_energy(surf)
         if self.ui_hidden:                                    # скрыт интерфейс: только карты и энергия
             self.deck_pile_rect = self.discard_pile_rect = None
-            self.hv.draw(surf, self.state_of)
+            self._draw_hand_cached(surf, skip=skip, flying=flying)
             return
         self.draw_mechanic(surf, 14, ey - 168)
         self.deck_pile_rect = self.pile(surf, (60, self.H - 34), len(b.draw_pile), "колода")
         self.discard_pile_rect = self.pile(surf, (self.W - 240, self.H - 40), len(b.discard),
                                            "сброс", side=-1)
         self.draw_attachment_label(surf)
-        self.hv.draw(surf, self.state_of)
+        self._draw_hand_cached(surf, skip=skip, flying=flying)
         self.draw_attachment_reveal(surf)
         if self.sel and self.sel[0].d[self.sel[1]]["target"] in M.HAND_TARGETS:
             target = self.target_at(self.mouse)
@@ -3647,26 +3853,32 @@ def _stop_title(surf, style, title, subtitle):
     T.text(surf, subtitle, (panel.x + 16, panel.y + 47), 15, T.TEXT)
 
 
+_BACKDROP = {}
+
+
 def backdrop(surf, dim=190, iid="act_0", full=False):
-    """Фон: иллюстрация болота (как у карты похода), притушенная."""
-    try:
-        from ui import illustrations as IL
-        if G.is_canvas(surf):                               # фон — сразу в размер окна
-            nw, nh = surf.native.get_size()
-            size = (nw, nh) if full else (nw, nw * 2 // 3)
-            img = IL.get(iid, "act", size, hd=True)
-            surf.native.blit(img, (0, (nh - img.get_height()) // 2))
-        else:
-            size = (T.SCREEN_W, T.SCREEN_H) if full else (T.SCREEN_W, T.SCREEN_W * 2 // 3)
-            img = IL.get(iid, "act", size, hd=True)
-            surf.blit(img, (0, (T.SCREEN_H - img.get_height()) // 2))
-    except Exception:                                  # нет картинки — просто тёмный фон
-        surf.fill(T.BG)
-    if G.is_canvas(surf):                                   # притушить — на всё окно (без светлых полос по бокам)
+    """Фон: иллюстрация болота (как у карты похода), притушенная. Готовый фон кэшируется."""
+    if G.is_canvas(surf):
         size = surf.native.get_size()
-        surf.native.blit(_shade(size, dim), (0, 0))
-        return
-    surf.blit(_shade((T.SCREEN_W, T.SCREEN_H), dim), (0, 0))
+    else:
+        size = (T.SCREEN_W, T.SCREEN_H)
+    key = (iid, dim, full, size)
+    base = _BACKDROP.get(key)
+    if base is None:
+        base = pygame.Surface(size)
+        base.fill(T.BG)
+        try:
+            from ui import illustrations as IL
+            isz = size if full else (size[0], size[0] * 2 // 3)
+            img = IL.get(iid, "act", isz, hd=True)
+            base.blit(img, (0, (size[1] - img.get_height()) // 2))
+        except Exception:                              # нет картинки — просто тёмный фон
+            pass
+        base.blit(_shade(size, dim), (0, 0))
+        if len(_BACKDROP) > 6:
+            _BACKDROP.clear()
+        _BACKDROP[key] = base
+    (surf.native if G.is_canvas(surf) else surf).blit(base, (0, 0))
 
 
 def run_header(surf, run, title, sub=None, width=None):

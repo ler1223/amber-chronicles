@@ -714,7 +714,7 @@ class Skin:
         if ic is not None:
             native.blit(ic, (round(x - ic.get_width() / 2), round(y - ic.get_height() / 2)))
         if value not in (None, ""):
-            self.text(surf, str(value), (center[0] + r * 0.62, center[1] + r * 0.5), max(10, r * 0.8),
+            self.text(surf, str(value), (center[0] + r * 0.62, center[1] + r * 0.5), int(max(10, round(r * 0.8))),
                       (255, 248, 236), center=True, title=True)
 
     def _badge(self, R, S, col):

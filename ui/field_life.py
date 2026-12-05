@@ -108,6 +108,13 @@ class FieldLife:
         self._cloud = None
         self._bug_glow = {}
         self._fog_imgs = {}
+        self._swarm_cache = {}
+        self._plant_sig = None
+        self._plant_proj = []     # (y, кадры в масштабе, x, y, фаза, амплитуда порыва, на доске)
+        self._field_layer = None  # трава вокруг доски: один слой вместо сотен blit
+        self._field_layer_size = None
+        self._field_pose = []     # какой кадр качания сейчас у каждой травинки
+        self._field_rect = []     # где она нарисована (стереть при смене кадра)
 
     # ---------- расстановка ----------
 
@@ -390,8 +397,69 @@ class FieldLife:
             if c["st"] == "fly":
                 h.blob((c["gx"], c["gy"] + c["gz"] * 0.3), 0.2, 0.09, (0, 0, 0), max(0, 90 - int(c["gz"] * 11)))
         for gx, gy, age in self.ripples:
+            age = round(age * 15) / 15                         # подсказки не пересобираются на каждый кадр
             r = 0.06 + age * 0.4
             h.ring((gx, gy), r, (215, 232, 236), int(150 * (1 - age / 1.8)), 1.3, glow=False, squash=0.65)
+
+    def prepare(self, view):
+        """Экранные позиции и кадры травы — один раз на бой: камера и рельеф не меняются."""
+        hz = getattr(view, "height_at", None)
+        sig = (P.view_key(), id(view), hz is not None)
+        if sig == self._plant_sig:
+            return
+        self._plant_sig = sig
+        if hz is not None and getattr(self, "_pz", None) is None:      # высота земли под травой — один раз
+            self._pz = [hz(p[0], p[1]) for p in self.plants]
+        pz = self._pz if hz is not None else None
+        cache = {}
+        proj = []
+        for i, (gx, gy, name, ph, flip) in enumerate(self.plants):
+            x, y, k = P.project(gx, gy, pz[i] if pz else 0.0)
+            if not (-60 < x < 1340 and -40 < y < 860):
+                continue
+            key = (name, flip, round(k * 80 / 64 * 25))
+            frames = cache.get(key)
+            if frames is None:
+                fr = _plant_frames(name, flip)
+                if not fr:
+                    continue
+                frames = cache[key] = [view.scaled(f, k * 80 / 64) for f in fr]
+            grid = getattr(getattr(view, "combat", None), "grid", None)
+            on_board = grid is not None and 0 <= gx < grid.w and 0 <= gy < grid.h
+            proj.append((y, frames, x, y, ph, 0.6 * (0.7 + 0.3 * math.sin(ph)), on_board))
+        self._plant_proj = proj
+        self._field_layer = None
+        self._field_pose = [None] * len(proj)
+        self._field_rect = [None] * len(proj)
+
+    def field_layer(self, size):
+        """Трава вокруг доски одним слоем. Меняются только травинки, сменившие кадр качания, —
+        нет ни пересборки сотен blit, ни рывка раз в кадр."""
+        if not self.ready or not self._plant_proj:
+            return None
+        if self._field_layer is None or self._field_layer_size != size:
+            self._field_layer = pygame.Surface(size, pygame.SRCALPHA)
+            self._field_layer_size = size
+            self._field_pose = [None] * len(self._plant_proj)
+            self._field_rect = [None] * len(self._plant_proj)
+        layer = self._field_layer
+        w = self.wind()
+        for i, (y, frames, x, y2, ph, base, on_board) in enumerate(self._plant_proj):
+            if on_board:
+                continue
+            s = math.sin(self.t * 1.6 + ph) * 0.4 + w * base
+            idx = max(0, min(len(frames) - 1, round((s + 1) / 2 * (len(frames) - 1))))
+            if idx == self._field_pose[i]:
+                continue
+            old = self._field_rect[i]
+            if old is not None:
+                layer.fill((0, 0, 0, 0), old)          # стереть прошлый кадр травинки
+            im = frames[idx]
+            pos = (round(x - im.get_width() / 2), round(y2 - im.get_height() + 1))
+            layer.blit(im, pos)
+            self._field_rect[i] = (pos[0], pos[1], im.get_width(), im.get_height())
+            self._field_pose[i] = idx
+        return layer
 
     def world_items(self, view):
         """Стоящее на земле — в общий список по глубине: трава, вороны на земле, лягушки, рыба."""
@@ -399,14 +467,13 @@ class FieldLife:
             return []
         out = []
         w = self.wind()
+        self.prepare(view)
+        baked = getattr(view, "plant_layer", False)
+        for y, frames, x, y2, ph, base, on_board in self._plant_proj:
+            if baked and not on_board:                    # трава вокруг доски уже лежит готовым слоем
+                continue
+            out.append((y, 0, "plant", (frames, x, y2, ph, base, w)))
         hz = getattr(view, "height_at", None)
-        if hz is not None and getattr(self, "_pz", None) is None:      # высота земли под травой — один раз
-            self._pz = [hz(p[0], p[1]) for p in self.plants]
-        pz = self._pz if hz is not None else None
-        for i, (gx, gy, name, ph, flip) in enumerate(self.plants):
-            x, y, k = P.project(gx, gy, pz[i] if pz else 0.0)
-            if -60 < x < 1340 and -40 < y < 860:
-                out.append((y, 0, "pix", (self._plant, (view, name, x, y, k, ph, flip, w))))
         for c in self.crows:
             if c["st"] in ("sit", "takeoff"):
                 x, y, k = P.project(c["gx"], c["gy"], hz(c["gx"], c["gy"]) if hz else 0.0)
@@ -475,11 +542,28 @@ class FieldLife:
             anim = f["kind"]
             i = int(t * (24 if anim == "dragonfly" else 10)) % ANIMS[anim]
             self._sprite(surf, view, anim, i, x, y, k * (0.5 if anim == "dragonfly" else 0.7), f["tx"] < f["gx"])
-        for gx, gy, pts in self.swarms:                               # мошкара столбиком над водой
-            for ox, oy, oz, ph in pts:
-                x, y, _ = P.project(gx + ox + 0.12 * math.sin(t * 3.1 + ph), gy + oy + 0.08 * math.cos(t * 2.3 + ph),
-                                    oz + 0.12 * math.sin(t * 4.7 + ph * 2))
-                surf.fill((24, 22, 18), (round(x), round(y), 2, 2))
+        for si, (gx, gy, pts) in enumerate(self.swarms):              # мошкара столбиком над водой
+            key = (si, P.view_key(), int(t * 20))                     # 20 кадров в секунду; точки крошечные
+            hit = self._swarm_cache.get(key)
+            if hit is None:
+                coords = []
+                for ox, oy, oz, ph in pts:
+                    coords.append(P.project(gx + ox + 0.12 * math.sin(t * 3.1 + ph),
+                                            gy + oy + 0.08 * math.cos(t * 2.3 + ph),
+                                            oz + 0.12 * math.sin(t * 4.7 + ph * 2))[:2])
+                if not coords:
+                    continue
+                x0, y0 = min(c[0] for c in coords), min(c[1] for c in coords)
+                w = max(2, int(max(c[0] for c in coords) - x0) + 3)
+                h = max(2, int(max(c[1] for c in coords) - y0) + 3)
+                img = pygame.Surface((w, h), pygame.SRCALPHA)
+                for x, y in coords:
+                    img.fill((24, 22, 18), (round(x - x0), round(y - y0), 2, 2))
+                hit = (img, (int(x0), int(y0)))
+                if len(self._swarm_cache) > 96:
+                    self._swarm_cache.clear()
+                self._swarm_cache[key] = hit
+            surf.blit(hit[0], hit[1])
         for b in self.bugs:                                           # светлячки
             b[3] += 0.016
             gx = b[0] + 0.3 * math.sin(t * 0.5 + b[3])
