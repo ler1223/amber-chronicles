@@ -2069,6 +2069,11 @@ class BattleScreen:
             for img, r in v.unit_blits:
                 surf.blit(img, r)
             v.vfx.draw_cpu(surf, v._cpu_tex, v._cpu_cache, props=v.props)
+        self.draw_ui_overlay(surf)
+
+    def draw_ui_overlay(self, surf):
+        """Интерфейс боя без земли и фигурок — для OpenGL-слоя или общей отрисовки."""
+        v = self.view
         for plant, left in self.plant_blooms:
             x, y = v.feet_pos(plant)
             img = v.scaled(v.sprite_of(plant), v.depth(plant)).copy()
@@ -2107,6 +2112,50 @@ class BattleScreen:
         self.bag.draw(surf, self.game.run, self.b)
         if self.relic_choice is not None:
             self.draw_relic_choice(surf)
+
+    def draw_layers(self, world, ui, units=None):
+        """OpenGL: земля и фигурки — в world/units, частицы — на видеокарте, интерфейс — в ui."""
+        self.relayout(T.SCREEN_W, T.SCREEN_H)
+        self.refresh_damage_previews()
+        v = self.view
+        v.painter.props(self.combat)
+        self.hints.clear()
+        self.collect_hints(self.hints)
+        ground = self.ground.surface(G.Canvas(world), self.combat, v.painter, self.life.decal_list(), wait=True)
+        if ground is None:
+            world.fill(T.BG)
+            intro = G.Canvas(ui)
+            with G.native(intro):
+                self.draw_intro(intro)
+            return
+        world.fill(T.BG)
+        world.blit(ground, (0, 0))
+        if units is None:
+            units = pygame.Surface(world.get_size(), pygame.SRCALPHA)
+        units.fill((0, 0, 0, 0))
+        v.gl_camera = True
+        v._draw_world(units, self)
+        ui_canvas = G.Canvas(ui)
+        with G.native(ui_canvas):
+            self.hints.draw(Plain(ui_canvas))
+            self.draw_ui_overlay(ui_canvas)
+
+    @property
+    def vfx(self):
+        return self.view.vfx
+
+    def plane(self):
+        return None
+
+    def glow_layer(self):
+        return self.view.glow_layer()
+
+    def lab_frame(self):
+        return self.view.lab_frame()
+
+    def gpu_particles(self):
+        self.view.gl_camera = True
+        return self.view.gpu_particles()
 
     def complete_relic_choice(self, value):
         self.relic_choice = None
