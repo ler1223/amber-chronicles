@@ -39,10 +39,21 @@ def main():
         audio.start()                                # тихий фон; громкость — F10 в игре
     full = not args.window and not args.screenshot
 
+    def render_size(w, h, max_w=1920):
+        """Внутреннее разрешение кадра: не шире 1920 — дальше SDL растягивает без затрат CPU."""
+        if w <= max_w:
+            return w, h
+        k = max_w / w
+        return max_w, max(1, round(h * k))
+
     def open_window(full):
-        """Во весь экран — в родном разрешении монитора (интерфейс рисуется чётко, не растягивается)."""
+        """Во весь экран — кадр не шире 1920 и растягивается SDL: на 2K/4K это в разы дешевле."""
         if full:
-            return pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            w, h = render_size(*pygame.display.get_desktop_sizes()[0])
+            try:
+                return pygame.display.set_mode((w, h), pygame.FULLSCREEN | pygame.SCALED, vsync=1)
+            except pygame.error:                   # старый SDL/драйвер без масштабирования — родное разрешение
+                return pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
         return pygame.display.set_mode((T.SCREEN_W, T.SCREEN_H), pygame.RESIZABLE)
 
     screen = open_window(full)

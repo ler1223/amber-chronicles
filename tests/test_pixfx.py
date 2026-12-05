@@ -321,6 +321,21 @@ def test_lab_styles_play_skills_and_render_on_gpu():
         SETTINGS["fx_style"] = "pixel"
 
 
+def test_particles_draw_on_plain_surface_and_canvas():
+    from deck import gfx as G
+    from ui.pixsim import Particles
+    ps = Particles()
+    ps.spawn(1, (6.0, 3.0, 0.2), life=5, life_var=0, temp=1.0, size=4)
+    ps.prepare()
+    part = range(len(ps._frame[0]))
+    plain = pygame.Surface((1280, 800), pygame.SRCALPHA)
+    ps.draw(plain, None, part)
+    assert plain.get_bounding_rect().w > 0
+    native = pygame.Surface((1600, 1000), pygame.SRCALPHA)
+    ps.draw(G.Canvas(native), None, part)
+    assert native.get_bounding_rect().w > 0
+
+
 def test_particle_cap_cuts_array_params():
     from ui.pixsim import Particles
     ps = Particles()
