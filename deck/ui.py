@@ -4826,6 +4826,7 @@ class AlbumScreen:
         self.filter = "all"
         self.kind = "all"
         self.rarity = 0
+        self.tag_filter = None
         self.search = ""
         self.search_active = False
         self.search_rect = pygame.Rect(0, 0, 180, 24)
@@ -4833,6 +4834,7 @@ class AlbumScreen:
         self.toast_t = 0.0
         self.reading = None
         self.preview_card = next(iter(self.available()), None)
+        self.preview_tag_rects = []
         self.album_rects = []
         self.deck_rects = []
         self.filter_rects = []
@@ -4850,6 +4852,19 @@ class AlbumScreen:
     def say(self, text, sec=1.6):
         self.toast, self.toast_t = text, sec
 
+    def set_tag_filter(self, tag):
+        """Тег на карте — фильтр «все карты с этим тегом»; повторный клик снимает."""
+        tag = M.tag_id(tag)
+        self.tag_filter = None if self.tag_filter == tag else tag
+        self.scroll_album = 0
+        self.say("Все карты без фильтра" if self.tag_filter is None else f"Тег: {M.tag_label(tag)}")
+
+    def clear_filters(self):
+        self.filter, self.kind, self.rarity = "all", "all", 0
+        self.tag_filter, self.search = None, ""
+        self.scroll_album = 0
+        self.say("Фильтры сброшены")
+
     def available(self):
         run = self.game.run
         cards = run.album
@@ -4861,6 +4876,8 @@ class AlbumScreen:
             cards = [c for c in cards if c.d.get("type") == self.kind]
         if self.rarity:
             cards = [c for c in cards if c.rarity == self.rarity]
+        if self.tag_filter:
+            cards = [c for c in cards if self.tag_filter in c.tag_ids]
         term = self.search.strip().lower()
         if term:
             cards = [c for c in cards if term in c.name.lower() or
@@ -4952,6 +4969,8 @@ class AlbumScreen:
                 self.game.scene = self.back or self.game.scene
             elif ev.key == pygame.K_b:
                 self.game.open_blisters()
+            elif ev.key == pygame.K_SLASH:
+                self.search_active = True
             elif ev.key == pygame.K_f:
                 self.filter = {"all": "hero", "hero": "neutral", "neutral": "all"}[self.filter]
             elif ev.key == pygame.K_t:
@@ -4959,6 +4978,19 @@ class AlbumScreen:
                 self.kind = order[(order.index(self.kind) + 1) % len(order)]
             elif ev.key == pygame.K_r:
                 self.rarity = (self.rarity + 1) % 5
+            elif ev.key == pygame.K_u:
+                self.set_tag_filter("unique")
+            elif ev.key == pygame.K_g:
+                tags = list(dict.fromkeys(self.preview_card.tag_ids)) if self.preview_card else []
+                if tags:
+                    i = tags.index(self.tag_filter) + 1 if self.tag_filter in tags else 0
+                    self.set_tag_filter(tags[i % len(tags)])
+            elif ev.key == pygame.K_c:
+                self.clear_filters()
+            elif ev.key == pygame.K_HOME:
+                self.scroll_album = 0
+            elif ev.key == pygame.K_END:
+                self.scroll_album = getattr(self, "max_album", 0)
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             if self.search_rect.collidepoint(ev.pos):
                 self.search_active = not self.search_active
@@ -4993,6 +5025,10 @@ class AlbumScreen:
                     else:
                         self.rarity = value
                     return
+            for r, tag in self.preview_tag_rects:
+                if r.collidepoint(ev.pos):
+                    self.set_tag_filter(tag)
+                    return
             for r, c in self.album_rects:
                 if r.collidepoint(ev.pos):
                     if not self.content_a.collidepoint(ev.pos):
@@ -5003,7 +5039,7 @@ class AlbumScreen:
                         self.game.run.new_cards.discard(c.uid)
                         self.game.autosave()
                     else:
-                        self.say("Уникальная карта уже в колоде")
+                        self.say("Единственная карта уже в колоде")
                     return
             for r, c in self.deck_rects:
                 if r.collidepoint(ev.pos):
@@ -5021,10 +5057,11 @@ class AlbumScreen:
         self.album_panel, self.deck_panel, self.preview_panel, content_a, content_d, self.album_rects, \
             self.deck_rects = self._layout(self.W)
         backdrop(surf, 215)
-        T.heading(surf, "Альбом", (self.W // 2, 26), center=True)
+        title = "Альбом" + (f" · {M.tag_label(self.tag_filter)}" if self.tag_filter else "")
+        T.heading(surf, title, (self.W // 2, 26), center=True)
         T.text(surf, f"{run.hero_name} · в колоде {len(run.deck)} · минимум {M.MIN_DECK} · максимум не ограничен",
                (self.W // 2, 58), 14, T.TEXT_DIM, center=True)
-        T.text(surf, "Колесо — прокрутка · клик по свободной карте — взять · клик по колоде — убрать",
+        T.text(surf, "Колесо — прокрутка · клик — взять/убрать · / поиск · G тег · U единственные · C сброс",
                (self.W // 2, 82), 13, (185, 205, 220), center=True)
         T.frame(surf, self.album_panel, 235, accent=(150, 195, 235), fill=(20, 18, 16))
         T.frame(surf, self.deck_panel, 235, accent=T.AMBER, fill=(22, 18, 15))
@@ -5201,6 +5238,7 @@ class AlbumScreen:
         T.frame(surf, panel, 235, accent=(190, 170, 120), fill=(24, 20, 16))
         T.text(surf, "Просмотр", (panel.centerx, panel.y + 12), 17, T.AMBER, True, center=True)
         card = self.preview_card
+        self.preview_tag_rects = []
         if card is None:
             T.text(surf, "Здесь появится первая карта", panel.center, 15, T.TEXT_DIM, center=True)
             return
@@ -5212,8 +5250,22 @@ class AlbumScreen:
         r.centerx = panel.centerx
         r.y = panel.y + 42
         CF.blit_card(surf, r, card)
+        from . import cardart
+        if cardart.available():
+            k = r.w / CF.FW
+            for b, word, st in cardart.word_boxes(card):
+                tag = M.tag_id(word)
+                if st != "g" or tag not in card.tag_ids:
+                    continue
+                sr = pygame.Rect(round(r.x + b.x * k), round(r.y + b.y * k),
+                                 max(1, round(b.w * k)), max(1, round(b.h * k)))
+                self.preview_tag_rects.append((sr, tag))
+                if sr.collidepoint(self.mouse):
+                    pygame.draw.rect(surf, (255, 240, 180), sr.inflate(3, 3), 1, border_radius=4)
         in_deck = card in run.deck
         hint = "Копия в колоде" if in_deck else "Свободная копия"
+        if self.preview_tag_rects:
+            hint += " · клик по тегу — фильтр"
         T.text(surf, hint, (panel.centerx, panel.bottom - 24), 12, (210, 220, 190), center=True)
 
 
