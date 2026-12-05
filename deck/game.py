@@ -155,7 +155,7 @@ class DescentGame:
         elif self.run is not None and self.run.hp > 0:
             opts.append(("Выйти из забега", "abandon"))
         opts.append(("Выйти из игры", "quit"))
-        opts.append(("Шрифт интерфейса", "settings"))
+        opts.append(("Настройки · шрифт и FPS", "settings"))
         self.pause = PauseMenu(self, opts)
 
     def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy", route=None):
