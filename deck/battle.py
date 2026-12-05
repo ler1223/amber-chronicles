@@ -933,7 +933,8 @@ class Battle:
                 back = max(1, v * pct // 100)
                 self.say(f"Зеркальный панцирь: {src.name} получает {back}", (200, 240, 210))
                 self.hurt(src, back, u, "reflect")
-        if u.hp <= 0 and u.team == ENEMY and (src is self.hero or src in self._ballistas):
+        rises = bool(getattr(u, "undying", None) and not getattr(u, "risen", False) and not u.ds.get("burn"))
+        if u.hp <= 0 and u.team == ENEMY and (src is self.hero or src in self._ballistas) and not rises:
             self.queue.append(("kill", u))
         self.c.emit("damage", unit=u, amount=v, absorbed=absorbed,
                     kind={"burn": "dot", "poison": "dot", "bleed": "dot"}.get(
@@ -1004,6 +1005,19 @@ class Battle:
             u.hp = max(1, u.max_hp // 2)
             self.say(f"{u.name} поднимается! (предмет)", (255, 230, 150))
             self.fx("relic", unit=u, name="Второе дыхание")
+            return
+        ud = getattr(u, "undying", None)
+        if u is not self.hero and ud and not getattr(u, "risen", False) and not u.ds.get("burn"):
+            u.risen = True                                          # нежить встаёт, если не горит
+            u.hp = max(1, int(u.max_hp * ud.get("hp", 0.25)))
+            u.alive = True
+            u.shield = 0
+            for k in ("poison", "bleed"):
+                u.ds[k] = 0
+            u.ds["stun"] = False
+            self.c.emit("death", unit=u, expire=False, rises=True)
+            self._icons(u)
+            self.say(f"{u.name} восстаёт из мёртвых — добейте огнём!", (190, 210, 170))
             return
         u.hp = 0
         u.alive = False
@@ -3562,7 +3576,14 @@ class Battle:
         self._icons(u)
         yield WAIT
 
-    ENV_NAMES = {"gust": "Порыв ветра", "lava_rain": "Лавовый дождь"}
+    ENV_NAMES = {"gust": "Порыв ветра", "lava_rain": "Лавовый дождь", "avalanche": "Лавина", "storm": "Гроза"}
+
+    def env_cells(self, center, n, radius):
+        """Случайные проходимые клетки вокруг героя для предупреждения природы."""
+        g = self.c.grid
+        cells = [p for p in g.in_radius(center, radius) if g.get(p) is not None and g.get(p).passable]
+        self.rng.shuffle(cells)
+        return cells[:max(1, n)]
 
     def env_plan(self):
         """Начало хода: природа предупреждает, что сделает в ход врагов (каждые every ходов с start)."""
@@ -3596,6 +3617,14 @@ class Battle:
             self.env_now = {"kind": "lava_rain", "cells": cells, "dmg": e.get("dmg", 6),
                             "name": self.ENV_NAMES["lava_rain"]}
             self.say(f"Лавовый дождь: отмеченные клетки обожжёт ({e.get('dmg', 6)}) в ход врагов", (255, 170, 90))
+        elif e["kind"] in ("avalanche", "storm"):
+            near = self.env_cells(h.cell, e.get("n", 3) - 1, 3)
+            cells = [h.cell] + [p for p in near if p != h.cell]
+            self.env_now = {"kind": e["kind"], "cells": cells, "dmg": e.get("dmg", 8),
+                            "name": self.ENV_NAMES[e["kind"]]}
+            what = ("Лавина накроет отмеченные клетки" if e["kind"] == "avalanche"
+                    else "Молнии ударят в отмеченные клетки")
+            self.say(f"{what} ({e.get('dmg', 8)}) в ход врагов — уйди с них", (170, 210, 255))
 
     def env_resolve(self):
         """Ход врагов начинается с природы: ветер сдувает героя, лава падает на отмеченные клетки."""
@@ -3622,6 +3651,33 @@ class Battle:
                     self.hurt(v, int(round(e["dmg"] * self.dmg_k)), None, "spell")
                 self.set_surface(p, "fire")
             self.say("Лава падает с потолка!", (255, 150, 80))
+            yield ("wait", 0.4)
+        elif e["kind"] == "avalanche":
+            self.zone_fx = (list(e["cells"]), 0.7)
+            self.say("Лавина сходит!", (210, 230, 255))
+            for p in e["cells"]:
+                v = self.unit_at(p)
+                if v is not None:
+                    self.hurt(v, int(round(e["dmg"] * self.dmg_k)), None, "spell")
+                    if v.alive:
+                        self.add_frost(v, 2)
+                        v.ds["stun"] = True
+                        self._icons(v)
+            yield ("wait", 0.4)
+        elif e["kind"] == "storm":
+            self.zone_fx = (list(e["cells"]), 0.5)
+            self.say("Молнии бьют с неба!", (255, 240, 140))
+            for p in e["cells"]:
+                v = self.unit_at(p)
+                if v is None:
+                    continue
+                dmg = e["dmg"]
+                if v.ds.get("wet"):
+                    dmg *= 2
+                    v.ds["wet"] = 0
+                    self.say(f"Мокрый {v.name}: молния бьёт вдвое", (255, 240, 140))
+                self.hurt(v, int(round(dmg * self.dmg_k)), None, "spell")
+                self._icons(v)
             yield ("wait", 0.4)
 
     def choose_intent(self, u):

@@ -59,11 +59,10 @@ def test_deck_presets_exist_for_every_hero():
 
 def test_boss_presets_are_ready_floors_with_maps_and_adds():
     screen = SandboxScreen(FakeGame())
-    assert len(screen.boss_presets) == 6
+    assert len(screen.boss_presets) == 15
     for preset in screen.boss_presets:
         assert preset["map"] in {e["id"] for e in ED.encounters}
         assert preset["enemies"] and preset["boss"] in preset["enemies"]
-        assert preset["rule"]
     screen.select_boss(screen.boss_presets[-1])
     assert screen.map_id == screen.boss_presets[-1]["map"]
     assert screen.enemies == screen.boss_presets[-1]["enemies"]

@@ -2480,6 +2480,1401 @@
    "about": "Застывшая корка. Броня 3: каждый удар по нему слабее на 3.",
    "hp_x2": true,
    "about_base": "Застывшая корка."
+  },
+  "skeleton": {
+   "name": "Скелет-воин",
+   "sprite": "skeleton",
+   "hp": 26,
+   "speed": 2,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Ржавый клинок",
+     "dmg": 7
+    },
+    {
+     "kind": "melee",
+     "name": "Костяной щит",
+     "dmg": 5,
+     "add": [
+      {
+       "op": "block",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "about": "Нежить: встаёт с 25% HP, если не горит. Огонь не даёт подняться."
+  },
+  "skeleton_archer": {
+   "name": "Скелет-лучник",
+   "sprite": "skeleton_archer",
+   "hp": 20,
+   "speed": 3,
+   "keep_range": 4,
+   "cycle": [
+    {
+     "kind": "aim",
+     "name": "Натянуть тетиву",
+     "mult": 2
+    },
+    {
+     "kind": "shot",
+     "name": "Костяная стрела",
+     "dmg": 6,
+     "range": 5
+    }
+   ],
+   "about": "Стреляет с 5 клеток; после прицела — вдвое. Нежить."
+  },
+  "crypt_ghoul": {
+   "name": "Упырь",
+   "sprite": "ghoul",
+   "hp": 30,
+   "speed": 3,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Гнилые когти",
+     "dmg": 6,
+     "add": [
+      {
+       "op": "poison",
+       "n": 2
+      }
+     ]
+    },
+    {
+     "kind": "melee",
+     "name": "Укус",
+     "dmg": 8,
+     "drain": true
+    }
+   ],
+   "about": "Травит когтями и пьёт кровь укусом."
+  },
+  "necromancer": {
+   "name": "Некромант",
+   "sprite": "necromancer",
+   "hp": 24,
+   "speed": 2,
+   "keep_range": 4,
+   "cycle": [
+    {
+     "kind": "summon",
+     "name": "Поднять скелета",
+     "unit": "skeleton",
+     "n": 1
+    },
+    {
+     "kind": "shot",
+     "name": "Тёмная стрела",
+     "dmg": 6,
+     "range": 5
+    },
+    {
+     "kind": "hex",
+     "name": "Проклятие",
+     "n": 1
+    }
+   ],
+   "about": "Поднимает скелетов, бьёт тьмой и отнимает карту на ход."
+  },
+  "banshee": {
+   "name": "Банши",
+   "sprite": "banshee",
+   "hp": 20,
+   "speed": 3,
+   "keep_range": 3,
+   "cycle": [
+    {
+     "kind": "roar",
+     "name": "Вопль",
+     "weak": 1,
+     "r": 4
+    },
+    {
+     "kind": "shot",
+     "name": "Скорбь",
+     "dmg": 6,
+     "range": 5
+    },
+    {
+     "kind": "veil",
+     "name": "Бесплотность"
+    }
+   ],
+   "about": "Вопль ослабляет, скорбь бьёт издали, бесплотность прячет от выстрелов."
+  },
+  "bone_golem": {
+   "name": "Костяной голем",
+   "sprite": "bone_golem",
+   "hp": 48,
+   "speed": 2,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Костяной кулак",
+     "dmg": 10
+    },
+    {
+     "kind": "melee",
+     "name": "Костяная броня",
+     "dmg": 6,
+     "add": [
+      {
+       "op": "block",
+       "n": 9
+      }
+     ]
+    }
+   ],
+   "about": "Нежить: встаёт с 25% HP, если не горит. Броня после удара."
+  },
+  "wraith": {
+   "name": "Призрак",
+   "sprite": "wraith",
+   "hp": 26,
+   "speed": 4,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Призрачный хлыст",
+     "dmg": 8,
+     "drain": true
+    },
+    {
+     "kind": "veil",
+     "name": "Раствориться"
+    }
+   ],
+   "about": "Пьёт жизнь хлыстом и растворяется в темноте."
+  },
+  "grave_hound": {
+   "name": "Могильный пёс",
+   "sprite": "frost_wolf",
+   "hp": 22,
+   "speed": 4,
+   "cycle": [
+    {
+     "kind": "charge",
+     "name": "Прыжок из тьмы",
+     "dmg": 7,
+     "range": 5,
+     "push": 1
+    },
+    {
+     "kind": "melee",
+     "name": "Укус",
+     "dmg": 6,
+     "add": [
+      {
+       "op": "poison",
+       "n": 1
+      }
+     ]
+    }
+   ],
+   "about": "Быстрый: прыгает по линии и травит укусом."
+  },
+  "death_knight": {
+   "name": "Рыцарь смерти",
+   "sprite": "death_knight",
+   "hp": 66,
+   "speed": 3,
+   "elite": true,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Чёрный клинок",
+     "dmg": 11
+    },
+    {
+     "kind": "melee",
+     "name": "Щит тьмы",
+     "dmg": 8,
+     "add": [
+      {
+       "op": "block",
+       "n": 10
+      }
+     ]
+    },
+    {
+     "kind": "charge",
+     "name": "Рывок",
+     "dmg": 10,
+     "range": 5,
+     "push": 1
+    }
+   ],
+   "about": "Элита. Нежить: встаёт, если не горит. Рывок по линии."
+  },
+  "crypt_abbot": {
+   "name": "Аббат-нежить",
+   "sprite": "crypt_abbot",
+   "hp": 92,
+   "speed": 2,
+   "keep_range": 4,
+   "elite": true,
+   "boss": true,
+   "cycle": [
+    {
+     "kind": "summon",
+     "name": "Поднять паству",
+     "unit": "skeleton",
+     "n": 2
+    },
+    {
+     "kind": "zone",
+     "name": "Волна скверны",
+     "dmg": 8,
+     "r": 1,
+     "shape": "target",
+     "range": 6
+    },
+    {
+     "kind": "shot",
+     "name": "Тёмное пламя",
+     "dmg": 9,
+     "range": 5
+    }
+   ],
+   "phases": [
+    {
+     "at": 0.5,
+     "name": "Паства восстаёт",
+     "enter": [
+      {
+       "kind": "summon",
+       "name": "Костяные лучники",
+       "unit": "skeleton_archer",
+       "n": 2
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "zone",
+       "name": "Волна скверны",
+       "dmg": 10,
+       "r": 1,
+       "shape": "target",
+       "range": 6
+      },
+      {
+       "kind": "shot",
+       "name": "Тёмное пламя",
+       "dmg": 11,
+       "range": 5
+      },
+      {
+       "kind": "hex",
+       "name": "Печать аббата",
+       "n": 1,
+       "weak": 1,
+       "r": 5
+      }
+     ]
+    }
+   ],
+   "about": "Страж оссуария. Поднимает паству; на половине HP зовёт лучников."
+  },
+  "crypt_warden": {
+   "name": "Хранитель колодца",
+   "sprite": "crypt_warden",
+   "hp": 108,
+   "speed": 2,
+   "keep_range": 3,
+   "elite": true,
+   "boss": true,
+   "cycle": [
+    {
+     "kind": "pull",
+     "name": "Цепь колодца",
+     "dmg": 7,
+     "range": 5,
+     "n": 3
+    },
+    {
+     "kind": "melee",
+     "name": "Удар цепью",
+     "dmg": 12
+    },
+    {
+     "kind": "drown",
+     "name": "Утащить в колодец",
+     "n": 1
+    },
+    {
+     "kind": "hex",
+     "name": "Тёмный омут",
+     "n": 1
+    }
+   ],
+   "phases": [
+    {
+     "at": 0.5,
+     "name": "Колодец открывается",
+     "enter": [
+      {
+       "kind": "summon",
+       "name": "Утопленники",
+       "unit": "skeleton",
+       "n": 2
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "pull",
+       "name": "Цепь колодца",
+       "dmg": 9,
+       "range": 5,
+       "n": 3
+      },
+      {
+       "kind": "melee",
+       "name": "Удар цепью",
+       "dmg": 14
+      },
+      {
+       "kind": "drown",
+       "name": "На дно",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "about": "Страж катакомб. Цепью тянет к себе, утаскивает карты на дно."
+  },
+  "lich": {
+   "name": "Лич",
+   "sprite": "lich",
+   "hp": 135,
+   "speed": 2,
+   "keep_range": 4,
+   "elite": true,
+   "boss": true,
+   "final": true,
+   "cycle": [
+    {
+     "kind": "zone",
+     "name": "Ледяной вихрь",
+     "dmg": 10,
+     "r": 1,
+     "shape": "target",
+     "range": 6
+    },
+    {
+     "kind": "summon",
+     "name": "Восстание",
+     "unit": "skeleton",
+     "n": 2
+    },
+    {
+     "kind": "shot",
+     "name": "Палец смерти",
+     "dmg": 12,
+     "range": 6
+    },
+    {
+     "kind": "hex",
+     "name": "Печать лича",
+     "n": 1,
+     "weak": 1,
+     "r": 6
+    }
+   ],
+   "phases": [
+    {
+     "at": 0.6,
+     "name": "Филактерия",
+     "enter": [
+      {
+       "kind": "summon",
+       "name": "Костяные стражи",
+       "unit": "skeleton_archer",
+       "n": 2
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "zone",
+       "name": "Ледяной вихрь",
+       "dmg": 12,
+       "r": 2,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "shot",
+       "name": "Палец смерти",
+       "dmg": 14,
+       "range": 6
+      },
+      {
+       "kind": "melee",
+       "name": "Вытянуть жизнь",
+       "dmg": 13,
+       "drain": true
+      }
+     ]
+    },
+    {
+     "at": 0.3,
+     "name": "Последняя печать",
+     "enter": [
+      {
+       "kind": "rally",
+       "name": "Сила мёртвых",
+       "n": 2,
+       "r": 9
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "zone",
+       "name": "Смерть приходит",
+       "dmg": 16,
+       "r": 1,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "melee",
+       "name": "Коса лича",
+       "dmg": 15
+      },
+      {
+       "kind": "summon",
+       "name": "Восстание",
+       "unit": "death_knight",
+       "n": 1
+      }
+     ]
+    }
+   ],
+   "about": "Босс главы. Три фазы: вихрь, филактерия и последняя печать."
+  },
+  "ice_archer": {
+   "name": "Ледяной стрелок",
+   "sprite": "ice_archer",
+   "hp": 20,
+   "speed": 3,
+   "keep_range": 5,
+   "cycle": [
+    {
+     "kind": "aim",
+     "name": "Прицел",
+     "mult": 2
+    },
+    {
+     "kind": "shot",
+     "name": "Ледяная стрела",
+     "dmg": 6,
+     "range": 5,
+     "add": [
+      {
+       "op": "frost",
+       "n": 1
+      }
+     ]
+    }
+   ],
+   "about": "Стреляет с 5 клеток; после прицела — вдвое, накладывает мороз."
+  },
+  "frost_wolf": {
+   "name": "Морозный волк",
+   "sprite": "frost_wolf",
+   "hp": 24,
+   "speed": 4,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Морозный укус",
+     "dmg": 6,
+     "add": [
+      {
+       "op": "frost",
+       "n": 1
+      }
+     ]
+    },
+    {
+     "kind": "charge",
+     "name": "Прыжок",
+     "dmg": 7,
+     "range": 4,
+     "push": 1
+    }
+   ],
+   "about": "Быстрый: кусает с морозом и прыгает по линии."
+  },
+  "frost_shaman": {
+   "name": "Шаман инея",
+   "sprite": "frost_shaman",
+   "hp": 22,
+   "speed": 2,
+   "keep_range": 4,
+   "cycle": [
+    {
+     "kind": "heal",
+     "name": "Иней-лекарь",
+     "n": 7
+    },
+    {
+     "kind": "zone",
+     "name": "Стужа",
+     "dmg": 5,
+     "r": 1,
+     "shape": "target",
+     "range": 5,
+     "add": [
+      {
+       "op": "frost",
+       "n": 2
+      }
+     ]
+    },
+    {
+     "kind": "guard",
+     "name": "Ледяная стена",
+     "n": 5,
+     "r": 2
+    }
+   ],
+   "about": "Лечит своих, студит зону и прикрывает соседей льдом."
+  },
+  "yeti": {
+   "name": "Йети",
+   "sprite": "yeti",
+   "hp": 40,
+   "speed": 3,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Лапа",
+     "dmg": 9
+    },
+    {
+     "kind": "melee",
+     "name": "Мохнатая шкура",
+     "dmg": 7,
+     "add": [
+      {
+       "op": "block",
+       "n": 6
+      }
+     ]
+    },
+    {
+     "kind": "roar",
+     "name": "Рёв",
+     "weak": 1,
+     "r": 3
+    }
+   ],
+   "about": "Тяжёлый: бьёт лапой, прикрывается шкурой, ревёт на слабость."
+  },
+  "yeti_alpha": {
+   "name": "Вожак йети",
+   "sprite": "yeti_alpha",
+   "hp": 88,
+   "speed": 3,
+   "elite": true,
+   "boss": true,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Сокрушить",
+     "dmg": 11
+    },
+    {
+     "kind": "charge",
+     "name": "Таран",
+     "dmg": 10,
+     "range": 5,
+     "push": 2
+    },
+    {
+     "kind": "melee",
+     "name": "Ледяная шкура",
+     "dmg": 8,
+     "add": [
+      {
+       "op": "block",
+       "n": 8
+      }
+     ]
+    }
+   ],
+   "phases": [
+    {
+     "at": 0.5,
+     "name": "Ярость вожака",
+     "enter": [
+      {
+       "kind": "roar",
+       "name": "Рёв на весь перевал",
+       "weak": 2,
+       "r": 6
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "melee",
+       "name": "Сокрушить",
+       "dmg": 14
+      },
+      {
+       "kind": "charge",
+       "name": "Таран",
+       "dmg": 12,
+       "range": 6,
+       "push": 2
+      },
+      {
+       "kind": "melee",
+       "name": "Ледяная шкура",
+       "dmg": 10,
+       "add": [
+        {
+         "op": "block",
+         "n": 10
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "about": "Страж подножия. Таранит по линии; на половине HP ревёт на весь перевал."
+  },
+  "ice_witch": {
+   "name": "Ледяная ведьма",
+   "sprite": "ice_witch",
+   "hp": 26,
+   "speed": 2,
+   "keep_range": 4,
+   "cycle": [
+    {
+     "kind": "zone",
+     "name": "Метель",
+     "dmg": 6,
+     "r": 1,
+     "shape": "target",
+     "range": 6,
+     "add": [
+      {
+       "op": "frost",
+       "n": 2
+      }
+     ]
+    },
+    {
+     "kind": "hex",
+     "name": "Сглаз",
+     "n": 1
+    },
+    {
+     "kind": "shot",
+     "name": "Ледяное копьё",
+     "dmg": 7,
+     "range": 5
+    }
+   ],
+   "about": "Метёт зону с морозом, сглазом отнимает карту, бьёт копьём."
+  },
+  "ice_golem": {
+   "name": "Ледяной голем",
+   "sprite": "ice_golem",
+   "hp": 50,
+   "speed": 1,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Глыба",
+     "dmg": 11
+    },
+    {
+     "kind": "melee",
+     "name": "Наледь",
+     "dmg": 9,
+     "add": [
+      {
+       "op": "block",
+       "n": 10
+      }
+     ]
+    }
+   ],
+   "about": "Медленный и прочный: после удара наращивает ледяную защиту."
+  },
+  "frost_wyrmling": {
+   "name": "Морозный змей",
+   "sprite": "frost_wyrmling",
+   "hp": 32,
+   "speed": 3,
+   "cycle": [
+    {
+     "kind": "charge",
+     "name": "Ледяной рывок",
+     "dmg": 8,
+     "range": 5
+    },
+    {
+     "kind": "melee",
+     "name": "Хвост",
+     "dmg": 7,
+     "add": [
+      {
+       "op": "frost",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "about": "Рывок по линии, хвост накладывает мороз."
+  },
+  "ice_queen": {
+   "name": "Королева льда",
+   "sprite": "ice_witch",
+   "hp": 112,
+   "speed": 2,
+   "keep_range": 4,
+   "elite": true,
+   "boss": true,
+   "cycle": [
+    {
+     "kind": "zone",
+     "name": "Ледяная буря",
+     "dmg": 9,
+     "r": 2,
+     "shape": "target",
+     "range": 7
+    },
+    {
+     "kind": "summon",
+     "name": "Сосульки",
+     "unit": "frost_wolf",
+     "n": 2
+    },
+    {
+     "kind": "shot",
+     "name": "Копьё зимы",
+     "dmg": 10,
+     "range": 6
+    },
+    {
+     "kind": "hex",
+     "name": "Поцелуй зимы",
+     "n": 1,
+     "weak": 1,
+     "r": 6
+    }
+   ],
+   "phases": [
+    {
+     "at": 0.5,
+     "name": "Сердце зимы",
+     "enter": [
+      {
+       "kind": "summon",
+       "name": "Ледяные волки",
+       "unit": "frost_wolf",
+       "n": 2
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "zone",
+       "name": "Ледяная буря",
+       "dmg": 12,
+       "r": 2,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "shot",
+       "name": "Копьё зимы",
+       "dmg": 13,
+       "range": 6
+      },
+      {
+       "kind": "hex",
+       "name": "Поцелуй зимы",
+       "n": 2,
+       "weak": 1,
+       "r": 6
+      }
+     ]
+    }
+   ],
+   "about": "Страж ледника. Буря по зоне, сосульки, поцелуй зимы."
+  },
+  "frost_giant": {
+   "name": "Ледяной великан",
+   "sprite": "frost_giant",
+   "hp": 145,
+   "speed": 2,
+   "elite": true,
+   "boss": true,
+   "final": true,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Дубина",
+     "dmg": 15
+    },
+    {
+     "kind": "zone",
+     "name": "Лавина",
+     "dmg": 12,
+     "r": 2,
+     "shape": "target",
+     "range": 7
+    },
+    {
+     "kind": "summon",
+     "name": "Сосульки",
+     "unit": "frost_wolf",
+     "n": 2
+    },
+    {
+     "kind": "melee",
+     "name": "Ледяная броня",
+     "dmg": 10,
+     "add": [
+      {
+       "op": "block",
+       "n": 12
+      }
+     ]
+    }
+   ],
+   "phases": [
+    {
+     "at": 0.6,
+     "name": "Ледник просыпается",
+     "enter": [
+      {
+       "kind": "zone",
+       "name": "Обвал",
+       "dmg": 10,
+       "r": 2,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "summon",
+       "name": "Сосульки",
+       "unit": "frost_wyrmling",
+       "n": 1
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "melee",
+       "name": "Дубина",
+       "dmg": 17
+      },
+      {
+       "kind": "zone",
+       "name": "Лавина",
+       "dmg": 15,
+       "r": 2,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "charge",
+       "name": "Сход льда",
+       "dmg": 13,
+       "range": 6,
+       "push": 2
+      }
+     ]
+    },
+    {
+     "at": 0.3,
+     "name": "Вечная мерзлота",
+     "enter": [
+      {
+       "kind": "rally",
+       "name": "Сила льда",
+       "n": 2,
+       "r": 9
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "zone",
+       "name": "Ледяной обвал",
+       "dmg": 18,
+       "r": 2,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "melee",
+       "name": "Кулак зимы",
+       "dmg": 18
+      },
+      {
+       "kind": "melee",
+       "name": "Вечная мерзлота",
+       "dmg": 12,
+       "add": [
+        {
+         "op": "block",
+         "n": 14
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "about": "Босс главы. Три фазы: лавина, обвал и вечная мерзлота."
+  },
+  "raider": {
+   "name": "Налётчик",
+   "sprite": "raider",
+   "hp": 24,
+   "speed": 4,
+   "cycle": [
+    {
+     "kind": "charge",
+     "name": "Налёт",
+     "dmg": 7,
+     "range": 6,
+     "push": 1
+    },
+    {
+     "kind": "melee",
+     "name": "Сабля",
+     "dmg": 7
+    }
+   ],
+   "about": "Врывается в тыл рывком по линии и рубит саблей."
+  },
+  "storm_hawk": {
+   "name": "Буревестник",
+   "sprite": "storm_hawk",
+   "hp": 16,
+   "speed": 4,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Клюв",
+     "dmg": 4
+    },
+    {
+     "kind": "charge",
+     "name": "Пикирование",
+     "dmg": 6,
+     "range": 5
+    }
+   ],
+   "about": "Быстрый: клюёт и пикирует по линии."
+  },
+  "stormcaller": {
+   "name": "Заклинатель бури",
+   "sprite": "stormcaller",
+   "hp": 24,
+   "speed": 2,
+   "keep_range": 5,
+   "cycle": [
+    {
+     "kind": "zone",
+     "name": "Молния",
+     "dmg": 6,
+     "r": 1,
+     "shape": "target",
+     "range": 6
+    },
+    {
+     "kind": "roar",
+     "name": "Гром",
+     "weak": 1,
+     "r": 3
+    },
+    {
+     "kind": "shot",
+     "name": "Разряд",
+     "dmg": 6,
+     "range": 5
+    }
+   ],
+   "about": "Бьёт молнией по зоне, громом ослабляет, разрядом достаёт издали."
+  },
+  "steppe_ogre": {
+   "name": "Степной огр",
+   "sprite": "steppe_ogre",
+   "hp": 46,
+   "speed": 2,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Дубина",
+     "dmg": 10
+    },
+    {
+     "kind": "melee",
+     "name": "Толстая шкура",
+     "dmg": 7,
+     "add": [
+      {
+       "op": "block",
+       "n": 8
+      }
+     ]
+    },
+    {
+     "kind": "charge",
+     "name": "Разбег",
+     "dmg": 9,
+     "range": 4,
+     "push": 2
+    }
+   ],
+   "about": "Тяжёлый: дубина, толстая шкура и разбег с толчком."
+  },
+  "thunder_elemental": {
+   "name": "Громовой дух",
+   "sprite": "thunder_elemental",
+   "hp": 30,
+   "speed": 3,
+   "cycle": [
+    {
+     "kind": "shot",
+     "name": "Шаровая молния",
+     "dmg": 8,
+     "range": 5
+    },
+    {
+     "kind": "veil",
+     "name": "Электрическое поле"
+    }
+   ],
+   "about": "Швыряет шаровую молнию и прячется в электрическом поле."
+  },
+  "wind_rider": {
+   "name": "Ветряной всадник",
+   "sprite": "wind_rider",
+   "hp": 28,
+   "speed": 4,
+   "cycle": [
+    {
+     "kind": "charge",
+     "name": "Ветер в спину",
+     "dmg": 8,
+     "range": 6,
+     "push": 2
+    },
+    {
+     "kind": "shot",
+     "name": "Лук",
+     "dmg": 6,
+     "range": 4
+    }
+   ],
+   "about": "Мчится по линии с толчком и стреляет на 4 клетки."
+  },
+  "warchief": {
+   "name": "Вождь орды",
+   "sprite": "warchief",
+   "hp": 62,
+   "speed": 3,
+   "elite": true,
+   "cycle": [
+    {
+     "kind": "rally",
+     "name": "Клич",
+     "n": 1,
+     "r": 4
+    },
+    {
+     "kind": "melee",
+     "name": "Кривая сабля",
+     "dmg": 10
+    },
+    {
+     "kind": "charge",
+     "name": "Конный налёт",
+     "dmg": 9,
+     "range": 5,
+     "push": 1
+    }
+   ],
+   "about": "Элита. Усиливает своих, рубит и врывается конным налётом."
+  },
+  "storm_herald": {
+   "name": "Вестник бури",
+   "sprite": "stormcaller",
+   "hp": 96,
+   "speed": 2,
+   "keep_range": 5,
+   "elite": true,
+   "boss": true,
+   "cycle": [
+    {
+     "kind": "zone",
+     "name": "Гроза",
+     "dmg": 9,
+     "r": 1,
+     "shape": "target",
+     "range": 7
+    },
+    {
+     "kind": "summon",
+     "name": "Всадники",
+     "unit": "raider",
+     "n": 2
+    },
+    {
+     "kind": "shot",
+     "name": "Молния",
+     "dmg": 9,
+     "range": 6
+    },
+    {
+     "kind": "roar",
+     "name": "Раскат",
+     "weak": 1,
+     "r": 5
+    }
+   ],
+   "phases": [
+    {
+     "at": 0.5,
+     "name": "Небо отвечает",
+     "enter": [
+      {
+       "kind": "summon",
+       "name": "Буревестники",
+       "unit": "storm_hawk",
+       "n": 2
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "zone",
+       "name": "Гроза",
+       "dmg": 11,
+       "r": 1,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "shot",
+       "name": "Молния",
+       "dmg": 11,
+       "range": 6
+      },
+      {
+       "kind": "roar",
+       "name": "Раскат",
+       "weak": 2,
+       "r": 6
+      }
+     ]
+    }
+   ],
+   "about": "Страж высоких трав. Гроза по зоне, всадники и раскат."
+  },
+  "storm_champion": {
+   "name": "Громовой чемпион",
+   "sprite": "warchief",
+   "hp": 112,
+   "speed": 3,
+   "elite": true,
+   "boss": true,
+   "cycle": [
+    {
+     "kind": "melee",
+     "name": "Сабля бури",
+     "dmg": 12
+    },
+    {
+     "kind": "charge",
+     "name": "Небесный налёт",
+     "dmg": 11,
+     "range": 6,
+     "push": 2
+    },
+    {
+     "kind": "rally",
+     "name": "Клич орды",
+     "n": 1,
+     "r": 5
+    },
+    {
+     "kind": "zone",
+     "name": "Молния",
+     "dmg": 8,
+     "r": 1,
+     "shape": "target",
+     "range": 6
+    }
+   ],
+   "phases": [
+    {
+     "at": 0.5,
+     "name": "Ярость степи",
+     "enter": [
+      {
+       "kind": "rally",
+       "name": "Клич орды",
+       "n": 2,
+       "r": 7
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "melee",
+       "name": "Сабля бури",
+       "dmg": 15
+      },
+      {
+       "kind": "charge",
+       "name": "Небесный налёт",
+       "dmg": 13,
+       "range": 6,
+       "push": 2
+      },
+      {
+       "kind": "zone",
+       "name": "Молния",
+       "dmg": 10,
+       "r": 1,
+       "shape": "target",
+       "range": 6
+      }
+     ]
+    }
+   ],
+   "about": "Страж грозового холма. Усиливает орду и рубит бурей."
+  },
+  "storm_khan": {
+   "name": "Хан бури",
+   "sprite": "storm_khan",
+   "hp": 150,
+   "speed": 3,
+   "elite": true,
+   "boss": true,
+   "final": true,
+   "cycle": [
+    {
+     "kind": "zone",
+     "name": "Гроза",
+     "dmg": 11,
+     "r": 1,
+     "shape": "target",
+     "range": 7
+    },
+    {
+     "kind": "summon",
+     "name": "Орда",
+     "unit": "raider",
+     "n": 2
+    },
+    {
+     "kind": "shot",
+     "name": "Молния хана",
+     "dmg": 12,
+     "range": 6
+    },
+    {
+     "kind": "charge",
+     "name": "Небесный налёт",
+     "dmg": 12,
+     "range": 6,
+     "push": 2
+    }
+   ],
+   "phases": [
+    {
+     "at": 0.6,
+     "name": "Гроза встаёт",
+     "enter": [
+      {
+       "kind": "zone",
+       "name": "Гроза",
+       "dmg": 8,
+       "r": 2,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "summon",
+       "name": "Всадники",
+       "unit": "wind_rider",
+       "n": 1
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "zone",
+       "name": "Гроза",
+       "dmg": 14,
+       "r": 2,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "shot",
+       "name": "Молния хана",
+       "dmg": 15,
+       "range": 6
+      },
+      {
+       "kind": "charge",
+       "name": "Небесный налёт",
+       "dmg": 14,
+       "range": 6,
+       "push": 2
+      }
+     ]
+    },
+    {
+     "at": 0.3,
+     "name": "Сердце бури",
+     "enter": [
+      {
+       "kind": "rally",
+       "name": "Сила бури",
+       "n": 2,
+       "r": 9
+      },
+      {
+       "kind": "summon",
+       "name": "Орда",
+       "unit": "raider",
+       "n": 2
+      }
+     ],
+     "cycle": [
+      {
+       "kind": "zone",
+       "name": "Сердце бури",
+       "dmg": 18,
+       "r": 2,
+       "shape": "target",
+       "range": 7
+      },
+      {
+       "kind": "melee",
+       "name": "Сабля хана",
+       "dmg": 18
+      },
+      {
+       "kind": "summon",
+       "name": "Буревестники",
+       "unit": "storm_hawk",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "about": "Босс главы. Три фазы: гроза, всадники и сердце бури."
   }
  },
  "floor": {
@@ -2501,12 +3896,30 @@
   "hp_per_depth": 0.15,
   "dmg_per_depth": 0.1,
   "difficulty_by_depth": [
-   [0.52, 0.60],
-   [0.64, 0.72],
-   [0.73, 0.80],
-   [0.97, 0.93],
-   [1.17, 1.10],
-   [1.38, 1.30]
+   [
+    0.52,
+    0.6
+   ],
+   [
+    0.64,
+    0.72
+   ],
+   [
+    0.73,
+    0.8
+   ],
+   [
+    0.97,
+    0.93
+   ],
+   [
+    1.17,
+    1.1
+   ],
+   [
+    1.38,
+    1.3
+   ]
   ],
   "gold": {
    "battle": [
@@ -3626,7 +5039,8 @@
       ]
      }
     }
-   ]
+   ],
+   "id": "swamp"
   },
   {
    "_doc": "Глава 2 — Огненные кузни (перенос из экспедиции, tools/descent_chapter2.py): этажи 4–6 после болота.",
@@ -4171,6 +5585,1005 @@
         ]
        }
       ]
+     }
+    }
+   ]
+  },
+  {
+   "_doc": "Глава 3 — Склеп нежити (tools/descent_chapter3_5.py): нежить встаёт, если не горит; три этажа.",
+   "id": "crypt",
+   "name": "Склеп нежити",
+   "floors": [
+    {
+     "name": "Оссуарий",
+     "pools": {
+      "battle": [
+       {
+        "name": "Костяные полки",
+        "maps": [
+         "crypt_0"
+        ],
+        "enemies": [
+         "skeleton",
+         "skeleton",
+         "skeleton_archer",
+         "crypt_ghoul"
+        ]
+       },
+       {
+        "name": "Галерея гробов",
+        "maps": [
+         "crypt_1"
+        ],
+        "enemies": [
+         "skeleton_archer",
+         "necromancer",
+         "crypt_ghoul",
+         "grave_hound"
+        ]
+       },
+       {
+        "name": "Зал плача",
+        "maps": [
+         "crypt_2"
+        ],
+        "enemies": [
+         "banshee",
+         "skeleton",
+         "skeleton_archer"
+        ]
+       },
+       {
+        "name": "Ограда кладбища",
+        "maps": [
+         "crypt_5"
+        ],
+        "enemies": [
+         "grave_hound",
+         "grave_hound",
+         "crypt_ghoul",
+         "skeleton"
+        ]
+       },
+       {
+        "name": "Часовня",
+        "maps": [
+         "crypt_6"
+        ],
+        "enemies": [
+         "necromancer",
+         "skeleton",
+         "skeleton",
+         "banshee"
+        ]
+       }
+      ],
+      "elite": [
+       {
+        "name": "Рыцарский склеп",
+        "maps": [
+         "crypt_4"
+        ],
+        "enemies": [
+         "death_knight",
+         "skeleton_archer",
+         "skeleton"
+        ]
+       },
+       {
+        "name": "Костяной голем",
+        "maps": [
+         "crypt_2"
+        ],
+        "enemies": [
+         "bone_golem",
+         "crypt_ghoul",
+         "skeleton"
+        ]
+       }
+      ],
+      "boss": [
+       {
+        "name": "Склеп аббата",
+        "maps": [
+         "crypt_7"
+        ],
+        "enemies": [
+         "crypt_abbot",
+         "skeleton",
+         "skeleton_archer"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "Нижние катакомбы",
+     "pools": {
+      "battle": [
+       {
+        "name": "Колодец душ",
+        "maps": [
+         "crypt_3"
+        ],
+        "enemies": [
+         "wraith",
+         "crypt_ghoul",
+         "necromancer",
+         "skeleton"
+        ]
+       },
+       {
+        "name": "Галерея гробов",
+        "maps": [
+         "crypt_1"
+        ],
+        "enemies": [
+         "bone_golem",
+         "skeleton_archer",
+         "skeleton",
+         "banshee"
+        ]
+       },
+       {
+        "name": "Зал плача",
+        "maps": [
+         "crypt_2"
+        ],
+        "enemies": [
+         "banshee",
+         "banshee",
+         "crypt_ghoul",
+         "grave_hound"
+        ]
+       },
+       {
+        "name": "Забытые ниши",
+        "maps": [
+         "crypt_0"
+        ],
+        "enemies": [
+         "wraith",
+         "wraith",
+         "necromancer",
+         "skeleton"
+        ]
+       },
+       {
+        "name": "Часовня тьмы",
+        "maps": [
+         "crypt_6"
+        ],
+        "enemies": [
+         "necromancer",
+         "bone_golem",
+         "crypt_ghoul",
+         "skeleton_archer"
+        ]
+       }
+      ],
+      "elite": [
+       {
+        "name": "Чертог рыцаря",
+        "maps": [
+         "crypt_4"
+        ],
+        "enemies": [
+         "death_knight",
+         "death_knight",
+         "skeleton"
+        ]
+       },
+       {
+        "name": "Костяная стража",
+        "maps": [
+         "crypt_3"
+        ],
+        "enemies": [
+         "bone_golem",
+         "bone_golem",
+         "banshee"
+        ]
+       }
+      ],
+      "boss": [
+       {
+        "name": "Колодец душ",
+        "maps": [
+         "crypt_8"
+        ],
+        "enemies": [
+         "crypt_warden",
+         "wraith",
+         "skeleton"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "Трон лича",
+     "pools": {
+      "battle": [
+       {
+        "name": "Печать смерти",
+        "maps": [
+         "crypt_3"
+        ],
+        "enemies": [
+         "death_knight",
+         "wraith",
+         "skeleton",
+         "skeleton_archer"
+        ]
+       },
+       {
+        "name": "Костяной двор",
+        "maps": [
+         "crypt_2"
+        ],
+        "enemies": [
+         "bone_golem",
+         "necromancer",
+         "banshee",
+         "crypt_ghoul"
+        ]
+       },
+       {
+        "name": "Тёмный омут",
+        "maps": [
+         "crypt_8"
+        ],
+        "enemies": [
+         "wraith",
+         "wraith",
+         "grave_hound",
+         "grave_hound"
+        ]
+       },
+       {
+        "name": "Усыпальница",
+        "maps": [
+         "crypt_1"
+        ],
+        "enemies": [
+         "banshee",
+         "necromancer",
+         "death_knight",
+         "skeleton"
+        ]
+       },
+       {
+        "name": "Последняя стража",
+        "maps": [
+         "crypt_7"
+        ],
+        "enemies": [
+         "bone_golem",
+         "skeleton_archer",
+         "skeleton_archer",
+         "crypt_ghoul"
+        ]
+       }
+      ],
+      "elite": [
+       {
+        "name": "Два рыцаря",
+        "maps": [
+         "crypt_4"
+        ],
+        "enemies": [
+         "death_knight",
+         "death_knight",
+         "wraith"
+        ]
+       },
+       {
+        "name": "Костяной исполин",
+        "maps": [
+         "crypt_0"
+        ],
+        "enemies": [
+         "bone_golem",
+         "bone_golem",
+         "death_knight"
+        ]
+       }
+      ],
+      "boss": [
+       {
+        "name": "Трон лича",
+        "maps": [
+         "crypt_9"
+        ],
+        "enemies": [
+         "lich",
+         "death_knight",
+         "skeleton_archer"
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "_doc": "Глава 4 — Ледяные перевалы (tools/descent_chapter3_5.py): лёд, лавины и морозные враги.",
+   "id": "pass",
+   "name": "Ледяные перевалы",
+   "floors": [
+    {
+     "name": "Снежная тропа",
+     "pools": {
+      "battle": [
+       {
+        "name": "Снежная тропа",
+        "maps": [
+         "pass_0"
+        ],
+        "enemies": [
+         "ice_archer",
+         "frost_wolf",
+         "frost_wolf",
+         "yeti"
+        ]
+       },
+       {
+        "name": "Обледенелый мост",
+        "maps": [
+         "pass_1"
+        ],
+        "enemies": [
+         "ice_archer",
+         "frost_shaman",
+         "frost_wolf",
+         "yeti"
+        ]
+       },
+       {
+        "name": "Тропа волков",
+        "maps": [
+         "pass_6"
+        ],
+        "enemies": [
+         "frost_wolf",
+         "frost_wolf",
+         "frost_wolf",
+         "frost_shaman"
+        ]
+       },
+       {
+        "name": "Застава",
+        "maps": [
+         "pass_5"
+        ],
+        "enemies": [
+         "ice_archer",
+         "ice_archer",
+         "frost_wolf",
+         "yeti"
+        ]
+       },
+       {
+        "name": "Снежный карниз",
+        "maps": [
+         "pass_0",
+         "pass_1"
+        ],
+        "enemies": [
+         "yeti",
+         "frost_shaman",
+         "ice_archer",
+         "frost_wolf"
+        ]
+       }
+      ],
+      "elite": [
+       {
+        "name": "Логово вожака",
+        "maps": [
+         "pass_4"
+        ],
+        "enemies": [
+         "yeti",
+         "yeti",
+         "frost_shaman"
+        ]
+       },
+       {
+        "name": "Стая у моста",
+        "maps": [
+         "pass_1"
+        ],
+        "enemies": [
+         "frost_wolf",
+         "frost_wolf",
+         "frost_wolf",
+         "ice_archer"
+        ]
+       }
+      ],
+      "boss": [
+       {
+        "name": "Застава вожака",
+        "maps": [
+         "pass_5"
+        ],
+        "enemies": [
+         "yeti_alpha",
+         "frost_wolf",
+         "ice_archer"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "Ледник",
+     "pools": {
+      "battle": [
+       {
+        "name": "Ледник",
+        "maps": [
+         "pass_2"
+        ],
+        "enemies": [
+         "ice_witch",
+         "frost_wyrmling",
+         "ice_archer",
+         "frost_wolf"
+        ]
+       },
+       {
+        "name": "Пещера инея",
+        "maps": [
+         "pass_3"
+        ],
+        "enemies": [
+         "ice_golem",
+         "frost_shaman",
+         "yeti",
+         "ice_archer"
+        ]
+       },
+       {
+        "name": "Перевал бурь",
+        "maps": [
+         "pass_7"
+        ],
+        "enemies": [
+         "frost_wyrmling",
+         "frost_wyrmling",
+         "ice_witch",
+         "frost_shaman"
+        ]
+       },
+       {
+        "name": "Ледяной водопад",
+        "maps": [
+         "pass_8"
+        ],
+        "enemies": [
+         "ice_golem",
+         "ice_archer",
+         "frost_wolf",
+         "yeti"
+        ]
+       },
+       {
+        "name": "Трещина",
+        "maps": [
+         "pass_2",
+         "pass_3"
+        ],
+        "enemies": [
+         "ice_witch",
+         "ice_witch",
+         "frost_wyrmling",
+         "yeti"
+        ]
+       }
+      ],
+      "elite": [
+       {
+        "name": "Ледяная кузня",
+        "maps": [
+         "pass_3"
+        ],
+        "enemies": [
+         "ice_golem",
+         "ice_golem",
+         "frost_shaman"
+        ]
+       },
+       {
+        "name": "Свора змеев",
+        "maps": [
+         "pass_7"
+        ],
+        "enemies": [
+         "frost_wyrmling",
+         "frost_wyrmling",
+         "frost_wyrmling",
+         "ice_witch"
+        ]
+       }
+      ],
+      "boss": [
+       {
+        "name": "Трон королевы льда",
+        "maps": [
+         "pass_8"
+        ],
+        "enemies": [
+         "ice_queen",
+         "frost_wolf",
+         "frost_shaman"
+        ]
+       }
+      ]
+     },
+     "env": {
+      "kind": "avalanche",
+      "start": 3,
+      "every": 4,
+      "dmg": 8,
+      "n": 3
+     }
+    },
+    {
+     "name": "Вершина великана",
+     "pools": {
+      "battle": [
+       {
+        "name": "Вершина великана",
+        "maps": [
+         "pass_9"
+        ],
+        "enemies": [
+         "ice_witch",
+         "ice_golem",
+         "frost_wyrmling",
+         "yeti"
+        ]
+       },
+       {
+        "name": "Ледяной водопад",
+        "maps": [
+         "pass_8"
+        ],
+        "enemies": [
+         "frost_wyrmling",
+         "frost_wyrmling",
+         "ice_archer",
+         "ice_archer"
+        ]
+       },
+       {
+        "name": "Перевал бурь",
+        "maps": [
+         "pass_7"
+        ],
+        "enemies": [
+         "ice_golem",
+         "ice_witch",
+         "frost_shaman",
+         "yeti"
+        ]
+       },
+       {
+        "name": "Синий лёд",
+        "maps": [
+         "pass_2",
+         "pass_3"
+        ],
+        "enemies": [
+         "ice_witch",
+         "ice_witch",
+         "ice_golem",
+         "frost_wolf"
+        ]
+       },
+       {
+        "name": "Последний подъём",
+        "maps": [
+         "pass_5",
+         "pass_6"
+        ],
+        "enemies": [
+         "yeti",
+         "yeti",
+         "frost_wyrmling",
+         "frost_shaman"
+        ]
+       }
+      ],
+      "elite": [
+       {
+        "name": "Два голема",
+        "maps": [
+         "pass_3"
+        ],
+        "enemies": [
+         "ice_golem",
+         "ice_golem",
+         "ice_witch"
+        ]
+       },
+       {
+        "name": "Белая стая",
+        "maps": [
+         "pass_6"
+        ],
+        "enemies": [
+         "frost_wyrmling",
+         "frost_wyrmling",
+         "yeti",
+         "yeti"
+        ]
+       }
+      ],
+      "boss": [
+       {
+        "name": "Вершина великана",
+        "maps": [
+         "pass_9"
+        ],
+        "enemies": [
+         "frost_giant",
+         "ice_witch",
+         "frost_wolf"
+        ]
+       }
+      ]
+     },
+     "env": {
+      "kind": "avalanche",
+      "start": 2,
+      "every": 3,
+      "dmg": 9,
+      "n": 4
+     }
+    }
+   ]
+  },
+  {
+   "_doc": "Глава 5 — Грозовая степь (tools/descent_chapter3_5.py): молнии, ветер и налётчики.",
+   "id": "steppe",
+   "name": "Грозовая степь",
+   "floors": [
+    {
+     "name": "Высокие травы",
+     "pools": {
+      "battle": [
+       {
+        "name": "Высокие травы",
+        "maps": [
+         "steppe_0"
+        ],
+        "enemies": [
+         "raider",
+         "storm_hawk",
+         "stormcaller",
+         "steppe_ogre"
+        ]
+       },
+       {
+        "name": "Курганы",
+        "maps": [
+         "steppe_1"
+        ],
+        "enemies": [
+         "raider",
+         "raider",
+         "storm_hawk",
+         "stormcaller"
+        ]
+       },
+       {
+        "name": "Кочевье",
+        "maps": [
+         "steppe_5"
+        ],
+        "enemies": [
+         "stormcaller",
+         "steppe_ogre",
+         "raider",
+         "storm_hawk"
+        ]
+       },
+       {
+        "name": "Солёное озеро",
+        "maps": [
+         "steppe_2"
+        ],
+        "enemies": [
+         "storm_hawk",
+         "storm_hawk",
+         "stormcaller",
+         "steppe_ogre"
+        ]
+       },
+       {
+        "name": "Тропа орды",
+        "maps": [
+         "steppe_0",
+         "steppe_1"
+        ],
+        "enemies": [
+         "raider",
+         "raider",
+         "steppe_ogre",
+         "stormcaller"
+        ]
+       }
+      ],
+      "elite": [
+       {
+        "name": "Шатёр вождя",
+        "maps": [
+         "steppe_4"
+        ],
+        "enemies": [
+         "warchief",
+         "raider",
+         "storm_hawk"
+        ]
+       },
+       {
+        "name": "Два огра",
+        "maps": [
+         "steppe_1"
+        ],
+        "enemies": [
+         "steppe_ogre",
+         "steppe_ogre",
+         "stormcaller"
+        ]
+       }
+      ],
+      "boss": [
+       {
+        "name": "Кочевье вестника",
+        "maps": [
+         "steppe_5"
+        ],
+        "enemies": [
+         "storm_herald",
+         "raider",
+         "storm_hawk"
+        ]
+       }
+      ]
+     },
+     "env": {
+      "kind": "gust",
+      "start": 4,
+      "every": 5,
+      "n": 1
+     }
+    },
+    {
+     "name": "Грозовой холм",
+     "pools": {
+      "battle": [
+       {
+        "name": "Грозовой холм",
+        "maps": [
+         "steppe_3"
+        ],
+        "enemies": [
+         "thunder_elemental",
+         "stormcaller",
+         "wind_rider",
+         "steppe_ogre"
+        ]
+       },
+       {
+        "name": "Солёное озеро",
+        "maps": [
+         "steppe_2"
+        ],
+        "enemies": [
+         "stormcaller",
+         "stormcaller",
+         "thunder_elemental",
+         "raider"
+        ]
+       },
+       {
+        "name": "Каменные бабы",
+        "maps": [
+         "steppe_6"
+        ],
+        "enemies": [
+         "wind_rider",
+         "wind_rider",
+         "storm_hawk",
+         "steppe_ogre"
+        ]
+       },
+       {
+        "name": "Брод",
+        "maps": [
+         "steppe_7"
+        ],
+        "enemies": [
+         "thunder_elemental",
+         "thunder_elemental",
+         "raider",
+         "stormcaller"
+        ]
+       },
+       {
+        "name": "Становище орды",
+        "maps": [
+         "steppe_8"
+        ],
+        "enemies": [
+         "wind_rider",
+         "steppe_ogre",
+         "stormcaller",
+         "raider"
+        ]
+       }
+      ],
+      "elite": [
+       {
+        "name": "Конный отряд",
+        "maps": [
+         "steppe_4"
+        ],
+        "enemies": [
+         "wind_rider",
+         "wind_rider",
+         "warchief"
+        ]
+       },
+       {
+        "name": "Громовое гнездо",
+        "maps": [
+         "steppe_3"
+        ],
+        "enemies": [
+         "thunder_elemental",
+         "thunder_elemental",
+         "stormcaller"
+        ]
+       }
+      ],
+      "boss": [
+       {
+        "name": "Каменные бабы",
+        "maps": [
+         "steppe_6"
+        ],
+        "enemies": [
+         "storm_champion",
+         "raider",
+         "stormcaller"
+        ]
+       }
+      ]
+     },
+     "env": {
+      "kind": "storm",
+      "start": 3,
+      "every": 4,
+      "dmg": 7,
+      "n": 3
+     }
+    },
+    {
+     "name": "Ставка хана",
+     "pools": {
+      "battle": [
+       {
+        "name": "Ставка хана",
+        "maps": [
+         "steppe_9"
+        ],
+        "enemies": [
+         "warchief",
+         "wind_rider",
+         "stormcaller",
+         "steppe_ogre"
+        ]
+       },
+       {
+        "name": "Становище орды",
+        "maps": [
+         "steppe_8"
+        ],
+        "enemies": [
+         "raider",
+         "raider",
+         "wind_rider",
+         "stormcaller"
+        ]
+       },
+       {
+        "name": "Брод",
+        "maps": [
+         "steppe_7"
+        ],
+        "enemies": [
+         "thunder_elemental",
+         "steppe_ogre",
+         "storm_hawk",
+         "storm_hawk"
+        ]
+       },
+       {
+        "name": "Грозовой холм",
+        "maps": [
+         "steppe_3"
+        ],
+        "enemies": [
+         "wind_rider",
+         "wind_rider",
+         "thunder_elemental",
+         "stormcaller"
+        ]
+       },
+       {
+        "name": "Последний стан",
+        "maps": [
+         "steppe_5",
+         "steppe_6"
+        ],
+        "enemies": [
+         "warchief",
+         "raider",
+         "raider",
+         "steppe_ogre"
+        ]
+       }
+      ],
+      "elite": [
+       {
+        "name": "Два вождя",
+        "maps": [
+         "steppe_4"
+        ],
+        "enemies": [
+         "warchief",
+         "warchief",
+         "raider"
+        ]
+       },
+       {
+        "name": "Громовой круг",
+        "maps": [
+         "steppe_3"
+        ],
+        "enemies": [
+         "thunder_elemental",
+         "thunder_elemental",
+         "wind_rider"
+        ]
+       }
+      ],
+      "boss": [
+       {
+        "name": "Ставка хана",
+        "maps": [
+         "steppe_9"
+        ],
+        "enemies": [
+         "storm_khan",
+         "warchief",
+         "stormcaller"
+        ]
+       }
+      ]
+     },
+     "env": {
+      "kind": "storm",
+      "start": 2,
+      "every": 3,
+      "dmg": 8,
+      "n": 4
      }
     }
    ]

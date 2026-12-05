@@ -11,8 +11,9 @@ def make_fight(cfg, kind, rng):
     p = rng.choice(pool)
     out = {"name": p["name"], "map": rng.choice(p["maps"]), "enemies": list(p["enemies"]),
            "elite": kind == "elite", "boss": kind == "boss"}
-    if p.get("env"):                                    # природа боя (ветер, лавовый дождь) — docs/descent_field.md
-        out["env"] = dict(p["env"])
+    env = p.get("env") or cfg.get("env")                 # природа боя (ветер, лавовый дождь) — docs/descent_field.md
+    if env:
+        out["env"] = dict(env)
     return out
 
 

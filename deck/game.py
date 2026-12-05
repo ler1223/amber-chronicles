@@ -89,9 +89,9 @@ class DescentGame:
         opts.append(("Шрифт интерфейса", "settings"))
         self.pause = PauseMenu(self, opts)
 
-    def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy"):
+    def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy", route=None):
         self.run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant, starter=starter,
-                         difficulty=difficulty)
+                         difficulty=difficulty, route=route)
         self.node = None
         self.to_map()
 

@@ -13,6 +13,7 @@ BALLISTA_CARD = "h_ballista"
 BALLISTA_COMMANDS = ("h_ballista_load", "h_ballista_fire")
 HAND_COPY_CARD = "n_hand_copy"
 SPIRIT_ROMAN = ("I", "II", "III")
+CHAPTERS_PER_RUN = 3
 BALLISTA_DAMAGE_BUFFS = {"strength", "strength_x2", "ranged_bonus", "focus", "empower", "double_next", "double_attacks"}
 FIELD_STANCES = {
     "ready": ("Боевая стойка", "Первое получение защиты за ход даёт ещё 2.", (235, 198, 126)),
@@ -2062,12 +2063,17 @@ def deck_limit_reached(cid, defs, deck_ids):
 class Run:
     """Забег прототипа: герой, его HP и колода, номер боя."""
 
-    def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy"):
-        """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт)."""
+    def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy",
+                 route=None):
+        """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт).
+
+        route — готовый маршрут глав (id или словари); по умолчанию три случайные главы.
+        """
         self.data = data or load()
         self.difficulty = difficulty
         self.rng = random.Random(seed)
         self.defs = dict(self.data["cards"]["cards"])   # свой словарь: Волхву в него пишутся созданные свитки
+        self.route = self.pick_route(route, random.Random(seed))   # отдельный поток: не сдвигает колоду и этажи
         h = self.data["heroes"]["heroes"][hero]
         self.hero_id = hero
         self.hero = h
@@ -2309,9 +2315,26 @@ class Run:
         """Готовые бои из данных (тесты и примеры)."""
         return self.data["enemies"]["fights"]
 
+    def pick_route(self, route=None, rng=None):
+        """Маршрут забега: принятый список или три разные случайные главы из пула."""
+        e = self.data["enemies"]
+        pool = e.get("chapters") or ([e["chapter"]] if e.get("chapter") else [])
+        if route:
+            by_id = {ch.get("id") or ch.get("name"): ch for ch in pool}
+            chosen = [by_id.get(ch) if isinstance(ch, str) else ch for ch in route]
+            chosen = [ch for ch in chosen if ch]
+            if chosen:
+                return chosen
+        if len(pool) <= CHAPTERS_PER_RUN:
+            return list(pool)
+        return (rng or self.rng).sample(pool, CHAPTERS_PER_RUN)
+
     @property
     def chapters(self):
-        """Главы спуска подряд: болото, кузни… (data/deck/enemies.json: chapters; старое — одна chapter)."""
+        """Главы текущего маршрута (data/deck/enemies.json: chapters; старое — одна chapter)."""
+        route = getattr(self, "route", None)
+        if route:
+            return route
         e = self.data["enemies"]
         return e.get("chapters") or ([e["chapter"]] if e.get("chapter") else [])
 
@@ -2336,7 +2359,10 @@ class Run:
         at = self.chapter_at() if self.depth >= 1 else None
         if at:
             f = at[1]["floors"][at[2]]
-            return dict(fl, pools=f["pools"], name=f["name"])
+            out = dict(fl, pools=f["pools"], name=f["name"])
+            if f.get("env"):
+                out["env"] = dict(f["env"])
+            return out
         return fl
 
     @property

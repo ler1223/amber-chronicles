@@ -57,6 +57,7 @@ def run_to(run, node=None):
         "version": VERSION,
         "hero": run.hero_id, "variant": run.variant, "difficulty": getattr(run, "difficulty", "easy"),
         "hp": run.hp, "max_hp": run.max_hp, "gold": run.gold, "depth": run.depth, "fight": run.fight,
+        "route": [ch.get("id") or ch.get("name") for ch in run.chapters],
         "kills": run.kills, "remove_price": run.remove_price,
         "deck": [card_to(c) for c in run.deck], "album": [card_to(c) for c in album],
         "blisters": list(getattr(run, "blisters", [])),
@@ -83,6 +84,10 @@ def run_from(data, d):
     run.defs = dict(data["cards"]["cards"])
     run.defs.update(d.get("defs", {}))
     run.difficulty = d.get("difficulty", "easy")
+    chapters = data["enemies"].get("chapters") or []
+    by_id = {ch.get("id") or ch.get("name"): ch for ch in chapters}
+    saved = [by_id[i] for i in d.get("route", []) if i in by_id]
+    run.route = saved or chapters[:2]        # старые сохранения шли по болоту и кузням
     run.boss_rush = False
     h = data["heroes"]["heroes"][d["hero"]]
     run.hero_id, run.hero, run.hero_name, run.sprite = d["hero"], h, h["name"], h["sprite"]

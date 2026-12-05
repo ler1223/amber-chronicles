@@ -37,17 +37,28 @@ SWAMP = AtlasStyle("swamp", "act_0", "elf", (39, 54, 44), (13, 23, 22), (103, 12
                    (202, 233, 151), (184, 196, 148))
 FORGE = AtlasStyle("forge", "forge_act_0", "pyro", (51, 36, 37), (24, 16, 20), (145, 94, 68),
                    (255, 181, 112), (215, 164, 119))
+CRYPT = AtlasStyle("crypt_act_0", "crypt_act_0", "merc", (42, 44, 56), (15, 16, 24), (98, 108, 140),
+                   (186, 206, 244), (192, 198, 214))
+PASS = AtlasStyle("pass_act_0", "pass_act_0", "hunter", (44, 54, 64), (16, 24, 32), (108, 138, 164),
+                  (202, 238, 255), (198, 216, 228))
+STEPPE = AtlasStyle("steppe_act_0", "steppe_act_0", "merc", (50, 48, 36), (22, 21, 14), (132, 120, 78),
+                    (246, 230, 150), (212, 202, 160))
+STYLES = {"swamp": SWAMP, "forge": FORGE, "crypt": CRYPT, "pass": PASS, "steppe": STEPPE}
 ART = Path(__file__).resolve().parents[1] / "assets/ui/map"
+ART_HD = Path(__file__).resolve().parents[1] / "assets/illustrations/hd"
 
 
 def for_run(run):
     chapter = run.chapter_at()
-    return FORGE if chapter and (chapter[1].get("id") == "forge" or chapter[0] == 1) else SWAMP
+    return STYLES.get(chapter[1].get("id"), SWAMP) if chapter else SWAMP
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=8)
 def _source(key):
-    return pygame.image.load(ART / f"{key}.png")
+    path = ART / f"{key}.png"
+    if not path.exists():
+        path = ART_HD / f"{key}.png"                    # у новых глав — иллюстрация, а не отдельная карта
+    return pygame.image.load(path)
 
 
 @lru_cache(maxsize=8)
