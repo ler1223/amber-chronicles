@@ -72,6 +72,7 @@ def draw_card(surf, r, card, mouse=None, main_ok=True, alt_ok=True, hot=False, c
 
 
 _dims = {}
+_EYE_CACHE = {}
 
 
 def dim(surf, alpha):
@@ -700,6 +701,8 @@ class BattleScreen:
         self._ui_bg_key = None
         self.ui_self_cleared = True                      # слой ui чистит и рисует сама сцена (не каждый кадр)
         self.ui_dirty = True
+        self.ui_static_dirty = True
+        self._gpu_static_key = None
         self.units_dirty = True                          # на кадре интерфейса мир можно не перерисовывать
         self._units_ready = False
         self._ui_t = -1.0
@@ -2208,13 +2211,19 @@ class BattleScreen:
         # В покое рука и панели стоят, но колба/подсказки/HP живут: дешёвый слой 60 раз в секунду.
         return self.hv.t - self._ui_t >= 1 / 60
 
-    def draw_layers(self, world, ui, units=None):
+    def draw_layers(self, world, ui, units=None, ui_static=None):
         """OpenGL: земля и фигурки — в world/units, частицы — на видеокарте, интерфейс — в ui."""
         w, h = world.get_size()
+        gpu_ui = hasattr(ui, "gpu")
+        ui_s = getattr(ui, "S", 1.0)
+        if ui_s != self._S:
+            self._S = ui_s
+            self.hv.cache.clear()
+            self.hv.zoom = max(1.4, 330 / (CW * ui_s))
         self.relayout(w, h)
         self._refresh_state()
-        due = self._ui_due()
-        self.ui_dirty = due
+        due = True if gpu_ui else self._ui_due()
+        self.ui_dirty = due and not gpu_ui
         v = self.view
         v.painter.props(self.combat)
         world_canvas = G.Canvas(world)
@@ -2222,7 +2231,7 @@ class BattleScreen:
         ground = self.ground.surface(world_canvas, self.combat, v.painter, self.life.decal_list(), wait=True)
         if ground is None:
             world.fill(T.BG)
-            intro = G.Canvas(ui)
+            intro = ui if gpu_ui else G.Canvas(ui)
             with G.native(intro):
                 self.draw_intro(intro)
             return
@@ -2232,7 +2241,8 @@ class BattleScreen:
             self.refresh_damage_previews()
             self.hints.clear()
             self.collect_hints(self.hints)
-            ui.fill((0, 0, 0, 0))
+            if not gpu_ui:
+                ui.fill((0, 0, 0, 0))
         v._prepare_props(self)
         decor = v._decor_surface(world.get_size())
         if ground is not self._world_src or world.get_size() != self._world_size or decor is not self._world_decor:
@@ -2256,7 +2266,28 @@ class BattleScreen:
             finally:
                 v.plant_layer = False
                 self._units_ready = True
-        if due:
+        if gpu_ui:
+            skey = (self._state_sig[:-1], self.ui_hidden, self.help_open,
+                    len(self.b.draw_pile), len(self.b.discard))
+            if skey != self._gpu_static_key and ui_static is not None:
+                self._gpu_static_key = skey
+                ui_static.set_layout(w, h)
+                with G.native(ui_static):
+                    self._draw_panels(ui_static)
+                    self.draw_hand(ui_static, energy=False, chrome=True, cards=False)
+                self.ui_static_dirty = True
+            else:
+                self.ui_static_dirty = False
+            self.ui_dirty = due
+            if due:
+                ui.set_layout(w, h)
+                with G.native(ui):
+                    self.hints.draw(ui)
+                    self.draw_ui_dynamic(ui)
+                    self.draw_hand_energy(ui)
+                    self.draw_hand(ui, energy=False, chrome=False, cards=True)
+                    self.draw_ui_top(ui)
+        elif due:
             ui_canvas = G.Canvas(ui)
             ui_canvas.set_layout(w, h)
             hover = self.hv.drag or self.hv.lifted or self.hv.hover
@@ -2710,18 +2741,27 @@ class BattleScreen:
         r = self.eye_rect
         hot = r.collidepoint(self.mouse)
         col = sk.p["accent"] if hot else (150, 130, 110)
-        sk.badge(surf, r.center, 15, "", col)
-        cx, cy = r.center
         ink = sk.p["title"] if hot else sk.p["dim"]
-        pts_top = [(cx - 9 + i, cy - round(5 * math.sin(math.pi * i / 18))) for i in range(19)]
-        pygame.draw.lines(surf, ink, False, pts_top, 2)
-        if self.ui_hidden:                                    # закрытый глаз — ресницы вниз
-            for dx in (-5, 0, 5):
-                pygame.draw.line(surf, ink, (cx + dx, cy + 1), (cx + dx * 1.3, cy + 5), 2)
-        else:
-            pts_bot = [(cx - 9 + i, cy + round(5 * math.sin(math.pi * i / 18))) for i in range(19)]
-            pygame.draw.lines(surf, ink, False, pts_bot, 2)
-            pygame.draw.circle(surf, ink, (cx, cy), 3)
+        key = (self.ui_hidden, hot, tuple(ink), tuple(col), sk.id)
+        img = _EYE_CACHE.get(key)
+        if img is None:
+            img = pygame.Surface((36, 36), pygame.SRCALPHA)
+            cv = G.Canvas(img)
+            cv.set_layout(36, 36)
+            sk.badge(cv, (18, 18), 15, "", col)
+            pts_top = [(9 + i, 18 - round(5 * math.sin(math.pi * i / 18))) for i in range(19)]
+            pygame.draw.lines(cv, ink, False, pts_top, 2)
+            if self.ui_hidden:
+                for dx in (-5, 0, 5):
+                    pygame.draw.line(cv, ink, (18 + dx, 19), (18 + dx * 1.3, 23), 2)
+            else:
+                pts_bot = [(9 + i, 18 + round(5 * math.sin(math.pi * i / 18))) for i in range(19)]
+                pygame.draw.lines(cv, ink, False, pts_bot, 2)
+                pygame.draw.circle(cv, ink, (18, 18), 3)
+            if len(_EYE_CACHE) > 24:
+                _EYE_CACHE.clear()
+            _EYE_CACHE[key] = img
+        surf.blit(img, (r.centerx - 18, r.centery - 18))
         if hot:
             sk.text(surf, "Показать интерфейс (Tab)" if self.ui_hidden else "Скрыть интерфейс (Tab)",
                     (r.centerx, r.bottom + 12), 13, sk.p["text"], center=True)
@@ -3009,7 +3049,7 @@ class BattleScreen:
             self.draw_energy_orb(surf, sk, (ex, ey))
             sk.text(surf, "энергия", (ex, ey - 48), 15, T.AMBER, center=True, title=True)
 
-    def draw_hand(self, surf, energy=True, skip=None, flying=True):
+    def draw_hand(self, surf, energy=True, skip=None, flying=True, chrome=True, cards=True):
         b = self.b
         sk = self.skin
         if self._warm_i < len(b.hand) and self.hv.face is not None:
@@ -3019,21 +3059,25 @@ class BattleScreen:
             if not self._warm_zoom:
                 self._warm_i += 1
             self._warm_zoom = not self._warm_zoom
-        sk.tray(surf, self.H - 220, self.H, alpha=68)
         ex, ey = 70, T.SCREEN_H - 112                    # энергия (или жар) и стопки
+        if chrome:
+            sk.tray(surf, self.H - 220, self.H, alpha=68)
         if energy:
             self.draw_hand_energy(surf)
         if self.ui_hidden:                                    # скрыт интерфейс: только карты и энергия
             self.deck_pile_rect = self.discard_pile_rect = None
-            self._draw_hand_cached(surf, skip=skip, flying=flying)
+            if cards:
+                self._draw_hand_cached(surf, skip=skip, flying=flying)
             return
-        self.draw_mechanic(surf, 14, ey - 168)
-        self.deck_pile_rect = self.pile(surf, (60, self.H - 34), len(b.draw_pile), "колода")
-        self.discard_pile_rect = self.pile(surf, (self.W - 240, self.H - 40), len(b.discard),
-                                           "сброс", side=-1)
-        self.draw_attachment_label(surf)
-        self._draw_hand_cached(surf, skip=skip, flying=flying)
-        self.draw_attachment_reveal(surf)
+        if chrome:
+            self.draw_mechanic(surf, 14, ey - 168)
+            self.deck_pile_rect = self.pile(surf, (60, self.H - 34), len(b.draw_pile), "колода")
+            self.discard_pile_rect = self.pile(surf, (self.W - 240, self.H - 40), len(b.discard),
+                                               "сброс", side=-1)
+        if cards:
+            self.draw_attachment_label(surf)
+            self._draw_hand_cached(surf, skip=skip, flying=flying)
+            self.draw_attachment_reveal(surf)
         if self.sel and self.sel[0].d[self.sel[1]]["target"] in M.HAND_TARGETS:
             target = self.target_at(self.mouse)
             native = surf.native if G.is_canvas(surf) else surf
@@ -3875,7 +3919,14 @@ def backdrop(surf, dim=190, iid="act_0", full=False):
             from ui import illustrations as IL
             isz = size if full else (size[0], size[0] * 2 // 3)
             img = IL.get(iid, "act", isz, hd=True)
-            base.blit(img, (0, (size[1] - img.get_height()) // 2))
+            if img.get_size() != isz:                       # заполнить кадр без полос, сохранив пропорции
+                iw, ih = img.get_size()
+                k = max(isz[0] / max(1, iw), isz[1] / max(1, ih))
+                nw, nh = round(iw * k), round(ih * k)
+                img = pygame.transform.smoothscale(img, (nw, nh))
+                base.blit(img, ((size[0] - nw) // 2, (size[1] - nh) // 2))
+            else:
+                base.blit(img, (0, (size[1] - img.get_height()) // 2))
         except Exception:                              # нет картинки — просто тёмный фон
             pass
         base.blit(_shade(size, dim), (0, 0))
@@ -3898,6 +3949,8 @@ def run_header(surf, run, title, sub=None, width=None):
 
 class MapScreen:
     """Этаж: ряды узлов слева направо, тропы, медальоны и подписи — как на карте похода."""
+
+    gpu_ui = False                                     # много мелких точек травления — пока CPU-холст
 
     def __init__(self, game):
         self.game = game
@@ -5113,6 +5166,8 @@ class BlisterOpeningScreen:
 
 class AlbumScreen:
     """Альбом и колода: крупные карты слева, компактный список колоды справа, постоянный просмотр."""
+
+    gpu_ui = False                                     # много карт/текста: CPU-холст пока быстрее
 
     def __init__(self, game, back=None):
         self.game = game

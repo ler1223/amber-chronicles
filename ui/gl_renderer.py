@@ -497,8 +497,9 @@ void main() { f = texture(u_tex, v_uv) * u_tint; }
 class GLRenderer:
     """window=True — рисует в окно pygame (pygame.OPENGL); иначе — во внеэкранный буфер (read() для скриншота)."""
 
-    def __init__(self, size, window=True, bloom=1.0, threshold=0.25, props=None):
+    def __init__(self, size, window=True, bloom=1.0, threshold=0.25, props=None, ui_size=None):
         self.w, self.h = size
+        self.ui_w, self.ui_h = ui_size or size
         self.ctx = moderngl.create_context() if window else moderngl.create_standalone_context()
         self.window = window
         self.window_size = None          # фактический размер окна (ctx.screen.size кэшируется при создании контекста)
@@ -627,8 +628,13 @@ class GLRenderer:
         self.tex_units_alt = ctx.texture((self.w, self.h), 4)   # двойной буфер: 3440×1440 не ждёт прошлый кадр
         self.tex_glow = ctx.texture((self.w, self.h), 4)     # яркие пиксели пиксельных эффектов (ui/pixfx.py)
         self.tex_glow_alt = ctx.texture((self.w, self.h), 4)
-        self.tex_ui = ctx.texture((self.w, self.h), 4)
-        self.tex_ui_alt = ctx.texture((self.w, self.h), 4)
+        self.tex_ui = ctx.texture((self.ui_w, self.ui_h), 4)
+        self.tex_ui.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.tex_ui_alt = ctx.texture((self.ui_w, self.ui_h), 4)
+        self.tex_ui_static = ctx.texture((self.ui_w, self.ui_h), 4)
+        self.tex_ui_static.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.fbo_ui = ctx.framebuffer([self.tex_ui])
+        self.fbo_ui_static = ctx.framebuffer([self.tex_ui_static])
         self.tex_depth = ctx.texture((self.w, self.h), 4)    # глубина фигурок для пиксельных частиц
         self.tex_depth.filter = (moderngl.NEAREST, moderngl.NEAREST)
         self.scene = ctx.texture((self.w, self.h), 4, dtype="f2")
@@ -665,7 +671,7 @@ class GLRenderer:
         if (w, h) == (self.w, self.h):
             return
         old = [self.tex_ground, self.tex_units, self.tex_units_alt, self.tex_glow, self.tex_glow_alt,
-               self.tex_ui, self.tex_ui_alt,
+               self.tex_ui, self.tex_ui_alt, self.tex_ui_static, self.fbo_ui, self.fbo_ui_static,
                self.tex_depth, self.scene, self.fbo_scene,
                self.light, self.fbo_light, self.lightmap, self.fbo_lightmap, self.dist, self.fbo_dist,
                self.out, self.fbo_out, self.bg_tex, self.fbo_bg]
@@ -684,6 +690,25 @@ class GLRenderer:
         self.w, self.h = w, h
         self._alloc_targets()
         self._world_valid = False
+
+    def resize_ui(self, w, h):
+        """Отдельный размер нативного интерфейса (3440×1440) при широком логическом мире."""
+        w, h = max(1, int(w)), max(1, int(h))
+        if (w, h) == (self.ui_w, self.ui_h):
+            return
+        for item in (self.fbo_ui, self.fbo_ui_static, self.tex_ui, self.tex_ui_alt, self.tex_ui_static):
+            try:
+                item.release()
+            except Exception:
+                pass
+        self.ui_w, self.ui_h = w, h
+        self.tex_ui = self.ctx.texture((w, h), 4)
+        self.tex_ui.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.tex_ui_alt = self.ctx.texture((w, h), 4)
+        self.tex_ui_static = self.ctx.texture((w, h), 4)
+        self.tex_ui_static.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.fbo_ui = self.ctx.framebuffer([self.tex_ui])
+        self.fbo_ui_static = self.ctx.framebuffer([self.tex_ui_static])
 
     # ---------- загрузка поверхностей ----------
 
@@ -824,7 +849,8 @@ class GLRenderer:
         return self.lab_gl
 
     def render(self, world, vfx=None, ui=None, units=None, plane=None, glow=None, lab=None, pix=None,
-               upload_world=True, upload_ui=True, upload_units=True):
+               upload_world=True, upload_ui=True, upload_units=True, ui_static=None, upload_ui_static=True,
+               gpu_ui=None, gpu_ui_static=None, update_gpu_ui=True, update_gpu_ui_static=True):
         """world — земля (или весь мир, если units нет), units — прозрачный слой юнитов, ui — интерфейс.
         plane — (плоская карта, цвет дымки): земля HD-2D вместо world. glow — яркие пиксели эффектов для bloom.
         upload_world=False — мир не менялся с прошлого кадра, текстура уже актуальна."""
@@ -838,7 +864,7 @@ class GLRenderer:
         if units is not None and upload_units:
             self.tex_units, self.tex_units_alt = self.tex_units_alt, self.tex_units
             self._upload(self.tex_units, units)
-        if glow is not None:
+        if glow is not None and not (gpu_ui is not None and update_gpu_ui):
             self.tex_glow, self.tex_glow_alt = self.tex_glow_alt, self.tex_glow
             self._upload(self.tex_glow, glow)
         n_pix = 0
@@ -967,6 +993,16 @@ class GLRenderer:
         p["u_vignette"] = 0.18 + (0.3 * sc.dim if sc else 0.0)
         self.vao["combine"].render(moderngl.TRIANGLE_STRIP)
         # 8. интерфейс поверх (обычная альфа); не изменился — берём прошлую текстуру
+        if ui_static is not None:
+            if upload_ui_static:
+                self._upload(self.tex_ui_static, ui_static)
+            ctx.enable(moderngl.BLEND)
+            ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
+            self.tex_ui_static.use(0)
+            self.prog_ui["u_tex"] = 0
+            self.prog_ui["u_flipv"] = 1.0
+            self.vao["ui"].render(moderngl.TRIANGLE_STRIP)
+            ctx.disable(moderngl.BLEND)
         if ui is not None:
             if upload_ui:
                 self.tex_ui, self.tex_ui_alt = self.tex_ui_alt, self.tex_ui
@@ -991,6 +1027,45 @@ class GLRenderer:
             self.prog_ui["u_tint"] = (1.0, 1.0, 1.0, 1.0)
             ctx.viewport = (x, sh - y - h, w, h)
             self.vao["ui"].render(moderngl.TRIANGLE_STRIP)
+        if gpu_ui is not None:
+            sw, sh = (self.window_size or (self.ui_w, self.ui_h)) if self.window else (self.ui_w, self.ui_h)
+            if update_gpu_ui_static and gpu_ui_static is not None:
+                gpu_ui_static.flush(fbo=self.fbo_ui_static, viewport=(0, 0, self.ui_w, self.ui_h),
+                                    clear=(0, 0, 0, 0))
+            if update_gpu_ui:
+                gpu_ui.flush(fbo=self.fbo_ui, viewport=(0, 0, self.ui_w, self.ui_h), clear=(0, 0, 0, 0))
+            ctx.screen.use()
+            ctx.viewport = (0, 0, sw, sh)
+            ctx.enable(moderngl.BLEND)
+            ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
+            for tex in ((self.tex_ui_static, self.tex_ui) if gpu_ui_static is not None else (self.tex_ui,)):
+                tex.use(0)
+                self.prog_ui["u_tex"] = 0
+                self.prog_ui["u_flipv"] = 0.0          # FBO уже в GL-ориентации (не pygame-память)
+                self.vao["ui"].render(moderngl.TRIANGLE_STRIP)
+            ctx.disable(moderngl.BLEND)
+        for unit in range(5):
+            self.dummy.use(unit)
+
+    def render_ui_only(self, gpu_ui, update=True):
+        """Меню без мира: нативный GPU-батч прямо в окно, без текстурной загрузки UI."""
+        if gpu_ui is None:
+            return
+        ctx = self.ctx
+        sw, sh = (self.window_size or (self.ui_w, self.ui_h)) if self.window else (self.ui_w, self.ui_h)
+        if update:
+            gpu_ui.flush(fbo=self.fbo_ui, viewport=(0, 0, self.ui_w, self.ui_h), clear=(0, 0, 0, 0))
+        ctx.screen.use()
+        ctx.viewport = (0, 0, sw, sh)
+        ctx.screen.clear(T.BG[0] / 255, T.BG[1] / 255, T.BG[2] / 255, 1.0)
+        ctx.enable(moderngl.BLEND)
+        ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
+        self.tex_ui.use(0)
+        self.prog_ui["u_tex"] = 0
+        self.prog_ui["u_flipv"] = 0.0
+        self.prog_ui["u_tint"] = (1.0, 1.0, 1.0, 1.0)
+        self.vao["ui"].render(moderngl.TRIANGLE_STRIP)
+        ctx.disable(moderngl.BLEND)
         for unit in range(5):
             self.dummy.use(unit)
 

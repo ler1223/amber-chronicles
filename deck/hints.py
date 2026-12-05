@@ -192,6 +192,29 @@ class Hints:
             ovals.append((pygame.Rect(round(l[0]), round(t_[1]), max(2, round(r_[0] - l[0])),
                                       max(2, round(b_[1] - t_[1]))), col, max(1.0, w * S), glow, fill))
         native = canvas.native
+        if getattr(canvas, "gpu", False):                      # GPU-слой: линии и зоны квадами, без CPU-картинки
+            for rr, col, a in blobs:
+                img = self._mult_img(rr.w, rr.h, col, a)
+                native.blit(img, (rr.centerx - img.get_width() // 2, rr.centery - img.get_height() // 2),
+                            special_flags=pygame.BLEND_RGB_MULT)
+            for pts, col in fills:
+                canvas.gpu_polygon(col, pts, native=True)
+            for a, b, col, w, glow in edges:
+                if glow:
+                    canvas.gpu_line((*col[:3], max(0, col[3] // 3)), a, b, max(1, w * 2.5), native=True)
+                canvas.gpu_line(col, a, b, w, native=True)
+            for pts, col, w, glow in rings:
+                if glow:
+                    canvas.gpu_lines((*col[:3], max(0, col[3] // 3)), True, pts, max(1, w * 2.5), native=True)
+                canvas.gpu_lines(col, True, pts, w, native=True)
+            for p, r, col in dots:
+                canvas.gpu_circle(col, p, r, 0, native=True)
+            for rr, col, w, glow, fill in ovals:
+                img = self._oval_img(rr.w, rr.h, (*col[:3], 255), w, glow, fill)
+                img.set_alpha(col[3])
+                native.blit(img, (rr.centerx - img.get_width() // 2, rr.centery - img.get_height() // 2))
+                img.set_alpha(None)
+            return
         for rr, col, a in blobs:                               # тени — затемнением прямо по экрану
             img = self._mult_img(rr.w, rr.h, col, a)
             native.blit(img, (rr.centerx - img.get_width() // 2, rr.centery - img.get_height() // 2),

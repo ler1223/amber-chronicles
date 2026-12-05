@@ -86,6 +86,23 @@ _BACKDROP_CACHE = {}
 def backdrop(surf, style, board):
     native, scale, point = SK.ctx(surf)
     sk = SK.use(style.skin) if style.skin != "elf" else SK.Skin("elf", "grove")
+    if getattr(surf, "gpu", False):                               # логический кэш, на GPU — один квад
+        lw, lh = surf.LW, surf.LH
+        key = ("gpu", style.art, style.skin, lw, lh, tuple(board))
+        hit = _BACKDROP_CACHE.get(key)
+        if hit is None:
+            img = pygame.Surface((lw, lh), pygame.SRCALPHA)
+            img.blit(_surroundings(style, (lw, lh)), (0, 0))
+            sk.panel(img, board, 250, accent=True)
+            inside = board.inflate(-22, -22)
+            img.blit(_landscape(style.art, inside.size), inside.topleft)
+            for rect, color in ((inside.inflate(6, 6), style.trim), (inside, style.bottom)):
+                pygame.draw.rect(img, color, rect, 1)
+            if len(_BACKDROP_CACHE) > 6:
+                _BACKDROP_CACHE.clear()
+            _BACKDROP_CACHE[key] = hit = (img, sk)
+        surf.blit(hit[0], (0, 0))
+        return hit[1]
     if abs(scale - 1.0) > 1e-6:                                   # масштабированный холст — прежний путь
         native.blit(_surroundings(style, native.get_size()), (0, 0))
         sk.panel(surf, board, 250, accent=True)

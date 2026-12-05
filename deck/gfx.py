@@ -333,6 +333,8 @@ def _rect_kw(c, kw):
 
 
 def _d_rect(surf, color, rect, width=0, *a, **kw):
+    if hasattr(surf, "gpu_rect"):
+        return surf.gpu_rect(color, rect, width, *a, **kw)
     if not is_canvas(surf):
         return _orig["rect"](surf, color, rect, width, *a, **kw)
     c = surf
@@ -344,6 +346,8 @@ def _d_rect(surf, color, rect, width=0, *a, **kw):
 
 
 def _d_circle(surf, color, center, radius, width=0, *a, **kw):
+    if hasattr(surf, "gpu_circle"):
+        return surf.gpu_circle(color, center, radius, width, *a, **kw)
     if not is_canvas(surf):
         return _orig["circle"](surf, color, center, radius, width, *a, **kw)
     c = surf
@@ -353,6 +357,8 @@ def _d_circle(surf, color, center, radius, width=0, *a, **kw):
 
 
 def _d_line(surf, color, a, b, width=1):
+    if hasattr(surf, "gpu_line"):
+        return surf.gpu_line(color, a, b, width)
     if not is_canvas(surf):
         return _orig["line"](surf, color, a, b, width)
     c = surf
@@ -362,6 +368,8 @@ def _d_line(surf, color, a, b, width=1):
 
 
 def _d_lines(surf, color, closed, points, width=1):
+    if hasattr(surf, "gpu_lines"):
+        return surf.gpu_lines(color, closed, points, width)
     if not is_canvas(surf):
         return _orig["lines"](surf, color, closed, points, width)
     c = surf
@@ -371,6 +379,8 @@ def _d_lines(surf, color, closed, points, width=1):
 
 
 def _d_polygon(surf, color, points, width=0):
+    if hasattr(surf, "gpu_polygon"):
+        return surf.gpu_polygon(color, points, width)
     if not is_canvas(surf):
         return _orig["polygon"](surf, color, points, width)
     c = surf
@@ -380,6 +390,8 @@ def _d_polygon(surf, color, points, width=0):
 
 
 def _d_ellipse(surf, color, rect, width=0):
+    if hasattr(surf, "gpu_ellipse"):
+        return surf.gpu_ellipse(color, rect, width)
     if not is_canvas(surf):
         return _orig["ellipse"](surf, color, rect, width)
     c = surf
@@ -389,12 +401,47 @@ def _d_ellipse(surf, color, rect, width=0):
 
 
 def _d_aaline(surf, color, a, b, *rest):
+    if hasattr(surf, "gpu_line"):
+        return surf.gpu_line(color, a, b, 1)
     if not is_canvas(surf):
         return _orig["aaline"](surf, color, a, b, *rest)
     c = surf
     if c.identity:
         return _orig["aaline"](c.native, color, a, b, *rest)
     return _orig["aaline"](c.native, color, c.pt(a), c.pt(b), *rest)
+
+
+def _d_aacircle(surf, color, center, radius, *rest):
+    if hasattr(surf, "gpu_circle"):
+        return surf.gpu_circle(color, center, radius, 0)
+    if not is_canvas(surf):
+        return _orig["aacircle"](surf, color, center, radius, *rest)
+    c = surf
+    if c.identity:
+        return _orig["aacircle"](c.native, color, center, radius, *rest)
+    return _orig["aacircle"](c.native, color, c.pt(center), max(1, radius * c.S), *rest)
+
+
+def _d_aalines(surf, color, closed, points, *rest):
+    if hasattr(surf, "gpu_lines"):
+        return surf.gpu_lines(color, closed, points, 1)
+    if not is_canvas(surf):
+        return _orig["aalines"](surf, color, closed, points, *rest)
+    c = surf
+    if c.identity:
+        return _orig["aalines"](c.native, color, closed, points, *rest)
+    return _orig["aalines"](c.native, color, closed, [c.pt(p) for p in points], *rest)
+
+
+def _d_arc(surf, color, rect, start_angle, stop_angle, width=1):
+    if hasattr(surf, "gpu_arc"):
+        return surf.gpu_arc(color, rect, start_angle, stop_angle, width)
+    if not is_canvas(surf):
+        return _orig["arc"](surf, color, rect, start_angle, stop_angle, width)
+    c = surf
+    if c.identity:
+        return _orig["arc"](c.native, color, rect, start_angle, stop_angle, width)
+    return _orig["arc"](c.native, color, c.rect(rect), start_angle, stop_angle, max(1, round(width * c.S)))
 
 
 def _t_text(surf, s, pos, size=16, color=T.TEXT, bold=False, center=False, shadow=False):
@@ -435,6 +482,8 @@ def _t_frame(surf, rect, alpha=238, accent=None, corners=True, radius=7, fill=No
     if not is_canvas(surf):
         return _orig["frame"](surf, rect, alpha, accent, corners, radius, fill, corner)
     c = surf
+    if hasattr(c, "gpu_frame"):
+        return c.gpu_frame(rect, alpha, accent, corners, radius, fill, corner)
     if c.identity:
         _orig["frame"](c.native, rect, alpha, accent, corners, radius, fill, corner)
     else:
@@ -454,9 +503,11 @@ def native(canvas):
     canvas._seen, canvas._seen_new = canvas._seen_new, set()
     if not _orig:
         _orig.update(rect=d.rect, circle=d.circle, line=d.line, lines=d.lines, polygon=d.polygon,
-                     ellipse=d.ellipse, aaline=d.aaline, text=T.text, frame=T.frame)
+                     ellipse=d.ellipse, aaline=d.aaline, aacircle=d.aacircle, aalines=d.aalines, arc=d.arc,
+                     text=T.text, frame=T.frame)
     d.rect, d.circle, d.line, d.lines, d.polygon, d.ellipse, d.aaline = (
         _d_rect, _d_circle, _d_line, _d_lines, _d_polygon, _d_ellipse, _d_aaline)
+    d.aacircle, d.aalines, d.arc = _d_aacircle, _d_aalines, _d_arc
     T.text, T.frame = _t_text, _t_frame
     try:
         yield canvas
@@ -464,6 +515,7 @@ def native(canvas):
         d.rect, d.circle, d.line, d.lines, d.polygon, d.ellipse, d.aaline = (
             _orig["rect"], _orig["circle"], _orig["line"], _orig["lines"], _orig["polygon"], _orig["ellipse"],
             _orig["aaline"])
+        d.aacircle, d.aalines, d.arc = _orig["aacircle"], _orig["aalines"], _orig["arc"]
         T.text, T.frame = _orig["text"], _orig["frame"]
 
 

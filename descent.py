@@ -13,6 +13,7 @@ python descent.py --screenshot out.png [--seconds 2]  — без окна: ка�
 в бою Esc только закрывает чтение и снимает выбор — выйти из боя нельзя.
 """
 import argparse
+import gc
 import os
 
 parser = argparse.ArgumentParser()
@@ -123,6 +124,9 @@ def main():
     game = DescentGame(seed=args.seed, save_path=None if args.screenshot else SV.PATH)   # забег сохраняется сам
     if args.sandbox:
         game.open_sandbox()
+    gc.disable()                                     # кадровый цикл не должен ловить паузы сборщика
+    gc.collect()
+    last_scene = game.scene
     clock = pygame.time.Clock()
     t = 0.0
     while True:
@@ -187,6 +191,9 @@ def main():
                 canvas = G.Canvas(screen)
         game.update(dt)
         audio.update()
+        if game.scene is not last_scene:              # смена сцены — безопасный момент для полной сборки
+            gc.collect()
+            last_scene = game.scene
         if presenter is not None:
             presenter.frame(game)
         else:

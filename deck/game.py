@@ -811,16 +811,21 @@ class DescentGame:
             with T.use_fonts(CF.title_style(), CF.font):
                 self.scene.update(dt)
 
-    def draw_layers(self, world, ui, units=None):
+    def draw_layers(self, world, ui, units=None, ui_static=None):
         """OpenGL: бой раскладывается на слои; остальные экраны рисуются в world как раньше."""
         with T.use_fonts(CF.title_style(), CF.font):
             if hasattr(self.scene, "draw_layers"):
-                self.scene.draw_layers(world, ui, units)
+                self.scene.draw_layers(world, ui, units, ui_static)
             else:
                 self.scene.draw(world)
                 if self.pause is not None:
                     self.pause.draw(ui)
                 self.sound.draw(ui)
+
+    @property
+    def layered(self):
+        """У текущей сцены есть раздельные слои (бой), а не один общий кадр."""
+        return hasattr(self.scene, "draw_layers")
 
     @property
     def world_dirty(self):
@@ -834,6 +839,10 @@ class DescentGame:
     @property
     def units_dirty(self):
         return getattr(self.scene, "units_dirty", True)
+
+    @property
+    def ui_static_dirty(self):
+        return getattr(self.scene, "ui_static_dirty", True)
 
     @property
     def ui_self_cleared(self):

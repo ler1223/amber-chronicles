@@ -50,15 +50,28 @@ class Presenter:
         self.window = window
         self.wide = wide
         self.size = self._target_size() if wide else (T.SCREEN_W, T.SCREEN_H)
+        self.ui_size = self._native_size() if wide else self.size
         self.gl = None
         if use_gl:
             try:
                 from ui.gl_renderer import GLRenderer
-                self.gl = GLRenderer(self.size, window=window)
+                self.gl = GLRenderer(self.size, window=window, ui_size=self.ui_size)
             except Exception as exc:          # нет moderngl/драйвера — работаем без шейдеров
                 print(f"OpenGL недоступен ({exc}), рисую без него")
                 self.gl = None
         self.world = self.ui = self.units = self.canvas = None
+        self.ui_canvas = None
+        if self.gl and wide:
+            try:
+                from ui.gpu_batch import GpuBatch
+                from ui.gpu_canvas import GpuCanvas
+                self.ui_batch = GpuBatch(self.gl.ctx, target_size=self.ui_size, max_textures=4096)
+                self.ui_canvas = GpuCanvas(self.ui_batch, self.ui_size, self.size[0], self.size[1])
+                self.ui_static_batch = GpuBatch(self.gl.ctx, target_size=self.ui_size, max_textures=512)
+                self.ui_static_canvas = GpuCanvas(self.ui_static_batch, self.ui_size, self.size[0], self.size[1])
+            except Exception as exc:
+                print(f"GPU UI недоступен ({exc}), рисую интерфейс текстурой")
+                self.ui_canvas = self.ui_static_canvas = None
         self.stage = None
         self._stage_amb = None
         self._stage_tick = 0
@@ -66,22 +79,28 @@ class Presenter:
 
     # ---------- поверхности ----------
 
-    def _target_size(self):
-        """Логический холст по окну: высота та же, ширина — под 16:10, 16:9, 21:9. Без полей и растяжения."""
+    def _native_size(self):
         try:
             w, h = pygame.display.get_window_size()
         except pygame.error:
             w, h = T.SCREEN_W, T.SCREEN_H
+        return max(1, w), max(1, h)
+
+    def _target_size(self):
+        """Логический холст по окну: высота та же, ширина — под 16:10, 16:9, 21:9. Без полей и растяжения."""
+        w, h = self._native_size()
         rw = max(T.SCREEN_W, min(L.MAX_W, round(T.SCREEN_H * max(1, w) / max(1, h))))
         return rw, T.SCREEN_H
 
     def _alloc(self):
         if self.gl:
             self.world = pygame.Surface(self.size)
-            self.ui = pygame.Surface(self.size, pygame.SRCALPHA)
             self.units = pygame.Surface(self.size, pygame.SRCALPHA)
+            self.ui = pygame.Surface(self.ui_size, pygame.SRCALPHA)
+            self.ui_static = pygame.Surface(self.ui_size, pygame.SRCALPHA)
         else:
             self.canvas = pygame.Surface(self.size)
+            self.ui_static = None
         self.stage = pygame.Surface((L.BASE_W, L.BASE_H))
         self._stage_amb = None
         self._stage_tick = 0
@@ -89,20 +108,34 @@ class Presenter:
     def resize(self):
         """Логический холст изменился (окно потянули/полный экран): новые поверхности и FBO."""
         size = self._target_size() if self.wide else (T.SCREEN_W, T.SCREEN_H)
-        if size == self.size:
+        ui_size = self._native_size() if self.wide else size
+        if size == self.size and ui_size == self.ui_size:
             return
-        self.size = size
+        self.size, self.ui_size = size, ui_size
         if self.gl:
             self.gl.resize(*size)
+            self.gl.resize_ui(*ui_size)
         self._alloc()
+        if self.ui_canvas is not None:
+            self.ui_canvas.set_layout(self.size[0], 800)
+            self.ui_canvas.resize_batch(self.ui_size)
+            self.ui_static_canvas.set_layout(self.size[0], 800)
+            self.ui_static_canvas.resize_batch(self.ui_size)
 
     def _ensure_size(self):
         size = self._target_size() if self.wide else (T.SCREEN_W, T.SCREEN_H)
-        if size != self.size:
-            self.size = size
+        ui_size = self._native_size() if self.wide else size
+        if size != self.size or ui_size != self.ui_size:
+            self.size, self.ui_size = size, ui_size
             if self.gl:
                 self.gl.resize(*size)
+                self.gl.resize_ui(*ui_size)
             self._alloc()
+            if self.ui_canvas is not None:
+                self.ui_canvas.set_layout(self.size[0], 800)
+                self.ui_canvas.resize_batch(self.ui_size)
+                self.ui_static_canvas.set_layout(self.size[0], 800)
+                self.ui_static_canvas.resize_batch(self.ui_size)
 
     def _ambient(self, canvas, w, h):
         """Размытая приглушённая копия кадра — фон в полях, без читаемых «призраков» интерфейса."""
@@ -164,20 +197,36 @@ class Presenter:
         if disp is not None:
             self.gl.view = disp.view()
             self.gl.window_size = disp.size()
-        if hasattr(scene, "draw_layers"):
-            if not getattr(scene, "ui_self_cleared", False):
+        if getattr(scene, "layered", hasattr(scene, "draw_layers")):
+            ui_target = self.ui_canvas if self.ui_canvas is not None else self.ui
+            if self.ui_canvas is None and not getattr(scene, "ui_self_cleared", False):
                 self.ui.fill((0, 0, 0, 0))
-            scene.draw_layers(self.world, self.ui, self.units)
+            static_target = self.ui_static_canvas if self.ui_canvas is not None else self.ui_static
+            scene.draw_layers(self.world, ui_target, self.units, static_target)
             plane = scene.plane() if hasattr(scene, "plane") else None
             glow = scene.glow_layer() if hasattr(scene, "glow_layer") else None
             lab = scene.lab_frame() if hasattr(scene, "lab_frame") else None
             pix = scene.gpu_particles() if hasattr(scene, "gpu_particles") else None
-            self.gl.render(self.world, scene.vfx, self.ui, self.units, plane=plane, glow=glow, lab=lab, pix=pix,
+            self.gl.render(self.world, scene.vfx, None if self.ui_canvas is not None else self.ui, self.units,
+                           plane=plane, glow=glow, lab=lab, pix=pix,
                            upload_world=getattr(scene, "world_dirty", True),
                            upload_ui=getattr(scene, "ui_dirty", True),
-                           upload_units=getattr(scene, "units_dirty", True))
+                           upload_units=getattr(scene, "units_dirty", True),
+                           ui_static=None if self.ui_canvas is not None else self.ui_static,
+                           upload_ui_static=getattr(scene, "ui_static_dirty", True),
+                           gpu_ui=self.ui_canvas,
+                           gpu_ui_static=self.ui_static_canvas,
+                           update_gpu_ui=getattr(scene, "ui_dirty", True),
+                           update_gpu_ui_static=getattr(scene, "ui_static_dirty", True))
         else:
             from deck import gfx as G
+            inner = getattr(scene, "scene", None)
+            if self.ui_canvas is not None and getattr(inner, "gpu_ui", True):
+                self.ui_canvas.set_layout(self.size[0], 800)
+                with G.native(self.ui_canvas):
+                    scene.draw(self.ui_canvas)
+                self.gl.render_ui_only(self.ui_canvas)
+                return
             canvas = G.Canvas(self.world)
             canvas.set_layout(*self.size)
             scene.draw(canvas)

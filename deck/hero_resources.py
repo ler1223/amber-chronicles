@@ -32,7 +32,7 @@ def liquid_orb(surf, sk, center, value, maximum, fraction, t):
     radius = max(4, round(36 * scale))
     colors = sk.p["energy"]
     # Волна живёт медленно: кадр колбы кэшируется на 1/30 секунды — 144 кадра игры не пересобирают её каждый раз.
-    key = ("orb", sk.id, radius, colors, value, maximum, round(fraction * 96), int(t * 30))
+    key = ("orb", sk.id, radius, colors, value, maximum, round(fraction * 32))
     orb = _ORB_CACHE.get(key)
     dest = point(center)
     if orb is not None:
