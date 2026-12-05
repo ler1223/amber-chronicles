@@ -864,7 +864,7 @@ class GLRenderer:
         if units is not None and upload_units:
             self.tex_units, self.tex_units_alt = self.tex_units_alt, self.tex_units
             self._upload(self.tex_units, units)
-        if glow is not None and not (gpu_ui is not None and update_gpu_ui):
+        if glow is not None:
             self.tex_glow, self.tex_glow_alt = self.tex_glow_alt, self.tex_glow
             self._upload(self.tex_glow, glow)
         n_pix = 0

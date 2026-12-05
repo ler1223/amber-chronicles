@@ -332,8 +332,8 @@ class HandView:
             off = 6 + lift * 10
             if hasattr(surf, "blit_hd"):                    # окно в родном разрешении: сразу из лица
                 sh = self.shadow_at(s_, int(110 * sp.alpha / 255))
-                surf.native.blit(sh, (round(x + off * 0.6 - sh.get_width() / 2),
-                                      round(y + off - sh.get_height() / 2)))
+                surf.blit(sh, (x + off * 0.6 - sh.get_width() / 2,
+                               y + off - sh.get_height() / 2))       # логические координаты, как у карты
                 if lead:                                    # «Наведение»: скидка сработала — зелёный ореол
                     pulse = 0.5 + 0.5 * math.sin(self.t * 3.2 + sp.order)
                     surf.blit_hd(self.halo((130, 255, 160)), (x, y), a, s_,

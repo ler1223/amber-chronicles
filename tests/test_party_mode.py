@@ -243,6 +243,8 @@ def test_entry_ui_save_resume_and_all_three_fights(data, tmp_path, monkeypatch):
     slots = game.scene.stack_slots(panels[0][3])
     assert [s[2] for s in slots if s[3] == "Защита"] == [7]
     assert [s[2] for s in slots if s[3] == "Яд"] == [None, None]
+    assert game.scene.stack_slots([("s_shield", (150, 190, 255), 6, "Защита")]) == [
+        ("s_shield", (150, 190, 255), 6, "Защита", 6)]   # защита — один значок, а не шесть
     game.update(.04)
     owners = [card.party_owner for card in game.scene.hand_order()]
     assert owners == sorted(owners, key=list(battle.heroes).index)

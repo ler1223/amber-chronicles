@@ -252,7 +252,7 @@ class PartyBattleScreen(BattleScreen):
         slots = []
         for icon, tint, n, name in badges:
             count = n if isinstance(n, int) and n > 0 else 1
-            expand = count - 1 <= spare
+            expand = icon != "s_shield" and count - 1 <= spare   # защита — одним значком с числом
             if expand:
                 spare -= count - 1
             slots.extend([(icon, tint, None if expand else n, name, n)] * (count if expand else 1))

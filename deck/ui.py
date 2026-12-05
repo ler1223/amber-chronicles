@@ -2222,7 +2222,7 @@ class BattleScreen:
             self.hv.zoom = max(1.4, 330 / (CW * ui_s))
         self.relayout(w, h)
         self._refresh_state()
-        due = True if gpu_ui else self._ui_due()
+        due = self._ui_due()                                # интерфейс — 60 Гц; фигурки и эффекты — каждый кадр
         self.ui_dirty = due and not gpu_ui
         v = self.view
         v.painter.props(self.combat)
@@ -2253,7 +2253,9 @@ class BattleScreen:
             self.world_dirty = True
         else:
             self.world_dirty = False
-        skip_world = due and self._units_ready          # на кадре интерфейса мир берём с прошлого кадра
+        # GPU-интерфейс перерисовывается каждый кадр, но это не повод замораживать фигурки:
+        # покачивание, выстрелы и эффекты живут в units и должны обновляться всегда.
+        skip_world = (not gpu_ui) and due and self._units_ready
         self.units_dirty = not skip_world
         if units is None:
             units = pygame.Surface(world.get_size(), pygame.SRCALPHA)
