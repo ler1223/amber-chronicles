@@ -40,6 +40,7 @@ class DescentGame:
         self.sound = SoundPanel()                         # F10: громкость музыки поверх любого экрана
         self.run = None
         self.pause = None                                 # меню Esc поверх небатальных экранов
+        self.fps_changed = False                          # предел кадров изменён — пересоздать окно
         self.quit_requested = False
         self.sandbox_active = False                       # идёт тестовый бой с полигона
         self.sandbox_screen = None

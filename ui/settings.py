@@ -22,6 +22,9 @@ DESCENT_FONTS = {
     "pt_serif": ("PT Serif", "PTSerif-Regular.ttf"),
 }
 
+# Предел кадров «Спуска»: не часть общих OPTIONS, чтобы не появляться в настройках экспедиции.
+FPS_LIMITS = [(60, "60"), (144, "144"), (0, "без ограничений")]
+
 OPTIONS = [
     ("bloom", "Свечение эффектов", [0.0, 0.5, 1.0, 1.4], ["выкл", "слабое", "обычное", "сильное"]),
     ("shake", "Тряска экрана", [0.0, 0.5, 1.0], ["выкл", "слабая", "обычная"]),
@@ -55,7 +58,7 @@ DEFAULTS = {"music_volume": 0.35, "music_muted": False,
             "fx_style": "pixel", "autocast_start": "default", "battle_speed": 1,
             "fx_alpha": 1.0, "text_status": True, "text_skills": True, "text_numbers": True,
             "gl_safe_upload": False, "battle_rounds": False,
-            "descent_normal_intro": False}
+            "descent_normal_intro": False, "fps_limit": 144}
 STYLES = next(o[2] for o in OPTIONS if o[0] == "fx_style")
 
 
@@ -84,6 +87,8 @@ def load(path=None):
             SETTINGS["descent_normal_intro"] = d["descent_normal_intro"]
         if isinstance(d.get("battle_speed"), int) and not isinstance(d["battle_speed"], bool):
             SETTINGS["battle_speed"] = d["battle_speed"]     # скорость боя: индекс в config.speeds, без пункта меню
+        if d.get("fps_limit") in {v for v, _ in FPS_LIMITS}:
+            SETTINGS["fps_limit"] = d["fps_limit"]
     except (OSError, ValueError):
         pass
     return SETTINGS
@@ -117,3 +122,16 @@ def cycle(key):
 def label(key):
     _, _, values, labels = next(o for o in OPTIONS if o[0] == key)
     return labels[values.index(SETTINGS[key])] if SETTINGS[key] in values else str(SETTINGS[key])
+
+
+def fps_label(value=None):
+    value = SETTINGS.get("fps_limit", 144) if value is None else value
+    return next((name for v, name in FPS_LIMITS if v == value), str(value))
+
+
+def cycle_fps():
+    values = [v for v, _ in FPS_LIMITS]
+    current = SETTINGS.get("fps_limit", 144)
+    value = values[(values.index(current) + 1) % len(values)] if current in values else values[0]
+    put("fps_limit", value)
+    return value

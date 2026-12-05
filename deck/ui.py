@@ -3476,6 +3476,9 @@ class PauseMenu:
             self.show_settings = False
             self.rects = []
             self.font_track = None
+        elif key == "fps_limit":
+            settings.cycle_fps()
+            self.game.fps_changed = True
         elif key in settings.DESCENT_FONTS:
             if getattr(self.game, "save_settings", True):
                 settings.put("descent_font", key)
@@ -3518,6 +3521,8 @@ class PauseMenu:
             elif self.show_settings and ev.key in (pygame.K_UP, pygame.K_DOWN, pygame.K_PAGEUP, pygame.K_PAGEDOWN):
                 self.scroll_fonts({pygame.K_UP: -1, pygame.K_DOWN: 1,
                                    pygame.K_PAGEUP: -self.FONT_ROWS, pygame.K_PAGEDOWN: self.FONT_ROWS}[ev.key])
+            elif self.show_settings and ev.key in (pygame.K_f, pygame.K_LEFT, pygame.K_RIGHT):
+                self.choose("fps_limit")
             elif pygame.K_1 <= ev.key <= pygame.K_9:
                 i = ev.key - pygame.K_1
                 options = self.visible_options()
@@ -3562,11 +3567,11 @@ class PauseMenu:
             y += 58
 
     def draw_font_settings(self, surf, sw, sh):
-        box = pygame.Rect(0, 0, 624, 463)
+        box = pygame.Rect(0, 0, 624, 540)
         box.center = sw // 2, sh // 2
         T.frame(surf, box, 248, accent=T.AMBER)
-        T.text(surf, "Шрифт интерфейса", (box.centerx, box.y + 29), 27, T.AMBER, True, center=True)
-        T.text(surf, "Для карты, боя и текста карт · колесо или ↑ ↓", (box.centerx, box.y + 60),
+        T.text(surf, "Настройки «Спуска»", (box.centerx, box.y + 29), 27, T.AMBER, True, center=True)
+        T.text(surf, "Шрифт карт · колесо или ↑ ↓ · предел кадров — F / ← →", (box.centerx, box.y + 60),
                16, T.TEXT_DIM, center=True)
         options = list(settings.DESCENT_FONTS.items())
         self.rects = []
@@ -3585,6 +3590,11 @@ class PauseMenu:
         thumb.h = round(thumb.h * min(1, self.FONT_ROWS / len(options)))
         thumb.y += round((self.font_track.h - thumb.h) * self.font_offset / max(1, self.font_max_offset))
         pygame.draw.rect(surf, T.AMBER_DIM, thumb, border_radius=5)
+        fps = pygame.Rect(box.x + 26, box.y + 400, box.w - 71, 46)
+        label = f"Максимум FPS · {settings.fps_label()}"
+        button(surf, fps, label, self.mouse, primary=settings.SETTINGS.get("fps_limit") != 60)
+        T.text(surf, "60 · 144 · без ограничений · F / ← →", (fps.x + 12, fps.y + 44), 11, T.TEXT_DIM)
+        self.rects.append((fps, "fps_limit"))
         back = pygame.Rect(box.centerx - 94, box.bottom - 58, 188, 37)
         button(surf, back, "Назад · Esc", self.mouse)
         self.rects.append((back, "back_settings"))

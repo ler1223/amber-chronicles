@@ -460,6 +460,24 @@ def test_descent_font_settings_update_cached_titles_and_persist(tmp_path, monkey
     assert game.pause is None
 
 
+def test_descent_fps_limit_cycles_and_persists(tmp_path, monkeypatch):
+    from deck.game import DescentGame
+    from ui import settings
+
+    monkeypatch.setattr(settings, "SETTINGS", dict(settings.DEFAULTS))
+    monkeypatch.setattr(settings, "PATH", str(tmp_path / "settings.json"))
+    game = DescentGame(seed=2, gd=ED)
+    game.open_pause()
+    game.pause.show_settings = True
+    assert settings.SETTINGS["fps_limit"] == 144
+    game.pause.choose("fps_limit")
+    assert settings.SETTINGS["fps_limit"] == 0 and game.fps_changed
+    game.fps_changed = False
+    game.pause.choose("fps_limit")
+    assert settings.SETTINGS["fps_limit"] == 60 and game.fps_changed
+    assert settings.load()["fps_limit"] == 60
+
+
 def test_all_card_text_keywords_and_tags_have_glossary_entries():
     from deck import cardface as CF
     run = M.Run(seed=1)

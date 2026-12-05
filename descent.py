@@ -89,7 +89,9 @@ def main():
     if not args.screenshot and not args.cpu:
         def setup_gl(full):
             flags = pygame.OPENGL | pygame.DOUBLEBUF | (pygame.FULLSCREEN if full else pygame.RESIZABLE)
-            window = pygame.display.set_mode((0, 0) if full else (T.SCREEN_W, T.SCREEN_H), flags, vsync=1)
+            fps = int(settings.SETTINGS.get("fps_limit", 144) or 0)
+            vsync = 1 if fps == 60 else 0        # 144/без лимита — без привязки к 60 Гц
+            window = pygame.display.set_mode((0, 0) if full else (T.SCREEN_W, T.SCREEN_H), flags, vsync=vsync)
             p = Presenter(window, use_gl=True, window=True)
             if p.gl is None:
                 raise RuntimeError("контекст OpenGL не создан")
@@ -117,7 +119,8 @@ def main():
     clock = pygame.time.Clock()
     t = 0.0
     while True:
-        dt = min(0.05, clock.tick(60) / 1000.0)
+        fps_limit = int(settings.SETTINGS.get("fps_limit", 144) or 0)
+        dt = min(0.05, clock.tick(fps_limit) / 1000.0)
         t += dt
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
@@ -160,6 +163,21 @@ def main():
             if game.quit_requested:
                 pygame.quit()
                 return
+        if getattr(game, "fps_changed", False):          # настройка в паузе: пересоздать окно ради vsync
+            game.fps_changed = False
+            if presenter is not None:
+                try:
+                    screen, presenter = setup_gl(full)
+                except Exception:
+                    pygame.display.quit()
+                    pygame.display.init()
+                    pygame.display.set_caption("Спуск — прототип")
+                    screen = open_window(full)
+                    canvas = G.Canvas(screen)
+                    presenter = None
+            else:
+                screen = open_window(full)
+                canvas = G.Canvas(screen)
         game.update(dt)
         audio.update()
         if presenter is not None:
