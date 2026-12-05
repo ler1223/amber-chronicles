@@ -89,6 +89,19 @@ def test_unique_card_can_enter_deck_only_once():
     assert not r.add_to_deck(two)
 
 
+def test_only_one_tag_card_also_enters_deck_once_and_leaves_blisters():
+    r = run()
+    unique = next(cid for cid in r.blister_pool()
+                  if r.defs[cid].get("unique") and not r.defs[cid].get("deck_unique"))
+    one = M.Card(unique, r.defs)
+    two = M.Card(unique, r.defs)
+    assert unique in r.blister_pool()
+    r.album += [one, two]
+    assert r.add_to_deck(one)
+    assert not r.add_to_deck(two)
+    assert unique not in r.blister_pool()
+
+
 def test_insight_is_rarer_but_still_guaranteed_at_twenty():
     assert M.INSIGHT_CHANCE == 0.015
     assert M.INSIGHT_PITY == 20

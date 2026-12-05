@@ -1269,22 +1269,34 @@ def test_boss_phases_and_relics_and_chapter():
     assert b.hero.alive and b.hero.hp == b.hero.max_hp // 2 and not b.result  # Хвост ящерицы: раз за забег
     b.hurt(b.hero, 999, None, "hp_cost")
     assert b.result == "defeat"
-    # главы подряд: болото (этажи 1–3), кузни (4–6); на каждом свой состав, последний этаж главы — босс главы
-    run = M.Run(seed=1, hero="hunter")
+    # маршрут из трёх глав: на каждом этаже свой состав, последний этаж главы — её страж
+    run = M.Run(seed=1, hero="hunter", route=["swamp", "forge", "crypt"])
     names = []
-    bosses = {1: "slime_king", 2: "toad_queen", 3: "kvaks", 4: "overseer_groh", 5: "crucible_titan", 6: "forge_lord"}
-    for depth in range(1, 7):
+    bosses = {1: "slime_king", 2: "toad_queen", 3: "kvaks", 4: "overseer_groh", 5: "crucible_titan",
+              6: "forge_lord", 7: "crypt_abbot", 8: "crypt_warden", 9: "lich"}
+    for depth in range(1, 10):
         assert run.depth == depth and run.floor_name
         names.append(run.floor_name)
         boss = [n for n in run.floor.nodes.values() if n["type"] == "boss"][0]
         assert boss["fight"]["enemies"][0] == bosses[depth]
-        assert run.chapter_end == (depth in (3, 6)) and run.last_floor == (depth == 6)
-        assert run.chapter_name == ("Болото" if depth <= 3 else "Огненные кузни")
-        if depth < 6:
+        assert run.chapter_end == (depth in (3, 6, 9)) and run.last_floor == (depth == 9)
+        assert run.chapter_name == ("Болото" if depth <= 3 else "Огненные кузни" if depth <= 6 else "Склеп нежити")
+        if depth < 9:
             run.next_floor()
     assert names == ["Камышовые топи", "Жабьи дворы", "Сердце трясины", "Шлаковые отвалы", "Литейные цеха",
-                     "Сердце горна"]
+                     "Сердце горна", "Оссуарий", "Нижние катакомбы", "Трон лича"]
     assert len(run.relic_offer(3)) == 3
+
+
+def test_run_route_three_distinct_chapters_and_saved():
+    """Обычный забег — три разные случайные главы из пяти; маршрут переживает сохранение."""
+    from deck import save as SV
+    run = M.Run(seed=11, hero="merc")
+    ids = [ch["id"] for ch in run.chapters]
+    assert len(ids) == 3 and len(set(ids)) == 3
+    assert all(i in {"swamp", "forge", "crypt", "pass", "steppe"} for i in ids)
+    back = SV.run_from(run.data, SV.run_to(run))
+    assert [ch["id"] for ch in back.chapters] == ids
 
 
 def test_chapter_boss_victory_screen():
@@ -1294,7 +1306,7 @@ def test_chapter_boss_victory_screen():
     g = DescentGame(seed=2)
     g.start_run("merc")
     run = g.run
-    while run.depth < 6:                                                   # последний босс спуска
+    while not run.last_floor:                                              # последний босс маршрута
         run.next_floor()
     boss = [nid for nid, n in run.floor.nodes.items() if n["type"] == "boss"][0]
     g.enter_node(boss)
@@ -1398,7 +1410,7 @@ def test_field_life_draws_and_crows_take_off():
     if not available():
         return
     g = DescentGame(seed=7)
-    g.start_run("merc")
+    g.start_run("merc", route=["swamp", "forge", "crypt"])
     g.enter_node(g.run.floor.available()[0])
     sc = g.scene
     life = sc.life
@@ -1855,7 +1867,7 @@ def test_chapter_one_boss_leads_into_forge():
     from deck.terrain import theme_of
     from deck.ui import ChoiceScreen, MapScreen
     g = DescentGame(seed=2)
-    g.start_run("merc")
+    g.start_run("merc", route=["swamp", "forge", "crypt"])
     run = g.run
     while run.depth < 3:
         run.next_floor()

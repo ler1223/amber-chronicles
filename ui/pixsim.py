@@ -38,7 +38,7 @@ def project_many(x, y, z):
 
 class Particles:
     CAP = 60000            # с OpenGL частицы рисует видеокарта (ui/gl_renderer.py, PIX_*); без неё — прореживание
-    CPU_DRAW = 7000        # без OpenGL рисуем не больше стольких (равномерная выборка, а не обрезка новых)
+    CPU_DRAW = 1600        # без OpenGL рисуем не больше стольких (равномерная выборка, а не обрезка новых)
 
     def __init__(self, seed=5):
         self.rng = np.random.default_rng(seed)
@@ -222,7 +222,18 @@ class Particles:
 
     def draw(self, surf, glow, part):
         x, y, side, cols, gl, _, tall, streak, x0, y0 = self._frame
-        fill = surf.fill
+        # Canvas «Спуска» пересчитывает логические координаты в пиксели окна на каждом fill;
+        # для сотен частиц это дорого. Рисуем сразу в native, одной трансформацией на частицу.
+        native = getattr(surf, "native", None)
+        if native is not None:
+            S, ox, oy = surf.S, surf.ox, surf.oy
+            fill = native.fill
+
+            def screen_rect(rx, ry, rw, rh):
+                return (round(ox + rx * S), round(oy + ry * S), max(1, round(rw * S)), max(1, round(rh * S)))
+        else:
+            fill = surf.fill
+            screen_rect = lambda rx, ry, rw, rh: (int(rx), int(ry), rw, rh)  # noqa: E731
         for i in part:
             c, w = tuple(cols[i]), int(side[i])
             if streak[i]:                      # штрих: пиксели вдоль пути искры (в той же сетке)
@@ -230,13 +241,13 @@ class Particles:
                 n = max(1, int(max(abs(bx - ax), abs(by - ay)) / w))
                 for j in range(n + 1):
                     t = j / n
-                    r = (int((ax + (bx - ax) * t) // w * w), int((ay + (by - ay) * t) // w * w), w, w)
-                    fill(c, r)
+                    lr = (int((ax + (bx - ax) * t) // w * w), int((ay + (by - ay) * t) // w * w), w, w)
+                    fill(c, screen_rect(*lr))
                     if glow is not None and gl[i]:
-                        glow.fill(c, r)
+                        glow.fill(c, lr)
                 continue
             h = w * (1 + int(tall[i]))
-            r = (int(x[i]), int(y[i]) - h + w, w, h)
-            fill(c, r)
+            lr = (int(x[i]), int(y[i]) - h + w, w, h)
+            fill(c, screen_rect(*lr))
             if glow is not None and gl[i]:
-                glow.fill(c, r)
+                glow.fill(c, lr)

@@ -157,9 +157,9 @@ class DescentGame:
         opts.append(("Шрифт интерфейса", "settings"))
         self.pause = PauseMenu(self, opts)
 
-    def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy"):
+    def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy", route=None):
         self.run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant, starter=starter,
-                         difficulty=difficulty)
+                         difficulty=difficulty, route=route)
         self.node = None
         self.to_map()
 
@@ -809,6 +809,33 @@ class DescentGame:
         if self.pause is None:
             with T.use_fonts(CF.title_style(), CF.font):
                 self.scene.update(dt)
+
+    def draw_layers(self, world, ui, units=None):
+        """OpenGL: бой раскладывается на слои; остальные экраны рисуются в world как раньше."""
+        with T.use_fonts(CF.title_style(), CF.font):
+            if hasattr(self.scene, "draw_layers"):
+                self.scene.draw_layers(world, ui, units)
+            else:
+                self.scene.draw(world)
+                if self.pause is not None:
+                    self.pause.draw(ui)
+                self.sound.draw(ui)
+
+    @property
+    def vfx(self):
+        return getattr(self.scene, "vfx", None)
+
+    def plane(self):
+        return self.scene.plane() if hasattr(self.scene, "plane") else None
+
+    def glow_layer(self):
+        return self.scene.glow_layer() if hasattr(self.scene, "glow_layer") else None
+
+    def lab_frame(self):
+        return self.scene.lab_frame() if hasattr(self.scene, "lab_frame") else None
+
+    def gpu_particles(self):
+        return self.scene.gpu_particles() if hasattr(self.scene, "gpu_particles") else None
 
     def draw(self, surf):
         with T.use_fonts(CF.title_style(), CF.font):

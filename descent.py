@@ -3,6 +3,7 @@
 python descent.py               — играть: Наёмник спускается по этажам подземелья (карта этажа, бои, костёр, торговец)
 python descent.py --seed 5      — те же раздачи
 python descent.py --window      — в окне (по умолчанию — во весь экран; F11 / Alt+Enter — переключить)
+python descent.py --cpu         — без OpenGL, запасной CPU-путь
 python descent.py --sandbox     — полигон: выбрать героя, колоду и противников для тестового боя
 python descent.py --screenshot out.png [--seconds 2]  — без окна: кадр боя
 
@@ -19,6 +20,7 @@ parser.add_argument("--seed", type=int, default=None)
 parser.add_argument("--screenshot")
 parser.add_argument("--seconds", type=float, default=2.0)
 parser.add_argument("--window", action="store_true")
+parser.add_argument("--cpu", action="store_true", help="без OpenGL (запасной путь)")
 parser.add_argument("--sandbox", action="store_true", help="полигон: выбрать героя, колоду и противников")
 args = parser.parse_args()
 if args.screenshot:
@@ -39,14 +41,74 @@ def main():
         audio.start()                                # тихий фон; громкость — F10 в игре
     full = not args.window and not args.screenshot
 
+    def render_size(w, h, max_w=1920):
+        """Внутреннее разрешение кадра: не шире 1920 — дальше SDL растягивает без затрат CPU."""
+        if w <= max_w:
+            return w, h
+        k = max_w / w
+        return max_w, max(1, round(h * k))
+
     def open_window(full):
-        """Во весь экран — в родном разрешении монитора (интерфейс рисуется чётко, не растягивается)."""
+        """Во весь экран — кадр не шире 1920 и растягивается SDL: на 2K/4K это в разы дешевле."""
         if full:
-            return pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            w, h = render_size(*pygame.display.get_desktop_sizes()[0])
+            try:
+                return pygame.display.set_mode((w, h), pygame.FULLSCREEN | pygame.SCALED, vsync=1)
+            except pygame.error:                   # старый SDL/драйвер без масштабирования — родное разрешение
+                return pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
         return pygame.display.set_mode((T.SCREEN_W, T.SCREEN_H), pygame.RESIZABLE)
 
-    screen = open_window(full)
-    canvas = G.Canvas(screen)
+    from ui.present import Presenter
+    from ui import display as DISP
+
+    class WindowView:
+        """Окно → логические 1280×800: GL рисует внутренний кадр и сам вписывает его в окно."""
+
+        def size(self):
+            try:
+                return pygame.display.get_window_size()
+            except pygame.error:
+                return pygame.display.get_surface().get_size()
+
+        def view(self):
+            w, h = self.size()
+            k = min(w / T.SCREEN_W, h / T.SCREEN_H)
+            vw, vh = max(1, round(T.SCREEN_W * k)), max(1, round(T.SCREEN_H * k))
+            return (w - vw) // 2, (h - vh) // 2, vw, vh
+
+        def to_logical(self, pos):
+            x, y, vw, vh = self.view()
+            return ((pos[0] - x) * T.SCREEN_W / vw, (pos[1] - y) * T.SCREEN_H / vh)
+
+        def rel_scale(self):
+            _, _, vw, vh = self.view()
+            return T.SCREEN_W / vw, T.SCREEN_H / vh
+
+    view = WindowView()
+    screen = canvas = presenter = None
+    if not args.screenshot and not args.cpu:
+        def setup_gl(full):
+            flags = pygame.OPENGL | pygame.DOUBLEBUF | (pygame.FULLSCREEN if full else pygame.RESIZABLE)
+            window = pygame.display.set_mode((0, 0) if full else (T.SCREEN_W, T.SCREEN_H), flags, vsync=1)
+            p = Presenter(window, use_gl=True, window=True)
+            if p.gl is None:
+                raise RuntimeError("контекст OpenGL не создан")
+            DISP.CURRENT = view
+            return window, p
+
+        try:
+            screen, presenter = setup_gl(full)
+        except Exception as exc:                    # нет GL/драйвера — прежний CPU-путь
+            print(f"OpenGL недоступен ({exc}), рисую без него")
+            pygame.display.quit()
+            pygame.display.init()
+            pygame.display.set_caption("Спуск — прототип")
+            screen = open_window(full)
+            canvas = G.Canvas(screen)
+    else:
+        screen = open_window(False if args.screenshot else full)
+        canvas = G.Canvas(screen)
+
     from deck.game import DescentGame
     from deck import save as SV
     game = DescentGame(seed=args.seed, save_path=None if args.screenshot else SV.PATH)   # забег сохраняется сам
@@ -64,18 +126,35 @@ def main():
             if ev.type == pygame.KEYDOWN and (ev.key == pygame.K_F11 or
                                               (ev.key == pygame.K_RETURN and ev.mod & pygame.KMOD_ALT)):
                 full = not full
-                screen = open_window(full)
-                canvas = G.Canvas(screen)
+                if presenter is not None:
+                    try:
+                        screen, presenter = setup_gl(full)
+                    except Exception:
+                        pygame.display.quit()
+                        pygame.display.init()
+                        pygame.display.set_caption("Спуск — прототип")
+                        screen = open_window(full)
+                        canvas = G.Canvas(screen)
+                        presenter = None
+                else:
+                    screen = open_window(full)
+                    canvas = G.Canvas(screen)
                 continue
-            if ev.type in (pygame.VIDEORESIZE, pygame.WINDOWSIZECHANGED):
+            if presenter is None and ev.type in (pygame.VIDEORESIZE, pygame.WINDOWSIZECHANGED):
                 screen = pygame.display.get_surface()
                 canvas = G.Canvas(screen)
                 continue
             if hasattr(ev, "pos"):                          # мышь — в логические координаты 1280×800
                 d = dict(ev.dict)
-                d["pos"] = tuple(int(v) for v in G.to_logical(canvas, ev.pos))
-                if "rel" in d:
-                    d["rel"] = (int(d["rel"][0] / canvas.S), int(d["rel"][1] / canvas.S))
+                if presenter is not None:
+                    d["pos"] = tuple(int(v) for v in view.to_logical(ev.pos))
+                    if "rel" in d:
+                        kx, ky = view.rel_scale()
+                        d["rel"] = (int(d["rel"][0] * kx), int(d["rel"][1] * ky))
+                else:
+                    d["pos"] = tuple(int(v) for v in G.to_logical(canvas, ev.pos))
+                    if "rel" in d:
+                        d["rel"] = (int(d["rel"][0] / canvas.S), int(d["rel"][1] / canvas.S))
                 ev = pygame.event.Event(ev.type, d)
             game.handle(ev)
             if game.quit_requested:
@@ -83,9 +162,12 @@ def main():
                 return
         game.update(dt)
         audio.update()
-        screen.fill((10, 8, 6))
-        with G.native(canvas):
-            game.draw(canvas)
+        if presenter is not None:
+            presenter.frame(game)
+        else:
+            screen.fill((10, 8, 6))
+            with G.native(canvas):
+                game.draw(canvas)
         pygame.display.flip()
         if args.screenshot and t >= args.seconds:
             pygame.image.save(screen, args.screenshot)

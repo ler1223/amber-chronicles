@@ -13,6 +13,7 @@ BALLISTA_CARD = "h_ballista"
 BALLISTA_COMMANDS = ("h_ballista_load", "h_ballista_fire")
 HAND_COPY_CARD = "n_hand_copy"
 SPIRIT_ROMAN = ("I", "II", "III")
+CHAPTERS_PER_RUN = 3
 BALLISTA_DAMAGE_BUFFS = {"strength", "strength_x2", "ranged_bonus", "focus", "empower", "double_next", "double_attacks"}
 FIELD_STANCES = {
     "ready": ("Боевая стойка", "Первое получение защиты за ход даёт ещё 2.", (235, 198, 126)),
@@ -981,8 +982,6 @@ def card_extras(d, lit=(), tags=()):
         out.append("*Авто в конце хода*: не играется вручную.")
     if d.get("grow_end"):
         out.append(f"*Растёт в руке*: +{_n(d['grow_end'].get('n', 1))} урона в конце хода.")
-    if d.get("unique") and not d.get("deck_unique"):
-        out.append("*Единственная*.")
     if "retain" in card_rules(d):
         retained = retain_phrase(d)
         out.append(f"*Сохранение*: {_low(retained)}" if retained else "*Сохранение*.")
@@ -1037,6 +1036,7 @@ def tag_roles(tags):
     tags = [t for t in tags if t]
     crest = [t for t in tags if t in TAG_CREST][:2]
     chips = [t for t in tags if t not in TAG_CREST and t not in TAG_RULE]
+    chips.sort(key=lambda t: 0 if t == "Единственная" else 1)     # лимит колоды всегда на виду
     return crest, chips[:2], chips[2:], [t for t in tags if t in TAG_RULE]
 
 TAG_LABELS = {
@@ -1083,7 +1083,7 @@ TAG_LABELS = {
     "gift": "Дар",
     "summon": "Призыв",
     "chorus": "Хор",
-    "unique": "Уникальная",
+    "unique": "Единственная",
     "initiation": "Инициация",
     "exhaust_2": "Изгнание 2",
     "exhaust_3": "Изгнание 3",
@@ -1244,11 +1244,10 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("мощ", "Мощь", "+N к урону каждого удара до конца боя. Копится."),
     ("изгна", "Изгнание", "После розыгрыша карта уходит до конца боя. Изгнанные карты считают некоторые Силы."),
     ("сохранени", "Сохранение", "Карта не сбрасывается в конце хода — остаётся в руке."),
-    ("уникальн", "Уникальная", "Один экземпляр в колоде забега."),
     ("копи", "Копия карты", "Слепок принимает свойства выбранной карты из руки на весь бой, включая прозрение и дар. "
                             "Для превращения подходят карты другого вида."),
-    ("единственн", "Единственная", "В руке может быть только одна такая карта: вторая при доборе уходит под низ "
-                                   "колоды."),
+    ("единственн", "Единственная", "В колоде и в руке может быть только одна такая карта: вторая копия не входит "
+                                   "в колоду, а вторая карта в руке при доборе уходит под низ колоды."),
     ("созда", "Создать", "Временные карты в руку: играются как обычные, после розыгрыша — Изгнание; в колоду не "
                          "попадают."),
     ("молни", "Молния", "Перескакивает с цели на ближайших врагов (до 3 клеток между ними)."),
@@ -2055,7 +2054,9 @@ def campaign_deck(data, hero_id, variant=None, target=22):
 
 
 def deck_limit_reached(cid, defs, deck_ids):
-    return bool(defs.get(cid, {}).get("deck_unique") and cid in deck_ids)
+    """Единственная карта — только одна копия в колоде (deck_unique — то же самое)."""
+    d = defs.get(cid, {})
+    return bool((d.get("deck_unique") or d.get("unique")) and cid in deck_ids)
 
 
 # ---------- забег ----------
@@ -2063,12 +2064,17 @@ def deck_limit_reached(cid, defs, deck_ids):
 class Run:
     """Забег прототипа: герой, его HP и колода, номер боя."""
 
-    def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy"):
-        """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт)."""
+    def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy",
+                 route=None):
+        """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт).
+
+        route — готовый маршрут глав (id или словари); по умолчанию три случайные главы.
+        """
         self.data = data or load()
         self.difficulty = difficulty
         self.rng = random.Random(seed)
         self.defs = dict(self.data["cards"]["cards"])   # свой словарь: Волхву в него пишутся созданные свитки
+        self.route = self.pick_route(route, random.Random(seed))   # отдельный поток: не сдвигает колоду и этажи
         h = self.data["heroes"]["heroes"][hero]
         self.hero_id = hero
         self.hero = h
@@ -2184,7 +2190,7 @@ class Run:
                 continue
             if d.get("category") in ("basic", "token") or int(d.get("rarity", 0) or 0) <= 0:
                 continue
-            if d.get("deck_unique") and cid in self._album_ids():
+            if (d.get("deck_unique") or d.get("unique")) and cid in self._album_ids():
                 continue
             seen.add(cid)
             out.append(cid)
@@ -2271,6 +2277,11 @@ class Run:
         cards = [by_uid[uid] for uid in uids if uid in by_uid]
         if len(cards) != len(uids) or len(cards) < MIN_DECK:
             return False
+        seen = set()
+        for card in cards:
+            if deck_limit_reached(card.cid, self.defs, seen):
+                return False
+            seen.add(card.cid)
         self._mark_heat_payment(cards)
         self.deck = cards
         return True
@@ -2293,6 +2304,10 @@ class Run:
             warnings.append("много дорогих")
         if len(cards) > 24:
             warnings.append("колода раздута")
+        dupes = [cid for cid, n in Counter(c.cid for c in cards).items()
+                 if n > 1 and (self.defs.get(cid, {}).get("unique") or self.defs.get(cid, {}).get("deck_unique"))]
+        if dupes:
+            warnings.append("дубли единственной")
         top_tags = [(tag_label(tag), n) for tag, n in tags.most_common(6)
                     if tag not in ("unique", "exhaust", "retain", "merge")][:3]
         return {
@@ -2310,9 +2325,26 @@ class Run:
         """Готовые бои из данных (тесты и примеры)."""
         return self.data["enemies"]["fights"]
 
+    def pick_route(self, route=None, rng=None):
+        """Маршрут забега: принятый список или три разные случайные главы из пула."""
+        e = self.data["enemies"]
+        pool = e.get("chapters") or ([e["chapter"]] if e.get("chapter") else [])
+        if route:
+            by_id = {ch.get("id") or ch.get("name"): ch for ch in pool}
+            chosen = [by_id.get(ch) if isinstance(ch, str) else ch for ch in route]
+            chosen = [ch for ch in chosen if ch]
+            if chosen:
+                return chosen
+        if len(pool) <= CHAPTERS_PER_RUN:
+            return list(pool)
+        return (rng or self.rng).sample(pool, CHAPTERS_PER_RUN)
+
     @property
     def chapters(self):
-        """Главы спуска подряд: болото, кузни… (data/deck/enemies.json: chapters; старое — одна chapter)."""
+        """Главы текущего маршрута (data/deck/enemies.json: chapters; старое — одна chapter)."""
+        route = getattr(self, "route", None)
+        if route:
+            return route
         e = self.data["enemies"]
         return e.get("chapters") or ([e["chapter"]] if e.get("chapter") else [])
 
@@ -2337,7 +2369,10 @@ class Run:
         at = self.chapter_at() if self.depth >= 1 else None
         if at:
             f = at[1]["floors"][at[2]]
-            return dict(fl, pools=f["pools"], name=f["name"])
+            out = dict(fl, pools=f["pools"], name=f["name"])
+            if f.get("env"):
+                out["env"] = dict(f["env"])
+            return out
         return fl
 
     @property

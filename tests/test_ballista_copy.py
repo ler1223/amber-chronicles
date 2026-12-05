@@ -13,7 +13,7 @@ def test_unique_ballista_can_only_be_duplicated_in_battle_with_slip():
     assert not run.rewardable(M.BALLISTA_CARD)
     assert not run.take(M.Card(M.BALLISTA_CARD, run.defs))
     assert original.d["unique"] and original.d["deck_unique"]
-    assert "Уникальная" in original.tags
+    assert "Единственная" in original.tags
     run_deck = list(run.deck)
 
     battle.hand.extend((original, slip))
@@ -46,7 +46,7 @@ def test_slip_copies_ordinary_card_effect_and_preserves_original():
     battle, run = arena()
     slip = card(battle, M.HAND_COPY_CARD)
     second_slip = card(battle, M.HAND_COPY_CARD)
-    assert "Уникальная" in slip.tags
+    assert "Единственная" in slip.tags
     assert run.take(slip) and not run.take(second_slip)
     assert not run.rewardable(M.HAND_COPY_CARD)
     original = card(battle, "h_scope")

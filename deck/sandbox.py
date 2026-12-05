@@ -418,7 +418,7 @@ class SandboxDeckScreen:
         if len(self.deck) >= MAX_DECK:
             self.say(f"В колоде уже {MAX_DECK} карт")
             return
-        limit = 1 if d.get("deck_unique") else COPY_LIMIT
+        limit = 1 if (d.get("deck_unique") or d.get("unique")) else COPY_LIMIT
         if self.deck.count(cid) >= limit:
             self.say(f"«{d.get('name', cid)}» — не больше {limit}")
             return

@@ -45,7 +45,7 @@ def test_deck_presets_save_load_and_survive_save():
 
 def test_boss_rush_data_and_campaign_decks():
     fights = M.boss_rush_fights(DATA)
-    assert len(fights) == 6
+    assert len(fights) == 15
     assert all(f.get("boss") and f.get("enemies") for f in fights)
     for hero in DATA["heroes"]["order"]:
         deck = M.campaign_deck(DATA, hero)
@@ -57,7 +57,7 @@ def test_boss_rush_starts_fixed_gauntlet():
     game = DescentGame(seed=4)
     game.start_boss_rush("merc", difficulty="easy")
     assert game.boss_rush_active
-    assert len(game.boss_rush_fights) == 6
+    assert len(game.boss_rush_fights) == 15
     assert game.run.boss_rush
     assert game.run.scale() == (1.0, 1.0)
     assert game.node["type"] == "boss"
