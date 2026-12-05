@@ -241,7 +241,7 @@ class PartyBattleScreen(BattleScreen):
         for i, (hid, unit) in enumerate(self.b.heroes.items()):
             badges = self.hero_badges(unit) if unit.alive else []
             overflow = max(0, len(self.stack_slots(badges)) - 4)
-            height = 100 + 24 * ((overflow + 9) // 10) if unit.alive else 139
+            height = 109 + 24 * ((overflow + 9) // 10) if unit.alive else 147
             rect = pygame.Rect(14 + i * 300, 10, 300, height)
             panels.append((hid, unit, rect, badges))
         return panels
@@ -263,10 +263,22 @@ class PartyBattleScreen(BattleScreen):
         panels = self.hero_panels()
         frame = panels[0][2].union(panels[-1][2])
         native, scale, pt = SK.ctx(surf)
-        corners = [pt(p) for p in ((frame.x + 19, frame.y), frame.topright,
-                                    (frame.right - 19, frame.bottom), frame.bottomleft)]
-        pygame.draw.polygon(native, (23, 24, 24), corners)
-        pygame.draw.polygon(native, (205, 196, 164), corners, max(1, round(2 * scale)))
+        w, h = round(frame.w * scale), round(frame.h * scale)
+        def ribbon():
+            bevel = round(19 * scale)
+            points = ((bevel, 0), (w - 1, 0), (w - 1 - bevel, h - 1), (0, h - 1))
+            metal = SK.vgrad(w, h, [(0, (231, 219, 180)), (.15, (113, 109, 91)),
+                                     (.72, (73, 72, 65)), (1, (188, 169, 128))])
+            metal = SK.apply_mask(metal, SK.mask((w, h), points))
+            inset = max(2, round(2 * scale))
+            iw, ih = w - 2 * inset, h - 2 * inset
+            plate = SK.vgrad(iw, ih, [(0, (46, 49, 48)), (.3, (20, 25, 28)),
+                                      (.77, (32, 35, 38)), (1, (17, 19, 20))])
+            plate = SK.apply_mask(plate, SK.mask((iw, ih), ((bevel, 0), (iw, 0),
+                                                             (iw - bevel, ih), (0, ih))))
+            metal.blit(plate, (inset, inset))
+            return metal
+        native.blit(SK._remember(("party-ribbon", w, h), ribbon), pt(frame.topleft))
         for hid, unit, rect, badges in panels:
             self.draw_hero_panel(surf, hid, unit, rect, badges)
         sk = self.skin
@@ -285,7 +297,7 @@ class PartyBattleScreen(BattleScreen):
         hot = rect.collidepoint(self.mouse) or (self.sel and self.b.card_actor(self.sel[0]) is unit)
         native, scale, pt = SK.ctx(surf)
         x, y = rect.topleft
-        w, h = round(291 * scale), round(49 * scale)
+        w, h = round(287 * scale), round(57 * scale)
         def banner():
             art = sk.art("party_portrait")
             source = pygame.Rect(0, 0, art.get_width(), round(art.get_width() * h / w))
@@ -293,14 +305,19 @@ class PartyBattleScreen(BattleScreen):
             strip = pygame.transform.smoothscale(art.subsurface(source), (w, h))
             if not unit.alive:
                 strip = pygame.transform.grayscale(strip)
+            shade = SK.vgrad(w, h, [(0, (247, 244, 239)), (.52, (255, 255, 255)),
+                                     (1, (166, 162, 162))])
+            strip.blit(shade, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
             bevel = round(10 * scale)
             mask = SK.mask((w, h), ((bevel, 0), (w, 0), (w - bevel, h), (0, h)))
             return SK.apply_mask(strip.convert_alpha(), mask)
         image = SK._remember(("party-banner", hid, w, h, unit.alive), banner)
-        native.blit(image, pt((x + 5, y + 25)))
+        native.blit(image, pt((x + 9, y + 25)))
         pygame.draw.line(native, color if hot else SK.darker(color, .2),
-                         pt((x + 16, y + 25)), pt((x + 6, y + 73)), max(1, round(2 * scale)))
-        sk.text(surf, unit.name, (x + 21, y + 39), 18, (251, 246, 232), title=True)
+                         pt((x + 19, y + 25)), pt((x + 9, y + 81)), max(1, round(2 * scale)))
+        pygame.draw.line(native, SK.darker(color, .4), pt((x + 10, y + 82)),
+                         pt((x + 285, y + 82)), max(1, round(scale)))
+        sk.text(surf, unit.name, (x + 23, y + 44), 18, (251, 246, 232), title=True)
         bar = pygame.Rect(x + 21, y + 4, rect.w - 26, 19)
         self.hp_bar(surf, bar, unit.hp, unit.max_hp, unit.shield, col=(75, 181, 116))
         hp = f"{unit.hp}/{unit.max_hp} HP" if unit.alive else "Пал"
@@ -309,21 +326,24 @@ class PartyBattleScreen(BattleScreen):
             self.draw_save_pips(surf, sk, rect, self.b.saves[hid])
             return
         resource, charge, cap = self.passive_charge(hid, unit)
-        sk.text(surf, resource, (x + 12, y + 79), 13, (232, 225, 209), title=True)
+        sk.text(surf, resource, (x + 12, y + 88), 13, (232, 225, 209), title=True)
         pips_x = 23 + sk.size(resource, 13, True)[0]
         spacing = min(12, (178 - pips_x) / cap)
         for i in range(cap):
-            point = pt((x + pips_x + i * spacing, y + 86))
+            point = pt((x + pips_x + i * spacing, y + 95))
             radius = max(2, round(min(4, spacing * .38) * scale))
             pygame.draw.circle(native, color if i < charge else (129, 128, 120), point, radius,
                                0 if i < charge else max(1, round(scale)))
-        pygame.draw.line(native, (112, 108, 94), pt((x + 185, y + 78)), pt((x + 185, y + 95)))
+            if i < charge and radius >= 3:
+                pygame.draw.circle(native, SK.lighter(color, .65),
+                                   (point[0] - radius // 3, point[1] - radius // 3), max(1, radius // 3))
+        pygame.draw.line(native, (112, 108, 94), pt((x + 185, y + 87)), pt((x + 185, y + 104)))
         for i, (icon, tint, value, name, n) in enumerate(self.stack_slots(badges)):
             if i < 4:
-                center = x + 199 + i * 22, y + 86
+                center = x + 199 + i * 22, y + 95
             else:
                 row, col = divmod(i - 4, 10)
-                center = x + 23 + col * 25, y + 109 + row * 24
+                center = x + 23 + col * 25, y + 118 + row * 24
             sk.badge(surf, center, 9, icon, tint, value)
             self._state_tips.append((pygame.Rect(center[0] - 11, center[1] - 11, 22, 22), name, n))
 
@@ -336,13 +356,13 @@ class PartyBattleScreen(BattleScreen):
 
     def draw_save_pips(self, surf, sk, rect, state):
         label = "До костра" if state.failures == SAVE_LIMIT else f"Спасброски {state.remaining}/{SAVE_COUNT}"
-        sk.text(surf, label, (rect.centerx, rect.y + 82), 16, sk.p["text"], center=True)
+        sk.text(surf, label, (rect.centerx, rect.y + 94), 16, sk.p["text"], center=True)
         native, scale, pt = SK.ctx(surf)
         for name, color, n, x in (("Успех", SUCCESS, state.successes, rect.x + 51),
                                   ("Провал", FAILURE, state.failures, rect.right - 51)):
-            sk.text(surf, name, (x, rect.y + 104), 14, color, center=True)
+            sk.text(surf, name, (x, rect.y + 115), 14, color, center=True)
             for i in range(SAVE_LIMIT):
-                pygame.draw.circle(native, color, pt((x + (i - 1) * 15, rect.y + 124)),
+                pygame.draw.circle(native, color, pt((x + (i - 1) * 15, rect.y + 134)),
                                    max(2, round(4 * scale)), 0 if i < n else max(1, round(scale)))
 
     def draw_mechanic(self, surf, x, y):

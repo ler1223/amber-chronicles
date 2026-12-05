@@ -36,7 +36,7 @@ def take(battle, cid):
 
 
 @pytest.mark.parametrize("owner", ["merc", "hunter", "elf"])
-def test_party_card_bevels_stay_transparent(data, owner):
+def test_party_card_keeps_solo_face_inside_owner_frame(data, owner):
     pygame.init()
     cards, _ = data
     run = PartyRun(cards, (owner, "elf" if owner != "elf" else "merc"), seed=7)
@@ -47,6 +47,12 @@ def test_party_card_bevels_stay_transparent(data, owner):
         corners = ((1, 1), (w - 2, 1), (1, h - 2), (w - 2, h - 2))
         assert all(face.get_at(p).a == 0 for p in corners)
         assert face.get_at((w // 2, h // 2)).a >= 250
+        card.party_owner = None
+        solo = cardart.compose(card, False, False, True, width=width, tilt=(.5, -.5))
+        card.party_owner = owner
+        inner = pygame.Rect(w // 8, h // 8, w * 3 // 4, h * 3 // 4)
+        assert pygame.image.tobytes(face.subsurface(inner), "RGBA") == pygame.image.tobytes(solo.subsurface(inner), "RGBA")
+        assert pygame.image.tobytes(face, "RGB") != pygame.image.tobytes(solo, "RGB")
 
 
 def cards_in_battle(battle):
