@@ -427,6 +427,7 @@ class FieldLife:
             grid = getattr(getattr(view, "combat", None), "grid", None)
             on_board = grid is not None and 0 <= gx < grid.w and 0 <= gy < grid.h
             proj.append((y, frames, x, y, ph, 0.6 * (0.7 + 0.3 * math.sin(ph)), on_board))
+        proj.sort(key=lambda item: item[0])                # дальние травинки — раньше, ближние поверх
         self._plant_proj = proj
         self._field_layer = None
         self._field_pose = [None] * len(proj)
@@ -444,6 +445,7 @@ class FieldLife:
             self._field_rect = [None] * len(self._plant_proj)
         layer = self._field_layer
         w = self.wind()
+        dirty = []
         for i, (y, frames, x, y2, ph, base, on_board) in enumerate(self._plant_proj):
             if on_board:
                 continue
@@ -453,12 +455,30 @@ class FieldLife:
                 continue
             old = self._field_rect[i]
             if old is not None:
-                layer.fill((0, 0, 0, 0), old)          # стереть прошлый кадр травинки
+                dirty.append(pygame.Rect(old))
             im = frames[idx]
             pos = (round(x - im.get_width() / 2), round(y2 - im.get_height() + 1))
-            layer.blit(im, pos)
+            dirty.append(pygame.Rect(pos[0], pos[1], im.get_width(), im.get_height()))
             self._field_rect[i] = (pos[0], pos[1], im.get_width(), im.get_height())
             self._field_pose[i] = idx
+        if not dirty:
+            return layer
+        # Стираем не только свою травинку: соседние кадры могут пересекаться, поэтому
+        # в затронутой области перерисовываем все растения, которые её касаются.
+        area = dirty[0].copy()
+        for rect in dirty[1:]:
+            area.union_ip(rect)
+        area = area.clip(layer.get_rect())
+        if not area.w or not area.h:
+            return layer
+        layer.fill((0, 0, 0, 0), area)
+        for i, (_y, frames, _x, _y2, _ph, _base, on_board) in enumerate(self._plant_proj):
+            if on_board:
+                continue
+            rect = self._field_rect[i]
+            if rect is None or not pygame.Rect(rect).colliderect(area):
+                continue
+            layer.blit(frames[self._field_pose[i] or 0], (rect[0], rect[1]))
         return layer
 
     def world_items(self, view):
