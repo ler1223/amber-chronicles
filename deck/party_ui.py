@@ -218,6 +218,30 @@ class PartyBattleScreen(BattleScreen):
         self.hv.group_by_owner = True
         self.selected_units = battle.living_heroes()
 
+    def handle(self, ev):
+        if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and not self.ui_hidden
+                and not self.busy and not self.b.result):
+            for _hid, unit, rect, _badges in self.hero_panels():
+                if unit.alive and rect.collidepoint(ev.pos):
+                    self.b.set_shared_actor(unit)
+                    self.toast = (f"Общая карта · исполнитель: {unit.name}", 1.6)
+                    return
+        super().handle(ev)
+
+    def select(self, card, mode):
+        """Общая нейтральная карта сначала только выбирается: исполнителя можно сменить кликом по герою."""
+        if getattr(card, "party_shared", False) and not self.busy and not self.b.result:
+            if not self.b.targets(card, mode):
+                self.toast = (self.unplayable_reason(card, mode), 1.2)
+                return
+            self.shot_pick = None
+            self.hand_picks.clear()
+            self.sel = (card, mode)
+            actor = self.b.card_actor(card)
+            self.toast = (f"Общая карта · {actor.name} · клик по герою сменит исполнителя", 2.2)
+            return
+        super().select(card, mode)
+
     def update(self, dt):
         if self.flash:
             color, left = self.flash

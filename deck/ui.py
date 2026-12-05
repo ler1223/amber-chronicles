@@ -5632,7 +5632,10 @@ class AlbumScreen:
                 if sr.collidepoint(self.mouse):
                     pygame.draw.rect(surf, (255, 240, 180), sr.inflate(3, 3), 1, border_radius=4)
         in_deck = card in run.deck
-        hint = "Копия в колоде" if in_deck else "Свободная копия"
+        if getattr(card, "party_shared", False):
+            hint = "Общая карта отряда · её играет любой герой"
+        else:
+            hint = "Копия в колоде" if in_deck else "Свободная копия"
         if self.preview_tag_rects:
             hint += " · клик по тегу — фильтр"
         T.text(surf, hint, (panel.centerx, panel.bottom - 24), 12, (210, 220, 190), center=True)

@@ -38,7 +38,7 @@ class PartyRun(M.Run):
         self._party_ready = False
         self.seed = random.Random(seed).getrandbits(64)
         super().__init__(data=data, seed=seed, hero=self.hero_ids[0], difficulty="normal")
-        self.deck = [M.Card(cid, self.defs, party_owner=hid)
+        self.deck = [self.owned_card(cid, hid)
                      for hid in self.hero_ids for cid in STARTERS[hid]]
         self.album = list(self.deck)
         self.hp_by_hero = {hid: self.hero_defs[hid]["hp"] for hid in self.hero_ids}
@@ -122,6 +122,10 @@ class PartyRun(M.Run):
     def relic_heroes(self):
         return self.hero_ids
 
+    def is_neutral(self, cid):
+        """Нейтральная карта — общая для отряда, а не собственность одного героя."""
+        return cid in self.data["cards"].get("neutral", ()) or self.defs.get(cid, {}).get("category") == "neutral"
+
     def _owner_for(self, cid):
         for hid in self.hero_ids:
             if cid.startswith(M.hero_prefix(hid)):
@@ -129,6 +133,8 @@ class PartyRun(M.Run):
         return self.rng.choice(self.hero_ids)
 
     def owned_card(self, cid, owner=None):
+        if self.is_neutral(cid):
+            return M.Card(cid, self.defs, party_shared=True)
         return M.Card(cid, self.defs, party_owner=owner or self._owner_for(cid))
 
     def blister_pool(self):
@@ -162,10 +168,12 @@ class PartyRun(M.Run):
         return [self.owned_card(card.cid) for card in super().roll_blister(tier)]
 
     def take(self, card):
-        """Карта в альбом отряда; нейтральная получает случайного владельца."""
-        if card.party_owner is None:
+        """Карта в альбом отряда; нейтральная становится общей."""
+        if self.is_neutral(card.cid):
+            card.party_owner, card.party_shared = None, True
+        elif card.party_owner is None:
             card.party_owner = self._owner_for(card.cid)
-        if card.party_owner not in self.hero_ids:
+        if card.party_owner is not None and card.party_owner not in self.hero_ids:
             return False
         if M.deck_limit_reached(card.cid, self.defs, self._album_ids()):
             return False
@@ -204,6 +212,7 @@ class PartyBattle(Battle):
         self.casting = []
         self.actor_depth = 0
         self.opening_draw = True
+        self._shared_actor = None
         super().__init__(gd, run, fight,
                          seed=run.seed + run.depth * 100 + run.fight if seed is None else seed)
 
@@ -251,6 +260,16 @@ class PartyBattle(Battle):
             return self.fae_hero
         return next(iter(self.living_heroes()), self.hero)
 
+    def shared_actor_unit(self):
+        """Кто исполняет общую нейтральную карту: выбранный герой или тот, кто действует по умолчанию."""
+        if self._shared_actor is not None and self._shared_actor.alive:
+            return self._shared_actor
+        return self.default_actor()
+
+    def set_shared_actor(self, unit):
+        if unit is not None and unit.alive and unit in self.heroes.values():
+            self._shared_actor = unit
+
     def set_actor(self, unit):
         self.hero = unit
         self.hero_def = self.run.hero_defs[unit.party_id]
@@ -271,6 +290,8 @@ class PartyBattle(Battle):
     def card_actor(self, card):
         if isinstance(card, SavingThrow):
             return next(iter(self.living_heroes()), None)
+        if getattr(card, "party_shared", False) or (card.party_owner is None and self.run.is_neutral(card.cid)):
+            return self.shared_actor_unit()
         return self.default_actor() if card.party_owner is None else self.heroes.get(card.party_owner)
 
     def fae_actor(self):
@@ -318,7 +339,12 @@ class PartyBattle(Battle):
 
     def receive_card(self, card, *, relic_offer=True):
         if card.party_owner is None:
-            card.party_owner = self.hero.party_id
+            if getattr(card, "party_shared", False) or self.run.is_neutral(card.cid):
+                card.party_shared = True
+            else:
+                card.party_owner = self.hero.party_id
+        if getattr(card, "party_shared", False):
+            card.party_owner = None
         if not isinstance(card, SavingThrow) and card.party_owner in self.saves:
             parked = self.saves[card.party_owner].cards
             if card not in parked:

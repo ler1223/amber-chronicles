@@ -28,13 +28,16 @@ def card_to(c):
         d["relic_key"] = c.relic_key
     if c.party_owner is not None:
         d["party_owner"] = c.party_owner
+    if getattr(c, "party_shared", False):
+        d["party_shared"] = True
     return d
 
 
 def card_from(d, defs, gods):
     c = M.Card(d["cid"], defs, uses=d.get("uses", 0), picks=d.get("picks", []),
                insight_ready=d.get("insight_ready", False), insight_misses=d.get("insight_misses", 0),
-               uid=d.get("uid"), added_tags=d.get("added_tags", ()), party_owner=d.get("party_owner"))
+               uid=d.get("uid"), added_tags=d.get("added_tags", ()), party_owner=d.get("party_owner"),
+               party_shared=d.get("party_shared", False))
     if d.get("offer") is not None:
         c._offer = list(d["offer"])
     if d.get("alt_up") is not None:
@@ -134,18 +137,22 @@ def run_from(data, d):
         gods = data["gods"]["gods"]
         album = []
         for rec in d.get("album", d.get("deck", [])):
-            if not isinstance(rec, dict) or rec.get("party_owner") not in run.hero_ids:
+            if not isinstance(rec, dict):
                 raise ValueError("Некорректная карта альбома отряда")
             if rec.get("cid") not in base:
                 continue
+            if rec.get("party_owner") not in run.hero_ids and not run.is_neutral(rec["cid"]):
+                raise ValueError("Некорректная карта альбома отряда")
             album.append(card_from(rec, base, gods))
         by_uid = {c.uid: c for c in album}
         deck = []
         for rec in d.get("deck", []):
-            if not isinstance(rec, dict) or rec.get("party_owner") not in run.hero_ids:
+            if not isinstance(rec, dict):
                 raise ValueError("Некорректная колода отряда")
             if rec.get("cid") not in base:
                 continue
+            if rec.get("party_owner") not in run.hero_ids and not run.is_neutral(rec["cid"]):
+                raise ValueError("Некорректная колода отряда")
             card = by_uid.get(rec.get("uid"))
             if card is None:
                 card = card_from(rec, base, gods)
@@ -154,6 +161,9 @@ def run_from(data, d):
             deck.append(card)
         if len(album) != len({c.uid for c in album}) or len(deck) != len({c.uid for c in deck}):
             raise ValueError("Повторяющиеся экземпляры карт в сохранении отряда")
+        for card in album:                              # старые сохранения: нейтральные были за героем
+            if run.is_neutral(card.cid):
+                card.party_owner, card.party_shared = None, True
         if len(deck) < M.MIN_DECK or any(c.uid not in by_uid for c in deck):
             raise ValueError("Некорректная колода отряда")
         seen = set()

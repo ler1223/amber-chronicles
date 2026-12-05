@@ -260,6 +260,14 @@ def test_entry_ui_save_resume_and_full_run(data, tmp_path, monkeypatch):
     owners = [card.party_owner for card in game.scene.hand_order()]
     assert owners == sorted(owners, key=list(battle.heroes).index)
     assert {name: n for _, name, n in game.scene._state_tips} == {"Защита": 7, "Яд": 2, "Контратака": 1}
+    shared = game.run.owned_card("brace")
+    battle.hand.append(shared)
+    game.scene.select(shared, "main")
+    assert game.scene.sel[0] is shared
+    click(game, game.scene.hero_panels()[0][2])
+    assert battle.card_actor(shared) is battle.heroes["merc"]
+    battle.hand.remove(shared)
+    game.scene.sel = None
     battle.hurt(battle.heroes["elf"], 1000)
     game.update(.01)
     draw()
@@ -323,6 +331,9 @@ def test_party_save_roundtrip_keeps_route_floor_album_and_blisters(data, tmp_pat
     tier, opened = run.open_blister(tier="rare")
     assert tier == "rare" and len(opened) == 3
     assert run.add_to_deck(opened[0])
+    shared = run.owned_card("brace")
+    run.album.append(shared)
+    assert run.add_to_deck(shared)
     run.add_blister("epic")
     run.floor.enter(next(iter(run.floor.available())))
     path = tmp_path / "party.json"
@@ -337,7 +348,23 @@ def test_party_save_roundtrip_keeps_route_floor_album_and_blisters(data, tmp_pat
     assert [c.uid for c in loaded.deck] == [c.uid for c in run.deck]
     assert loaded.blisters == ["epic"]
     assert loaded.hp_by_hero == run.hp_by_hero
-    assert all(c.party_owner in run.hero_ids for c in loaded.album)
+    assert all(c.party_owner in run.hero_ids for c in loaded.album if not c.party_shared)
+    shared = next(c for c in loaded.album if c.cid == "brace")
+    assert shared.party_shared and shared.party_owner is None
+
+
+def test_party_load_makes_old_neutral_cards_shared(data, tmp_path):
+    cards, _ = data
+    run = PartyRun(cards, ("merc", "hunter"), seed=9)
+    card = model.Card("brace", run.defs, party_owner="merc")
+    run.album.append(card)
+    run.deck.append(card)
+    path = tmp_path / "party-old-neutral.json"
+    save.save(run, path=path)
+    loaded, _ = save.load(cards, path, mode="party")
+    shared = next(c for c in loaded.album if c.cid == "brace")
+    assert shared.party_shared and shared.party_owner is None
+    assert shared in loaded.deck
 
 
 def test_party_blisters_roll_only_both_heroes_and_neutral(data):
@@ -348,9 +375,32 @@ def test_party_blisters_roll_only_both_heroes_and_neutral(data):
                         for cid in pool)
     for _ in range(12):
         for card in run.roll_blister("epic"):
-            assert card.party_owner in run.hero_ids
-            if not run.defs[card.cid].get("category") == "neutral":
+            if run.is_neutral(card.cid):
+                assert card.party_shared and card.party_owner is None
+            else:
+                assert card.party_owner in run.hero_ids
                 assert card.cid.startswith(("m_", "h_"))
+
+
+def test_neutral_cards_are_shared_and_use_chosen_actor(data):
+    cards, gd = data
+    run = PartyRun(cards, ("merc", "elf"), seed=7)
+    fight = {"map": "reeds", "name": "Проверка", "hero": (1, 4), "enemies": [("slime_small", (4, 4))]}
+    battle = PartyBattle(gd, run, fight)
+    merc, elf = battle.heroes.values()
+    battle.energy = 10
+
+    for actor in (merc, elf):
+        card = run.owned_card("brace")
+        assert card.party_shared and card.party_owner is None
+        battle.hand.append(card)
+        battle.set_shared_actor(actor)
+        assert battle.card_actor(card) is actor
+        assert battle.targets(card, "main") == [actor]
+        finish(battle.play(card, "main", actor))
+        assert actor.shield > 0
+        assert all(other.shield == 0 for other in battle.heroes.values() if other is not actor)
+        actor.shield = 0
 
 
 def test_party_boss_victory_ends_full_run(data):
