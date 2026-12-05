@@ -266,7 +266,7 @@ class Skin:
             self.id = f"{self.id}/{variant}"
 
     def art(self, name):
-        if self.variant and name != "portrait":
+        if self.variant and name not in ("portrait", "party_portrait"):
             return _load(os.path.join(self.dir, self.variant, f"{name}.png"))
         return _load(os.path.join(self.dir, f"{name}.png"))
 

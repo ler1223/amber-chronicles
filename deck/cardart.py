@@ -12,6 +12,7 @@ import json
 import math
 import os
 from collections import OrderedDict
+from functools import lru_cache
 
 import pygame
 
@@ -29,6 +30,8 @@ DEPTH_NEAR = (8, 6)           # сдвиг накладок
 INK = (52, 32, 16)            # чернила на пергаменте ленты
 TAG_TEXT = (214, 230, 255)
 ALT_TEXT = (226, 246, 222)
+RULE_TEXT = (236, 228, 212)
+PARTY_FRAMES = {"merc", "hunter", "elf"}
 _img = {}
 _layers = OrderedDict()
 _faces = OrderedDict()
@@ -192,6 +195,25 @@ def kind(card):
     return d["type"] if d["type"] in ("attack", "skill", "power") else "skill"
 
 
+@lru_cache(maxsize=1)
+def _party_layouts():
+    with open(os.path.join(DIR, "party", "layouts.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _party_variant(owner, has_alt):
+    return owner + ("_dual" if has_alt else "_single")
+
+
+def face_layout(card):
+    owner = card.party_owner
+    if owner in PARTY_FRAMES:
+        from .cardface import has_alt
+        variant = _party_variant(owner, has_alt(card))
+        return _party_layouts()[variant]
+    return meta()[kind(card)]
+
+
 def back(hero):
     """Рубашка героя; у эльфа пока общая лесная (back_hunter)."""
     return img(f"back_{hero}.png") or img("back_hunter.png")
@@ -212,9 +234,28 @@ def _main_extension(m):
 
 def _text_rect(m, has_alt):
     text = pygame.Rect(m["text"])
-    if not has_alt:
+    if not has_alt and m["alt"] is not None:
         text.h += _main_extension(m)
     return text
+
+
+def _alt_body(rect):
+    return pygame.Rect(12, 18, rect.w - 24, rect.h - 20)
+
+
+def _clip_party_corners(surface, owner):
+    if owner not in PARTY_FRAMES:
+        return
+    size = surface.get_size()
+    key = ("party_mask", owner, size)
+    if key not in _layers:
+        mask = img("party", owner + "_single.png").copy()
+        mask.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGB_MAX)
+        # Only the outer corners constrain artwork, highlights and dimming.
+        mask.fill("white", (36, 0, FW - 72, FH))
+        mask.fill("white", (0, 36, FW, FH - 72))
+        _layers[key] = pygame.transform.smoothscale(mask, size)
+    surface.blit(_layers[key], (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
 
 
 def _main_only_frame(frame, m):
@@ -233,9 +274,11 @@ def _main_only_frame(frame, m):
     return s
 
 
-def base_layer(t, has_alt=True):
+def base_layer(t, has_alt=True, owner=None):
     """Плашки, тень окна, рамка."""
-    key = ("base", t, has_alt)
+    if owner in PARTY_FRAMES:
+        return img("party", _party_variant(owner, has_alt) + ".png")
+    key = ("base", t, has_alt, owner)
     if key in _layers:
         return _layers[key]
     m = meta()[t]
@@ -259,13 +302,23 @@ def base_layer(t, has_alt=True):
     return s
 
 
-def near_layer(t):
+def near_layer(t, owner=None, has_alt=True):
     """Накладки: уголки, навершие, кольцо цены, планка — ближе к глазу."""
-    key = ("near", t)
+    key = ("near", t, owner, has_alt)
     if key in _layers:
         return _layers[key]
     m = meta()[t]
     s = pygame.Surface((FW, FH), pygame.SRCALPHA)
+    crest = img("parts", f"{t}_crest.png")
+    if owner in PARTY_FRAMES:
+        relief = img("party", owner + "_relief.png")
+        offset = 91 if owner == "hunter" and not has_alt else 0
+        s.blit(relief, (0, offset))
+        if crest is not None:
+            crest = pygame.transform.smoothscale_by(crest, 82 / crest.get_width())
+            s.blit(crest, crest.get_rect(midtop=(FW // 2, 2)))
+        _layers[key] = s
+        return s
     corner = img("parts", f"{t}_corner.png")
     if corner is not None:
         cw, ch = corner.get_size()
@@ -273,7 +326,6 @@ def near_layer(t):
         s.blit(pygame.transform.flip(corner, True, False), (FW - cw - e, e))
         s.blit(pygame.transform.flip(corner, False, True), (e, FH - ch - e))
         s.blit(pygame.transform.flip(corner, True, True), (FW - cw - e, FH - ch - e))
-    crest = img("parts", f"{t}_crest.png")
     if crest is not None:
         s.blit(crest, (FW // 2 - crest.get_width() // 2, 2))
     bar = img("parts", f"{t}_bar.png")
@@ -305,7 +357,7 @@ def glare():
 # ---------- карта ----------
 
 def art_layer(card):
-    m = meta()[kind(card)]
+    m = face_layout(card)
     win = pygame.Rect(m["window"])
     size = (win.w + 2 * PAD, win.h + 2 * PAD)
     from .cardface import illustration
@@ -348,7 +400,7 @@ def text_clipped(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     from .cardface import title_style
 
     lit = frozenset(lit or ())
-    key = (title_style(), card.cid, id(card.d), tuple(card.picks), card.uses, card.ready, card.insight_misses,
+    key = (title_style(), card.party_owner, card.cid, id(card.d), tuple(card.picks), card.uses, card.ready, card.insight_misses,
            main_ok, alt_ok, card.lvl, card.spirit_rank, lit,
            card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key())
     if key in _clip_cache:
@@ -356,7 +408,7 @@ def text_clipped(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     from . import model as M
     from .cardface import _MEASURE, rich
     d = card.d
-    m = meta()[kind(card)]
+    m = face_layout(card)
     from .cardface import has_alt as card_has_alt
     has_alt = card_has_alt(card)
     inner = _text_rect(m, has_alt).inflate(-44, -14)
@@ -370,10 +422,10 @@ def text_clipped(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     result = _fits(rich, _MEASURE, txt, inner, size, 1.0) > inner.h
     if not result and has_alt:
         alt = pygame.Rect(m["alt"])
-        ar = pygame.Rect(12, 18, alt.w - 24, alt.h - 20)
+        ar = _alt_body(alt)
         atxt = M.phrase(d["alt"], preview=preview.get("alt"))
         asize = 28
-        while asize > 16 and _fits(rich, _MEASURE, atxt, ar, asize, 1.0) > ar.h:
+        while asize > 14 and _fits(rich, _MEASURE, atxt, ar, asize, 1.0) > ar.h:
             asize -= 1
         result = _fits(rich, _MEASURE, atxt, ar, asize, 1.0) > ar.h
     if len(_clip_cache) > 200:
@@ -429,7 +481,7 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
     from .cardface import _levels, cost_visible, font, rich, title_font
     boxes = []
     t = kind(card)
-    m = meta()[t]
+    m = face_layout(card)
     d = card.d
     canvas = G.is_canvas(s)
     sc = s.S if canvas else 1.0
@@ -528,7 +580,7 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
         from .cardface import _MEASURE
         while size > 14 and _fits(rich, _MEASURE, txt, inner, size, sc) > inner.h:
             size -= 1
-        rich(s, txt, inner, size, (236, 228, 212), dim=not main_ok and not react, boxes=boxes, clip=True)
+        rich(s, txt, inner, size, RULE_TEXT, dim=not main_ok and not react, boxes=boxes, clip=True)
     # простое — вверх ногами
     if has_alt:
         alt = pygame.Rect(m["alt"])
@@ -539,9 +591,10 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
             strip = strip_px = pygame.Surface(alt.size, pygame.SRCALPHA)
         alt_boxes = []
         col = (190, 255, 190) if alt_ok else (150, 160, 150)
-        _lab(strip, lambda z: font(z, True), 15, "ПРОСТО · 0 · МАСТЕР" if card.alt_up is not None else "ПРОСТО · 0", col, topleft=(14, 2), shadow=(0, 0, 0))
+        label = "ПРОСТО · 0 · МАСТЕР" if card.alt_up is not None else "ПРОСТО · 0"
+        _lab(strip, lambda z: font(z, True), 15, label, col, topleft=(14, 2), shadow=(0, 0, 0))
         txt = M.phrase(d["alt"], preview=(card.preview or {}).get("alt"))
-        ar = pygame.Rect(12, 18, alt.w - 24, alt.h - 20)
+        ar = _alt_body(alt)
         size = 28
         from .cardface import _MEASURE
         while size > 14 and _fits(rich, _MEASURE, txt, ar, size, sc) > ar.h:
@@ -631,7 +684,7 @@ def level_pips(card):
     lv = card.levels
     if not lv:
         return []
-    m = meta()[kind(card)]
+    m = face_layout(card)
     inner = pygame.Rect(m["text"]).inflate(-44, -14)             # как в _content_draw → cardface._levels(k=1.85)
     k = 1.85
     gap = round(30 * k)
@@ -646,7 +699,7 @@ def word_boxes(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     from .cardface import title_style
 
     lit = frozenset(lit or ())
-    ck = (title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
+    ck = (title_style(), card.party_owner, card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
           card.spirit_rank, heat, lit,
           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key())
     return _content(card, ck, main_ok, alt_ok, hot, heat, lit)[1]
@@ -662,48 +715,57 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     ox, oy = round(tx * 4) / 4, round(ty * 4) / 4                 # шаг наклона — для кэша
     S = round(width / FW, 3) if width and abs(width - FW) > 2 else 1.0
     # _under — отдельный слой: иначе готовое лицо с текстом может подменить «рамку без текста» и текст удвоится.
-    key = (title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
+    owner = getattr(card, "party_owner", None)
+    key = (title_style(), owner, card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
            card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key(), ox, oy, S, _under, inverted)
     if key in _faces:
         _faces.move_to_end(key)
         return _faces[key]
     t = kind(card)
-    m = meta()[t]
+    m = face_layout(card)
     ck = key[:-5]
+    split = has_alt(card)
     if S != 1.0:                                                  # под размер на экране
         W, H = round(FW * S), round(FH * S)
         under = compose(card, main_ok, alt_ok, False, heat, lit, tilt, None, _under=True)
         s = pygame.transform.smoothscale(under, (W, H))
         s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit, S, inverted)[0], (0, 0))
-        nk = ("near_s", t, W)
+        nk = ("near_s", t, owner, split, W)
         if nk not in _layers:
-            _layers[nk] = pygame.transform.smoothscale(near_layer(t), (W, H))
+            _layers[nk] = pygame.transform.smoothscale(near_layer(t, owner, split), (W, H))
         s.blit(_layers[nk], (round(ox * DEPTH_NEAR[0] * S), round(oy * DEPTH_NEAR[1] * S)))
         if not main_ok and not alt_ok and not card.d.get("react"):
             dim = pygame.Surface((W, H), pygame.SRCALPHA)
             pygame.draw.rect(dim, (0, 0, 0, 80), dim.get_rect(), border_radius=round(36 * S))
             s.blit(dim, (0, 0))
+        _clip_party_corners(s, owner)
         _faces[key] = s
         if len(_faces) > 160:
             _faces.popitem(last=False)
         return s
     s = pygame.Surface((FW, FH), pygame.SRCALPHA)
     win = pygame.Rect(m["window"])
-    s.set_clip(win.inflate(8, 8))
-    s.blit(art_layer(card), (win.x - PAD + round(ox * DEPTH_ART[0]), win.y - PAD + round(oy * DEPTH_ART[1])))
+    aperture = win.inflate(8, 8)
+    s.set_clip(aperture)
+    art = art_layer(card)
+    origin = win.inflate(2 * PAD, 2 * PAD)
+    s.blit(art, (origin.x + round(ox * DEPTH_ART[0]), origin.y + round(oy * DEPTH_ART[1])))
     if ox or oy:                                                  # блик стекла ходит по наклону
         s.blit(glare(), (round(-FW * 0.5 + ox * 220), 0), special_flags=pygame.BLEND_RGB_ADD)
     s.set_clip(None)
-    s.blit(base_layer(t, has_alt(card)), (0, 0))
+    body = base_layer(t, split, owner)
+    s.blit(body, (0, 0))
     if _under:                                                    # только рисунок и рамка — текст ляжет поверх
+        _clip_party_corners(s, owner)
         return s
     s.blit(_content(card, ck, main_ok, alt_ok, hot, heat, lit, inverted=inverted)[0], (0, 0))
-    s.blit(near_layer(t), (round(ox * DEPTH_NEAR[0]), round(oy * DEPTH_NEAR[1])))
+    s.blit(near_layer(t, owner, split), (round(ox * DEPTH_NEAR[0]), round(oy * DEPTH_NEAR[1])))
     if not main_ok and not alt_ok and not card.d.get("react"):
         dim = pygame.Surface((FW, FH), pygame.SRCALPHA)
         pygame.draw.rect(dim, (0, 0, 0, 80), dim.get_rect(), border_radius=36)
         s.blit(dim, (0, 0))
+    _clip_party_corners(s, owner)
     _faces[key] = s
     if len(_faces) > 160:
         _faces.popitem(last=False)
