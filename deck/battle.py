@@ -15,6 +15,7 @@ from sim.unit import Unit
 
 from . import model as M
 from . import boss_rules
+from . import milestones as MS
 from . import seals
 from .model import BALLISTA_CHARGES, BALLISTA_HP
 from .idols import IdolCast, Idols
@@ -101,7 +102,17 @@ class Battle:
         self.hp_k, self.dmg_k = run.scale() if hasattr(run, "scale") else (1.0, 1.0)
         units = [u for u in self.c.units if u.team == ENEMY and not u.obj]
         for u, (eid, _) in zip(units, foes):
-            self._setup(u, self.edefs[eid], eid=eid)
+            d = self.edefs[eid]
+            cfg = getattr(run, "milestone_cfg", None)
+            if cfg and d.get("elite"):                    # веха 2+: элиты крепче и получают черту
+                d = copy.deepcopy(d)
+                if cfg.get("elite_hp", 1.0) != 1.0:
+                    d["hp"] = max(1, int(round(d["hp"] * cfg["elite_hp"])))
+                if cfg.get("elite_traits", 0):
+                    pool = [t for t in MS.ELITE_TRAITS if not any(k in d for k in t)]
+                    if pool:
+                        d.update(self.rng.choice(pool))
+            self._setup(u, d, eid=eid)
         self.hero_def = getattr(run, "hero", None) or {}
         self.mech = self.hero_def.get("mechanic")          # momentum | hunter | heat — у каждого героя своё
         self.variant = getattr(run, "variant", None)

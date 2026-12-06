@@ -29,6 +29,7 @@ from . import elf_ui as ELF
 from . import hero_menu_art as HM
 from . import hero_resources as HR
 from . import map_style
+from . import milestones as MS
 from . import gfx as G
 from . import model as M
 from . import skin as SK
@@ -4075,9 +4076,9 @@ class MapScreen:
         else:
             title = f"Подземелье · этаж {fl.depth}"
         hk, dk = run.scale()
-        mode = ""
+        mode = f" · веха {getattr(run, 'milestone', 1)}" if not isinstance(run, PartyRun) else ""
         if getattr(run, "difficulty", "easy") == "normal":
-            mode = f" · предметы {len(run.relics)}/{run.item_limit}"
+            mode += f" · предметы {len(run.relics)}/{run.item_limit}"
         T.frame(surf, pygame.Rect(12, 6, w - 24, 65), 230, corners=False)
         T.heading(surf, title, (24, 10))
         sk.text(surf, f"Выберите путь · враги этажа: HP ×{hk:.2f}, урон ×{dk:.2f}{mode}", (26, 51), 14, sk.p["text"])
@@ -5654,12 +5655,13 @@ class StarterDeckScreen:
     справа снизу — доступные карты 1 тира. Shift над картой открывает её как в забеге.
     """
 
-    def __init__(self, game, hero, variant=None, difficulty="easy"):
+    def __init__(self, game, hero, variant=None, difficulty="easy", milestone=None):
         self.game = game
         self.data = game.data
         self.hero = hero
         self.variant = variant
         self.difficulty = difficulty
+        self.milestone = milestone
         self.h = self.data["heroes"]["heroes"][hero]
         self.basic = M.basic_starter(self.data, hero)
         self.extra = (self.basic[:1] + self.basic[2:3]) if difficulty == "normal" else []
@@ -5701,7 +5703,7 @@ class StarterDeckScreen:
             return False
         self._leave()
         self.game.start_run(self.hero, self.variant, starter=self.basic + self.extra + self.selected,
-                            difficulty=self.difficulty)
+                            difficulty=self.difficulty, milestone=self.milestone)
         return True
 
     def deck_ids(self):
@@ -5884,11 +5886,12 @@ class NormalModeIntro:
         ("Костёр", "Костёр даёт отдых или прозрение карты; магазин продаёт паки и предметы."),
     )
 
-    def __init__(self, game, hero, variant=None, difficulty="normal"):
+    def __init__(self, game, hero, variant=None, difficulty="normal", milestone=None):
         self.game = game
         self.hero = hero
         self.variant = variant
         self.difficulty = difficulty
+        self.milestone = milestone
         self.mouse = (0, 0)
         self.btn = pygame.Rect(T.SCREEN_W // 2 - 120, T.SCREEN_H - 82, 240, 46)
 
@@ -5900,7 +5903,7 @@ class NormalModeIntro:
         settings.SETTINGS["descent_normal_intro"] = True
         if getattr(self.game, "save_settings", True):
             settings.save()
-        self.game.open_starter(self.hero, self.variant, self.difficulty)
+        self.game.open_starter(self.hero, self.variant, self.difficulty, milestone=self.milestone)
 
     def handle(self, ev):
         if ev.type == pygame.MOUSEMOTION:
@@ -5954,7 +5957,11 @@ class HeroSelect:
         self.party_rect = pygame.Rect(0, 0, 138, 30)
         self.rush_rect = pygame.Rect(0, 0, 324, 36)
         self.diff_rect = pygame.Rect(0, 0, 365, 34)
+        self.milestone_rect = pygame.Rect(229, 24, 110, 38)
         self.difficulty = "easy"
+        self.max_milestone = MS.clamp(game.profile.get("max_milestone", MS.DEFAULT))
+        self.milestone = min(MS.clamp(game.profile.get("last_milestone", MS.DEFAULT)),
+                             self.max_milestone)
         self.saved = game.has_save()
 
     def update(self, dt):
@@ -5978,6 +5985,9 @@ class HeroSelect:
                 return
             if self.diff_rect.collidepoint(ev.pos):
                 self.difficulty = "normal" if self.difficulty == "easy" else "easy"
+                return
+            if self.milestone_rect.collidepoint(ev.pos):
+                self.cycle_milestone()
                 return
             if self.sound_rect.collidepoint(ev.pos):
                 if getattr(self.game, "sound", None) is not None:
@@ -6011,13 +6021,24 @@ class HeroSelect:
                 self.start_rush()
             elif ev.key == pygame.K_n:
                 self.difficulty = "normal" if self.difficulty == "easy" else "easy"
+            elif ev.key == pygame.K_v:
+                self.cycle_milestone()
             elif ev.key == pygame.K_c and self.saved:
                 self.game.continue_run()
             elif pygame.K_1 <= ev.key <= pygame.K_9 and ev.key - pygame.K_1 < len(self.order):
                 self.pick = self.order[ev.key - pygame.K_1]
 
+    def cycle_milestone(self):
+        if self.max_milestone <= MS.DEFAULT:
+            return
+        n = self.milestone + 1
+        if n > self.max_milestone:
+            n = MS.DEFAULT
+        self.milestone = n
+
     def start(self):
-        self.game.open_starter(self.pick, self.variant.get(self.pick), self.difficulty)
+        self.game.open_starter(self.pick, self.variant.get(self.pick), self.difficulty,
+                               milestone=self.milestone)
 
     def start_rush(self):
         self.game.start_boss_rush(self.pick, self.variant.get(self.pick), self.difficulty)
@@ -6030,6 +6051,7 @@ class HeroSelect:
         self.sound_rect.topright = (sw - 28, 24)
         self.atlas_rect.midleft = (28, sh - 39)
         self.sandbox_rect.midleft = (28, 24)
+        self.milestone_rect.midleft = (229, 24)
         self.rush_rect.midright = (sw - 28, sh - 77)
         self.party_rect.midbottom = (sw // 2, self.go.top - 4)
         self.diff_rect.midleft = (28, sh - 76)
@@ -6039,6 +6061,7 @@ class HeroSelect:
         HM.button(surf, self.sound_rect, f"Звук: {audio.volume_text()} · F10", self.mouse, neutral)
         HM.button(surf, self.atlas_rect, "Атлас · F2", self.mouse, neutral)
         HM.button(surf, self.sandbox_rect, "Полигон · T", self.mouse, neutral)
+        HM.button(surf, self.milestone_rect, f"Веха {self.milestone}", self.mouse, neutral)
         HM.button(surf, self.diff_rect, f"{'Нормальный · блистеры' if self.difficulty == 'normal' else 'Обычный · карты за победу'} · N",
                   self.mouse, neutral)
         self.hits = []
@@ -6047,6 +6070,12 @@ class HeroSelect:
         w = min(320, (sw - 48 - (n - 1) * gap) // n)
         x0 = (sw - n * w - (n - 1) * gap) // 2
         hint = None
+        cfg = MS.get(self.milestone)
+        milestone_hint = None
+        if self.milestone_rect.collidepoint(self.mouse):
+            milestone_hint = (f"Веха {self.milestone}: {cfg['name']}",
+                              f"{cfg['about']}  Открыто до вехи {self.max_milestone}. V — сменить.",
+                              neutral, self.milestone_rect)
         for i, hid in enumerate(self.order):
             h = self.heroes[hid]
             r = pygame.Rect(x0 + i * (w + gap), 78 if hid == self.pick else 87, w, 438)
@@ -6115,6 +6144,7 @@ class HeroSelect:
         HM.button(surf, self.go, label, self.mouse, HM.skin(self.pick), primary=True)
         if self.saved:                                     # сохранённый забег — продолжить
             HM.button(surf, self.cont, "Продолжить забег (C)", self.mouse, neutral)
+        hint = hint or milestone_hint
         if hint:
             HM.tooltip(surf, *hint, pygame.Rect(0, 0, sw, sh))
 

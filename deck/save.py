@@ -7,6 +7,7 @@ import json
 import os
 import random
 
+from . import milestones as MS
 from . import model as M
 
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "save", "descent_run.json")
@@ -60,6 +61,7 @@ def run_to(run, node=None):
             "fight": run.fight, "kills": run.kills, "gold": run.gold, "depth": run.depth,
             "route": [ch.get("id") or ch.get("name") for ch in run.chapters],
             "seed": run.seed, "remove_price": run.remove_price,
+            "milestone": getattr(run, "milestone", MS.DEFAULT),
             "deck": [card_to(c) for c in run.deck], "album": [card_to(c) for c in run.album],
             "blisters": list(run.blisters),
             "deck_presets": {str(k): list(v) for k, v in run.deck_presets.items()},
@@ -78,6 +80,7 @@ def run_to(run, node=None):
     return {
         "version": VERSION,
         "hero": run.hero_id, "variant": run.variant, "difficulty": getattr(run, "difficulty", "easy"),
+        "milestone": getattr(run, "milestone", MS.DEFAULT),
         "hp": run.hp, "max_hp": run.max_hp, "gold": run.gold, "depth": run.depth, "fight": run.fight,
         "route": [ch.get("id") or ch.get("name") for ch in run.chapters],
         "kills": run.kills, "remove_price": run.remove_price,
@@ -106,6 +109,7 @@ def run_from(data, d):
                 or any(hid not in STARTERS for hid in hero_ids):
             raise ValueError("Некорректный состав отряда")
         run = PartyRun(data, hero_ids, seed=0)
+        run.milestone = MS.DEFAULT
         run.seed = d["seed"]
         run.fight = d["fight"]
         run.kills = d.get("kills", 0)
@@ -197,6 +201,7 @@ def run_from(data, d):
     run.defs = dict(data["cards"]["cards"])
     run.defs.update(d.get("defs", {}))
     run.difficulty = d.get("difficulty", "easy")
+    run.milestone = MS.clamp(d.get("milestone", MS.DEFAULT))
     chapters = data["enemies"].get("chapters") or []
     by_id = {ch.get("id") or ch.get("name"): ch for ch in chapters}
     saved = [by_id[i] for i in d.get("route", []) if i in by_id]

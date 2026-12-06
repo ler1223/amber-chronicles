@@ -10,7 +10,9 @@ from sim.data import GameData
 
 from ui import audio, settings, theme as T
 from . import cardface as CF
+from . import milestones as MS
 from . import model as M
+from . import profile as P
 from .battle import Battle
 from .relic_run import CREST, RELICS as RUN_RELICS, tagged_candidates, tagged_card
 from .sound import SoundPanel
@@ -28,6 +30,8 @@ class DescentGame:
         self.save_path = save_path
         path = Path(save_path) if save_path else None
         self.party_save_path = str(path.with_stem(path.stem + "_party")) if path else None
+        self.profile_path = str(path.with_name("descent_profile.json")) if path else None
+        self.profile = P.load(self.profile_path) if self.profile_path else P.default()
         self.save_error = None
         from .terrain import warm_up
         warm_up()                                         # материалы земли — в фоне, к первому бою готовы
@@ -276,9 +280,17 @@ class DescentGame:
         opts.append(("Настройки · шрифт и FPS", "settings"))
         self.pause = PauseMenu(self, opts)
 
-    def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy", route=None):
+    def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy", route=None,
+                  milestone=None):
+        if milestone is None:
+            milestone = self.profile.get("last_milestone", MS.DEFAULT)
+        milestone = min(MS.clamp(milestone),
+                        MS.clamp(self.profile.get("max_milestone", MS.DEFAULT)))
+        self.profile["last_milestone"] = milestone
+        if self.profile_path:
+            self.profile = P.save(self.profile, self.profile_path)
         self.run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant, starter=starter,
-                         difficulty=difficulty, route=route)
+                         difficulty=difficulty, route=route, milestone=milestone)
         self.node = None
         self.to_map()
 
@@ -312,7 +324,7 @@ class DescentGame:
         self.node = {"id": f"boss_rush_{index}", "type": "boss", "fight": fight}
         self.start_battle(fight)
 
-    def open_starter(self, hero, variant=None, difficulty="easy"):
+    def open_starter(self, hero, variant=None, difficulty="easy", milestone=None):
         """Выбор стартовой колоды: 6 базовых + 4 карты первого тира (обычный режим).
 
         В нормальном режиме стартовая колода выдаётся сразу, без экрана сборки.
@@ -320,17 +332,17 @@ class DescentGame:
         """
         if difficulty == "normal" and not settings.SETTINGS.get("descent_normal_intro"):
             from .ui import NormalModeIntro
-            self.scene = NormalModeIntro(self, hero, variant, difficulty)
+            self.scene = NormalModeIntro(self, hero, variant, difficulty, milestone=milestone)
             return
         if difficulty == "normal":                         # нормальный режим: стартовая колода сразу, без сборки
-            self.start_run(hero, variant, difficulty="normal")
+            self.start_run(hero, variant, difficulty="normal", milestone=milestone)
             return
         if (self.data["heroes"]["heroes"].get(hero) or {}).get("mechanic") in ("idols", "fae"):
-            self.start_run(hero, variant, difficulty=difficulty)
+            self.start_run(hero, variant, difficulty=difficulty, milestone=milestone)
             return
         from .ui import StarterDeckScreen
         audio.set_context("menu")
-        self.scene = StarterDeckScreen(self, hero, variant, difficulty=difficulty)
+        self.scene = StarterDeckScreen(self, hero, variant, difficulty=difficulty, milestone=milestone)
 
     # ---------- сохранение забега ----------
 
@@ -368,6 +380,16 @@ class DescentGame:
         self.node = self.run.floor.nodes.get(nid) if nid and self.run.floor else None
         self.to_map(f"Забег продолжен: {self.run.hero_name}, этаж {self.run.depth}")
         return True
+
+    def unlock_milestone(self):
+        """Победа открывает следующую веху; профиль сохраняется отдельно от забега."""
+        run = self.run
+        if run is None or isinstance(run, PartyRun) or getattr(run, "boss_rush", False):
+            return None
+        self.profile, unlocked = P.win(self.profile, getattr(run, "milestone", MS.DEFAULT), run.depth)
+        if self.profile_path:
+            self.profile = P.save(self.profile, self.profile_path)
+        return unlocked
 
     def end_run(self):
         """Забег кончился (гибель или победа) — сохранение стирается."""
@@ -875,12 +897,15 @@ class DescentGame:
             self._boss = False
             if run.last_floor:                             # последний босс — спуск пройден
                 n = len(run.chapters)
+                unlocked = self.unlock_milestone()
                 self.end_run()
-                self.scene = EndScreen(self, True, [
+                lines = [
                     f"Пройдено глав: {n} — до «{run.chapter_name}» включительно. {run.hero_name} у самого дна.",
                     f"Выиграно боёв: {run.fight} · убито врагов: {run.kills} · реликвий: {len(run.relics)}",
-                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}",
-                    f"Глава {n + 1} — когда будет готова."])
+                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"]
+                if unlocked:
+                    lines.append(f"Открыта веха {unlocked}: {MS.get(unlocked)['name']}.")
+                self.scene = EndScreen(self, True, lines)
                 return
             new_chapter = run.chapter_end
 

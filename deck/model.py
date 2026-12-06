@@ -6,6 +6,8 @@ import random
 import re
 from collections import Counter
 
+from . import milestones
+
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "deck")
 BALLISTA_HP = 12
 BALLISTA_CHARGES = 10
@@ -2067,13 +2069,14 @@ class Run:
     """Забег прототипа: герой, его HP и колода, номер боя."""
 
     def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy",
-                 route=None):
+                 route=None, milestone=1):
         """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт).
 
         route — готовый маршрут глав (id или словари); по умолчанию три случайные главы.
         """
         self.data = data or load()
         self.difficulty = difficulty
+        self.milestone = milestones.clamp(milestone)
         self.rng = random.Random(seed)
         self.defs = dict(self.data["cards"]["cards"])   # свой словарь: Волхву в него пишутся созданные свитки
         self.route = self.pick_route(route, random.Random(seed))   # отдельный поток: не сдвигает колоду и этажи
@@ -2082,8 +2085,8 @@ class Run:
         self.hero = h
         self.hero_name = h["name"]
         self.sprite = h["sprite"]
-        self.max_hp = h["hp"]
-        self.hp = h["hp"]
+        self.max_hp = max(1, h["hp"] + self.milestone_cfg["max_hp"])
+        self.hp = self.max_hp
         self.variant = variant or (next(iter(h["passives"])) if h.get("passives") else None)
         chosen = list(starter) if starter else None
         if not chosen:
@@ -2433,32 +2436,44 @@ class Run:
         self.floor = Floor(self.floor_cfg, self.rng, self.depth)
 
     @property
+    def milestone_cfg(self):
+        return milestones.get(self.milestone)
+
+    def has_unlock(self, key):
+        return key in self.milestone_cfg["unlocks"]
+
+    @property
     def item_limit(self):
         """Нормальный режим: не больше 6 предметов. Обычный — без лимита."""
         return 6 if self.difficulty == "normal" else None
 
     def scale(self):
-        """Сила врагов на этой глубине: (×HP, ×урон)."""
+        """Сила врагов на этой глубине: (×HP, ×урон) с поправкой на веху."""
         if getattr(self, "boss_rush", False):
             return 1.0, 1.0
         fl = self.floor_cfg
         d = max(0, self.depth - 1)
         curve = fl.get("difficulty_by_depth", ())
         if d < len(curve):
-            return tuple(curve[d])
-        if curve:
+            hp, dmg = curve[d]
+        elif curve:
             hp, dmg = curve[-1]
             extra = d - len(curve) + 1
-            return hp + fl["hp_per_depth"] * extra, dmg + fl["dmg_per_depth"] * extra
-        return 1 + fl["hp_per_depth"] * d, 1 + fl["dmg_per_depth"] * d
+            hp += fl["hp_per_depth"] * extra
+            dmg += fl["dmg_per_depth"] * extra
+        else:
+            hp = 1 + fl["hp_per_depth"] * d
+            dmg = 1 + fl["dmg_per_depth"] * d
+        cfg = self.milestone_cfg
+        return hp * cfg["hp"], dmg * cfg["dmg"]
 
     NORMAL_GOLD_MULT = 4
 
     def gold_range(self, kind):
-        """Диапазон золота за узел; в нормальном режиме награда вчетверо больше."""
+        """Диапазон золота за узел; нормальный режим ×4, веха может урезать доход."""
         lo, hi = self.floor_cfg["gold"].get(kind, [10, 15])
-        mult = self.NORMAL_GOLD_MULT if self.uses_blisters else 1
-        return lo * mult, hi * mult
+        mult = (self.NORMAL_GOLD_MULT if self.uses_blisters else 1) * self.milestone_cfg["gold"]
+        return max(1, int(lo * mult)), max(1, int(hi * mult))
 
     def gold_for(self, kind):
         lo, hi = self.gold_range(kind)
