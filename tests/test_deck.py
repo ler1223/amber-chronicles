@@ -1781,14 +1781,16 @@ def test_hero_select_opens_sound_panel():
 
 def test_hero_select_variants_fit_with_player_font(monkeypatch):
     from deck.game import DescentGame
+    from deck.ui import HeroSelect
     from tests.test_expedition_ui import SCREEN
     from ui import settings
 
     monkeypatch.setitem(settings.SETTINGS, "descent_font", "bad_script")
     game = DescentGame(seed=1)
-    game.draw(SCREEN)
-    heroes = {action[1]: rect for rect, action in game.scene.hits if action[0] == "hero"}
-    choices = [(rect, action) for rect, action in game.scene.hits if action[0] != "hero"]
+    sc = HeroSelect(game)
+    sc.draw(SCREEN)
+    heroes = {action[1]: rect for rect, action in sc.hits if action[0] == "hero"}
+    choices = [(rect, action) for rect, action in sc.hits if action[0] != "hero"]
     assert choices
     assert all(heroes[action[1]].contains(rect) for rect, action in choices)
 

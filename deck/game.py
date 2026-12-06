@@ -56,7 +56,7 @@ class DescentGame:
         self.new_run()
 
     def new_run(self):
-        """Новый забег — с выбора героя."""
+        """Новый забег — из лагеря у входа."""
         audio.set_context("menu")
         self.run = None
         self.node = None
@@ -65,7 +65,8 @@ class DescentGame:
         self.boss_rush_active = False
         self.boss_rush_fights = []
         self.boss_rush_index = 0
-        self.scene = HeroSelect(self)
+        from .screens.camp import CampScreen
+        self.scene = CampScreen(self)
 
     def open_sandbox(self):
         """Полигон: выбрать героя, колоду и противников и сразу проверить бой."""
