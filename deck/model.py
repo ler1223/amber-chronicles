@@ -7,6 +7,7 @@ import re
 from collections import Counter
 
 from . import card_seals
+from . import focus as focus_mod
 from . import milestones
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "deck")
@@ -1564,8 +1565,39 @@ BLISTER_INFO = {
         "guarantees": (3, 2),
         "color": (178, 92, 230),
     },
+    "tag": {
+        "name": "Теговый блистер",
+        "short": "Теговый",
+        "price": 120,
+        "odds": ((1, 55), (2, 30), (3, 13), (4, 2)),
+        "guarantees": (2,),
+        "color": (196, 146, 76),
+        "cards": 3,
+        "kind": "tag",
+    },
+    "rare_only": {
+        "name": "Блистер редких",
+        "short": "Редкий",
+        "price": 250,
+        "odds": ((3, 100),),
+        "guarantees": (),
+        "color": (82, 138, 238),
+        "cards": 3,
+        "kind": "rare_only",
+    },
+    "legendary_only": {
+        "name": "Блистер легендарных",
+        "short": "Легендарный",
+        "price": 350,
+        "odds": ((4, 100),),
+        "guarantees": (),
+        "color": (178, 92, 230),
+        "cards": 1,
+        "kind": "legendary_only",
+    },
 }
 BLISTER_CARDS = 3
+SPECIAL_BLISTER_TIERS = ("tag", "rare_only", "legendary_only")
 
 
 def blister_odds_text(tier):
@@ -1577,6 +1609,8 @@ def blister_odds_text(tier):
 
 def blister_guarantee_text(tier):
     need = BLISTER_INFO[tier]["guarantees"]
+    if not need:
+        return "Без гарантии"
     words = []
     for rarity in need:
         word = CARD_RARITY_NAME[rarity].lower()
@@ -2077,7 +2111,7 @@ class Run:
     """Забег прототипа: герой, его HP и колода, номер боя."""
 
     def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy",
-                 route=None, milestone=1):
+                 route=None, milestone=1, focus=None):
         """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт).
 
         route — готовый маршрут глав (id или словари); по умолчанию три случайные главы.
@@ -2085,6 +2119,9 @@ class Run:
         self.data = data or load()
         self.difficulty = difficulty
         self.milestone = milestones.clamp(milestone)
+        self.focus = focus_mod.normalize(focus)
+        if self.focus and not self.has_unlock("focus"):
+            self.focus = None
         self.rng = random.Random(seed)
         self.defs = dict(self.data["cards"]["cards"])   # свой словарь: Волхву в него пишутся созданные свитки
         self.route = self.pick_route(route, random.Random(seed))   # отдельный поток: не сдвигает колоду и этажи
@@ -2106,6 +2143,7 @@ class Run:
         self.album = list(self.deck)     # все карты забега; в колоду берётся подмножество
         self._mark_heat_payment(self.album)
         self.blisters = []               # закрытые блистеры: ["basic", "rare", "epic", ...]
+        self.special_bought = set()      # особые паки, купленные за забег: rare_only/legendary_only
         self.seals = []                  # отложенные печати: ["burn3", ...]
         self.deck_presets = {}           # сохранённые наборы колоды: {"a": [uid, ...], "b": [...]}
         self.new_cards = set()           # uid карт из свежих блистеров — для метки NEW в альбоме
@@ -2181,7 +2219,10 @@ class Run:
             index = self.blisters.index(tier)
         if not (0 <= index < len(self.blisters)):
             return None
-        tier = self.blisters.pop(index)
+        tier = self.blisters[index]
+        if BLISTER_INFO.get(tier, {}).get("kind") and not self.blister_available(tier):
+            return None
+        self.blisters.pop(index)
         cards = self.roll_blister(tier)
         self.album.extend(cards)
         self._mark_heat_payment(cards)
@@ -2210,20 +2251,57 @@ class Run:
             out.append(cid)
         return out
 
+    def blister_available(self, tier):
+        """Хватает ли пула на особый пак фиксированного размера."""
+        info = BLISTER_INFO.get(tier) or {}
+        kind = info.get("kind")
+        if not kind:
+            return True
+        need = int(info.get("cards", BLISTER_CARDS))
+        if kind in ("rare_only", "legendary_only"):
+            target = 3 if kind == "rare_only" else 4
+            have = sum(1 for cid in self.blister_pool()
+                       if int(self.defs[cid].get("rarity", 1) or 1) == target)
+            return have >= need
+        if kind == "tag" and self.focus and self.focus["kind"] == "tag":
+            have = sum(1 for cid in self.blister_pool() if self.focus_matches(cid))
+            return have >= need
+        return True
+
     def _roll_blister_card(self, tier, used):
         by = {}
         for cid in self.blister_pool():
             if cid in used:
                 continue
             by.setdefault(int(self.defs[cid].get("rarity", 1) or 1), []).append(cid)
+        if (BLISTER_INFO[tier].get("kind") == "tag" and self.focus
+                and self.focus["kind"] == "tag"):
+            by = {rarity: [cid for cid in ids if self.focus_matches(cid)]
+                  for rarity, ids in by.items()}
+            by = {rarity: ids for rarity, ids in by.items() if ids}
         if not by:
             return None
-        odds = [(rarity, weight) for rarity, weight in BLISTER_INFO[tier]["odds"]
-                if weight > 0 and by.get(rarity)]
-        if not odds:
-            odds = [(rarity, 1) for rarity in by]
+        kind = BLISTER_INFO[tier].get("kind")
+        if kind in ("rare_only", "legendary_only"):
+            target = 3 if kind == "rare_only" else 4
+            by = {target: by.get(target, [])}
+            if not by[target]:
+                return None
+            odds = [(target, 100)]
+        else:
+            odds = [(rarity, weight) for rarity, weight in BLISTER_INFO[tier]["odds"]
+                    if weight > 0 and by.get(rarity)]
+            if not odds:
+                odds = [(rarity, 1) for rarity in by]
+        if tier in BLISTER_TIERS and self.focus and self.focus["kind"] == "rarity":
+            odds = [(rarity, weight * (2 if rarity == self.focus["value"] else 1))
+                    for rarity, weight in odds]
         rarity = self.rng.choices([r for r, _ in odds], [w for _, w in odds], k=1)[0]
-        cid = self.rng.choice(by[rarity])
+        if tier in BLISTER_TIERS:
+            cid = focus_mod.weighted_choice(self.rng, by[rarity], self.focus,
+                                            self._card_focus_info)
+        else:
+            cid = self.rng.choice(by[rarity])
         used.add(cid)
         return cid
 
@@ -2236,24 +2314,70 @@ class Run:
                 continue
             pool = [cid for cid in self.blister_pool()
                     if cid not in cids and int(self.defs[cid].get("rarity", 1) or 1) >= threshold]
+            if (BLISTER_INFO[tier].get("kind") == "tag" and self.focus
+                    and self.focus["kind"] == "tag"):
+                pool = [cid for cid in pool if self.focus_matches(cid)]
             if not pool:
                 continue
             weakest = min(range(len(cids)), key=lambda i: int(self.defs[cids[i]].get("rarity", 1) or 1))
             cids[weakest] = self.rng.choice(pool)
         return cids
 
+    def roll_tag_blister(self, tag):
+        """Теговый пак с явно выбранным тегом (для фокуса-редкости)."""
+        pool = [cid for cid in self.blister_pool()
+                if tag in card_tag_ids(self.defs.get(cid) or {})]
+        by = {}
+        for cid in pool:
+            by.setdefault(int(self.defs[cid].get("rarity", 1) or 1), []).append(cid)
+        used, cids = set(), []
+        while len(cids) < BLISTER_CARDS:
+            odds = [(rarity, weight) for rarity, weight in BLISTER_INFO["tag"]["odds"]
+                    if weight > 0 and any(cid not in used for cid in by.get(rarity, ()))]
+            if not odds:
+                break
+            rarity = self.rng.choices([r for r, _ in odds], [w for _, w in odds], k=1)[0]
+            candidates = [cid for cid in by[rarity] if cid not in used]
+            if not candidates:
+                break
+            cid = self.rng.choice(candidates)
+            used.add(cid)
+            cids.append(cid)
+        if not cids:
+            return []
+        threshold = BLISTER_INFO["tag"]["guarantees"][0]
+        if not any(int(self.defs[cid].get("rarity", 1) or 1) >= threshold for cid in cids):
+            candidates = [cid for cid in pool
+                          if cid not in cids and int(self.defs[cid].get("rarity", 1) or 1) >= threshold]
+            if candidates:
+                weakest = min(range(len(cids)),
+                              key=lambda i: int(self.defs[cids[i]].get("rarity", 1) or 1))
+                cids[weakest] = self.rng.choice(candidates)
+        return [Card(cid, self.defs) for cid in cids]
+
     def roll_blister(self, tier):
         """3 карты: редкость по шансам блистера, без повторов внутри пачки, затем гарантия."""
         used = set()
         cids = []
-        while len(cids) < BLISTER_CARDS:
+        cards_n = int(BLISTER_INFO[tier].get("cards", BLISTER_CARDS))
+        while len(cids) < cards_n:
             cid = self._roll_blister_card(tier, used)
             if cid is None:
                 break
             cids.append(cid)
         if not cids:
             return []
+        if BLISTER_INFO[tier].get("kind") and len(cids) < cards_n:
+            return []
         cids = self._blister_guarantee(tier, cids)
+        if (tier in BLISTER_TIERS and self.has_unlock("deep_focus") and self.focus
+                and not any(self.focus_matches(cid) for cid in cids)):
+            pool = [cid for cid in self.blister_pool()
+                    if cid not in cids and self.focus_matches(cid)]
+            if pool:
+                weakest = min(range(len(cids)),
+                              key=lambda i: int(self.defs[cids[i]].get("rarity", 1) or 1))
+                cids[weakest] = self.rng.choice(pool)
         return [Card(cid, self.defs) for cid in cids]
 
     def add_to_deck(self, card):
@@ -2451,6 +2575,16 @@ class Run:
     def has_unlock(self, key):
         return key in self.milestone_cfg["unlocks"]
 
+    def _card_focus_info(self, cid):
+        d = self.defs.get(cid) or {}
+        return int(d.get("rarity", 1) or 1), set(card_tag_ids(d))
+
+    def focus_matches(self, cid):
+        if not self.focus:
+            return False
+        rarity, tags = self._card_focus_info(cid)
+        return focus_mod.matches(self.focus, rarity, tags)
+
     @property
     def item_limit(self):
         """Нормальный режим: не больше 6 предметов. Обычный — без лимита."""
@@ -2503,7 +2637,11 @@ class Run:
         pool = [cid for cid in pool if self.rewardable(cid)]
         if not pool:
             return None
-        weights = [CARD_TIER_WEIGHTS.get(self.defs[cid].get("rarity", 1), 1) for cid in pool]
+        weights = []
+        for cid in pool:
+            rarity, tags = self._card_focus_info(cid)
+            weights.append(CARD_TIER_WEIGHTS.get(rarity, 1)
+                           * focus_mod.weight(self.focus, rarity, tags))
         return self.rng.choices(pool, weights=weights, k=1)[0]
 
     def reward_offer(self, n=3):

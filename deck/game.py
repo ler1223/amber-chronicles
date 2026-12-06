@@ -282,7 +282,7 @@ class DescentGame:
         self.pause = PauseMenu(self, opts)
 
     def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy", route=None,
-                  milestone=None):
+                  milestone=None, focus=None):
         if milestone is None:
             milestone = self.profile.get("last_milestone", MS.DEFAULT)
         milestone = min(MS.clamp(milestone),
@@ -291,7 +291,7 @@ class DescentGame:
         if self.profile_path:
             self.profile = P.save(self.profile, self.profile_path)
         self.run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant, starter=starter,
-                         difficulty=difficulty, route=route, milestone=milestone)
+                         difficulty=difficulty, route=route, milestone=milestone, focus=focus)
         self.node = None
         self.to_map()
 
@@ -325,7 +325,7 @@ class DescentGame:
         self.node = {"id": f"boss_rush_{index}", "type": "boss", "fight": fight}
         self.start_battle(fight)
 
-    def open_starter(self, hero, variant=None, difficulty="easy", milestone=None):
+    def open_starter(self, hero, variant=None, difficulty="easy", milestone=None, focus=None):
         """Выбор стартовой колоды: 6 базовых + 4 карты первого тира (обычный режим).
 
         В нормальном режиме стартовая колода выдаётся сразу, без экрана сборки.
@@ -333,17 +333,18 @@ class DescentGame:
         """
         if difficulty == "normal" and not settings.SETTINGS.get("descent_normal_intro"):
             from .ui import NormalModeIntro
-            self.scene = NormalModeIntro(self, hero, variant, difficulty, milestone=milestone)
+            self.scene = NormalModeIntro(self, hero, variant, difficulty, milestone=milestone, focus=focus)
             return
         if difficulty == "normal":                         # нормальный режим: стартовая колода сразу, без сборки
-            self.start_run(hero, variant, difficulty="normal", milestone=milestone)
+            self.start_run(hero, variant, difficulty="normal", milestone=milestone, focus=focus)
             return
         if (self.data["heroes"]["heroes"].get(hero) or {}).get("mechanic") in ("idols", "fae"):
-            self.start_run(hero, variant, difficulty=difficulty, milestone=milestone)
+            self.start_run(hero, variant, difficulty=difficulty, milestone=milestone, focus=focus)
             return
         from .ui import StarterDeckScreen
         audio.set_context("menu")
-        self.scene = StarterDeckScreen(self, hero, variant, difficulty=difficulty, milestone=milestone)
+        self.scene = StarterDeckScreen(self, hero, variant, difficulty=difficulty, milestone=milestone,
+                                       focus=focus)
 
     # ---------- сохранение забега ----------
 

@@ -8,6 +8,7 @@ Shift+1–9 — её простое действие.
 import math
 import os
 import random
+from collections import Counter
 from time import perf_counter
 
 import pygame
@@ -4488,12 +4489,14 @@ def _pack_art(tier, run, size):
     T.text(body, info["short"].upper(), (w // 2, strip.bottom + max(19, h // 24)), max(8, w // 19),
            (255, 255, 255), True, center=True, shadow=True)
     # эмблема
+    cards_n = int(info.get("cards", M.BLISTER_CARDS))
     cy = round(h * .56)
     pygame.draw.circle(body, (18, 14, 16, 210), (w // 2, cy), max(12, w // 8))
     pygame.draw.circle(body, (*accent, 255), (w // 2, cy), max(12, w // 8), max(2, w // 50))
-    T.text(body, "3", (w // 2, cy), max(13, w // 7), (255, 244, 210), True, center=True)
+    T.text(body, str(cards_n), (w // 2, cy), max(13, w // 7), (255, 244, 210), True, center=True)
     # низ
-    T.text(body, "3 КАРТЫ", (w // 2, h - max(14, h // 18)), max(8, w // 18), (255, 238, 190),
+    T.text(body, "1 КАРТА" if cards_n == 1 else f"{cards_n} КАРТЫ",
+           (w // 2, h - max(14, h // 18)), max(8, w // 18), (255, 238, 190),
            True, center=True)
     T.text(body, run.hero_name, (w // 2, h - max(4, h // 40)), max(7, w // 25), (245, 225, 190),
            center=True)
@@ -4538,7 +4541,9 @@ def draw_blister_pack(surf, r, tier, run, hot=False, alpha=255, tear=0, directio
                                 (1, bounds.h - 1), (0, bounds.h * 3 // 4)])
             native.blit(film, bounds)
     if alpha == 255 and not procedural:
-        T.text(surf, f"{M.BLISTER_CARDS} КАРТЫ", (r.centerx, r.y + round(r.h * .85)),
+        cards_n = int(M.BLISTER_INFO[tier].get("cards", M.BLISTER_CARDS))
+        label = "1 КАРТА" if cards_n == 1 else f"{cards_n} КАРТЫ"
+        T.text(surf, label, (r.centerx, r.y + round(r.h * .85)),
                max(13, r.w // 14), (255, 238, 199), True, center=True, shadow=True)
 
 
@@ -4578,8 +4583,17 @@ class ShopScreen:
         self.cfg = run.data["enemies"]["shop"]
         self.normal = run.uses_blisters
         self.stock = [] if self.normal else run.shop_stock()
-        self.blisters = ([(tier, M.BLISTER_INFO[tier]["price"]) for tier in M.BLISTER_TIERS]
-                         if self.normal else [])
+        self.blisters = []
+        if self.normal:
+            self.blisters = [(tier, M.BLISTER_INFO[tier]["price"]) for tier in M.BLISTER_TIERS]
+            if run.has_unlock("tag_blister") and run.blister_available("tag"):
+                self.blisters.append(("tag", M.BLISTER_INFO["tag"]["price"]))
+            if (run.has_unlock("rare_blister") and "rare_only" not in run.special_bought
+                    and run.blister_available("rare_only")):
+                self.blisters.append(("rare_only", M.BLISTER_INFO["rare_only"]["price"]))
+            if (run.has_unlock("legendary_blister") and "legendary_only" not in run.special_bought
+                    and run.blister_available("legendary_only")):
+                self.blisters.append(("legendary_only", M.BLISTER_INFO["legendary_only"]["price"]))
         self._stock_ready = 0
         self._stock_width = None
         self.sold = set()
@@ -4622,8 +4636,16 @@ class ShopScreen:
         return True
 
     def buy_blister(self, tier):
+        if tier == "tag":
+            return self.buy_tag_pack()
         run = self.game.run
         if tier in self.sold:
+            return False
+        if tier in M.SPECIAL_BLISTER_TIERS and tier in run.special_bought:
+            self.toast = ("Такой пак уже куплен за этот забег", 1.4)
+            return False
+        if not run.blister_available(tier):
+            self.toast = ("В пуле не хватает карт для этого пака", 1.4)
             return False
         price = M.BLISTER_INFO[tier]["price"]
         if run.gold < price:
@@ -4631,8 +4653,70 @@ class ShopScreen:
             return False
         run.gold -= price
         run.add_blister(tier)
+        if tier in M.SPECIAL_BLISTER_TIERS and tier != "tag":
+            run.special_bought.add(tier)
         self.sold.add(tier)
         self.toast = (f"Куплен {M.BLISTER_INFO[tier]['name'].lower()} · открыть на карте", 1.6)
+        return True
+
+    def _tag_pack_options(self):
+        run = self.game.run
+        counts = Counter()
+        for cid in run.blister_pool():
+            d = run.defs.get(cid)
+            if d:
+                counts.update(M.card_tag_ids(d))
+        tags = [tag for tag, n in counts.most_common()
+                if n >= 3 and tag not in ("unique", "exhaust", "retain",
+                                          "ephemeral", "finale", "unactivatable")]
+        return run.rng.sample(tags, min(3, len(tags)))
+
+    def open_tag_pack(self, tag, price):
+        run = self.game.run
+        cards = run.roll_tag_blister(tag)
+        if len(cards) < 3:
+            self.game.scene = self
+            self.toast = ("Для этого тега слишком мало карт", 1.6)
+            return False
+        if run.gold < price:
+            self.game.scene = self
+            self.toast = ("Не хватает золота", 1.2)
+            return False
+        run.gold -= price
+        run.album.extend(cards)
+        run._mark_heat_payment(cards)
+        run.new_cards.update(c.uid for c in cards)
+        self.sold.add("tag")
+        self.game.autosave()
+        self.game.scene = BlisterOpeningScreen(self.game, "tag", cards, return_scene=self)
+        return True
+
+    def buy_tag_pack(self):
+        run = self.game.run
+        if "tag" in self.sold:
+            return False
+        price = M.BLISTER_INFO["tag"]["price"]
+        if run.gold < price:
+            self.toast = ("Не хватает золота", 1.2)
+            return False
+        if run.focus and run.focus["kind"] == "tag":
+            if not run.blister_available("tag"):
+                self.toast = ("В пуле не хватает карт этого тега", 1.4)
+                return False
+            return self.open_tag_pack(run.focus["value"], price)
+        tags = self._tag_pack_options()
+        if not tags:
+            self.toast = ("Нет тегов с достаточным пулом", 1.4)
+            return False
+
+        def taken(tag):
+            self.open_tag_pack(tag, price)
+
+        self.game.scene = ChoiceScreen(
+            self.game, "Теговый блистер",
+            "Выберите тег пака — все три карты будут с этим тегом.",
+            [(M.tag_label(tag), None, tag) for tag in tags], taken,
+            skip=lambda: setattr(self.game, "scene", self))
         return True
 
     @property
@@ -4789,7 +4873,8 @@ class ShopScreen:
                 r.midbottom = (round(offers_center + place * distance), 515 + move_y)
                 panel = pygame.Rect(r.centerx - cw // 2, r.bottom + 12, cw, 203)
                 offer = r.union(panel)
-                sold = tier in self.sold
+                sold = (tier in self.sold or (tier in M.SPECIAL_BLISTER_TIERS
+                                              and tier != "tag" and tier in run.special_bought))
                 hot = offer.collidepoint(self.mouse) and not sold
                 draw_blister_pack(surf, r, tier, run, hot=hot, alpha=100 if sold else 255)
                 _pack_label(surf, panel, tier, hot, price, sold, affordable=run.gold >= price)
@@ -4935,6 +5020,7 @@ class BlisterScreen:
         run = self.game.run
         got = run.open_blister(index=index)
         if got is None:
+            self.toast = "В пуле не хватает карт для этого пака"
             return
         tier, cards = got
         self.game.autosave()
@@ -5105,7 +5191,7 @@ class BlisterOpeningScreen:
                 T.text(surf, label, (cx, 142), 17, T.AMBER, True, center=True)
                 T.text(surf, "Щёлкните по карте — она уйдёт в альбом", (cx, h - 100), 15,
                        (210, 225, 190), center=True)
-                if card is self.cards[-1] and card.rarity >= max(info["guarantees"]):
+                if card is self.cards[-1] and card.rarity >= max(info["guarantees"], default=0):
                     T.text(surf, "гарантия пака", (cx, h - 76), 13, (255, 220, 140), center=True)
         if self.stage == "done":
             self._collected(surf, cx, h)
@@ -5666,13 +5752,14 @@ class StarterDeckScreen:
     справа снизу — доступные карты 1 тира. Shift над картой открывает её как в забеге.
     """
 
-    def __init__(self, game, hero, variant=None, difficulty="easy", milestone=None):
+    def __init__(self, game, hero, variant=None, difficulty="easy", milestone=None, focus=None):
         self.game = game
         self.data = game.data
         self.hero = hero
         self.variant = variant
         self.difficulty = difficulty
         self.milestone = milestone
+        self.focus = focus
         self.h = self.data["heroes"]["heroes"][hero]
         self.basic = M.basic_starter(self.data, hero)
         self.extra = (self.basic[:1] + self.basic[2:3]) if difficulty == "normal" else []
@@ -5714,7 +5801,7 @@ class StarterDeckScreen:
             return False
         self._leave()
         self.game.start_run(self.hero, self.variant, starter=self.basic + self.extra + self.selected,
-                            difficulty=self.difficulty, milestone=self.milestone)
+                            difficulty=self.difficulty, milestone=self.milestone, focus=self.focus)
         return True
 
     def deck_ids(self):
@@ -5897,12 +5984,13 @@ class NormalModeIntro:
         ("Костёр", "Костёр даёт отдых или прозрение карты; магазин продаёт паки и предметы."),
     )
 
-    def __init__(self, game, hero, variant=None, difficulty="normal", milestone=None):
+    def __init__(self, game, hero, variant=None, difficulty="normal", milestone=None, focus=None):
         self.game = game
         self.hero = hero
         self.variant = variant
         self.difficulty = difficulty
         self.milestone = milestone
+        self.focus = focus
         self.mouse = (0, 0)
         self.btn = pygame.Rect(T.SCREEN_W // 2 - 120, T.SCREEN_H - 82, 240, 46)
 
@@ -5914,7 +6002,8 @@ class NormalModeIntro:
         settings.SETTINGS["descent_normal_intro"] = True
         if getattr(self.game, "save_settings", True):
             settings.save()
-        self.game.open_starter(self.hero, self.variant, self.difficulty, milestone=self.milestone)
+        self.game.open_starter(self.hero, self.variant, self.difficulty, milestone=self.milestone,
+                               focus=self.focus)
 
     def handle(self, ev):
         if ev.type == pygame.MOUSEMOTION:
@@ -5969,6 +6058,8 @@ class HeroSelect:
         self.rush_rect = pygame.Rect(0, 0, 324, 36)
         self.diff_rect = pygame.Rect(0, 0, 365, 34)
         self.milestone_rect = pygame.Rect(229, 24, 110, 38)
+        self.focus_rect = pygame.Rect(0, 0, 90, 38)
+        self.focus = None
         self.difficulty = "easy"
         self.max_milestone = MS.clamp(game.profile.get("max_milestone", MS.DEFAULT))
         self.milestone = min(MS.clamp(game.profile.get("last_milestone", MS.DEFAULT)),
@@ -6000,6 +6091,9 @@ class HeroSelect:
             if self.milestone_rect.collidepoint(ev.pos):
                 self.cycle_milestone()
                 return
+            if self.milestone >= 3 and self.focus_rect.collidepoint(ev.pos):
+                self.open_focus()
+                return
             if self.sound_rect.collidepoint(ev.pos):
                 if getattr(self.game, "sound", None) is not None:
                     self.game.sound.toggle()
@@ -6012,6 +6106,8 @@ class HeroSelect:
                 return
             for r, what in reversed(self.hits):          # варианты лежат внутри карточки героя — они первыми
                 if r.collidepoint(ev.pos):
+                    if what[0] == "hero" and what[1] != self.pick:
+                        self.focus = None
                     self.pick = what[1]
                     if what[0] == "variant":
                         self.variant[what[1]] = what[2]
@@ -6034,6 +6130,8 @@ class HeroSelect:
                 self.difficulty = "normal" if self.difficulty == "easy" else "easy"
             elif ev.key == pygame.K_v:
                 self.cycle_milestone()
+            elif ev.key == pygame.K_f and self.milestone >= 3:
+                self.open_focus()
             elif ev.key == pygame.K_c and self.saved:
                 self.game.continue_run()
             elif pygame.K_1 <= ev.key <= pygame.K_9 and ev.key - pygame.K_1 < len(self.order):
@@ -6047,9 +6145,56 @@ class HeroSelect:
             n = MS.DEFAULT
         self.milestone = n
 
+    def _focus_options(self):
+        h = self.heroes[self.pick]
+        ids = set(h.get("starter", ())) | set(h.get("rewards", ()))
+        for group in (h.get("rewards_by_variant") or {}).values():
+            ids.update(group or ())
+        for group in (h.get("starter_by_variant") or {}).values():
+            ids.update(group or ())
+        ids.update(self.data["cards"].get("neutral", ()))
+        counts = Counter()
+        for cid in ids:
+            d = self.data["cards"]["cards"].get(cid)
+            if d:
+                counts.update(M.card_tag_ids(d))
+        tags = [tag for tag, n in counts.most_common()
+                if n >= 3 and tag not in ("unique", "exhaust", "retain",
+                                          "ephemeral", "finale", "unactivatable")][:6]
+        opts = [(f"{M.tag_label(tag)}\nТег · двойной вес", None,
+                 {"kind": "tag", "value": tag}) for tag in tags]
+        for rarity in (1, 2, 3, 4):
+            opts.append((f"{M.CARD_RARITY_NAME[rarity]}\nРедкость · двойной вес", None,
+                         {"kind": "rarity", "value": rarity}))
+        return opts
+
+    def open_focus(self):
+        if self.milestone < 3:
+            return
+
+        def picked(focus):
+            self.focus = focus
+            self.game.scene = self
+
+        self.game.scene = ChoiceScreen(
+            self.game, "Фокус забега",
+            "Выберите тег или редкость: двойной вес в обычных блистерах и наградах. "
+            "Особые паки не затрагиваются.",
+            self._focus_options(), picked, skip=lambda: setattr(self.game, "scene", self))
+
+    def focus_label(self):
+        if not self.focus:
+            return "Фокус"
+        value = self.focus["value"]
+        if self.focus["kind"] == "tag":
+            label = M.tag_label(value)
+            return f"Ф: {label[:5] + '.' if len(label) > 6 else label}"
+        short = {1: "Обыч.", 2: "Необыч.", 3: "Редк.", 4: "Лег."}
+        return f"Ф: {short.get(value, value)}"
+
     def start(self):
         self.game.open_starter(self.pick, self.variant.get(self.pick), self.difficulty,
-                               milestone=self.milestone)
+                               milestone=self.milestone, focus=self.focus)
 
     def start_rush(self):
         self.game.start_boss_rush(self.pick, self.variant.get(self.pick), self.difficulty)
@@ -6073,6 +6218,9 @@ class HeroSelect:
         HM.button(surf, self.atlas_rect, "Атлас · F2", self.mouse, neutral)
         HM.button(surf, self.sandbox_rect, "Полигон · T", self.mouse, neutral)
         HM.button(surf, self.milestone_rect, f"Веха {self.milestone}", self.mouse, neutral)
+        self.focus_rect.topright = (sw - 250, 24)
+        if self.milestone >= 3:
+            HM.button(surf, self.focus_rect, self.focus_label(), self.mouse, neutral)
         HM.button(surf, self.diff_rect, f"{'Нормальный · блистеры' if self.difficulty == 'normal' else 'Обычный · карты за победу'} · N",
                   self.mouse, neutral)
         self.hits = []
@@ -6087,6 +6235,12 @@ class HeroSelect:
             milestone_hint = (f"Веха {self.milestone}: {cfg['name']}",
                               f"{cfg['about']}  Открыто до вехи {self.max_milestone}. V — сменить.",
                               neutral, self.milestone_rect)
+        focus_hint = None
+        if self.milestone >= 3 and self.focus_rect.collidepoint(self.mouse):
+            focus_hint = ("Фокус забега",
+                          f"{self.focus_label()}. Двойной вес в обычных блистерах и наградах; "
+                          "особые паки не затрагиваются. F — выбрать.",
+                          neutral, self.focus_rect)
         for i, hid in enumerate(self.order):
             h = self.heroes[hid]
             r = pygame.Rect(x0 + i * (w + gap), 78 if hid == self.pick else 87, w, 438)
@@ -6155,7 +6309,7 @@ class HeroSelect:
         HM.button(surf, self.go, label, self.mouse, HM.skin(self.pick), primary=True)
         if self.saved:                                     # сохранённый забег — продолжить
             HM.button(surf, self.cont, "Продолжить забег (C)", self.mouse, neutral)
-        hint = hint or milestone_hint
+        hint = hint or milestone_hint or focus_hint
         if hint:
             HM.tooltip(surf, *hint, pygame.Rect(0, 0, sw, sh))
 

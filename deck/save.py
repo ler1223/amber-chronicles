@@ -8,6 +8,7 @@ import os
 import random
 
 from . import card_seals
+from . import focus as focus_mod
 from . import milestones as MS
 from . import model as M
 
@@ -67,8 +68,11 @@ def run_to(run, node=None):
             "route": [ch.get("id") or ch.get("name") for ch in run.chapters],
             "seed": run.seed, "remove_price": run.remove_price,
             "milestone": getattr(run, "milestone", MS.DEFAULT),
+            "focus": getattr(run, "focus", None),
             "deck": [card_to(c) for c in run.deck], "album": [card_to(c) for c in run.album],
-            "blisters": list(run.blisters), "seals": list(getattr(run, "seals", [])),
+            "blisters": list(run.blisters),
+            "special_bought": sorted(getattr(run, "special_bought", ())),
+            "seals": list(getattr(run, "seals", [])),
             "deck_presets": {str(k): list(v) for k, v in run.deck_presets.items()},
             "new_cards": sorted(run.new_cards),
             "relics": [r["id"] for r in run.relics], "relic_state": run.relic_state,
@@ -86,11 +90,13 @@ def run_to(run, node=None):
         "version": VERSION,
         "hero": run.hero_id, "variant": run.variant, "difficulty": getattr(run, "difficulty", "easy"),
         "milestone": getattr(run, "milestone", MS.DEFAULT),
+        "focus": getattr(run, "focus", None),
         "hp": run.hp, "max_hp": run.max_hp, "gold": run.gold, "depth": run.depth, "fight": run.fight,
         "route": [ch.get("id") or ch.get("name") for ch in run.chapters],
         "kills": run.kills, "remove_price": run.remove_price,
         "deck": [card_to(c) for c in run.deck], "album": [card_to(c) for c in album],
         "blisters": list(getattr(run, "blisters", [])),
+        "special_bought": sorted(getattr(run, "special_bought", ())),
         "seals": list(getattr(run, "seals", [])),
         "deck_presets": {str(k): list(v) for k, v in getattr(run, "deck_presets", {}).items()},
         "new_cards": sorted(getattr(run, "new_cards", set())), "defs": extra,
@@ -116,6 +122,7 @@ def run_from(data, d):
             raise ValueError("Некорректный состав отряда")
         run = PartyRun(data, hero_ids, seed=0)
         run.milestone = MS.DEFAULT
+        run.focus = None
         run.seed = d["seed"]
         run.fight = d["fight"]
         run.kills = d.get("kills", 0)
@@ -183,6 +190,7 @@ def run_from(data, d):
             seen.add(card.cid)
         run.album, run.deck = album, deck
         run.blisters = [t for t in d.get("blisters", []) if t in M.BLISTER_INFO]
+        run.special_bought = set(d.get("special_bought", ()))
         run.seals = [s for s in d.get("seals", []) if s in card_seals.SEALS]
         run.deck_presets = {str(k): list(v) for k, v in d.get("deck_presets", {}).items()}
         run.new_cards = set(d.get("new_cards", []))
@@ -209,6 +217,9 @@ def run_from(data, d):
     run.defs.update(d.get("defs", {}))
     run.difficulty = d.get("difficulty", "easy")
     run.milestone = MS.clamp(d.get("milestone", MS.DEFAULT))
+    run.focus = focus_mod.normalize(d.get("focus"))
+    if run.focus and not run.has_unlock("focus"):
+        run.focus = None
     chapters = data["enemies"].get("chapters") or []
     by_id = {ch.get("id") or ch.get("name"): ch for ch in chapters}
     saved = [by_id[i] for i in d.get("route", []) if i in by_id]
@@ -236,6 +247,7 @@ def run_from(data, d):
     run.deck = deck
     run._mark_heat_payment(run.album)
     run.blisters = [t for t in d.get("blisters", []) if t in M.BLISTER_INFO]
+    run.special_bought = set(d.get("special_bought", ()))
     run.seals = [s for s in d.get("seals", []) if s in card_seals.SEALS]
     run.deck_presets = {str(k): list(v) for k, v in d.get("deck_presets", {}).items()}
     run.new_cards = set(d.get("new_cards", []))
