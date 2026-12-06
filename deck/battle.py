@@ -1574,6 +1574,7 @@ class Battle:
     def copy_hand_card(self, source):
         clone = M.Card(source.cid, {source.cid: source.base}, uses=source.uses, picks=source.picks)
         clone.divine = source.divine
+        clone.seal = getattr(source, "seal", None)
         clone.alt_up = copy.deepcopy(source.alt_up)
         clone.lvl = source.lvl
         clone.rank = source.rank

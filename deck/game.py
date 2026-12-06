@@ -9,6 +9,7 @@ from sim import expedition as X
 from sim.data import GameData
 
 from ui import audio, settings, theme as T
+from . import card_seals
 from . import cardface as CF
 from . import model as M
 from .battle import Battle
@@ -668,6 +669,80 @@ class DescentGame:
         back = self.scene
         self.scene = BlisterScreen(self, back)
 
+    def _seal_cards(self, seal_id=None):
+        run = self.run
+        pool = run.album if run.uses_blisters else run.deck
+        cards = [c for c in pool if card_seals.can_receive(c) and not c.seal]
+        if seal_id:
+            cards = [c for c in cards if card_seals.compatible(c, seal_id)]
+        return sorted(cards, key=lambda c: (c.cid, c.tier))
+
+    def offer_seal(self, source="elite", then=None):
+        """Награда печатью: сначала карта с прозрением, затем 2–3 совместимые печати."""
+        run = self.run
+        then = then or self.to_map
+        cards = self._seal_cards()
+        if not cards:
+            ready = [sid for sid, info in card_seals.SEALS.items() if info["implemented"]]
+            if not ready:
+                then(None)
+                return
+            sid = run.rng.choice(ready)
+            run.seals.append(sid)
+            then(f"Печать отложена: {card_seals.label(sid)}")
+            return
+
+        def picked(card):
+            opts = card_seals.roll(card, run.rng, source=source, count=3)
+            if not opts:
+                then("Печать: нет подходящих вариантов")
+                return
+
+            def done(sid):
+                card.seal = sid
+                card._d = None
+                then(f"Печать «{card_seals.label(sid)}» → «{card.name}»")
+
+            self.scene = ChoiceScreen(
+                self, f"Печать: {card.name}",
+                "Выберите печать — она изменит основное применение карты",
+                [(f"{card_seals.label(sid)}\n{card_seals.text(sid)}", None, sid) for sid in opts],
+                done, skip=lambda: then(None))
+
+        self.scene = DeckScreen(self, "Печать: выберите карту", cards, lambda: then(None),
+                                on_pick=picked,
+                                sub="Печать ставится только на карту с прозрением")
+
+    def open_seals(self):
+        """Отложенные печати: выбрать печать, затем совместимую карту с прозрением."""
+        run = self.run
+        if not run.seals:
+            self.to_map("Нет отложенных печатей")
+            return
+
+        def picked(sid):
+            name = card_seals.label(sid)
+            cards = self._seal_cards(sid)
+            if not cards:
+                self.to_map(f"Печать «{name}»: нет подходящей карты с прозрением")
+                return
+
+            def apply(card):
+                card.seal = sid
+                card._d = None
+                if sid in run.seals:
+                    run.seals.remove(sid)
+                self.to_map(f"Печать «{name}» → «{card.name}»")
+
+            self.scene = DeckScreen(self, f"Печать: {name}", cards, self.open_seals,
+                                    on_pick=apply, sub=card_seals.text(sid))
+
+        self.scene = ChoiceScreen(self, "Отложенные печати",
+                                  "Выберите печать, затем карту с прозрением",
+                                  [(f"{card_seals.label(sid)}\n{card_seals.text(sid)}", None, sid)
+                                   for sid in run.seals],
+                                  picked, skip=self.to_map)
+
     def open_atlas(self):
         """Открыть атлас карт и предметов; Esc вернёт на прежний экран."""
         from .atlas import CardAtlasScreen
@@ -867,9 +942,12 @@ class DescentGame:
 
     def _after_rewards(self):
         run = self.run
-        if getattr(self, "_elite", False):                 # элита — реликвия: 1 из 2
+        if getattr(self, "_elite", False):                 # элита — реликвия: 1 из 2, затем печать
             self._elite = False
-            self.offer_relics(2, "Трофей элиты", lambda toast=None: self.to_map(toast), source="elite")
+
+            def elite_done(toast=None):
+                self.offer_seal("elite", then=lambda t=None: self.to_map(t or toast))
+            self.offer_relics(2, "Трофей элиты", elite_done, source="elite")
             return
         if getattr(self, "_boss", False):                  # страж повержен — реликвия, дар бога, затем вниз
             self._boss = False
@@ -895,7 +973,9 @@ class DescentGame:
                     self.to_map(f"Глава {i}: {run.chapter_name}. Этаж {run.depth} — {run.floor_name}. +{heal} HP")
                 else:
                     self.to_map(f"Спуск: этаж {run.depth} — {run.floor_name}. +{heal} HP")
-            self.offer_relics(3, "Сокровище стража", down, source="boss")
+            def boss_done(toast=None):
+                self.offer_seal("boss", then=lambda t=None: down(t or toast))
+            self.offer_relics(3, "Сокровище стража", boss_done, source="boss")
             return
         self.to_map()
 

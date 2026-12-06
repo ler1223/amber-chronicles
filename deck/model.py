@@ -6,6 +6,8 @@ import random
 import re
 from collections import Counter
 
+from . import card_seals
+
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "deck")
 BALLISTA_HP = 12
 BALLISTA_CHARGES = 10
@@ -1726,7 +1728,7 @@ class Card:
     _n = 0
 
     def __init__(self, cid, defs, tier=0, uses=0, picks=None, insight_ready=False, insight_misses=0, uid=None,
-                 added_tags=(), party_owner=None, party_shared=False):
+                 added_tags=(), party_owner=None, party_shared=False, seal=None):
         if uid is None:
             Card._n += 1
             self.uid = Card._n
@@ -1745,6 +1747,7 @@ class Card:
         self._spirit_rank = 1            # духи начинают бой с ранга I
         self._d = None
         self.divine = None               # дар бога (data/deck/gods.json) — поверх прозрения
+        self.seal = seal                 # печать: второй слой после прозрения
         self._offer = None               # какие 3 варианта прозрения из 5 предложены (выбираются один раз)
         self.alt_up = None               # Мастерская: улучшенное простое применение (одно на карту)
         self.added_tags = tuple(added_tags)   # Алтарь тегов: теги поверх карты (эффект не меняют)
@@ -1821,6 +1824,8 @@ class Card:
                 extra_rules = [t for t in self.added_tags if t in RULE_TAGS]
                 if extra_rules:
                     d = dict(d, rules=[*d.get("rules", ()), *extra_rules])
+            if self.seal:
+                d = card_seals.apply_seal(d, self.seal)
             self._d = d
         return self._d
 
@@ -1840,6 +1845,8 @@ class Card:
             d = _merge(d, self.base["growth"][tier]["options"][k])
         if self.divine:
             d = bless(d, self.divine)
+        if self.seal:
+            d = card_seals.apply_seal(d, self.seal)
         return d.get("levels") or []
 
     @property
@@ -1944,6 +1951,7 @@ class Card:
         for k, opt in enumerate(g["options"]):
             c = Card(self.cid, {self.cid: self.base}, uses=self.uses, picks=self.picks + [k])
             c.divine = self.divine
+            c.seal = self.seal
             out.append((opt.get("label", f"Ветка {k + 1}"), c))
         return out
 
@@ -1961,6 +1969,7 @@ class Card:
             c = Card(self.cid, {self.cid: self.base}, uses=self.uses, picks=self.picks,
                      party_owner=self.party_owner, party_shared=self.party_shared)
             c.divine = self.divine
+            c.seal = self.seal
             c.alt_up = alt
             out.append((label, c))
         return out
@@ -2095,6 +2104,7 @@ class Run:
         self.album = list(self.deck)     # все карты забега; в колоду берётся подмножество
         self._mark_heat_payment(self.album)
         self.blisters = []               # закрытые блистеры: ["basic", "rare", "epic", ...]
+        self.seals = []                  # отложенные печати: ["burn3", ...]
         self.deck_presets = {}           # сохранённые наборы колоды: {"a": [uid, ...], "b": [...]}
         self.new_cards = set()           # uid карт из свежих блистеров — для метки NEW в альбоме
         self.boss_rush = False           # испытание: бойцы не масштабируются по глубине

@@ -285,7 +285,7 @@ class HandView:
             st = state_of(sp.card)
             zoom = self.zoom if sp.s > 1.15 else 1.0                       # лицо — под размер: в покое или крупно
             key = (title_style(), sp.card.uid, sp.card.tier, sp.card.uses, sp.card.ready, sp.card.insight_misses,
-                   sp.card.lvl, sp.card.spirit_rank, st, zoom, sp.card.preview_key())
+                   sp.card.lvl, sp.card.spirit_rank, getattr(sp.card, "seal", None), st, zoom, sp.card.preview_key())
             face = self.cache.get(key)
             tilted = self.face_tilt is not None and abs(sp.tilt[0]) + abs(sp.tilt[1]) > 0.05
             use_tilt = tilted                              # наклон следует за мышью сразу, без ожидания

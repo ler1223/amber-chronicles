@@ -7,6 +7,7 @@ import json
 import os
 import random
 
+from . import card_seals
 from . import model as M
 
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "save", "descent_run.json")
@@ -22,6 +23,8 @@ def card_to(c):
         d["alt_up"] = c.alt_up
     if c.divine:
         d["divine"] = c.divine.get("id")
+    if getattr(c, "seal", None):
+        d["seal"] = c.seal
     if c.added_tags:
         d["added_tags"] = list(c.added_tags)
     if getattr(c, "relic_key", None):
@@ -44,6 +47,8 @@ def card_from(d, defs, gods):
         c.alt_up = d["alt_up"]
     if d.get("divine") and d["divine"] in gods:
         c.divine = gods[d["divine"]]
+    if d.get("seal"):
+        c.seal = d["seal"]
     if d.get("relic_key"):
         c.relic_key = d["relic_key"]
     return c
@@ -61,7 +66,7 @@ def run_to(run, node=None):
             "route": [ch.get("id") or ch.get("name") for ch in run.chapters],
             "seed": run.seed, "remove_price": run.remove_price,
             "deck": [card_to(c) for c in run.deck], "album": [card_to(c) for c in run.album],
-            "blisters": list(run.blisters),
+            "blisters": list(run.blisters), "seals": list(getattr(run, "seals", [])),
             "deck_presets": {str(k): list(v) for k, v in run.deck_presets.items()},
             "new_cards": sorted(run.new_cards),
             "relics": [r["id"] for r in run.relics], "relic_state": run.relic_state,
@@ -83,6 +88,7 @@ def run_to(run, node=None):
         "kills": run.kills, "remove_price": run.remove_price,
         "deck": [card_to(c) for c in run.deck], "album": [card_to(c) for c in album],
         "blisters": list(getattr(run, "blisters", [])),
+        "seals": list(getattr(run, "seals", [])),
         "deck_presets": {str(k): list(v) for k, v in getattr(run, "deck_presets", {}).items()},
         "new_cards": sorted(getattr(run, "new_cards", set())), "defs": extra,
         "relics": [r["id"] for r in run.relics],
@@ -173,6 +179,7 @@ def run_from(data, d):
             seen.add(card.cid)
         run.album, run.deck = album, deck
         run.blisters = [t for t in d.get("blisters", []) if t in M.BLISTER_INFO]
+        run.seals = [s for s in d.get("seals", []) if s in card_seals.SEALS]
         run.deck_presets = {str(k): list(v) for k, v in d.get("deck_presets", {}).items()}
         run.new_cards = set(d.get("new_cards", []))
         rel = data["relics"]["relics"]
@@ -224,6 +231,7 @@ def run_from(data, d):
     run.deck = deck
     run._mark_heat_payment(run.album)
     run.blisters = [t for t in d.get("blisters", []) if t in M.BLISTER_INFO]
+    run.seals = [s for s in d.get("seals", []) if s in card_seals.SEALS]
     run.deck_presets = {str(k): list(v) for k, v in d.get("deck_presets", {}).items()}
     run.new_cards = set(d.get("new_cards", []))
     run.normalize_ballista_deck()
