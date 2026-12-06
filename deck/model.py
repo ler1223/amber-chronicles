@@ -2111,17 +2111,20 @@ class Run:
     """Забег прототипа: герой, его HP и колода, номер боя."""
 
     def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy",
-                 route=None, milestone=1, focus=None):
+                 route=None, milestone=1, focus=None, prologue=False):
         """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт).
 
         route — готовый маршрут глав (id или словари); по умолчанию три случайные главы.
         """
         self.data = data or load()
         self.difficulty = difficulty
-        self.milestone = milestones.clamp(milestone)
-        self.focus = focus_mod.normalize(focus)
+        self.prologue = bool(prologue)
+        self.milestone = milestones.clamp(1 if self.prologue else milestone)
+        self.focus = None if self.prologue else focus_mod.normalize(focus)
         if self.focus and not self.has_unlock("focus"):
             self.focus = None
+        if self.prologue:
+            route = ["swamp"]
         self.rng = random.Random(seed)
         self.defs = dict(self.data["cards"]["cards"])   # свой словарь: Волхву в него пишутся созданные свитки
         self.route = self.pick_route(route, random.Random(seed))   # отдельный поток: не сдвигает колоду и этажи
@@ -2565,8 +2568,10 @@ class Run:
 
     def next_floor(self):
         from .floor import Floor
+        from . import prologue
         self.depth += 1
-        self.floor = Floor(self.floor_cfg, self.rng, self.depth)
+        layout = prologue.layout_for(self.depth) if self.prologue else None
+        self.floor = Floor(self.floor_cfg, self.rng, self.depth, layout=layout)
 
     @property
     def milestone_cfg(self):

@@ -72,9 +72,13 @@ def generate(cfg, rng):
 
 
 class Floor:
-    def __init__(self, cfg, rng, depth):
+    def __init__(self, cfg, rng, depth, layout=None):
         self.depth = depth
-        self.nodes = generate(cfg, rng)
+        if layout is not None:
+            from . import prologue
+            self.nodes = prologue.generate_fixed(cfg, rng, layout)
+        else:
+            self.nodes = generate(cfg, rng)
         self.node = None                             # где стоит герой (None — у входа)
         self.path = []
 

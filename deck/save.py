@@ -91,6 +91,7 @@ def run_to(run, node=None):
         "hero": run.hero_id, "variant": run.variant, "difficulty": getattr(run, "difficulty", "easy"),
         "milestone": getattr(run, "milestone", MS.DEFAULT),
         "focus": getattr(run, "focus", None),
+        "prologue": bool(getattr(run, "prologue", False)),
         "hp": run.hp, "max_hp": run.max_hp, "gold": run.gold, "depth": run.depth, "fight": run.fight,
         "route": [ch.get("id") or ch.get("name") for ch in run.chapters],
         "kills": run.kills, "remove_price": run.remove_price,
@@ -121,6 +122,7 @@ def run_from(data, d):
                 or any(hid not in STARTERS for hid in hero_ids):
             raise ValueError("Некорректный состав отряда")
         run = PartyRun(data, hero_ids, seed=0)
+        run.prologue = False
         run.milestone = MS.DEFAULT
         run.focus = None
         run.seed = d["seed"]
@@ -216,6 +218,7 @@ def run_from(data, d):
     run.defs = dict(data["cards"]["cards"])
     run.defs.update(d.get("defs", {}))
     run.difficulty = d.get("difficulty", "easy")
+    run.prologue = bool(d.get("prologue", False))
     run.milestone = MS.clamp(d.get("milestone", MS.DEFAULT))
     run.focus = focus_mod.normalize(d.get("focus"))
     if run.focus and not run.has_unlock("focus"):

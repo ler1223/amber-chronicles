@@ -15,7 +15,8 @@ VERSION = 1
 
 def default():
     return {"version": VERSION, "max_milestone": MS.DEFAULT,
-            "last_milestone": MS.DEFAULT, "wins": 0, "best_depth": 0}
+            "last_milestone": MS.DEFAULT, "wins": 0, "best_depth": 0,
+            "prologue_done": False}
 
 
 def normalize(d):
