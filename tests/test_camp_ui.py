@@ -41,6 +41,22 @@ def test_camp_goes_to_sequential_setup():
     assert isinstance(g.scene, StarterDeckScreen)
 
 
+def test_setup_back_preserves_camp_choices():
+    g = DescentGame(seed=2)
+    g.draw(SCREEN)
+    camp = g.scene
+    camp.max_milestone = 2
+    g.profile["max_milestone"] = 2
+    camp.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=camp.go.center))
+    setup = g.scene
+    setup.set_difficulty("normal")
+    setup.cycle_milestone()
+    setup.go_back()
+    assert g.scene is camp
+    assert camp.difficulty == "normal"
+    assert camp.milestone == 2
+
+
 def test_camp_opens_placeholder_sections():
     from deck.screens.placeholder import PlaceholderScreen
 

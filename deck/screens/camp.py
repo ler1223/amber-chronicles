@@ -30,14 +30,29 @@ class CampScreen(HeroSelect):
         self.hero_ok_rect = pygame.Rect(0, 0, 0, 0)
         self.hero_rects = []
         self.variant_rects = []
+        self._setup = None
 
     # ---------- переходы ----------
 
     def open_setup(self):
         from .setup import RunSetupScreen
-        self.game.scene = RunSetupScreen(
+        self._setup = RunSetupScreen(
             self.game, self.pick, self.variant.get(self.pick), self.difficulty,
-            self.milestone, self.focus, back=self.game.new_run)
+            self.milestone, self.focus, back=self._setup_back)
+        self.game.scene = self._setup
+
+    def _setup_back(self, where=None):
+        """Вернуться в лагерь, сохранив выбранные в подготовке параметры."""
+        s = self._setup
+        if s is not None:
+            self.pick = s.hero
+            self.variant[s.hero] = s.variant
+            self.difficulty = s.difficulty
+            self.milestone = s.milestone
+            self.focus = s.focus
+            self._setup = None
+        self.mode = "hero" if where == "hero" else "camp"
+        self.game.scene = self
 
     def open_placeholder(self, title, body):
         from .placeholder import PlaceholderScreen
