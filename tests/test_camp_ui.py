@@ -67,6 +67,33 @@ def test_camp_opens_placeholder_sections():
     assert isinstance(g.scene, PlaceholderScreen)
 
 
+def test_camp_codex_opens_atlas_and_survives_update():
+    from deck.atlas import CardAtlasScreen
+
+    g = DescentGame(seed=2)
+    g.draw(SCREEN)
+    g.scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                     pos=g.scene.codex_rect.center))
+    assert isinstance(g.scene, CardAtlasScreen)
+    g.update(1 / 60)
+    g.draw(SCREEN)
+    g.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    assert g.scene.mode == "camp"
+
+
+def test_camp_f2_opens_atlas_and_updates():
+    from deck.atlas import CardAtlasScreen
+
+    g = DescentGame(seed=2)
+    g.draw(SCREEN)
+    g.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F2))
+    assert isinstance(g.scene, CardAtlasScreen)
+    g.update(1 / 60)
+    g.draw(SCREEN)
+    g.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    assert g.scene.mode == "camp"
+
+
 def test_camp_party_button_keeps_old_entry():
     g = DescentGame(seed=2)
     g.draw(SCREEN)

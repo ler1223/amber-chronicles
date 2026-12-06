@@ -47,6 +47,7 @@ def esc():
 def test_placeholder_creates_and_draws_1280x800():
     game, screen, calls = make_screen()
     assert screen.title == "Хроника" and len(screen.lines) == 2
+    screen.update(1 / 60)                      # игровой цикл зовёт update у любой сцены
     screen.draw(SURFACE)
     assert screen.back_rect.w > 0 and screen.back_rect.h > 0
     assert SURFACE.get_rect().contains(screen.back_rect)

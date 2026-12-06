@@ -235,7 +235,7 @@ class CampScreen(HeroSelect):
             elif self.chronicle_rect.collidepoint(ev.pos):
                 self.open_placeholder("Хроника", "Летопись спусков появится здесь.")
             elif self.codex_rect.collidepoint(ev.pos):
-                self.open_placeholder("Кодекс", "Коллекция карт, тегов и стражей появится здесь.")
+                self.game.open_atlas()
             elif self.party_rect.collidepoint(ev.pos):
                 self.game.open_party()
             elif self.rush_rect.collidepoint(ev.pos):
@@ -259,7 +259,7 @@ class CampScreen(HeroSelect):
             elif ev.key == pygame.K_c and self.saved:
                 self.game.continue_run()
             elif ev.key == pygame.K_F2:
-                self.open_placeholder("Кодекс", "Коллекция карт, тегов и стражей появится здесь.")
+                self.game.open_atlas()
             elif ev.key == pygame.K_t:
                 self.game.open_sandbox()
             elif ev.key == pygame.K_r:

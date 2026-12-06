@@ -36,6 +36,9 @@ class PlaceholderScreen:
         lines = [str(line).strip() for line in raw if line is not None and str(line).strip()]
         return lines[:4] if lines else list(DEFAULT_LINES)
 
+    def update(self, dt):
+        pass
+
     def leave(self):
         """Вернуться назад: вызвать back, иначе — открыть паузу. True — переход был."""
         if callable(self.back):
