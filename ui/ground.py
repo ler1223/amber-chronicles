@@ -462,7 +462,7 @@ class GroundPainter:
                 kind = kinds[int(_h(cx, cy, 13) * len(kinds)) % len(kinds)]
                 k, fl = vary(kind, cx, cy)
                 if by >= combat.grid.h and kind not in ("bush", "rock", "mushroom", "tombstone"):
-                    kind, k = ("bush" if "bush" in kinds or _h(cx, cy, 37) < 0.5 else "rock"), min(k, 1.0)
+                    kind, k = ("bush" if "bush" in kinds else "rock"), min(k, 1.0)
                 col = tree if kind in ("tree", "bush", "mushroom", "pine") else stone
                 out.append((bx + 0.25 + 0.5 * _h(cx, cy, 17), by + 0.3 + 0.5 * _h(cx, cy, 19), kind, col, k, fl))
         return out

@@ -126,7 +126,7 @@ class HandView:
         if not n:
             return
         cx = area.centerx
-        base = area.bottom - self.ch * 0.5 - 16            # в покое карта видна целиком, с простым внизу
+        base = area.bottom - self.ch * 0.5 - 24            # в покое карта видна целиком, с простым внизу
         boundaries = {i for i in range(1, n) if self.group_by_owner and
                       hand[i].party_owner != hand[i - 1].party_owner}
         gap = 38
@@ -161,7 +161,7 @@ class HandView:
                     a = 0.0
             elif c.uid == self.hover or c.uid == self.lifted:
                 s = self.zoom
-                y = area.bottom - self.ch * s * 0.5 - 6           # поднятая — целиком и крупно
+                y = area.bottom - self.ch * s * 0.5 - 14           # поднятая — целиком и крупно
                 a = 0.0                                       # к мыши карта поворачивается в 3D (рисование)
             sp.order = i + (100 if c.uid in (self.hover, self.lifted) else 0)
             if c.uid == effect_uid:

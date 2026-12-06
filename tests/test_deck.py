@@ -245,6 +245,7 @@ def test_hand_hover_tilts_immediately(monkeypatch):
     canvas = gfx.Canvas(display)
     card = M.Run(seed=1).deck[0]
     hv = HandView((128, 178), (60, 770), (1040, 760))
+    hv.cw, hv.ch = 206, 309
     hv.sync([card])
     area = pygame.Rect(150, 582, 900, 218)
     face = pygame.Surface((128, 178), pygame.SRCALPHA)
@@ -256,6 +257,7 @@ def test_hand_hover_tilts_immediately(monkeypatch):
         hv.layout([card], area, mouse)
         hv.update(1 / 60, mouse)
     assert abs(sp.tilt[0]) + abs(sp.tilt[1]) > 0.05
+    assert hv.rect_of(sp).bottom <= area.bottom
 
     seen = []
     import deck.hand as H
