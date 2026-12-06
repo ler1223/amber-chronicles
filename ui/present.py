@@ -61,6 +61,7 @@ class Presenter:
                 self.gl = None
         self.world = self.ui = self.units = self.canvas = None
         self.ui_canvas = None
+        self.ui_static_canvas = None
         if self.gl and wide:
             try:
                 from ui.gpu_batch import GpuBatch

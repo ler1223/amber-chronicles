@@ -286,7 +286,7 @@ def test_lab_styles_play_skills_and_render_on_gpu():
         def __init__(self, pv):
             self.pv = pv
 
-        def draw_layers(self, world, ui, units):
+        def draw_layers(self, world, ui, units, static=None):
             self.pv.draw_layers(world, units, ui)
 
         def plane(self):

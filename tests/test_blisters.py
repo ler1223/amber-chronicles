@@ -66,6 +66,21 @@ def test_open_blister_goes_to_album_not_deck():
     assert all(c in r.album for c in cards)
 
 
+def test_blister_opening_stage_draws():
+    """Верхняя полоса не должна оставаться на старой высоте, пока корпус уезжает вниз."""
+    import pygame
+    from deck.game import DescentGame
+    from deck.ui import BlisterOpeningScreen
+    from tests.test_expedition_ui import SCREEN
+
+    g = DescentGame(seed=1)
+    g.save_settings = False
+    g.start_run("merc", difficulty="normal")
+    op = BlisterOpeningScreen(g, "rare", g.run.roll_blister("rare"))
+    op.stage, op.tear, op.t = "opening", 1.0, .22
+    op.draw(SCREEN)
+
+
 def test_deck_minimum_and_no_maximum():
     r = run()
     assert len(r.deck) == M.MIN_DECK

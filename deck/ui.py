@@ -5180,7 +5180,7 @@ class BlisterOpeningScreen:
                 self._back(surf, self.card_rect.move(0, round(60 * (1 - ease))), 1)
                 surf.set_clip(previous)
             draw_blister_pack(surf, pack, self.tier, self.game.run, tear=tear, direction=self.direction,
-                              flight=flight, cap_top=self.pack_rect.y, alpha=round(255 * min(1.0, (1 - ease) * 2)),
+                              flight=flight, cap_top=None, alpha=round(255 * min(1.0, (1 - ease) * 2)),
                               seam_light=self._seam_light(release))
             return
         if self.stage in ("show", "leaving"):

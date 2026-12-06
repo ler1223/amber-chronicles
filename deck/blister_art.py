@@ -298,8 +298,8 @@ def draw_torn(dest, image, bounds, progress, direction, flight, cap_y, alpha, se
     for x in range(0, bounds.w, step):
         u = x / bounds.w if direction == 1 else 1 - x / bounds.w
         lift = max(0, progress - u) ** 1.4
-        dx = round(direction * bounds.w * (.06 * lift + .64 * flight))
-        dy = round(bounds.h * (.14 * lift + .23 * flight - .08 * flight ** 2))
+        dx = round(direction * bounds.w * (.06 * lift + .26 * flight))
+        dy = round(bounds.h * (.14 * lift + .75 * flight - .20 * flight ** 2))
         strips.append((cap, (bounds.x + x + dx, cap_y - dy),
                        (x, 0, min(step, bounds.w - x), cap.get_height())))
     dest.blits(strips, doreturn=False)
