@@ -409,7 +409,8 @@ def text_clipped(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     lit = frozenset(lit or ())
     key = (title_style(), card.party_owner, card.cid, id(card.d), tuple(card.picks), card.uses, card.ready, card.insight_misses,
            main_ok, alt_ok, card.lvl, card.spirit_rank, lit,
-           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key())
+           card.divine["id"] if card.divine else None, getattr(card, "seal", None),
+           repr(card.alt_up), card.preview_key())
     if key in _clip_cache:
         return _clip_cache[key]
     from . import model as M
@@ -708,7 +709,8 @@ def word_boxes(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     lit = frozenset(lit or ())
     ck = (title_style(), card.party_owner, card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
           card.spirit_rank, heat, lit,
-          card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key())
+          card.divine["id"] if card.divine else None, getattr(card, "seal", None),
+          repr(card.alt_up), card.preview_key())
     return _content(card, ck, main_ok, alt_ok, hot, heat, lit)[1]
 
 
@@ -725,7 +727,8 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     owner = getattr(card, "party_owner", None)
     key = (title_style(), owner, card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
-           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key(), ox, oy, S, _under, inverted)
+           card.divine["id"] if card.divine else None, getattr(card, "seal", None),
+           repr(card.alt_up), card.preview_key(), ox, oy, S, _under, inverted)
     if key in _faces:
         _faces.move_to_end(key)
         return _faces[key]

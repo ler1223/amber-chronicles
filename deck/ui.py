@@ -3963,6 +3963,7 @@ class MapScreen:
         self.pos = {}
         self.deck_rect = pygame.Rect(T.SCREEN_W - 260, T.SCREEN_H - 66, 236, 44)
         self.pack_rect = pygame.Rect(T.SCREEN_W - 260, T.SCREEN_H - 120, 236, 44)
+        self.seal_rect = pygame.Rect(T.SCREEN_W - 260, T.SCREEN_H - 174, 236, 44)
         self.bag_rect = pygame.Rect(T.SCREEN_W - 520 - 12 - 220, T.SCREEN_H - 66, 220, 44)
         self.sound_rect = pygame.Rect(24, 76, 214, 28)
         self.atlas_rect = pygame.Rect(248, 76, 166, 28)
@@ -3994,6 +3995,7 @@ class MapScreen:
         self.W = w
         self.deck_rect = pygame.Rect(w - 260, T.SCREEN_H - 66, 236, 44)
         self.pack_rect = pygame.Rect(w - 260, T.SCREEN_H - 120, 236, 44)
+        self.seal_rect = pygame.Rect(w - 260, T.SCREEN_H - 174, 236, 44)
         self.bag_rect = pygame.Rect(w - 492, T.SCREEN_H - 66, 220, 44)
         self.board = pygame.Rect(40, 110, w - 80, 450)
         fl = self.game.run.floor
@@ -4032,6 +4034,10 @@ class MapScreen:
             if self.game.run.uses_blisters and self.pack_rect.collidepoint(ev.pos):
                 self.game.open_blisters()
                 return
+            if (self.game.run.has_unlock("seals") and getattr(self.game.run, "seals", None)
+                    and self.seal_rect.collidepoint(ev.pos)):
+                self.game.open_seals()
+                return
             if self.deck_rect.collidepoint(ev.pos):
                 self.game.show_deck()
                 return
@@ -4050,6 +4056,9 @@ class MapScreen:
                 self.game.open_atlas()
             elif ev.key == pygame.K_b and self.game.run.uses_blisters:
                 self.game.open_blisters()
+            elif (ev.key == pygame.K_p and self.game.run.has_unlock("seals")
+                  and getattr(self.game.run, "seals", None)):
+                self.game.open_seals()
             elif ev.key == pygame.K_m:
                 self.toggle_res()
             elif pygame.K_1 <= ev.key <= pygame.K_9:
@@ -4144,6 +4153,8 @@ class MapScreen:
             x, y = board.left + 27, board.centery
         self.draw_avatar(surf, board, x, y)
         self.draw_deck_strip(surf)
+        if run.has_unlock("seals") and getattr(run, "seals", None):
+            map_style.button(surf, sk, self.seal_rect, f"Печати ({len(run.seals)}) · P", self.mouse)
         if run.uses_blisters:
             map_style.button(surf, sk, self.pack_rect, f"Блистеры ({len(run.blisters)}) · B", self.mouse,
                              primary=bool(run.blisters))

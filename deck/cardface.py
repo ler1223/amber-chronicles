@@ -408,7 +408,8 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inv
     lit = frozenset(lit or ())
     key = (title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
-           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key(), inverted)
+           card.divine["id"] if card.divine else None, getattr(card, "seal", None),
+           repr(card.alt_up), card.preview_key(), inverted)
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
@@ -520,7 +521,8 @@ def face(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=Non
     lit = frozenset(lit or ())
     key = ("old", title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
-           card.divine["id"] if card.divine else None, repr(card.alt_up), card.preview_key(), inverted)
+           card.divine["id"] if card.divine else None, getattr(card, "seal", None),
+           repr(card.alt_up), card.preview_key(), inverted)
     if key not in _cache:
         _cache[key] = pygame.transform.smoothscale(_face_old(card, main_ok, alt_ok, hot, heat, lit, inverted), (FW, FH))
         if len(_cache) > 200:
