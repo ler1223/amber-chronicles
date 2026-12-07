@@ -94,6 +94,8 @@ def run_to(run, node=None):
         "focus": getattr(run, "focus", None),
         "prologue": bool(getattr(run, "prologue", False)),
         "endless": bool(getattr(run, "endless", False)),
+        "replace_mode": bool(getattr(run, "replace_mode", False)),
+        "deck_slots": getattr(run, "deck_slots", None),
         "endless_distance": getattr(run, "endless_distance", 0),
         "endless_cycle": getattr(run, "endless_cycle", 0),
         "fusion_seq": getattr(run, "fusion_seq", 0),
@@ -225,6 +227,8 @@ def run_from(data, d):
     run.defs = dict(data["cards"]["cards"])
     run.defs.update(d.get("defs", {}))
     run.endless = bool(d.get("endless", False))
+    run.replace_mode = bool(d.get("replace_mode", False))
+    run.deck_slots = int(d["deck_slots"]) if run.replace_mode and d.get("deck_slots") else (12 if run.replace_mode else None)
     run.difficulty = d.get("difficulty", "easy")
     run.prologue = bool(d.get("prologue", False))
     run.all_unlocked = bool(d.get("all_unlocked", False)) or run.endless
@@ -287,7 +291,7 @@ def run_from(data, d):
     f = d.get("floor")
     if f:
         if run.endless:
-            run.floor = EndlessFloor.from_state(data, run.rng, f)
+            run.floor = EndlessFloor.from_state(data, run.rng, f, replace_mode=run.replace_mode)
         else:
             fl = Floor.__new__(Floor)
             fl.depth, fl.nodes, fl.node, fl.path = f["depth"], f["nodes"], f["node"], f["path"]

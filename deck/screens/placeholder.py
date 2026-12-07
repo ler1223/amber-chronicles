@@ -92,9 +92,11 @@ class TrialsScreen(PlaceholderScreen):
         rows = [("Отряд", "Два героя в одном спуске", self.game.open_party),
                 ("Бездна · R", "Бесконечный спуск: блистеры, элиты, босс каждые 7 узлов",
                  lambda: self.game.start_endless(self.camp.pick, self.camp.variant.get(self.camp.pick))),
+                ("Замена · Z", "Та же Бездна, но после боя новая карта обязана заменить старую",
+                 lambda: self.game.start_replacement(self.camp.pick, self.camp.variant.get(self.camp.pick))),
                 ("Полигон · T", "Выберите колоду и противников для пробного боя", self.game.open_sandbox)]
         if self.game.has_endless_save():
-            rows.insert(1, ("Продолжить Бездну", "Вернуться к сохранённому бесконечному забегу",
+            rows.insert(1, ("Продолжить забег", "Вернуться к сохранённой Бездне или Замене",
                             self.game.continue_endless))
         panel = pygame.Rect(0, 0, 664, 96 + 92 * len(rows))
         panel.center = (w // 2, h // 2)
@@ -118,5 +120,7 @@ class TrialsScreen(PlaceholderScreen):
         elif ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_r:
                 self.camp.start_endless()
+            elif ev.key == pygame.K_z:
+                self.game.start_replacement(self.camp.pick, self.camp.variant.get(self.camp.pick))
             elif ev.key == pygame.K_t:
                 self.game.open_sandbox()

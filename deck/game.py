@@ -58,6 +58,7 @@ class DescentGame:
         self.sandbox_screen = None
         self._sandbox_seed_before = None
         self.fusion_left = 0                              # кузня слияния: слияний за визит
+        self._replacement_card = None                     # Бездна-замена: карта, ждущая замены
         self.new_run()
 
     def new_run(self):
@@ -67,6 +68,7 @@ class DescentGame:
         self.node = None
         self.frame = None
         self.pause = None
+        self._replacement_card = None
         from .screens.camp import CampScreen
         self.scene = CampScreen(self)
 
@@ -299,17 +301,24 @@ class DescentGame:
         self.node = None
         self.to_map()
 
-    def start_endless(self, hero="merc", variant=None):
-        """Бездна: бесконечная карта, блистеры, босс каждые 7 узлов."""
+    def start_endless(self, hero="merc", variant=None, replace_mode=False):
+        """Бездна: бесконечная карта, босс каждые 7 узлов.
+
+        replace_mode — фиксированная колода: после боя новая карта обязана заменить старую.
+        """
         run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant,
-                    difficulty="normal", endless=True)
+                    difficulty="normal", endless=True, replace_mode=replace_mode)
         run.hp = run.max_hp
         self.run = run
         self.node = None
         self.frame = None
         self.pause = None
+        self._replacement_card = None
         audio.set_context("dungeon")
         self.to_map()
+
+    def start_replacement(self, hero="merc", variant=None):
+        self.start_endless(hero, variant, replace_mode=True)
 
     def has_endless_save(self):
         from . import save as SV
@@ -323,8 +332,10 @@ class DescentGame:
             return False
         self.run, nid = got
         self.node = self.run.floor.nodes.get(nid) if nid and self.run.floor else None
+        self._replacement_card = None
         audio.set_context("dungeon")
-        self.to_map(f"Бездна продолжена: этаж {self.run.endless_cycle + 1}")
+        mode = "Замена" if getattr(self.run, "replace_mode", False) else "Бездна"
+        self.to_map(f"{mode} продолжена: этаж {self.run.endless_cycle + 1}")
         return True
 
     def open_starter(self, hero, variant=None, difficulty="easy", milestone=None, focus=None):
@@ -449,9 +460,31 @@ class DescentGame:
              (f"+{st.HP_PER_LEVEL} HP\n{run.max_hp} → {run.max_hp + st.HP_PER_LEVEL}", None, "hp")],
             pick)
 
+    def _show_replacement(self):
+        """Бездна-замена: новая карта обязана заменить одну из карт колоды."""
+        from .screens.replace import ReplaceCardScreen
+        run = self.run
+        new = self._replacement_card
+        if new is None or not run.deck:
+            self._replacement_card = None
+            self.to_map()
+            return
+
+        def take(old):
+            if run.replace_card(new, old):
+                self._replacement_card = None
+                self.to_map(f"«{new.name}» заменила «{old.name}»")
+            else:
+                self._show_replacement()
+
+        self.scene = ReplaceCardScreen(self, new, list(run.deck), take)
+
     def to_map(self, toast=None):
         if isinstance(self.run, PartyRun):
             self.to_party_map(toast)
+            return
+        if getattr(self.run, "replace_mode", False) and self._replacement_card is not None:
+            self._show_replacement()
             return
         if getattr(self.run, "endless", False) and getattr(self.run, "stats", None) \
                 and self.run.stats.pending:
@@ -789,7 +822,8 @@ class DescentGame:
 
     def show_deck(self):
         back = self.scene
-        if self.run is not None and self.run.uses_blisters:
+        if (self.run is not None and self.run.uses_blisters
+                and not getattr(self.run, "replace_mode", False)):
             self.scene = AlbumScreen(self, back)
             return
         cards = sorted(self.run.deck, key=lambda card: (card.name, card.tier, card.uid))
@@ -797,10 +831,16 @@ class DescentGame:
                                        lambda: setattr(self, "scene", back))
 
     def open_deck_editor(self):
+        if getattr(self.run, "replace_mode", False):
+            self.to_map("В режиме замены колода фиксирована")
+            return
         self.scene = LoadoutScreen(self, self.scene)
 
     def open_blisters(self):
         """Закрытые блистеры: открыть можно с карты в любой момент."""
+        if getattr(self.run, "replace_mode", False):
+            self.to_map("В режиме замены блистеров нет")
+            return
         back = self.scene
         self.scene = BlisterScreen(self, back)
 
@@ -922,7 +962,7 @@ class DescentGame:
                     f"Этаж {run.endless_cycle + 1} · пройдено узлов {run.endless_distance}.",
                     f"Последний бой · «{b.fight['name']}»",
                     f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"],
-                    title="Бездна прервана")
+                    title="Замена прервана" if getattr(run, "replace_mode", False) else "Бездна прервана")
             else:
                 self.scene = EndScreen(self, False, [f"Последний бой · «{b.fight['name']}»",
                                                      f"Побеждено врагов · {run.kills}"])
@@ -936,6 +976,8 @@ class DescentGame:
                 run.stats.elite_xp()
             elif kind == "boss":
                 run.stats.boss_xp()
+        if getattr(run, "replace_mode", False) and kind in ("elite", "boss"):
+            self._replacement_card = run.replacement_offer()
         gold = run.gold_for(kind)
         run.gold += gold
         self._boss = kind == "boss"
@@ -943,7 +985,7 @@ class DescentGame:
         self._gold = gold
         self._battle_run_relics = getattr(b, "run_relics", None)
         self._reward_note = None
-        if run.uses_blisters:
+        if run.uses_blisters and not getattr(run, "replace_mode", False):
             note = f"Победа: +{gold} золота"
             if kind == "elite":
                 run.add_blister("rare")
@@ -952,6 +994,8 @@ class DescentGame:
                 run.add_blister("epic")
                 note += " · трофей стража: эпический блистер"
             self._reward_note = note
+        elif getattr(run, "replace_mode", False):
+            self._reward_note = f"Победа: +{gold} золота"
         choices = list(self._battle_run_relics.victory_choices()) if self._battle_run_relics else []
         self._victory_relic_choices(choices)
 

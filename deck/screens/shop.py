@@ -24,8 +24,9 @@ class ShopScreen:
         self.art = chapter_art(run, "shop")
         self.scenery = Scenery() if self.art and has_layers(self.art) else None
         self.cfg = run.data["enemies"]["shop"]
-        self.normal = run.uses_blisters
-        self.stock = [] if self.normal else run.shop_stock()
+        self.replace = getattr(run, "replace_mode", False)
+        self.normal = run.uses_blisters and not self.replace
+        self.stock = [] if (self.normal or self.replace) else run.shop_stock()
         self.blisters = []
         if self.normal:
             self.blisters = [(tier, M.BLISTER_INFO[tier]["price"]) for tier in M.BLISTER_TIERS]
@@ -240,7 +241,8 @@ class ShopScreen:
                 if r.collidepoint(ev.pos):
                     self.buy_blister(tier)
                     return
-            if not self.normal and self.remove_rect.collidepoint(ev.pos) and run.gold >= run.remove_price:
+            if (not self.normal and not self.replace and self.remove_rect.collidepoint(ev.pos)
+                    and run.gold >= run.remove_price):
                 self.game.pick_remove(back=self, paid=True)
             elif any(it[2].collidepoint(ev.pos) for it in self.items):
                 self.buy_relic(next(k for k, it in enumerate(self.items) if it[2].collidepoint(ev.pos)))
@@ -315,7 +317,7 @@ class ShopScreen:
         cards_left = shop_offers_left(sw) + move_x
         area = services_x - cards_left - 26
         offers_center = cards_left + area // 2
-        if not self.normal:
+        if not self.normal and not self.replace:
             T.text(surf, "Карты", (offers_center, 275 + move_y), 20, style.paper, True, center=True, shadow=True)
         cw = min(232, (area - gap * max(0, n - 1)) // max(1, n))
         stock_width = round(cw * surf.S) if canvas else cw
@@ -361,7 +363,7 @@ class ShopScreen:
                        T.TEXT_DIM if sold else (style.accent if run.gold >= price else (200, 110, 100)),
                        True, center=True)
                 self.rects.append((r, i))
-        if not self.normal:
+        if not self.normal and not self.replace:
             button(surf, self.remove_rect, f"Удалить карту — {run.remove_price}", self.mouse,
                    on=run.gold >= run.remove_price, accent=style.accent)
         pp = self.cfg["potion_price"]

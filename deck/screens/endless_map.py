@@ -175,13 +175,14 @@ class EndlessMapScreen(MapScreen):
         self._draw_backdrop(surf)
         self._draw_seams(surf)
 
-        title = f"Бездна · этаж {cycle}"
+        title = f"{'Замена' if getattr(run, 'replace_mode', False) else 'Бездна'} · этаж {cycle}"
         T.frame(surf, pygame.Rect(b.x, 16, b.w, 76), 236, corners=False)
         T.heading(surf, title, (b.x + 20, 20))
         diff = int(round(run.endless_difficulty() * 100))
         stats = run.stats
         stat_line = (f" · ATK {stats.atk} · DEF {stats.dfn} · ур. {stats.level}" if stats else "")
-        sk.text(surf, f"Узел {step} из 7 · сложность {diff}% · до стража {max(0, 7 - step)}{stat_line}",
+        deck_line = f" · колода {len(run.deck)}" if getattr(run, "replace_mode", False) else ""
+        sk.text(surf, f"Узел {step} из 7 · сложность {diff}% · до стража {max(0, 7 - step)}{stat_line}{deck_line}",
                 (b.x + 22, 62), 16, sk.p["text"])
         bar = pygame.Rect(b.x + 22, 84, b.w - 44, 5)
         pygame.draw.rect(surf, (32, 26, 24), bar, border_radius=3)

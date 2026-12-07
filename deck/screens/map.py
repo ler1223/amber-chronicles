@@ -99,11 +99,13 @@ class MapScreen:
                 self.game.open_pause()
             elif ev.key == pygame.K_d:
                 self.game.show_deck()
-            elif ev.key == pygame.K_k and self.game.run.uses_blisters:
+            elif (ev.key == pygame.K_k and self.game.run.uses_blisters
+                  and not getattr(self.game.run, "replace_mode", False)):
                 self.game.open_deck_editor()
             elif ev.key == pygame.K_a:
                 self.game.open_atlas()
-            elif ev.key == pygame.K_b and self.game.run.uses_blisters:
+            elif (ev.key == pygame.K_b and self.game.run.uses_blisters
+                  and not getattr(self.game.run, "replace_mode", False)):
                 self.game.open_blisters()
             elif (ev.key == pygame.K_p and self.game.run.has_unlock("seals")
                   and getattr(self.game.run, "seals", None)):
@@ -216,8 +218,9 @@ class MapScreen:
         run = self.game.run
         actions = [("Атлас · A", self.game.open_atlas)]
         if run.uses_blisters:
-            actions.extend(((f"Блистеры {len(run.blisters)} · B", self.game.open_blisters),
-                            ("Колода · D", self.game.show_deck)))
+            if not getattr(run, "replace_mode", False):
+                actions.append((f"Блистеры {len(run.blisters)} · B", self.game.open_blisters))
+            actions.append(("Колода · D", self.game.show_deck))
         else:
             actions.append(("Колода · D", self.game.show_deck))
         actions.append((f"Сумка {len(run.relics)} · I", self.open_bag))

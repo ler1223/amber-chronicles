@@ -2433,15 +2433,19 @@ class Run:
     """Забег прототипа: герой, его HP и колода, номер боя."""
 
     def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy",
-                 route=None, milestone=1, focus=None, prologue=False, all_unlocked=False, endless=False):
+                 route=None, milestone=1, focus=None, prologue=False, all_unlocked=False, endless=False,
+                 replace_mode=False):
         """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт).
 
         route — готовый маршрут глав (id или словари); по умолчанию три случайные главы.
         all_unlocked — отладочный режим: все вехи, фокус и печати доступны без прогресса.
         endless — бесконечный режим: своя карта, блистеры, сложность от дистанции.
+        replace_mode — вариант Бездны: колода фиксированная, после боя новая карта обязана заменить старую.
         """
         self.data = data or load()
         self.endless = bool(endless)
+        self.replace_mode = bool(replace_mode)
+        self.deck_slots = 12 if self.replace_mode else None
         self.difficulty = difficulty
         self.prologue = bool(prologue)
         self.all_unlocked = bool(all_unlocked) or self.endless
@@ -2496,7 +2500,7 @@ class Run:
         if self.endless:
             from .floor import EndlessFloor
             self.depth = 1
-            self.floor = EndlessFloor(self.data, self.rng, depth=1)
+            self.floor = EndlessFloor(self.data, self.rng, depth=1, replace_mode=self.replace_mode)
         else:
             self.next_floor()
 
@@ -3086,6 +3090,38 @@ class Run:
             picks.append(pick)
             pool.remove(pick)
         return self.attach_stats([Card(cid, self.defs) for cid in picks])
+
+    def replacement_offer(self):
+        """Одна новая карта для обязательной замены в колоде.
+
+        Стараемся не предлагать ту же карту, что уже лежит в колоде: иначе
+        замена не меняет сборку.
+        """
+        deck_cids = {c.cid for c in self.deck}
+        offer = None
+        for _ in range(8):
+            offer = self.reward_offer(1)
+            if offer and offer[0].cid not in deck_cids:
+                return offer[0]
+        return offer[0] if offer else None
+
+    def replace_card(self, new, old):
+        """Заменить старую карту колоды новой. Старая исчезает из забега."""
+        if new is None or old is None or old not in self.deck:
+            return False
+        if new is old:
+            return False
+        self.attach_card(new)
+        self._mark_heat_payment([new])
+        self.deck.remove(old)
+        if old in self.album:
+            self.album.remove(old)
+        self.new_cards.discard(old.uid)
+        self.deck.append(new)
+        if new not in self.album:
+            self.album.append(new)
+        self.new_cards.add(new.uid)
+        return True
 
     def take(self, card):
         self.attach_card(card)

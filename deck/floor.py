@@ -123,10 +123,11 @@ class EndlessFloor:
     SERVICES = ("camp", "shop", "altar", "tag_altar", "chest", "workshop", "fusion")
     RANDOM_SERVICES = ("camp", "shop", "altar", "tag_altar", "chest", "workshop")
 
-    def __init__(self, data, rng, depth=1, state=None):
+    def __init__(self, data, rng, depth=1, state=None, replace_mode=False):
         self.data = data
         self.rng = rng
         self.depth = depth
+        self.replace_mode = bool(replace_mode)
         self.elites = endless_elite_fights(data)
         state = state or {}
         self.nodes = dict(state.get("nodes") or {})
@@ -165,8 +166,8 @@ class EndlessFloor:
                 "boss_index": self.boss_index, "wave": self.wave}
 
     @classmethod
-    def from_state(cls, data, rng, state):
-        return cls(data, rng, depth=state.get("depth", 1), state=state)
+    def from_state(cls, data, rng, state, replace_mode=False):
+        return cls(data, rng, depth=state.get("depth", 1), state=state, replace_mode=replace_mode)
 
     def ensure(self, layers):
         layers = max(0, int(layers))
@@ -190,7 +191,10 @@ class EndlessFloor:
             nodes.append(n)
         forced_node = None
         if not boss:
-            kind = "fusion" if layer % self.CYCLE == 2 else "camp" if layer % self.CYCLE == 5 else None
+            if self.replace_mode:
+                kind = "camp" if layer % self.CYCLE == 5 else None
+            else:
+                kind = "fusion" if layer % self.CYCLE == 2 else "camp" if layer % self.CYCLE == 5 else None
             if kind:
                 forced_node = next((n for n in nodes if n["type"] == kind), None)
                 if forced_node is None:

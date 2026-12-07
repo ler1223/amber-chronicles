@@ -41,7 +41,7 @@ class EndScreen:
             if self.party:
                 self.game.open_party()
             elif getattr(run, "endless", False):
-                self.game.start_endless(run.hero_id, run.variant)
+                self.game.start_endless(run.hero_id, run.variant, getattr(run, "replace_mode", False))
             else:
                 camp = self.game.scene
                 camp.pick = run.hero_id
@@ -85,7 +85,8 @@ class EndScreen:
         if self.party:
             progress = chapter
         elif getattr(run, "endless", False):
-            progress = f"Бездна · этаж {run.endless_cycle + 1} · сложность {int(run.endless_difficulty() * 100)}%"
+            mode = "Замена" if getattr(run, "replace_mode", False) else "Бездна"
+            progress = f"{mode} · этаж {run.endless_cycle + 1} · сложность {int(run.endless_difficulty() * 100)}%"
         else:
             milestone = getattr(run, "milestone", MS.DEFAULT)
             progress = f"{chapter}  ·  Веха {milestone} — {MS.get(milestone)['name']}"

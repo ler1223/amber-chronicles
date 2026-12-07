@@ -166,6 +166,83 @@ def test_endless_xp_and_new_cards_get_stats():
     assert all(c.stats is run.stats for c in run.reward_offer())
 
 
+def test_replacement_mode_starts_fixed_deck_without_fusion():
+    game = DescentGame(seed=16)
+    game.start_replacement("merc")
+    run = game.run
+    assert run.replace_mode and run.deck_slots == 12
+    assert len(run.deck) == 12
+    fl = run.floor
+    fl.ensure(21)
+    assert not any(n["type"] == "fusion" for n in fl.nodes.values())
+    assert game.scene.__class__.__name__ == "EndlessMapScreen"
+
+
+def test_replacement_card_swap_and_save(tmp_path):
+    path = tmp_path / "descent_run.json"
+    game = DescentGame(seed=17, save_path=str(path))
+    game.start_replacement("merc")
+    run = game.run
+    new = run.replacement_offer()
+    old = run.deck[0]
+    assert new is not None
+    assert run.replace_card(new, old)
+    assert len(run.deck) == 12
+    assert old not in run.deck and old not in run.album
+    assert new in run.deck and new in run.album
+    game.autosave()
+    game.new_run()
+    assert game.continue_endless()
+    assert game.run.replace_mode and game.run.deck_slots == 12
+
+
+def test_replacement_screen_draws_and_replaces():
+    game = DescentGame(seed=18)
+    game.start_replacement("merc")
+    run = game.run
+    new = run.replacement_offer()
+    old = run.deck[0]
+    game._replacement_card = new
+    game.to_map()
+    assert game.scene.__class__.__name__ == "ReplaceCardScreen"
+    surf = pygame.Surface((1280, 800))
+    game.scene.draw(surf)
+    game.scene.on_pick(old)
+    assert game._replacement_card is None
+    assert old not in run.deck and new in run.deck
+    assert game.scene.__class__.__name__ == "EndlessMapScreen"
+
+
+def test_replacement_after_battle_sets_pending_card():
+    game = DescentGame(seed=20)
+    game.start_replacement("merc")
+    fl = game.run.floor
+    elite = next(nid for nid in fl.available() if fl.nodes[nid]["type"] == "elite")
+    game.enter_node(elite)
+
+    class FakeBattle:
+        result = "victory"
+        fight = {"name": "тест"}
+        run_relics = None
+
+        def finish_into_run(self):
+            pass
+
+    game.battle_over(FakeBattle())
+    assert game._replacement_card is not None
+    game.to_map()
+    assert game.scene.__class__.__name__ == "ReplaceCardScreen"
+
+
+def test_replacement_shop_has_no_blisters():
+    from deck.screens.shop import ShopScreen
+    game = DescentGame(seed=19)
+    game.start_replacement("merc")
+    shop = ShopScreen(game)
+    assert shop.replace and not shop.normal
+    assert shop.stock == [] and shop.blisters == []
+
+
 def test_endless_fusion_forge_flow():
     game = DescentGame(seed=12)
     game.start_endless("merc")

@@ -200,3 +200,5 @@ class CampScreen(HeroSelect):
                 self.game.open_sandbox()
             elif ev.key == pygame.K_r:
                 self.start_endless()
+            elif ev.key == pygame.K_z:
+                self.start_replacement()

@@ -100,6 +100,8 @@ class HeroSelect:
                 self.game.open_sandbox()
             elif ev.key == pygame.K_r:
                 self.start_endless()
+            elif ev.key == pygame.K_z:
+                self.start_replacement()
             elif ev.key == pygame.K_n:
                 self.difficulty = "normal" if self.difficulty == "easy" else "easy"
             elif ev.key == pygame.K_v:
@@ -175,6 +177,9 @@ class HeroSelect:
             return
         self.game.start_endless(self.pick, self.variant.get(self.pick))
 
+    def start_replacement(self):
+        self.game.start_replacement(self.pick, self.variant.get(self.pick))
+
     def draw(self, surf):
         sw, sh = wide_layout(surf)
         neutral = HM.skin("merc")
@@ -222,7 +227,7 @@ class HeroSelect:
             verb = "продолжить" if self.endless_saved else "начать"
             rush_hint = ("Бездна",
                          "Бесконечный спуск: блистеры, элиты и страж каждые 7 узлов. "
-                         f"Сложность растёт с дистанцией. R — {verb}.",
+                         f"Сложность растёт с дистанцией. R — {verb}. Z — замена карт.",
                          neutral, self.rush_rect)
         for i, hid in enumerate(self.order):
             h = self.heroes[hid]
@@ -287,7 +292,7 @@ class HeroSelect:
         label = f"Начать спуск: {h['name']}"
         if h.get("passives"):
             label += f" · {h['passives'][self.variant[self.pick]]['name']}"
-        HM.button(surf, self.rush_rect, "Продолжить Бездну · R" if self.endless_saved else "Бездна · R",
+        HM.button(surf, self.rush_rect, "Продолжить · R" if self.endless_saved else "Бездна · R",
                   self.mouse, neutral)
         HM.button(surf, self.party_rect, "Отряд", self.mouse, neutral)
         HM.button(surf, self.go, label, self.mouse, HM.skin(self.pick), primary=True)
