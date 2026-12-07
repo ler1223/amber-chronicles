@@ -858,7 +858,7 @@ class FaeGarden:
             "assemble_min": int(main.get("assemble_min", len(parts))),
             "weapon_mods": dict(main.get("weapon_mods") or {}),
         }
-        cards = [M.Card(pid, self.b.run.defs) for pid in parts]
+        cards = [self.b.run.attach_card(M.Card(pid, self.b.run.defs)) for pid in parts]
         placed = self.b.scatter_parts(cards)
         if placed:
             self.b.fx("parts_fly", unit=self.b.hero,
@@ -891,7 +891,7 @@ class FaeGarden:
 
     def make_weapon(self, weapon_cid, mods):
         if not mods:
-            return M.Card(weapon_cid, self.b.run.defs)
+            return self.b.run.attach_card(M.Card(weapon_cid, self.b.run.defs))
         d = copy.deepcopy(self.b.run.defs[weapon_cid])
         main = d["main"]
 
@@ -919,7 +919,7 @@ class FaeGarden:
         if mods.get("execute_below"):
             extra.append({"op": "execute_below", "n": int(mods["execute_below"])})
         main.setdefault("do", []).extend(extra)
-        return M.Card(weapon_cid, {weapon_cid: d})
+        return self.b.run.attach_card(M.Card(weapon_cid, {weapon_cid: d}))
 
     def flush_assemblies(self):
         """Собрать отложенные комплекты; каждая сборка ждёт свою анимацию."""

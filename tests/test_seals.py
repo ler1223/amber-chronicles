@@ -58,10 +58,11 @@ def test_echo_needs_single_target_and_tag():
     assert not card_seals.compatible(card("p_fireball", picks=[0]), "echo")
 
 
-def test_available_hides_unimplemented():
+def test_available_lists_all_implemented_seals():
     ids = card_seals.available(card("p_bolt", picks=[0]))
     assert "draw" in ids and "burn3" in ids
-    assert "first_light" not in ids and "tide" not in ids
+    assert "first_light" in ids and "tide" in ids
+    assert all(card_seals.SEALS[sid]["implemented"] for sid in ids)
 
 
 def test_seal_survives_save_load():

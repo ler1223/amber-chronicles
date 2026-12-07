@@ -217,7 +217,9 @@ def test_entry_ui_save_resume_and_full_run(data, tmp_path, monkeypatch):
             game.draw(canvas)
 
     draw()
-    click(game, game.scene.party_rect)
+    click(game, game.scene.trials_rect)
+    draw()
+    click(game, game.scene.actions[0][0])
     assert isinstance(game.scene, PartySelect)
     draw()
     click(game, game.scene.hits["merc"])

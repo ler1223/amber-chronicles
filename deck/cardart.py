@@ -20,6 +20,7 @@ from ui import theme as T
 
 from . import gfx as G
 from . import model as M
+from . import seal_art
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = os.path.join(ROOT, "assets", "cards")
@@ -368,6 +369,19 @@ def art_layer(card):
     win = pygame.Rect(m["window"])
     size = (win.w + 2 * PAD, win.h + 2 * PAD)
     from .cardface import illustration
+    fusion = card.d.get("fusion") or {}
+    ills = [x for x in (fusion.get("ills") or []) if x]
+    if len(ills) >= 2:
+        left = illustration(ills[0], size)
+        right = illustration(ills[1], size)
+        pic = pygame.Surface(size, pygame.SRCALPHA)
+        half = size[0] // 2
+        if left is not None:
+            pic.blit(left, (0, 0), pygame.Rect(0, 0, half, size[1]))
+        if right is not None:
+            pic.blit(right, (half, 0), pygame.Rect(size[0] - half, 0, half, size[1]))
+        pygame.draw.line(pic, (238, 194, 120), (half - 1, 0), (half - 1, size[1]), 2)
+        return pic
     spec = card.d.get("ill")
     pic = illustration(spec, size) if spec else None
     if pic is None:
@@ -633,6 +647,11 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
         ch = icon("seal", 40)
         if ch is not None:
             s.blit(ch, (cx + rr - 14, cy + rr - 18))
+    if card.seal:                                             # печать карты: крупная восковая накладка
+        wax = seal_art.badge(card.seal, 120, seal_art.tilt(card.seal, card.uid, card.cid))
+        if wax is not None:
+            win = pygame.Rect(m["window"])
+            s.blit(wax, wax.get_rect(center=(win.right - 62, win.centery + 8)))
     # прозрения и дар
     for k in range(card.tier):
         st = icon("insight", 34)
@@ -710,6 +729,7 @@ def word_boxes(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     ck = (title_style(), card.party_owner, card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
           card.spirit_rank, heat, lit,
           card.divine["id"] if card.divine else None, getattr(card, "seal", None),
+          card.uid if card.seal else 0,
           repr(card.alt_up), card.preview_key())
     return _content(card, ck, main_ok, alt_ok, hot, heat, lit)[1]
 
@@ -728,6 +748,7 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     key = (title_style(), owner, card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
            card.divine["id"] if card.divine else None, getattr(card, "seal", None),
+           card.uid if card.seal else 0,
            repr(card.alt_up), card.preview_key(), ox, oy, S, _under, inverted)
     if key in _faces:
         _faces.move_to_end(key)

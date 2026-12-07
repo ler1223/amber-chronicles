@@ -252,7 +252,7 @@ def tagged_card(run, tag, offer, *, insight=False):
     cid = run.weighted_pick(candidates)
     if cid is None:
         return None
-    card = M.Card(cid, run.defs)
+    card = run.attach_card(M.Card(cid, run.defs))
     if insight:
         if card.growth_next():
             card.pick(run.rng.randrange(len(card.growth_next()["options"])))
@@ -266,5 +266,5 @@ def tagged_card(run, tag, offer, *, insight=False):
             generated = run.defs[upgraded]
             run.defs[upgraded] = dict(definition, acts=acts, name=generated["name"],
                                       main=dict(definition["main"], say=scroll_text(acts)))
-            card = M.Card(upgraded, run.defs)
+            card = run.attach_card(M.Card(upgraded, run.defs))
     return card

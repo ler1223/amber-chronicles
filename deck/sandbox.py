@@ -13,6 +13,7 @@ from ui import theme as T
 from . import cardface as CF
 from . import boss_rules
 from . import model as M
+from .sandbox_seals import SandboxSealScreen
 from .ui import backdrop, button, wide_layout
 
 CARD_W = 128
@@ -68,6 +69,7 @@ class SandboxScreen:
 
     def __init__(self, game):
         self.game = game
+        self.back = None
         self.data = game.data
         self.heroes = self.data["heroes"]["heroes"]
         self.order = self.data["heroes"]["order"]
@@ -76,6 +78,7 @@ class SandboxScreen:
         self.deck_presets = []
         self.deck_preset = None
         self.deck = []
+        self.seal_cards = {}                              # Card по cid: печати для отладочного экрана
         self.boss_presets = self._boss_presets()
         self.boss_preset = self.boss_presets[0] if self.boss_presets else None
         self.map_id = self.boss_preset["map"] if self.boss_preset else None
@@ -164,11 +167,13 @@ class SandboxScreen:
             return
         self.hero_id = hid
         self.variant = self._first_variant()
+        self.seal_cards.clear()
         self._build_deck_presets()
         self.say(f"Колода: {self.heroes[hid]['name']} · {self.deck_presets[0]['name']}")
 
     def reset(self):
         self.variant = self._first_variant()
+        self.seal_cards.clear()
         self._build_deck_presets()
         if self.boss_presets:
             self.select_boss(self.boss_presets[0])
@@ -189,6 +194,12 @@ class SandboxScreen:
             if self.toast_t <= 0:
                 self.toast = None
 
+    def leave(self):
+        if self.back is not None:
+            self.game.scene = self.back
+        else:
+            self.game.new_run()
+
     def handle(self, ev):
         if ev.type == pygame.MOUSEMOTION:
             self.mouse = ev.pos
@@ -206,6 +217,8 @@ class SandboxScreen:
                     self.select_boss(payload)
                 elif action == "deck":
                     self.game.scene = SandboxDeckScreen(self)
+                elif action == "seals":
+                    self.game.scene = SandboxSealScreen(self)
                 elif action == "custom_enemies":
                     self.game.scene = SandboxEnemyScreen(self)
                 elif action == "reset":
@@ -216,11 +229,11 @@ class SandboxScreen:
                 elif action == "start":
                     self.start()
                 elif action == "back":
-                    self.game.new_run()
+                    self.leave()
                 return
         elif ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
-                self.game.new_run()
+                self.leave()
             elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self.start()
             elif ev.key == pygame.K_r:
@@ -235,7 +248,7 @@ class SandboxScreen:
         self.buttons = []
         backdrop(surf, 205, full=True)
         T.text(surf, "Тестовый бой", (sw // 2, 26), 30, T.AMBER, True, center=True)
-        T.text(surf, "Готовая колода героя и готовый бой с боссом — выбери и жми «В бой»",
+        T.text(surf, "Все карты и печати открыты · выбери бой и жми «В бой»",
                (sw // 2, 60), 14, T.TEXT_DIM, center=True)
 
         self._draw_heroes(surf, sw)
@@ -318,6 +331,9 @@ class SandboxScreen:
         br = pygame.Rect(r.x + 18, r.bottom - 48, 230, 34)
         button(surf, br, "Изменить вручную", self.mouse)
         self.buttons.append((br, "deck", None))
+        seals = pygame.Rect(br.right + 10, br.y, 120, 34)
+        button(surf, seals, "Печати", self.mouse)
+        self.buttons.append((seals, "seals", None))
 
     def _draw_enemy_panel(self, surf, r):
         T.frame(surf, r, 236, accent=T.PANEL_EDGE, fill=(24, 20, 16))
@@ -771,8 +787,14 @@ def build_battle(game, setup):
         return None, None, "Выбери хотя бы одного противника."
     heroes = data["heroes"]["heroes"]
     hero = setup.hero_id if setup.hero_id in heroes else next(iter(heroes))
-    run = M.Run(data=data, seed=setup.seed, hero=hero, variant=setup.variant, starter=deck)
+    run = M.Run(data=data, seed=setup.seed, hero=hero, variant=setup.variant, starter=deck,
+                all_unlocked=True)
     run.hp = run.max_hp
+    for card in run.deck:                                # отладочные печати полигона едут в бой
+        src = (getattr(setup, "seal_cards", None) or {}).get(card.cid)
+        if src is not None and src.seal:
+            card.seal = src.seal
+            card._d = None
     maps = [e["id"] for e in game.gd.encounters if e.get("map")]
     map_id = getattr(setup, "map_id", None)
     if map_id not in maps:

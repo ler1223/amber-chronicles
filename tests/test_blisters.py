@@ -152,15 +152,27 @@ def test_normal_shop_and_album_screens():
     assert game.run.open_blister(0) is not None
     game.scene = AlbumScreen(game, game.scene)
     game.scene.draw(surf)
-    card = game.scene.album_rects[0][1]
-    assert game.scene.album_rects[0][0].w >= 150              # карты крупнее, текст читается
-    game.scene.mouse = game.scene.album_rects[0][0].center
+    card = next(c for c in game.scene.available() if c not in game.run.deck)
+    game.scene.search = card.name
+    game.scene.draw(surf)
+    rect = next(r for r, c in game.scene.album_rects if c is card)
+    assert rect.w >= 150                                      # карты крупнее, текст читается
+    game.scene.mouse = rect.center
     game.scene.draw(surf)
     assert game.scene.preview_card is card
     n = len(game.run.deck)
-    assert game.run.add_to_deck(card) and len(game.run.deck) == n + 1
+    game.scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+    assert card in game.run.deck and len(game.run.deck) == n + 1
     game.scene.draw(surf)
-    assert game.scene.deck_rects and game.scene.deck_rects[0][0].w > 300
+    assert game.scene.deck_rects and game.scene.deck_rects[0][0].w >= 240
+    row = next(r for r, cards, rep in game.scene.deck_groups if rep.cid == card.cid)
+    n = len(game.run.deck)
+    game.scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=row.center))
+    assert len(game.run.deck) == n - 1                       # строка колоды убирает одну копию
+    game.scene.draw(surf)
+    game.scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                         pos=game.scene.presets_rect.center))
+    game.scene.draw(surf)
     save_rect = next(r for r, action, slot in game.scene.preset_rects
                      if action == "save" and slot == "a")
     game.scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=save_rect.center))

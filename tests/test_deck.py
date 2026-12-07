@@ -417,7 +417,8 @@ def test_game_flow_map_battle_shop_camp_boss():
     assert isinstance(g.scene, EndScreen)
     g.draw(SCREEN)
     g.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
-    assert isinstance(g.scene, StarterDeckScreen) and g.scene.hero == "merc"
+    from deck.screens.hero import HeroPickerScreen
+    assert isinstance(g.scene, HeroPickerScreen) and g.scene.pick == "merc"
 
 
 def test_escape_pause_is_available_outside_battle_and_never_in_battle():
@@ -510,6 +511,30 @@ def test_descent_fps_limit_cycles_and_persists(tmp_path, monkeypatch):
     game.pause.choose("fps_limit")
     assert settings.SETTINGS["fps_limit"] == 60 and game.fps_changed
     assert settings.load()["fps_limit"] == 60
+
+
+def test_descent_graphics_settings_cycle_and_show(tmp_path, monkeypatch):
+    from deck.game import DescentGame
+    from ui import settings
+
+    monkeypatch.setattr(settings, "SETTINGS", dict(settings.DEFAULTS))
+    monkeypatch.setattr(settings, "PATH", str(tmp_path / "settings.json"))
+    game = DescentGame(seed=2, gd=ED)
+    game.open_pause()
+    game.pause.show_settings = True
+    screen = pygame.Surface((1280, 800))
+    game.draw(screen)
+    keys = {key for _, key in game.pause.rects}
+    assert {"sprite_res", "world_filter", "bloom", "flash", "fx_alpha", "fps_limit"} <= keys
+
+    assert settings.SETTINGS["sprite_res"] == 32
+    game.pause.choose("sprite_res")
+    assert settings.SETTINGS["sprite_res"] == 64
+    assert settings.SETTINGS["world_filter"] == "nearest"
+    game.pause.choose("world_filter")
+    assert settings.SETTINGS["world_filter"] == "linear"
+    assert settings.load()["sprite_res"] == 64
+    assert settings.load()["world_filter"] == "linear"
 
 
 def test_all_card_text_keywords_and_tags_have_glossary_entries():
@@ -973,7 +998,7 @@ def test_relic_offer_and_bag_opens(monkeypatch):
         displayed.append(item["id"])
         draw_icon(surf, item, center, size)
 
-    monkeypatch.setattr(ui, "draw_item_icon", record_icon)
+    monkeypatch.setattr("deck.screens.rewards.draw_item_icon", record_icon)
     g.draw(SCREEN)
     assert displayed == [option[2]["id"] for option in g.scene.options]
     it = g.scene.options[0][2]

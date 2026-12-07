@@ -35,6 +35,7 @@ OPTIONS = [
      ["по экрану", "1280×800", "1600×1000", "1920×1200", "полный экран"]),
     ("sprite_res", "Детализация моделей", [16, 32, 64, 128],
      ["низкая (16 px)", "обычная (32 px)", "высокая (64 px)", "максимальная (128 px)"]),
+    ("world_filter", "Резкость мира", ["nearest", "linear"], ["чёткая", "мягкая"]),
     ("elf_theme", "Интерфейс эльфа", ["grove", "moon"], ["Роща светлячков", "Сад лунных бутонов"]),
     ("descent_font", "Шрифт «Спуска»", list(DESCENT_FONTS),
      [name for name, _ in DESCENT_FONTS.values()]),
@@ -54,7 +55,7 @@ OPTIONS = [
 ]
 DEFAULTS = {"music_volume": 0.35, "music_muted": False,
             "bloom": 1.0, "shake": 1.0, "hitstop": True, "flash": 1.0, "zoom": True, "window": "auto",
-            "sprite_res": 32, "elf_theme": "grove", "descent_font": "underdog",
+            "sprite_res": 32, "world_filter": "nearest", "elf_theme": "grove", "descent_font": "underdog",
             "fx_style": "pixel", "autocast_start": "default", "battle_speed": 1,
             "fx_alpha": 1.0, "text_status": True, "text_skills": True, "text_numbers": True,
             "gl_safe_upload": False, "battle_rounds": False,

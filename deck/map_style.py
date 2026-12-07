@@ -80,6 +80,14 @@ def _landscape(key, size):
     return pygame.transform.smoothscale(src, size)
 
 
+@lru_cache(maxsize=8)
+def scroll_art(style, height):
+    """Кусок фона высотой height с сохранением пропорций — для прокрутки карты."""
+    src = _source(style.art)
+    width = max(1, round(src.get_width() * height / src.get_height()))
+    return pygame.transform.smoothscale(src, (width, height))
+
+
 _BACKDROP_CACHE = {}
 
 

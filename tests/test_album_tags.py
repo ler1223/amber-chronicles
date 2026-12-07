@@ -23,7 +23,9 @@ def test_album_tag_click_filters_and_keyboard_resets():
 
     album = AlbumScreen(game, None)
     game.scene = album
-    album.preview_card = card
+    album.search = card.name
+    album.draw(SCREEN)
+    album.mouse = album.album_rects[0][0].center
     album.draw(SCREEN)
     tag_boxes = [(r, tag) for r, tag in album.preview_tag_rects if tag == "unique"]
     assert tag_boxes

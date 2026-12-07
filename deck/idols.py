@@ -1249,7 +1249,7 @@ class Idols:
     def chernobog_defense(self, st, tgt):
         b = self.b
         self.shield(self.n(st, 8))
-        b.discard.append(M.Card("slime_rot", b.run.defs))
+        b.discard.append(b.run.attach_card(M.Card("slime_rot", b.run.defs)))
         b.fx("curse", unit=st, n=1)
         b.say("Чёрная сделка: +8 защиты, «Тина» в сброс", (180, 150, 200))
         yield WAIT

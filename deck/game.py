@@ -17,8 +17,14 @@ from . import profile as P
 from .battle import Battle
 from .relic_run import CREST, RELICS as RUN_RELICS, tagged_candidates, tagged_card
 from .sound import SoundPanel
-from .ui import (AlbumScreen, BattleScreen, BlisterScreen, ChestScreen, ChoiceScreen, DeckScreen, EndScreen,
-                 HeroSelect, MapScreen, PauseMenu, ShopScreen, chapter_art)
+from .screens.album import AlbumScreen, CompactDeckScreen, DeckScreen, LoadoutScreen
+from .screens.battle import BattleScreen
+from .screens.blisters import BlisterScreen
+from .screens.end import EndScreen, PauseMenu
+from .screens.map import MapScreen
+from .screens.rendering import chapter_art
+from .screens.rewards import ChestScreen, ChoiceScreen
+from .screens.shop import ShopScreen
 from .party import PartyBattle, PartyRun
 from .party_ui import PartyBattleScreen, PartyCamp, PartyMapScreen, PartySelect
 
@@ -31,6 +37,7 @@ class DescentGame:
         self.save_path = save_path
         path = Path(save_path) if save_path else None
         self.party_save_path = str(path.with_stem(path.stem + "_party")) if path else None
+        self.endless_save_path = str(path.with_stem(path.stem + "_endless")) if path else None
         self.profile_path = str(path.with_name("descent_profile.json")) if path else None
         self.profile = P.load(self.profile_path) if self.profile_path else P.default()
         self.save_error = None
@@ -50,9 +57,7 @@ class DescentGame:
         self.sandbox_active = False                       # идёт тестовый бой с полигона
         self.sandbox_screen = None
         self._sandbox_seed_before = None
-        self.boss_rush_active = False
-        self.boss_rush_fights = []
-        self.boss_rush_index = 0
+        self.fusion_left = 0                              # кузня слияния: слияний за визит
         self.new_run()
 
     def new_run(self):
@@ -62,9 +67,6 @@ class DescentGame:
         self.node = None
         self.frame = None
         self.pause = None
-        self.boss_rush_active = False
-        self.boss_rush_fights = []
-        self.boss_rush_index = 0
         from .screens.camp import CampScreen
         self.scene = CampScreen(self)
 
@@ -73,6 +75,7 @@ class DescentGame:
         from .sandbox import SandboxScreen
         if self.sandbox_screen is None:
             self.sandbox_screen = SandboxScreen(self)
+        self.sandbox_screen.back = self.scene
         self.sandbox_active = False
         self.pause = None
         audio.set_context("menu")
@@ -279,7 +282,7 @@ class DescentGame:
         elif self.run is not None and self.run.hp > 0:
             opts.append(("Выйти из забега", "abandon"))
         opts.append(("Выйти из игры", "quit"))
-        opts.append(("Настройки · шрифт и FPS", "settings"))
+        opts.append(("Настройки", "settings"))
         self.pause = PauseMenu(self, opts)
 
     def start_run(self, hero="merc", variant=None, starter=None, difficulty="easy", route=None,
@@ -296,35 +299,33 @@ class DescentGame:
         self.node = None
         self.to_map()
 
-    def start_boss_rush(self, hero="merc", variant=None, difficulty="normal"):
-        """Испытание: все стражи подряд с готовой колодой, без карт и магазина."""
-        fights = M.boss_rush_fights(self.data)
-        if not fights:
-            self.new_run()
-            return
-        starter = M.campaign_deck(self.data, hero, variant)
-        run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant, starter=starter,
-                    difficulty=difficulty)
-        run.album = list(run.deck)
+    def start_endless(self, hero="merc", variant=None):
+        """Бездна: бесконечная карта, блистеры, босс каждые 7 узлов."""
+        run = M.Run(data=self.data, seed=self.seed, hero=hero, variant=variant,
+                    difficulty="normal", endless=True)
         run.hp = run.max_hp
-        run.boss_rush = True
         self.run = run
         self.node = None
+        self.frame = None
         self.pause = None
-        self.boss_rush_active = True
-        self.boss_rush_fights = fights
-        self.boss_rush_index = 0
-        audio.set_context("boss")
-        self.start_boss_rush_fight(0)
+        audio.set_context("dungeon")
+        self.to_map()
 
-    def start_boss_rush_fight(self, index):
-        if not self.boss_rush_active or not (0 <= index < len(self.boss_rush_fights)):
-            return
-        self.boss_rush_index = index
-        self.run.depth = index + 1
-        fight = self.boss_rush_fights[index]
-        self.node = {"id": f"boss_rush_{index}", "type": "boss", "fight": fight}
-        self.start_battle(fight)
+    def has_endless_save(self):
+        from . import save as SV
+        return SV.current(self.endless_save_path, mode="endless")
+
+    def continue_endless(self):
+        """Продолжить бесконечный забег с карты."""
+        from . import save as SV
+        got = SV.load(self.data, self.endless_save_path, mode="endless") if self.endless_save_path else None
+        if got is None:
+            return False
+        self.run, nid = got
+        self.node = self.run.floor.nodes.get(nid) if nid and self.run.floor else None
+        audio.set_context("dungeon")
+        self.to_map(f"Бездна продолжена: этаж {self.run.endless_cycle + 1}")
+        return True
 
     def open_starter(self, hero, variant=None, difficulty="easy", milestone=None, focus=None):
         """Выбор стартовой колоды: 6 базовых + 4 карты первого тира (обычный режим).
@@ -333,8 +334,9 @@ class DescentGame:
         Жрец и Эльф и в обычном режиме идут со своей готовой колодой.
         """
         if difficulty == "normal" and not settings.SETTINGS.get("descent_normal_intro"):
-            from .ui import NormalModeIntro
-            self.scene = NormalModeIntro(self, hero, variant, difficulty, milestone=milestone, focus=focus)
+            from .screens.starter import NormalModeIntro
+            self.scene = NormalModeIntro(self, hero, variant, difficulty, milestone=milestone, focus=focus,
+                                        back=self.scene)
             return
         if difficulty == "normal":                         # нормальный режим: стартовая колода сразу, без сборки
             self.start_run(hero, variant, difficulty="normal", milestone=milestone, focus=focus)
@@ -342,10 +344,10 @@ class DescentGame:
         if (self.data["heroes"]["heroes"].get(hero) or {}).get("mechanic") in ("idols", "fae"):
             self.start_run(hero, variant, difficulty=difficulty, milestone=milestone, focus=focus)
             return
-        from .ui import StarterDeckScreen
+        from .screens.starter import StarterDeckScreen
         audio.set_context("menu")
         self.scene = StarterDeckScreen(self, hero, variant, difficulty=difficulty, milestone=milestone,
-                                       focus=focus)
+                                       focus=focus, back=self.scene)
 
     # ---------- сохранение забега ----------
 
@@ -356,11 +358,12 @@ class DescentGame:
         if isinstance(self.run, PartyRun):
             self.save_party()
             return
-        if not self.save_path:
+        path = self.endless_save_path if getattr(self.run, "endless", False) else self.save_path
+        if not path:
             return
         from . import save as SV
         try:
-            SV.save(self.run, self.node["id"] if self.node else None, self.save_path)
+            SV.save(self.run, self.node["id"] if self.node else None, path)
             self.save_error = None
         except OSError as exc:
             self.save_error = str(exc)
@@ -387,7 +390,7 @@ class DescentGame:
     def unlock_milestone(self):
         """Победа открывает следующую веху; профиль сохраняется отдельно от забега."""
         run = self.run
-        if run is None or isinstance(run, PartyRun) or getattr(run, "boss_rush", False):
+        if run is None or isinstance(run, PartyRun) or getattr(run, "endless", False):
             return None
         self.profile, unlocked = P.win(self.profile, getattr(run, "milestone", MS.DEFAULT), run.depth)
         if self.profile_path:
@@ -401,8 +404,10 @@ class DescentGame:
             from . import save as SV
             SV.delete(self.party_save_path)
             return
-        if self.save_path and not self.boss_rush_active:
-            from . import save as SV
+        from . import save as SV
+        if getattr(self.run, "endless", False):
+            SV.delete(self.endless_save_path)
+        elif self.save_path:
             SV.delete(self.save_path)
 
     def run_defs(self):
@@ -410,6 +415,8 @@ class DescentGame:
 
     def map_context(self):
         """Музыка локации: болото, кузни или глубокое подземелье."""
+        if getattr(self.run, "endless", False):
+            return "dungeon"
         chapter = (getattr(self.run, "chapter_name", "") or "").lower()
         floor = (getattr(self.run, "floor_name", "") or "").lower()
         if any(word in chapter or word in floor for word in ("кузн", "горн", "литей", "шлак")):
@@ -418,9 +425,37 @@ class DescentGame:
             return "dungeon"
         return "swamp"
 
+    def _show_stats_level(self):
+        """Бесконечный режим: выбор ATK / DEF / HP за уровень."""
+        run = self.run
+        st = run.stats
+        sub = (f"Уровень {st.level} · ATK {st.atk} · DEF {st.dfn} · HP {run.max_hp}. "
+               f"Осталось выборов: {st.pending}")
+
+        def pick(key):
+            st.choose(key)
+            run.max_hp = st.max_hp
+            if key == "hp":
+                run.hp = min(run.max_hp, run.hp + st.HP_PER_LEVEL)
+            run.stats_changed()
+            self.to_map(f"Уровень {st.level}: +{st.STAT_PER_LEVEL if key != 'hp' else st.HP_PER_LEVEL} "
+                        f"{'HP' if key == 'hp' else 'ATK' if key == 'atk' else 'DEF'}")
+
+        self.autosave()
+        self.scene = ChoiceScreen(
+            self, f"Уровень {st.level}", sub,
+            [(f"+{st.STAT_PER_LEVEL} ATK\n{st.atk} → {st.atk + st.STAT_PER_LEVEL}", None, "atk"),
+             (f"+{st.STAT_PER_LEVEL} DEF\n{st.dfn} → {st.dfn + st.STAT_PER_LEVEL}", None, "def"),
+             (f"+{st.HP_PER_LEVEL} HP\n{run.max_hp} → {run.max_hp + st.HP_PER_LEVEL}", None, "hp")],
+            pick)
+
     def to_map(self, toast=None):
         if isinstance(self.run, PartyRun):
             self.to_party_map(toast)
+            return
+        if getattr(self.run, "endless", False) and getattr(self.run, "stats", None) \
+                and self.run.stats.pending:
+            self._show_stats_level()
             return
         self.autosave()
         note = getattr(self, "_reward_note", None)
@@ -428,7 +463,11 @@ class DescentGame:
             self._reward_note = None
             toast = f"{toast}. {note}" if toast else note
         audio.set_context(self.map_context())
-        self.scene = MapScreen(self)
+        if getattr(self.run, "endless", False):
+            from .screens.endless_map import EndlessMapScreen
+            self.scene = EndlessMapScreen(self)
+        else:
+            self.scene = MapScreen(self)
         if toast:
             self.scene.toast = (toast, 4.0)
 
@@ -449,6 +488,10 @@ class DescentGame:
 
     def enter_node(self, nid):
         n = self.run.floor.nodes[nid]
+        if getattr(self.run, "endless", False):
+            self.run.endless_distance += 1
+            self.run.endless_cycle = n["layer"] // 7
+            self.run.depth = self.run.endless_cycle + 1
         if isinstance(self.run, PartyRun) and n["type"] in ("battle", "elite", "boss"):
             self.save_party()                             # контрольная точка — до входа в бой
         self.run.floor.enter(nid)
@@ -482,6 +525,9 @@ class DescentGame:
         elif n["type"] == "tag_altar":
             audio.set_context("camp")
             self.offer_tag_altar()
+        elif n["type"] == "fusion":
+            audio.set_context("camp")
+            self.open_fusion_forge()
 
     def offer_workshop(self):
         """Мастерская: выбрать карту, затем 1 из 3 улучшений её простого применения (одно на карту)."""
@@ -505,6 +551,68 @@ class DescentGame:
                                       skip=self.offer_workshop)
         self.scene = DeckScreen(self, "Мастерская", fit, lambda: self.to_map(None), on_pick=picked,
                                 sub="Выберите карту: мастер улучшит её простое применение")
+
+    def open_fusion_forge(self):
+        """Кузня слияния: два слияния за визит, источники сгорают."""
+        self.fusion_left = 2
+        self.offer_fusion()
+
+    def offer_fusion(self):
+        run = self.run
+        if self.fusion_left <= 0:
+            self.to_map("Кузня слияния: работа на сегодня закончена")
+            return
+        pool = [c for c in run.album if M.fusion_block(run, c) is None]
+        if len(pool) < 2:
+            self.to_map("Кузня слияния: мало подходящих карт")
+            return
+        ok = any(M.fusion_pair_block(run, a, b) is None
+                 for i, a in enumerate(pool) for b in pool[i + 1:])
+        if not ok:
+            self.to_map("Кузня слияния: нужны две совместимые карты вне колоды или запасная карта в альбоме")
+            return
+
+        def first(card):
+            rest = [c for c in pool if c is not card and M.fusion_pair_block(run, card, c) is None]
+            if not rest:
+                self.scene = ChoiceScreen(
+                    self, "Кузня слияния", "С этой картой нечего слить. Выберите другую.",
+                    [("Выбрать другую", None, None)], lambda _: self.offer_fusion())
+                return
+            self.scene = DeckScreen(
+                self, "Кузня слияния", rest, self.offer_fusion, on_pick=lambda c: self._fusion_preview(card, c),
+                sub=f"Слияний осталось: {self.fusion_left}. Выберите вторую карту.")
+
+        self.scene = DeckScreen(
+            self, "Кузня слияния", pool, self.to_map, on_pick=first,
+            sub=f"Слияний осталось: {self.fusion_left}. Выберите первую карту.")
+
+    def _fusion_preview(self, a, b):
+        why = M.fusion_pair_block(self.run, a, b)
+        if why:
+            self.scene = ChoiceScreen(
+                self, "Кузня слияния", why, [("Назад", None, None)], lambda _: self.offer_fusion())
+            return
+        fused = M.fuse_preview(self.run, a, b)
+        if fused is None:
+            self.offer_fusion()
+            return
+        self.scene = ChoiceScreen(
+            self, "Слияние", f"«{fused.name}» · цена {fused.cost}. Источники, их прозрения и печати сгорят.",
+            [("Слить", fused, (a, b))], lambda pair: self._fusion_commit(*pair),
+            skip=self.offer_fusion)
+
+    def _fusion_commit(self, a, b):
+        fused = M.fuse_commit(self.run, a, b)
+        if fused is None:
+            self.scene = ChoiceScreen(
+                self, "Кузня слияния", "Слияние невозможно: в колоде останется меньше 12 карт.",
+                [("Назад", None, None)], lambda _: self.offer_fusion())
+            return
+        self.fusion_left -= 1
+        self.scene = ChoiceScreen(
+            self, "Карты слиты", f"«{fused.name}» легла в альбом. Слияний осталось: {self.fusion_left}.",
+            [("Продолжить", fused, None)], lambda _: self.offer_fusion(), skip=self.offer_fusion)
 
     def _tag_altar_tags(self, card):
         """3 тега, которых у карты ещё нет; хотя бы один — правило/условие."""
@@ -575,7 +683,7 @@ class DescentGame:
         run = self.run
         self.pause = None                                 # в бою пауза-выход недоступна
         audio.set_context("boss" if (self.node or {}).get("type") == "boss" else "battle")
-        step = self.boss_rush_index if self.boss_rush_active else len(run.floor.path)
+        step = len(run.floor.path)
         b = Battle(self.gd, run, fight, seed=(self.seed or 0) * 1000 + run.depth * 50 + step)
         self.scene = BattleScreen(self, b)
         if b.run_relics.owned:
@@ -684,9 +792,12 @@ class DescentGame:
         if self.run is not None and self.run.uses_blisters:
             self.scene = AlbumScreen(self, back)
             return
-        self.scene = DeckScreen(self, f"Колода ({len(self.run.deck)})", sorted(self.run.deck, key=lambda c: (c.cid, c.tier)),
-                                lambda: setattr(self, "scene", back),
-                                sub="Полоска внизу карты — путь к прозрению (основные применения)")
+        cards = sorted(self.run.deck, key=lambda card: (card.name, card.tier, card.uid))
+        self.scene = CompactDeckScreen(self, f"Колода · {len(cards)} карт", cards,
+                                       lambda: setattr(self, "scene", back))
+
+    def open_deck_editor(self):
+        self.scene = LoadoutScreen(self, self.scene)
 
     def open_blisters(self):
         """Закрытые блистеры: открыть можно с карты в любой момент."""
@@ -799,47 +910,6 @@ class DescentGame:
             else:
                 self.new_run()
             return
-        if self.boss_rush_active:
-            b.finish_into_run()
-            run = self.run
-            for c in run.deck:
-                c.preview = None
-                c.preview_cost = None
-            defeated = self.boss_rush_index + 1
-            total = len(self.boss_rush_fights)
-            if b.result != "victory":
-                self.end_run()
-                self.boss_rush_active = False
-                self.scene = EndScreen(self, False, [
-                    f"Побеждено стражей: {self.boss_rush_index} из {total}.",
-                    f"Последний страж · «{b.fight['name']}»",
-                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"],
-                    title="Boss rush прерван")
-                return
-            run.fight += 1
-            if defeated >= total:
-                self.end_run()
-                self.boss_rush_active = False
-                self.scene = EndScreen(self, True, [
-                    f"Побеждено стражей: {total} из {total}.",
-                    f"Герой: {run.hero_name} · HP {run.hp}/{run.max_hp}.",
-                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"],
-                    title="Boss rush пройден!")
-                return
-            heal = max(1, round(run.max_hp * 0.30))
-            run.hp = min(run.max_hp, run.hp + heal)
-            next_fight = self.boss_rush_fights[defeated]
-            label = f"В бой: {next_fight['name']}"
-
-            def next_boss(_=None):
-                self.start_boss_rush_fight(defeated)
-
-            self.scene = ChoiceScreen(
-                self, "Страж повержен",
-                f"{defeated} из {total} · HP {run.hp}/{run.max_hp} · отдых +{heal}. "
-                f"Следующий: {next_fight['name']}",
-                [(label, None, None)], next_boss)
-            return
         b.finish_into_run()
         run = self.run
         for c in run.deck:                                 # зелёный прогноз — только в бою
@@ -847,13 +917,25 @@ class DescentGame:
             c.preview_cost = None
         if b.result != "victory":
             self.end_run()
-            self.scene = EndScreen(self, False, [f"Последний бой · «{b.fight['name']}»",
-                                                 f"Побеждено врагов · {run.kills}"])
+            if getattr(run, "endless", False):
+                self.scene = EndScreen(self, False, [
+                    f"Этаж {run.endless_cycle + 1} · пройдено узлов {run.endless_distance}.",
+                    f"Последний бой · «{b.fight['name']}»",
+                    f"Колода: {len(run.deck)} карт · прозрений: {sum(c.tier for c in run.deck)}"],
+                    title="Бездна прервана")
+            else:
+                self.scene = EndScreen(self, False, [f"Последний бой · «{b.fight['name']}»",
+                                                     f"Побеждено врагов · {run.kills}"])
             return
         run.fight += 1
-        if run.hero.get("mechanic") != "idols":           # отдышаться после боя: +10% HP (кроме Жреца)
+        if run.hero.get("mechanic") != "idols" and not getattr(run, "endless", False):
             run.hp = min(run.max_hp, run.hp + max(1, round(run.max_hp * 0.1)))
         kind = self.node["type"] if self.node else "battle"
+        if getattr(run, "endless", False) and getattr(run, "stats", None):
+            if kind == "elite":
+                run.stats.elite_xp()
+            elif kind == "boss":
+                run.stats.boss_xp()
         gold = run.gold_for(kind)
         run.gold += gold
         self._boss = kind == "boss"
@@ -902,7 +984,7 @@ class DescentGame:
             def pick(v, god=god):
                 run.god_picks.setdefault(god, []).append(v)
                 self._branches()
-            from .ui import GodBranchScreen
+            from .screens.rewards import GodBranchScreen
             self.scene = GodBranchScreen(self, gdef, level, opts, pick, back=self.frame)
             return
         if run.uses_blisters:                             # нормальный режим: карты — только из блистеров
@@ -996,6 +1078,13 @@ class DescentGame:
             new_chapter = run.chapter_end
 
             def down(toast=None):
+                if run.endless:
+                    heal = min(run.max_hp - run.hp, max(1, round(run.max_hp * 0.2)))
+                    run.hp += heal
+                    run.next_floor()
+                    self.node = None
+                    self.to_map(f"Страж повержен. Этаж {run.endless_cycle} пройден. +{heal} HP")
+                    return
                 k = 1.0 if new_chapter else run.floor_cfg["boss_heal"]          # между главами — полный отдых
                 heal = int((run.max_hp - run.hp) * k)
                 run.hp += heal
@@ -1060,9 +1149,8 @@ class DescentGame:
             self.scene.handle(ev)
 
     def update(self, dt):
-        if self.pause is None:
-            with T.use_fonts(CF.title_style(), CF.font):
-                self.scene.update(dt)
+        with T.use_fonts(CF.title_style(), CF.font):
+            (self.pause or self.scene).update(dt)
 
     def draw_layers(self, world, ui, units=None, ui_static=None):
         """OpenGL: бой раскладывается на слои; остальные экраны рисуются в world как раньше."""

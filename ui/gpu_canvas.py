@@ -85,7 +85,9 @@ class _NativeProxy:
         for item in seq:
             if isinstance(item, tuple):
                 img, dest = item[:2]
-                out.append(self.blit(img, dest))
+                area = item[2] if len(item) > 2 else None
+                flags = item[3] if len(item) > 3 else 0
+                out.append(self.blit(img, dest, area, flags))
             else:
                 out.append(self.blit(item, (0, 0)))
         return out if doreturn else None

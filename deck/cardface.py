@@ -409,6 +409,7 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inv
     key = (title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
            card.divine["id"] if card.divine else None, getattr(card, "seal", None),
+           card.uid if card.seal else 0,
            repr(card.alt_up), card.preview_key(), inverted)
     if key in _cache:
         _cache.move_to_end(key)
@@ -452,6 +453,11 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inv
         main_ok = True
     if cost_visible(card):
         _gem(s, (34, 34), "—" if react else card.cost_label, main_ok, heat=card.uses_heat)
+    if card.seal:                                                               # печать карты — восковая накладка
+        from . import seal_art
+        wax = seal_art.badge(card.seal, 70, seal_art.tilt(card.seal, card.uid, card.cid))
+        if wax is not None:
+            s.blit(wax, wax.get_rect(center=(art.right - 42, art.centery + 2)))
     if card.divine:                                                             # дар бога — флажок под ценой
         col = tuple(card.divine.get("color", (200, 180, 255)))
         flag = [(18, 58), (50, 58), (50, 92), (34, 82), (18, 92)]
@@ -522,6 +528,7 @@ def face(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=Non
     key = ("old", title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
            card.divine["id"] if card.divine else None, getattr(card, "seal", None),
+           card.uid if card.seal else 0,
            repr(card.alt_up), card.preview_key(), inverted)
     if key not in _cache:
         _cache[key] = pygame.transform.smoothscale(_face_old(card, main_ok, alt_ok, hot, heat, lit, inverted), (FW, FH))

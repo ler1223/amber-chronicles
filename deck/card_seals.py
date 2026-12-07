@@ -26,15 +26,15 @@ SEALS = {
     "push": {"name": "Толчок", "kind": "simple", "text": "Оттолкните цель на 1.", "implemented": True},
     "burn3": {"name": "Горение 3", "kind": "simple", "text": "Подожгите цель на 3.", "implemented": True},
     "mark3": {"name": "Метка 3", "kind": "simple", "text": "Пометьте цель на 3.", "implemented": True},
-    "first_light": {"name": "Первый свет", "kind": "conditional", "text": "Первая карта за ход: +3 к основному эффекту. Нельзя играть простые действия.", "implemented": False},
-    "wounded": {"name": "По раненому", "kind": "conditional", "text": "По цели с HP ниже половины: урон ×1.5.", "implemented": False},
-    "echo": {"name": "Эхо", "kind": "conditional", "text": "Если предыдущая карта была с тем же тегом: повторите эффект на другую цель. +1 к цене.", "implemented": False},
-    "tlet": {"name": "Тлеющий", "kind": "conditional", "text": "Если цель под вашим дебаффом: +2 и дебафф не спадает. +1 к цене.", "implemented": False},
-    "sacrifice": {"name": "Жертва", "kind": "conditional", "text": "Изгнать другую карту из руки: эта стоит 0.", "implemented": False},
-    "echo_exhaust": {"name": "Отголосок", "kind": "conditional", "text": "Карта получает Изгнание; в начале следующего хода верните её в руку. Раз за бой.", "implemented": False},
-    "clone": {"name": "Двойник", "kind": "special", "text": "Первый раз за бой скопируйте карту в руку.", "implemented": False},
-    "brand": {"name": "Клеймо", "kind": "special", "text": "Если цель умерла от карты, эффект повторяется на случайном враге.", "implemented": False},
-    "tide": {"name": "Прилив", "kind": "special", "text": "При розыгрыше: +1 энергия.", "implemented": False},
+    "first_light": {"name": "Первый свет", "kind": "conditional", "text": "Первая карта за ход: +3 к основному эффекту. Нельзя играть простые действия.", "implemented": True},
+    "wounded": {"name": "По раненому", "kind": "conditional", "text": "По цели с HP ниже половины: урон ×1.5.", "implemented": True},
+    "echo": {"name": "Эхо", "kind": "conditional", "text": "Если предыдущая карта была с тем же тегом: повторите эффект на другую цель. +1 к цене.", "implemented": True},
+    "tlet": {"name": "Тлеющий", "kind": "conditional", "text": "Если цель под вашим дебаффом: +2 и дебафф не спадает. +1 к цене.", "implemented": True},
+    "sacrifice": {"name": "Жертва", "kind": "conditional", "text": "Изгнать другую карту из руки: эта стоит 0.", "implemented": True},
+    "echo_exhaust": {"name": "Отголосок", "kind": "conditional", "text": "Карта получает Изгнание; в начале следующего хода верните её в руку. Раз за бой.", "implemented": True},
+    "clone": {"name": "Двойник", "kind": "special", "text": "Первый раз за бой скопируйте карту в руку.", "implemented": True},
+    "brand": {"name": "Клеймо", "kind": "special", "text": "Если цель умерла от карты, эффект повторяется на случайном враге.", "implemented": True},
+    "tide": {"name": "Прилив", "kind": "special", "text": "При розыгрыше: +1 энергия.", "implemented": True},
 }
 
 
@@ -63,6 +63,11 @@ def _use_flags(use):
                                                         "aoe_adjacent", "aoe_radius"})))
     aoe = (target == "area" or "area" in targets or bool(ops & AOE_OPS))
     single = target == "enemy" and not aoe and "reach" not in targets
+    plain_damage = any(
+        item.get("op") == "damage"
+        and ((isinstance(item.get("n"), (int, float)) and item["n"] > 0) or item.get("per"))
+        for item in _iter_dicts(use)
+    )
     numeric = any(
         item.get("op") in {"damage", "block", "heal"}
         and ((isinstance(item.get("n"), (int, float)) and item["n"] > 0) or item.get("per"))
@@ -73,6 +78,8 @@ def _use_flags(use):
         "aoe": aoe,
         "single": single,
         "damage": bool(ops & DAMAGE_OPS),
+        "plain_damage": plain_damage,
+        "scaling_damage": plain_damage or "body_slam" in ops,
         "block": bool(ops & BLOCK_OPS),
         "draw": bool(ops & DRAW_OPS),
         "summon": bool(ops & SUMMON_OPS) or target in {"plant", "plant_ally"}
@@ -131,17 +138,17 @@ def compatible(card, seal_id):
     if seal_id == "first_light":
         return f["numeric"]
     if seal_id == "wounded":
-        return f["damage"]
+        return f["scaling_damage"]
     if seal_id == "echo":
         return f["enemy"] and f["single"] and f["tags"]
     if seal_id == "tlet":
-        return f["enemy"]
+        return f["enemy"] and f["scaling_damage"]
     if seal_id == "echo_exhaust":
         return True
     if seal_id == "clone":
         return True
     if seal_id == "brand":
-        return f["damage"] and f["enemy"]
+        return f["damage"] and f["enemy"] and f["single"]
     return False
 
 

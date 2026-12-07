@@ -15,7 +15,8 @@ from .. import focus as F
 from .. import hero_menu_art as HM
 from .. import milestones as MS
 from .. import model as M
-from ..ui import ChoiceScreen, backdrop, wide_layout
+from .rewards import ChoiceScreen
+from .rendering import backdrop, wide_layout
 from . import common
 
 DIFFICULTY_LABELS = {
@@ -36,13 +37,7 @@ def _takes_positional(callback):
 
 
 class RunSetupScreen:
-    """Четыре шага сверху вниз: герой, сложность, веха, фокус.
-
-    «Сменить героя» сообщает причину ``back("hero")``, если родитель умеет
-    принимать аргумент; иначе вызывается обычный ``back()``. Сейчас
-    ``CampScreen`` передаёт ``game.new_run`` без аргументов, поэтому кнопка
-    возвращает в лагерь, где выбор героя снова доступен.
-    """
+    """Параметры нового забега. Возврат к герою передаёт текущий выбор в лагерь."""
 
     def __init__(self, game, hero, variant, difficulty, milestone, focus, back):
         self.game = game
@@ -168,7 +163,7 @@ class RunSetupScreen:
             "Выберите тег или редкость: двойной вес в обычных блистерах и наградах. "
             "Особые паки не затрагиваются.",
             self._focus_options(), picked,
-            skip=lambda: setattr(self.game, "scene", self))
+            skip=lambda: setattr(self.game, "scene", self), skip_label="Назад")
         return True
 
     def start(self):
@@ -264,15 +259,17 @@ class RunSetupScreen:
 
         port = pygame.Rect(r.right - 126, r.y + 26, 92, 92)
         if self.hero in HM.SCENES:
-            HM.blit_frame(surf, HM.frame(self.hero, port.size, "idle", self._style()), port.topleft)
+            img = self._style().art("portrait")
+            if img is not None:
+                surf.blit(pygame.transform.smoothscale(img, port.size), port.topleft)
+            else:
+                T.text(surf, "арт: портрет", port.center, 14, T.TEXT_DIM, center=True)
         else:
             T.frame(surf, port, 240, accent=T.AMBER_DIM, fill=(16, 14, 12))
             T.text(surf, name[:1].upper(), port.center, 34, T.AMBER, True, center=True)
 
         self.hero_btn = pygame.Rect(r.right - 374, r.y + 52, 230, 40)
         self._button(surf, self.hero_btn, "Сменить героя")
-        T.text(surf, "вернуться к выбору", (self.hero_btn.centerx, self.hero_btn.bottom + 8),
-               12, T.TEXT_DIM, center=True)
 
     def draw_difficulty(self, surf, r):
         self._panel(surf, r, 2, "Сложность")
@@ -284,8 +281,11 @@ class RunSetupScreen:
             "normal": pygame.Rect(r.x + 36 + bw, y, bw, 44),
         }
         for key in ("easy", "normal"):
-            self._button(surf, self.diff_rects[key], DIFFICULTY_LABELS[key],
-                         primary=self.difficulty == key)
+            rect = self.diff_rects[key]
+            chosen = self.difficulty == key
+            HM.control(surf, rect, self._style(), chosen=chosen, hot=rect.collidepoint(self.mouse))
+            label = ("●  " if chosen else "") + DIFFICULTY_LABELS[key]
+            T.text(surf, label, rect.center, 17, T.AMBER if chosen else T.TEXT, chosen, center=True)
 
     def draw_milestone(self, surf, r):
         self._panel(surf, r, 3, "Веха")
@@ -307,9 +307,11 @@ class RunSetupScreen:
                14, T.TEXT)
         T.text(surf, self._first_line(f"Новое: {cfg['opportunity']}", 14, w), (x, r.y + 100),
                14, T.TEXT)
-        about = self._first_line(cfg.get("about", ""), 13, w)
-        if about:
-            T.text(surf, about, (x, r.y + 124), 13, T.TEXT_DIM)
+        special = {3: "tag", 4: "rare_only", 5: "legendary_only"}.get(self.milestone)
+        if special and self.difficulty == "normal":
+            offer = M.BLISTER_INFO[special]
+            T.text(surf, f"{offer['name']} у торговца · {offer['price']} золота",
+                   (x, r.y + 124), 14, T.TEXT_DIM)
 
     def draw_focus(self, surf, r):
         self._panel(surf, r, 4, "Фокус")
@@ -318,13 +320,10 @@ class RunSetupScreen:
             for i, line in enumerate(T.wrap(text, 15, r.w - 400)[:2]):
                 T.text(surf, line, (r.x + 24, r.y + 48 + i * 20), 15, T.TEXT)
             self.focus_rect = pygame.Rect(r.right - 360, r.y + 30, 336, 44)
-            self._button(surf, self.focus_rect, f"{self.focus_label()} · F",
-                         primary=bool(self.focus))
+            self._button(surf, self.focus_rect, f"{self.focus_label()} · F")
         else:
             self.focus_rect = pygame.Rect(0, 0, 0, 0)
             T.text(surf, FOCUS_LOCKED, (r.x + 24, r.y + 48), 15, T.TEXT_DIM)
-            T.text(surf, "Пока доступны печати и обычный спуск.", (r.x + 24, r.y + 72),
-                   13, T.TEXT_DIM)
 
     def draw(self, surf):
         sw, sh = wide_layout(surf)
@@ -347,11 +346,11 @@ class RunSetupScreen:
         bits = [name, DIFFICULTY_LABELS[self.difficulty], f"Веха {self.milestone}"]
         if self.focus_available and self.focus:
             bits.append(self.focus_label())
-        T.text(surf, " · ".join(bits), (sw // 2, 650), 15, T.TEXT_DIM, center=True)
+        summary = pygame.Rect(x, focus.bottom + 12, width, 42)
+        T.frame(surf, summary, 218, corners=False)
+        T.text(surf, " · ".join(bits), summary.center, 16, T.TEXT, center=True)
 
         self.back_rect = pygame.Rect(sw // 2 - 300, sh - 64, 200, 46)
         self.start_rect = pygame.Rect(sw // 2 - 80, sh - 66, 380, 50)
-        self._button(surf, self.back_rect, "Назад")
-        self._button(surf, self.start_rect, "Спуститься", primary=True)
-        T.text(surf, "Enter — спуск · Esc — назад · N/V/F — шаги", (24, sh - 34), 14,
-               T.TEXT_DIM)
+        self._button(surf, self.back_rect, "Назад · Esc")
+        self._button(surf, self.start_rect, "Спуститься · Enter", primary=True)

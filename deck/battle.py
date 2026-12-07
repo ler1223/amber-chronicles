@@ -103,7 +103,7 @@ class Battle:
         units = [u for u in self.c.units if u.team == ENEMY and not u.obj]
         for u, (eid, _) in zip(units, foes):
             d = self.edefs[eid]
-            cfg = getattr(run, "milestone_cfg", None)
+            cfg = getattr(run, "combat_cfg", None) or getattr(run, "milestone_cfg", None)
             if cfg and d.get("elite"):                    # веха 2+: элиты крепче и получают черту
                 d = copy.deepcopy(d)
                 if cfg.get("elite_hp", 1.0) != 1.0:
@@ -137,6 +137,10 @@ class Battle:
         self.lead_discounts = set()
         self.result = None
         self.log = []
+        self.seal_echo_done = set()       # uid карт, уже вернувшихся через «Отголосок»
+        self.seal_clone_done = set()      # uid карт, уже скопированных «Двойником»
+        self.seal_echo_return = {}        # uid -> (ход, карта)
+        self.seal_first_lock = None       # ход, в котором «Первый свет» запретил простые
         self.seals = seals.owners(self)                    # элиты с печатью (правило боя, а не проценты HP)
         self.boss_rule_name = ""
         self.boss_rule_short = ""
@@ -234,7 +238,8 @@ class Battle:
             self.hurt(self.hero, it.mod("start_hp"), None, "hp_cost")
         for _ in range(it.mod("slime")):
             if "slime_rot" in self.run.defs:
-                self.draw_pile.insert(self.rng.randrange(len(self.draw_pile) + 1), M.Card("slime_rot", self.run.defs))
+                self.draw_pile.insert(self.rng.randrange(len(self.draw_pile) + 1),
+                                      self.run.attach_card(M.Card("slime_rot", self.run.defs)))
 
     def place(self, gd, enc, fight):
         """Расстановка: заданная в бою или своя — герой слева посередине, враги справа в 4–8 клетках."""
@@ -574,7 +579,7 @@ class Battle:
             self.discard.extend(item for item in pile if self.ballista_locked(item))
             pile[:] = [item for item in pile if not self.ballista_locked(item)]
         for cid in reversed(M.BALLISTA_COMMANDS):
-            command = M.Card(cid, self.run.defs)
+            command = self.run.attach_card(M.Card(cid, self.run.defs))
             command.ballista_owner = unit
             self.draw_pile.append(command)
         self.say("Баллиста установлена. Зарядка и залп наверху колоды", (236, 205, 130))
@@ -1111,7 +1116,7 @@ class Battle:
             self.say(f"Смерть {u.name}: остальные звереют (+{od['avenge']} силы)", (255, 150, 110))
         if od.get("curse") and "slime_rot" in self.run.defs:
             for _ in range(od["curse"]):
-                self.discard.append(M.Card("slime_rot", self.run.defs))
+                self.discard.append(self.run.attach_card(M.Card("slime_rot", self.run.defs)))
             self.say(f"{u.name}: «Тина» в сброс ×{od['curse']}", (190, 220, 140))
         if od.get("rise") and not getattr(u, "risen", False):   # эволюция: встаёт в другой форме
             d = self.edefs[od["rise"]]
@@ -1263,6 +1268,19 @@ class Battle:
     def start_player_turn(self):
         self.lead_discounts.clear()
         self.turn += 1
+        for uid, (at, card) in list(self.seal_echo_return.items()):
+            if at > self.turn:
+                continue
+            self.seal_echo_return.pop(uid, None)
+            if card in self.exhaust:
+                self.exhaust.remove(card)
+            if card in self.discard:
+                self.discard.remove(card)
+            if card in self.draw_pile:
+                self.draw_pile.remove(card)
+            if card not in self.hand:
+                self.receive_card(card)
+                self.say(f"Отголосок: «{card.name}» возвращается в руку", (190, 220, 255))
         boss_rules.on_player_turn(self)                    # указ королевы, возрождение половины, огонь титана…
         self.board_relics.turn_start()
         self.retained_card_discounts = {uid: discount for uid, discount in self.retained_card_discounts.items()
@@ -1491,23 +1509,25 @@ class Battle:
     def tick_start(self, u):
         """Начало хода юнита: горение, яд и кровотечение, защита врага спадает."""
         ds = u.ds
+        hold = getattr(u, "seal_hold", -1) == self.turn
         if ds["burn"]:
             self.fx("dot", unit=u, el="burn", n=ds["burn"])
             self.hurt(u, ds["burn"], None, "burn")
-            if not (u.team == ENEMY and self.has_mod("burn_keep")):       # Вечный огонь: горение врагов не спадает
+            if not hold and not (u.team == ENEMY and self.has_mod("burn_keep")):  # Вечный огонь: горение врагов не спадает
                 ds["burn"] -= 1
             self._icons(u)
             yield ("wait", 0.4)
         if u.alive and ds["poison"]:
             self.fx("dot", unit=u, el="poison", n=ds["poison"])
             self.hurt(u, ds["poison"], None, "poison")
-            ds["poison"] -= 1
+            if not hold:
+                ds["poison"] -= 1
             self._icons(u)
             yield ("wait", 0.4)
         if u.alive and ds["bleed"]:                                    # кровотечение: урон, затем вдвое меньше
             self.fx("dot", unit=u, el="bleed", n=ds["bleed"])
             self.hurt(u, ds["bleed"], None, "bleed")
-            if not (u.team == ENEMY and self.has_mod("bleed_keep")):    # Открытые раны: кровотечение не тает
+            if not hold and not (u.team == ENEMY and self.has_mod("bleed_keep")):  # Открытые раны: кровотечение не тает
                 ds["bleed"] //= 2
             self._icons(u)
             yield ("wait", 0.4)
@@ -1520,9 +1540,10 @@ class Battle:
 
     def tick_end(self, u):
         ds = u.ds
-        for k in ("weak", "vulnerable", "wet", "root", "soul_link"):
-            if ds[k]:
-                ds[k] -= 1
+        if getattr(u, "seal_hold", -1) != self.turn:     # Тлеющий: дебаффы цели не спадают этот ход
+            for k in ("weak", "vulnerable", "wet", "root", "soul_link"):
+                if ds[k]:
+                    ds[k] -= 1
         ds["thorns"] = 0
         self._icons(u)
 
@@ -1535,7 +1556,7 @@ class Battle:
         if cid == "t_tlen" and self.has_mod("tlen_transmute"):
             cid = "t_tlen_ember"
         for _ in range(n):
-            c = M.Card(cid, self.run.defs)
+            c = self.run.attach_card(M.Card(cid, self.run.defs))
             if force or len(self.hand) < HAND_MAX or self.merge_partner(c) is not None:
                 if self.limits_unique_hand(c) and self.has_unique():
                     continue
@@ -1584,6 +1605,7 @@ class Battle:
 
     def copy_hand_card(self, source):
         clone = M.Card(source.cid, {source.cid: source.base}, uses=source.uses, picks=source.picks)
+        self.run.attach_card(clone)
         clone.divine = source.divine
         clone.seal = getattr(source, "seal", None)
         clone.alt_up = copy.deepcopy(source.alt_up)
@@ -1602,6 +1624,7 @@ class Battle:
         self.fx("created", unit=self.hero, uid=clone.uid)
         self.queue.append(("create", clone))
         self.say(f"Слепок превращается в «{clone.name}»", (170, 225, 245))
+        return clone
 
     def pay_pool(self, card):
         """Чем платят за карту: жаром (карты с уровнями) или энергией."""
@@ -1614,6 +1637,12 @@ class Battle:
         price = card.cost if price is None else price
         if card.d.get("x_cost"):
             return price
+        if card.seal == "echo":
+            price += 1
+        elif card.seal == "tlet":
+            price += 1
+        elif card.seal == "sacrifice" and any(c is not card for c in self.hand):
+            price = 0
         if self.rhythm_free and "rhythm" in card.tag_ids:
             price = 0
         if card.uid in self.lead_discounts:
@@ -1645,6 +1674,8 @@ class Battle:
     def targets(self, card, mode, auto=False):
         """Куда можно сыграть: список юнитов или клеток (для self — [герой]). Пусто — нельзя."""
         if self.result or self.attacks_locked(card) or "unactivatable" in M.card_rules(card.d):
+            return []
+        if mode == "alt" and self.seal_first_lock == self.turn:  # Первый свет: простые в этот ход закрыты
             return []
         if card.d.get("auto_end") and not auto:               # авто-стрела не играется вручную
             return []
@@ -2306,6 +2337,27 @@ class Battle:
             foes.setdefault(unit.cell, unit)
         return [foes[p] for p in self.piercing_cells(target, rng) if p in foes]
 
+    SEAL_DEBUFFS = ("burn", "poison", "vulnerable", "weak", "mark", "fracture",
+                    "bleed", "stun", "root", "trap")
+
+    def seal_has_debuff(self, u):
+        """Цель уже под дебаффом — для «Тлеющего»."""
+        return bool(u is not None and hasattr(u, "ds")
+                    and any(u.ds.get(k) for k in self.SEAL_DEBUFFS))
+
+    def seal_damage_bonus(self, card, tgt, ctx, n):
+        """Условные печати, которые меняют урон."""
+        if card is None:
+            return n
+        if ctx.get("seal_first") and card.seal == "first_light":
+            n += 3
+        if card.seal == "wounded" and tgt is not None and tgt.hp * 2 < tgt.max_hp:
+            n = n * 3 // 2
+        if card.seal == "tlet" and tgt is not None and id(tgt) in ctx.get("tlet_targets", ()):
+            n += 2
+            tgt.seal_hold = self.turn
+        return n
+
     def is_attack(self, card, mode):
         """Сторона карты бьёт врага (для автоприменения): цель — враг, подход или область, и есть урон."""
         u = card.d[mode]
@@ -2349,6 +2401,8 @@ class Battle:
         rules = M.card_rules(card.d)
         if card not in self.hand or self.attacks_locked(card) or "unactivatable" in rules:
             return
+        if mode == "alt" and self.seal_first_lock == self.turn:      # Первый свет: простые закрыты
+            return
         if card.d.get("auto_end") and not auto:
             return
         if card.d[mode].get("target") == "statue":            # свиток Волхва: через статую бога
@@ -2389,21 +2443,41 @@ class Battle:
         board = self.board_relics
         board.begin_play(card, mode)
         self.hand.remove(card)
+        seal_first = False
+        seal_sacrificed = False
+        if mode == "main" and card.seal == "sacrifice" and not free and self.hand:
+            victim = self.rng.choice(self.hand)
+            self.hand.remove(victim)
+            seal_sacrificed = True
+            yield from self.exhaust_card(victim)
+            self.say(f"Жертва: «{victim.name}» изгнана, «{card.name}» бесплатна",
+                     (230, 170, 130))
         paid, mom0 = card.cost, self.hero.ds["momentum"]
         x_paid = 0
         if mode == "main":
             resource = self.pay_pool(card)
+            if card.seal == "first_light" and self.played == 0:
+                seal_first = True
+                self.seal_first_lock = self.turn
             self.run_relics.observe_play(card)
             if not free:
                 if card.d.get("x_cost"):
                     x_paid = self.available_card_resource(card)
                     paid = x_paid
                 else:
-                    paid = self.effective_cost(card, consume=True)
+                    paid = self.effective_cost(card, 0 if seal_sacrificed else None, consume=True)
                 if resource == "heat":
                     self.hero.ds["heat"] -= paid
                 else:
                     self.energy -= paid
+            if card.seal == "tide":
+                if resource == "heat":
+                    cap = self.hero_def.get("heat_max", 12)
+                    self.hero.ds["heat"] = min(cap, self.hero.ds["heat"] + 1)
+                else:
+                    self.energy += 1
+                self.say("Прилив: +1 жара" if resource == "heat" else "Прилив: +1 энергии",
+                         (180, 230, 255))
             if self.rhythm_free and "rhythm" in card.tag_ids:
                 self.rhythm_free = False
             card.uses += 1
@@ -2444,6 +2518,20 @@ class Battle:
                "had_lead": had_lead,
                "fae_spent": fae_spent, "fae_bonus": fae_rates, "elf_empowered": empowered,
                "fae_thr": M.fae_threshold(u)}
+        if mode == "main":
+            ctx["seal_first"] = seal_first
+            ctx["echo_ready"] = bool(set(card.tag_ids) & set(previous_tags))
+            if card.seal == "tlet":
+                if t == "area":
+                    radius = self.effect_radius(u)
+                    ctx["tlet_targets"] = {id(f) for f in self.foes()
+                                           if cheb(f.cell, target) <= radius
+                                           and self.seal_has_debuff(f)}
+                elif tgt is not None:
+                    ctx["tlet_targets"] = ({id(tgt)} if self.seal_has_debuff(tgt) else set())
+                for f in self.foes():
+                    if id(f) in ctx.get("tlet_targets", ()):
+                        f.seal_hold = self.turn
         if t == "hand_attach" and hand_targets:
             ctx["attach_host"] = hand_targets[0]
         if t in ("ballista_place", "ballista_load", "ballista_fire"):
@@ -2550,6 +2638,32 @@ class Battle:
             else:
                 yield from self.apply(h, ops, effect_target, ctx)
                 yield from self.cond_extras(ctx, effect_target)
+        if mode == "main" and card.seal == "clone" and card.uid not in self.seal_clone_done:
+            self.seal_clone_done.add(card.uid)
+            clone = self.copy_hand_card(card)
+            if clone is not None:
+                clone.seal = None
+            self.say(f"Двойник: «{card.name}» копируется в руку", (190, 220, 255))
+        if mode == "main" and not self.result:
+            other_ops = [o for o in ops if o["op"] not in ONCE]
+            if (card.seal == "echo" and ctx.get("echo_ready")
+                    and not ctx.get("echo_repeat") and tgt is not None and other_ops):
+                others = [f for f in self.foes() if f.alive and f is not tgt]
+                if others:
+                    other = self.rng.choice(others)
+                    self.say(f"Эхо: «{card.name}» повторяется на {other.name}", (190, 220, 255))
+                    echo_ctx = dict(ctx, seal_first=False, echo_repeat=True, echo_ready=False)
+                    yield from self.apply(h, other_ops, other, echo_ctx)
+                    yield from self.cond_extras(echo_ctx, other)
+            if (card.seal == "brand" and tgt is not None and not tgt.alive
+                    and not ctx.get("brand_repeat") and other_ops):
+                others = [f for f in self.foes() if f.alive and f is not tgt]
+                if others:
+                    other = self.rng.choice(others)
+                    self.say(f"Клеймо: «{card.name}» переходит на {other.name}", (255, 190, 120))
+                    brand_ctx = dict(ctx, seal_first=False, brand_repeat=True, echo_ready=False)
+                    yield from self.apply(h, other_ops, other, brand_ctx)
+                    yield from self.cond_extras(brand_ctx, other)
         if mode == "main" and ctx.pop("block_boosted", False):
             self.next_block = max(0, self.next_block - 1)
         board.playing_card = None
@@ -2600,6 +2714,12 @@ class Battle:
         elif back and not exhausted:                          # Возврат: снова в руке
             self.receive_card(card)
             self.say(f"Возврат: {card.name} снова в руке", (170, 255, 170))
+        elif card.seal == "echo_exhaust" and card.uid not in self.seal_echo_done:
+            self.seal_echo_done.add(card.uid)
+            self.seal_echo_return[card.uid] = (self.turn + 1, card)
+            yield from self.exhaust_card(card)
+            self.say(f"Отголосок: «{card.name}» вернётся в начале следующего хода",
+                     (190, 220, 255))
         elif mode == "main" and u.get("power"):               # Сила: действует до конца боя
             self.powers.append(card)
             if ctx.get("buff_target") is not None:
@@ -2906,6 +3026,7 @@ class Battle:
                     pct = self.card_damage_pct(ctx.get("card"))
                     if pct:
                         n = n * (100 + pct) // 100
+                    n = self.seal_damage_bonus(ctx.get("card"), tgt, ctx, n)
                     if self.double_next and ctx.get("card") is not None:     # предмет: двойной урон (итоговый)
                         dbl = 2
                         self.double_next = False
@@ -2934,6 +3055,7 @@ class Battle:
                     pct = self.card_damage_pct(ctx.get("card"))
                     if pct:
                         n = n * (100 + pct) // 100
+                    n = self.seal_damage_bonus(ctx.get("card"), tgt, ctx, n)
                 dbl = 1
                 if src is h and ctx.get("card") is not None and ctx["card"].d.get("type") == "attack":
                     if not ctx.get("double_done") and self.double_attacks > 0:
@@ -2968,7 +3090,7 @@ class Battle:
                         and not self.run.defs[cid].get("deck_unique")]
                 for _ in range(n):
                     if pool and len(self.hand) < HAND_MAX:
-                        self.receive_card(M.Card(self.rng.choice(pool), self.run.defs))
+                        self.receive_card(self.run.attach_card(M.Card(self.rng.choice(pool), self.run.defs)))
             elif k == "spread" and ctx.get("dead") is not None and tgt is not None:   # перекинуть состояние
                 d = ctx["dead"]
                 what = op.get("what", "bleed")
@@ -3029,6 +3151,9 @@ class Battle:
                     n += ctx.get("temper", 0)
                     n += self.fae_bonus(ctx, "block")
                     n += self.items.card_bonus(ctx.get("card"), "block")
+                    if ctx.get("seal_first") and ctx.get("card") is not None \
+                            and ctx["card"].seal == "first_light":
+                        n += 3
                     if self.next_block > 0 and ctx.get("card") is not None:
                         n *= 2
                         ctx["block_boosted"] = True
@@ -3327,6 +3452,9 @@ class Battle:
                 self.energy += n
             elif k == "heal":
                 n += self.fae_bonus(ctx, "heal")
+                if ctx.get("seal_first") and ctx.get("card") is not None \
+                        and ctx["card"].seal == "first_light":
+                    n += 3
                 if src is self.hero:
                     self.heal_hero(n)
                 else:
@@ -4064,7 +4192,7 @@ class Battle:
             self._icons(u)
         elif k == "curse":                                  # «Тина» в сброс
             for _ in range(it.get("n", 1)):
-                self.discard.append(M.Card(it.get("card", "slime_rot"), self.run.defs))
+                self.discard.append(self.run.attach_card(M.Card(it.get("card", "slime_rot"), self.run.defs)))
             self.fx("curse", unit=u, n=it.get("n", 1))
             self.say(f"{u.name}: {it['name']} (+{it.get('n', 1)} в сброс)", (200, 170, 255))
         elif k == "hex":

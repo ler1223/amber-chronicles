@@ -91,3 +91,174 @@ class Floor:
         self.node = nid
         self.path.append(nid)
         return self.nodes[nid]
+
+
+# ---------- бесконечный режим ----------
+
+def endless_elite_fights(data):
+    """Все элитные бои всех глав: пул для бесконечной карты."""
+    out = []
+    for chapter in data["enemies"].get("chapters") or []:
+        for floor in chapter.get("floors") or []:
+            for pool in (floor.get("pools") or {}).get("elite") or []:
+                enemies = list(pool.get("enemies") or [])
+                if not enemies:
+                    continue
+                maps = pool.get("maps") or []
+                out.append({"name": pool["name"], "map": maps[0] if maps else None,
+                            "enemies": enemies, "boss": False, "elite": True,
+                            "env": dict(pool.get("env") or {}),
+                            "chapter": chapter.get("name", ""), "floor": floor.get("name", "")})
+    return out
+
+
+class EndlessFloor:
+    """Бесконечная карта: витки по 7 узлов, 7-й — страж; между ними любые узлы.
+
+    Узлы генерируются лениво. Седьмой узел витка — страж, к нему сходятся все
+    дорожки предыдущего ряда. После стража начинается следующий виток.
+    """
+
+    CYCLE = 7
+    SERVICES = ("camp", "shop", "altar", "tag_altar", "chest", "workshop", "fusion")
+    RANDOM_SERVICES = ("camp", "shop", "altar", "tag_altar", "chest", "workshop")
+
+    def __init__(self, data, rng, depth=1, state=None):
+        self.data = data
+        self.rng = rng
+        self.depth = depth
+        self.elites = endless_elite_fights(data)
+        state = state or {}
+        self.nodes = dict(state.get("nodes") or {})
+        self.node = state.get("node")
+        self.path = list(state.get("path") or [])
+        self.cycle = int(state.get("cycle") or 0)
+        self.generated = int(state.get("generated") or 0)
+        self.bosses = list(state.get("bosses") or [])
+        self.boss_index = int(state.get("boss_index") or 0)
+        self.wave = int(state.get("wave") or 0)
+        self._layers = []
+        if not self.bosses:
+            from .model import boss_rush_fights
+            self.bosses = boss_rush_fights(data)
+            if self.bosses:
+                self.rng.shuffle(self.bosses)
+        self._index_layers()
+        if not self._layers:
+            self.ensure(self.CYCLE)
+        elif self.node:
+            self.ensure(self.nodes[self.node]["layer"] + 2)
+
+    def _index_layers(self):
+        self._layers = []
+        for n in self.nodes.values():
+            while len(self._layers) <= n["layer"]:
+                self._layers.append([])
+            self._layers[n["layer"]].append(n)
+        for layer in self._layers:
+            layer.sort(key=lambda n: n["idx"])
+        self.generated = max(self.generated, len(self._layers))
+
+    def state(self):
+        return {"depth": self.depth, "nodes": self.nodes, "node": self.node, "path": self.path,
+                "cycle": self.cycle, "generated": self.generated, "bosses": self.bosses,
+                "boss_index": self.boss_index, "wave": self.wave}
+
+    @classmethod
+    def from_state(cls, data, rng, state):
+        return cls(data, rng, depth=state.get("depth", 1), state=state)
+
+    def ensure(self, layers):
+        layers = max(0, int(layers))
+        while self.generated < layers:
+            self._gen_layer(self.generated)
+            self.generated += 1
+
+    def _gen_layer(self, layer):
+        boss = layer % self.CYCLE == self.CYCLE - 1
+        count = 1 if boss else self.rng.choice((2, 3))
+        types = ["boss"] if boss else self._types(count)
+        nodes = []
+        for k, kind in enumerate(types):
+            nid = f"e{layer}_{k}"
+            n = {"id": nid, "layer": layer, "idx": k, "count": count, "type": kind, "next": []}
+            if kind == "elite":
+                n["fight"] = dict(self.rng.choice(self.elites)) if self.elites else None
+            elif kind == "boss":
+                n["fight"] = dict(self._next_boss())
+            self.nodes[nid] = n
+            nodes.append(n)
+        forced_node = None
+        if not boss:
+            kind = "fusion" if layer % self.CYCLE == 2 else "camp" if layer % self.CYCLE == 5 else None
+            if kind:
+                forced_node = next((n for n in nodes if n["type"] == kind), None)
+                if forced_node is None:
+                    for n in nodes:
+                        if n["type"] in self.SERVICES:
+                            n["type"] = kind
+                            forced_node = n
+                            break
+        while len(self._layers) <= layer:
+            self._layers.append([])
+        self._layers[layer] = nodes
+        if layer > 0 and self._layers[layer - 1]:
+            self._link(self._layers[layer - 1], nodes)
+            if forced_node:
+                for a in self._layers[layer - 1]:
+                    if forced_node["id"] not in a["next"]:
+                        a["next"].append(forced_node["id"])
+
+    def _types(self, count):
+        weights = {"elite": 42, "camp": 16, "shop": 15, "altar": 8,
+                   "tag_altar": 7, "chest": 7, "workshop": 5}
+        kinds, vals = zip(*weights.items())
+        out = ["elite", self.rng.choice(self.RANDOM_SERVICES)]
+        while len(out) < count:
+            out.append(self.rng.choices(kinds, vals)[0])
+        self.rng.shuffle(out)
+        return out
+
+    def _next_boss(self):
+        if not self.bosses:
+            return {"name": "Страж бездны", "map": None, "enemies": [],
+                    "boss": True, "elite": False, "env": {}}
+        if self.boss_index >= len(self.bosses):
+            last = self.bosses[-1] if self.bosses else None
+            self.rng.shuffle(self.bosses)
+            if last is not None and len(self.bosses) > 1 and self.bosses[0] is last:
+                self.bosses[0], self.bosses[1] = self.bosses[1], self.bosses[0]
+            self.boss_index = 0
+            self.wave += 1
+        fight = self.bosses[self.boss_index]
+        self.boss_index += 1
+        return fight
+
+    def _link(self, prev, cur):
+        if cur and cur[0]["type"] == "boss":
+            for a in prev:
+                a["next"] = [cur[0]["id"]]
+            return
+        for a in prev:
+            pos = (a["idx"] + 0.5) / a["count"]
+            near = sorted(cur, key=lambda b: abs((b["idx"] + 0.5) / b["count"] - pos))
+            a["next"].append(near[0]["id"])
+            if len(near) > 1 and self.rng.random() < 0.5:
+                a["next"].append(near[1]["id"])
+        for b in cur:
+            if not any(b["id"] in a["next"] for a in prev):
+                pos = (b["idx"] + 0.5) / b["count"]
+                a = min(prev, key=lambda a: abs((a["idx"] + 0.5) / a["count"] - pos))
+                a["next"].append(b["id"])
+
+    def available(self):
+        if self.node is None:
+            return [n["id"] for n in self._layers[0]] if self._layers else []
+        return list(self.nodes[self.node]["next"])
+
+    def enter(self, nid):
+        node = self.nodes[nid]
+        self.ensure(node["layer"] + 2)
+        self.node = nid
+        self.path.append(nid)
+        return node

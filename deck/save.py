@@ -88,10 +88,16 @@ def run_to(run, node=None):
     fl = run.floor
     return {
         "version": VERSION,
+        "mode": "endless" if getattr(run, "endless", False) else None,
         "hero": run.hero_id, "variant": run.variant, "difficulty": getattr(run, "difficulty", "easy"),
         "milestone": getattr(run, "milestone", MS.DEFAULT),
         "focus": getattr(run, "focus", None),
         "prologue": bool(getattr(run, "prologue", False)),
+        "endless": bool(getattr(run, "endless", False)),
+        "endless_distance": getattr(run, "endless_distance", 0),
+        "endless_cycle": getattr(run, "endless_cycle", 0),
+        "fusion_seq": getattr(run, "fusion_seq", 0),
+        "stats": run.stats.state() if getattr(run, "stats", None) else None,
         "hp": run.hp, "max_hp": run.max_hp, "gold": run.gold, "depth": run.depth, "fight": run.fight,
         "route": [ch.get("id") or ch.get("name") for ch in run.chapters],
         "kills": run.kills, "remove_price": run.remove_price,
@@ -106,7 +112,8 @@ def run_to(run, node=None):
         "god_xp": run.god_xp, "god_picks": {g: [list(p) for p in v] for g, v in run.god_picks.items()},
         "god_pending": [list(p) for p in run.god_pending],
         "rng": [st[0], list(st[1]), st[2]],
-        "floor": {"depth": fl.depth, "nodes": fl.nodes, "node": fl.node, "path": fl.path} if fl else None,
+        "floor": (fl.state() if getattr(run, "endless", False) and hasattr(fl, "state")
+                  else {"depth": fl.depth, "nodes": fl.nodes, "node": fl.node, "path": fl.path}) if fl else None,
         "node": node,
     }
 
@@ -209,7 +216,7 @@ def run_from(data, d):
         run.floor = fl
         return run
 
-    from .floor import Floor
+    from .floor import EndlessFloor, Floor
     run = M.Run.__new__(M.Run)
     run.data = data
     run.rng = random.Random()
@@ -217,8 +224,10 @@ def run_from(data, d):
     run.rng.setstate((r[0], tuple(r[1]), r[2]))
     run.defs = dict(data["cards"]["cards"])
     run.defs.update(d.get("defs", {}))
+    run.endless = bool(d.get("endless", False))
     run.difficulty = d.get("difficulty", "easy")
     run.prologue = bool(d.get("prologue", False))
+    run.all_unlocked = bool(d.get("all_unlocked", False)) or run.endless
     run.milestone = MS.clamp(d.get("milestone", MS.DEFAULT))
     run.focus = focus_mod.normalize(d.get("focus"))
     if run.focus and not run.has_unlock("focus"):
@@ -226,12 +235,19 @@ def run_from(data, d):
     chapters = data["enemies"].get("chapters") or []
     by_id = {ch.get("id") or ch.get("name"): ch for ch in chapters}
     saved = [by_id[i] for i in d.get("route", []) if i in by_id]
-    run.route = saved or chapters[:2]        # старые сохранения шли по болоту и кузням
-    run.boss_rush = False
+    run.route = [] if run.endless else (saved or chapters[:2])        # старые сохранения шли по болоту и кузням
+    run.endless_distance = int(d.get("endless_distance", 0))
+    run.endless_cycle = int(d.get("endless_cycle", 0))
+    run.fusion_seq = int(d.get("fusion_seq", 0))
     h = data["heroes"]["heroes"][d["hero"]]
     run.hero_id, run.hero, run.hero_name, run.sprite = d["hero"], h, h["name"], h["sprite"]
     run.variant = d.get("variant")
     run.max_hp, run.hp = d["max_hp"], d["hp"]
+    run.stats = None
+    if run.endless:
+        st = d.get("stats")
+        run.stats = M.HeroStats.from_state(st) if isinstance(st, dict) else M.HeroStats(run.max_hp)
+        run.stats.max_hp = run.max_hp
     gods = data["gods"]["gods"]
     album = [card_from(c, run.defs, gods) for c in (d.get("album") or d.get("deck", []))
              if c["cid"] in run.defs]
@@ -248,6 +264,7 @@ def run_from(data, d):
         deck.append(card)
     run.album = list(album or deck)
     run.deck = deck
+    run.attach_stats(run.album)
     run._mark_heat_payment(run.album)
     run.blisters = [t for t in d.get("blisters", []) if t in M.BLISTER_INFO]
     run.special_bought = set(d.get("special_bought", ()))
@@ -269,9 +286,12 @@ def run_from(data, d):
     run.relic_state = dict(d.get("relic_state", {}))
     f = d.get("floor")
     if f:
-        fl = Floor.__new__(Floor)
-        fl.depth, fl.nodes, fl.node, fl.path = f["depth"], f["nodes"], f["node"], f["path"]
-        run.floor = fl
+        if run.endless:
+            run.floor = EndlessFloor.from_state(data, run.rng, f)
+        else:
+            fl = Floor.__new__(Floor)
+            fl.depth, fl.nodes, fl.node, fl.path = f["depth"], f["nodes"], f["node"], f["path"]
+            run.floor = fl
     else:
         run.floor = None
         run.next_floor()
@@ -313,6 +333,8 @@ def current(path=PATH, *, mode=None):
                 return False
             if mode == "party":                       # старый короткий MVP-забег не продолжаем
                 return all(key in d for key in ("floor", "route", "gold", "album", "depth"))
+            if mode == "endless":
+                return bool(d.get("endless")) and bool(d.get("floor"))
             return True
     except (OSError, ValueError, TypeError):
         return False

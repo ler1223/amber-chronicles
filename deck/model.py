@@ -247,6 +247,9 @@ def _low(s):
 def _op_phrase(op, dmg=None):
     t = op["op"]
     n = op.get("n")
+    pct = op.get("_pct")
+    if pct is not None and t in STAT_DAMAGE_OPS | {"block", "heal"}:
+        n = f"{int(round(pct))}%"
     if op.get("text") and t != "tlen_exhaust":
         return op["text"] if op["text"].endswith(".") else op["text"] + "."
     if t == "fracture":
@@ -1019,6 +1022,10 @@ def card_extras(d, lit=(), tags=()):
         out.append(f"*Задел* ({cond_text(d['keep'], 'keep' in lit)}).")
     if d.get("chain"):
         out.append(f"*Цепочка*: {cond_text(d['chain']['when'], 'chain' in lit)}.")
+    fusion = d.get("fusion")
+    if fusion:
+        names = [n for n in (fusion.get("names") or []) if n]
+        out.append("*Слияние*" + (f": {' + '.join(names)}." if names else "."))
     return "\n".join(out)
 
 
@@ -1759,6 +1766,94 @@ def alt_options(d, hero=None):
     return []
 
 
+class HeroStats:
+    """ATK/DEF/HP бесконечного режима. Карты считают урон и защиту от этих чисел."""
+
+    XP_PER_LEVEL = 2
+    HP_PER_LEVEL = 10
+    STAT_PER_LEVEL = 1
+
+    def __init__(self, max_hp=1):
+        self.atk = 10
+        self.dfn = 10
+        self.level = 1
+        self.xp = 0
+        self.pending = 0
+        self.max_hp = int(max_hp)
+
+    def elite_xp(self):
+        self.xp += 1
+        while self.xp >= self.XP_PER_LEVEL:
+            self.xp -= self.XP_PER_LEVEL
+            self.pending += 1
+
+    def boss_xp(self):
+        self.pending += 2
+
+    def choose(self, key):
+        if key == "atk":
+            self.atk += self.STAT_PER_LEVEL
+        elif key == "def":
+            self.dfn += self.STAT_PER_LEVEL
+        elif key == "hp":
+            self.max_hp += self.HP_PER_LEVEL
+        self.level += 1
+        self.pending = max(0, self.pending - 1)
+
+    def state(self):
+        return {"atk": self.atk, "dfn": self.dfn, "level": self.level, "xp": self.xp,
+                "pending": self.pending, "max_hp": self.max_hp}
+
+    @classmethod
+    def from_state(cls, d):
+        st = cls(d.get("max_hp", 1))
+        st.atk = int(d.get("atk", 10))
+        st.dfn = int(d.get("dfn", 10))
+        st.level = int(d.get("level", 1))
+        st.xp = int(d.get("xp", 0))
+        st.pending = int(d.get("pending", 0))
+        return st
+
+
+STAT_DAMAGE_OPS = {"damage", "damage_nearest", "damage_rooted", "garden_aoe", "kill_echo",
+                   "chain", "ricochet", "splash"}
+
+
+def _stat_scale_card(d, stats):
+    """Копия карты, где прямой урон/защита/лечение считаются от ATK/DEF/HP.
+
+    В ops остаётся итоговое число, а в `_pct` — процент для текста карты.
+    Цена, дальность, добор, шаг, статусы и энергия не масштабируются.
+    """
+    out = copy.deepcopy(d)
+
+    def walk(x):
+        if isinstance(x, dict):
+            op = x.get("op")
+            n = x.get("n")
+            if isinstance(n, (int, float)) and n > 0:
+                if op in STAT_DAMAGE_OPS:
+                    pct = round(n * 10)
+                    x["_pct"] = pct
+                    x["n"] = max(1, round(stats.atk * pct / 100))
+                elif op == "block":
+                    pct = round(n * 10)
+                    x["_pct"] = pct
+                    x["n"] = max(1, round(stats.dfn * pct / 100))
+                elif op == "heal":
+                    pct = round(n)
+                    x["_pct"] = pct
+                    x["n"] = max(1, round(stats.max_hp * pct / 100))
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(out)
+    return out
+
+
 class Card:
     _n = 0
 
@@ -1792,6 +1887,7 @@ class Card:
         self._linked_spent = False
         self._temporary_rules = frozenset()
         self.graft_slots = ()           # текущий бой, по местам на рамке
+        self.stats = None               # бесконечный режим: ATK/DEF/HP для процентных карт
 
     def add_tag(self, tag):
         """Алтарь: добавить карте тег-школу. Один тег на карту, эффект не меняется."""
@@ -1805,8 +1901,12 @@ class Card:
     def preview_key(self):
         """Хэшируемый снимок preview для кэшей лиц карт."""
         p = self.preview or {}
-        return self.preview_cost, self.heat_payment, self.linked_spent, self.temporary_rules, self.graft_slots, self.added_tags, tuple(
-            (mode, tuple(v or ())) for mode, v in sorted(p.items()))
+        stats = None
+        if self.stats is not None:
+            stats = (self.stats.atk, self.stats.dfn, self.stats.max_hp, self.stats.level)
+        return (stats, self.preview_cost, self.heat_payment, self.linked_spent, self.temporary_rules,
+                self.graft_slots, self.added_tags, tuple(
+                    (mode, tuple(v or ())) for mode, v in sorted(p.items())))
 
     @property
     def temporary_rules(self):
@@ -1861,6 +1961,8 @@ class Card:
                     d = dict(d, rules=[*d.get("rules", ()), *extra_rules])
             if self.seal:
                 d = card_seals.apply_seal(d, self.seal)
+            if self.stats is not None:
+                d = _stat_scale_card(d, self.stats)
             self._d = d
         return self._d
 
@@ -1882,6 +1984,8 @@ class Card:
             d = bless(d, self.divine)
         if self.seal:
             d = card_seals.apply_seal(d, self.seal)
+        if self.stats is not None:
+            d = _stat_scale_card(d, self.stats)
         return d.get("levels") or []
 
     @property
@@ -1987,6 +2091,7 @@ class Card:
             c = Card(self.cid, {self.cid: self.base}, uses=self.uses, picks=self.picks + [k])
             c.divine = self.divine
             c.seal = self.seal
+            c.stats = self.stats
             out.append((opt.get("label", f"Ветка {k + 1}"), c))
         return out
 
@@ -2006,6 +2111,7 @@ class Card:
             c.divine = self.divine
             c.seal = self.seal
             c.alt_up = alt
+            c.stats = self.stats
             out.append((label, c))
         return out
 
@@ -2028,6 +2134,222 @@ class Card:
         """Дар бога: одно на карту."""
         self.divine = god
         self._d = None
+
+
+# ---------- слияние карт ----------
+
+FUSION_MAX_LAYER = 3
+FUSION_BLOCK_TARGETS = {"cell_step", "cell_dash", "reach", "cell_any", "plant", "plant_ally",
+                        "hand_retain", "hand_other", "hand_attach", "hand_link",
+                        "ballista_place", "ballista_load", "ballista_fire", "copy_hand",
+                        "statue", "none"}
+FUSION_BLOCK_OPS = {"plant", "beast", "attach", "blueprint", "ballista_place", "ballista_load",
+                    "ballista_fire", "copy_hand", "stance", "auto_end"}
+
+
+def _fusion_layer(card):
+    return int((card.base.get("fusion") or {}).get("layer", 0))
+
+
+def _fusion_sources(card):
+    return list((card.base.get("fusion") or {}).get("sources") or [card.cid])
+
+
+def _ops_contain(ops, names):
+    for op in ops or ():
+        if not isinstance(op, dict):
+            continue
+        if op.get("op") in names:
+            return True
+        for value in op.values():
+            if isinstance(value, list) and _ops_contain(value, names):
+                return True
+            if isinstance(value, dict) and _ops_contain([value], names):
+                return True
+    return False
+
+
+def fusion_block(run, card):
+    """Почему карту нельзя положить в кузню слияния; None — можно."""
+    if run is None or not getattr(run, "endless", False):
+        return "слияние доступно только в Бездне"
+    if card not in run.album:
+        return "карты нет в альбоме"
+    d = card.base
+    if d.get("category") == "token" or d.get("token") or d.get("status") or d.get("battle_only"):
+        return "токены и служебные карты не сливаются"
+    if d.get("unactivatable") or d.get("auto_end"):
+        return "эта карта не разыгрывается обычным способом"
+    if d.get("x_cost"):
+        return "X-цена не сливается"
+    if d.get("levels"):
+        return "карты с уровнями жара не сливаются"
+    main = d.get("main") or {}
+    if d.get("type") == "power" or main.get("power"):
+        return "силы не сливаются"
+    if main.get("target") in FUSION_BLOCK_TARGETS:
+        return "движение, призывы и выбор карт не сливаются"
+    if _ops_contain(main.get("do"), FUSION_BLOCK_OPS):
+        return "призывы и установки не сливаются"
+    if _fusion_layer(card) >= FUSION_MAX_LAYER:
+        return f"предел {FUSION_MAX_LAYER} слоёв"
+    return None
+
+
+def fusion_pair_block(run, a, b):
+    if a is b or a.uid == b.uid:
+        return "нужны две разные карты"
+    for card in (a, b):
+        why = fusion_block(run, card)
+        if why:
+            return why
+    if max(_fusion_layer(a), _fusion_layer(b)) + 1 > FUSION_MAX_LAYER:
+        return f"предел {FUSION_MAX_LAYER} слоёв"
+    if a in run.deck and b in run.deck and len(run.deck) <= MIN_DECK:
+        return "в колоде останется меньше 12 карт"
+    return None
+
+
+def _fuse_name(a, b):
+    na = str(a.base.get("name") or a.name).split("+")[0].strip()
+    nb = str(b.base.get("name") or b.name).split("+")[0].strip()
+    if na.lower() == nb.lower():
+        return na
+    return f"{na} + {nb}"
+
+
+def _shrink_use(use, factor=0.75):
+    use = copy.deepcopy(use or {})
+
+    def walk(x):
+        if isinstance(x, dict):
+            if x.get("op") in STAT_DAMAGE_OPS | {"block", "heal"}:
+                n = x.get("n")
+                if isinstance(n, (int, float)) and n > 0:
+                    x["n"] = max(1, round(n * factor))
+            for value in x.values():
+                walk(value)
+        elif isinstance(x, list):
+            for value in x:
+                walk(value)
+
+    walk(use)
+    return use
+
+
+def _fuse_use(a, b, cheap=False):
+    a = _shrink_use(a) if cheap else copy.deepcopy(a or {})
+    b = _shrink_use(b) if cheap else copy.deepcopy(b or {})
+    ta, tb = a.get("target"), b.get("target")
+    if ta == "area" or tb == "area":
+        target = "area"
+    elif ta == "enemy" or tb == "enemy":
+        target = "enemy"
+    else:
+        target = "self"
+    out = {"target": target}
+    if target == "area":
+        src = a if ta == "area" else b
+        out["range"] = max(1, int(src.get("range", 5) or 5))
+        out["radius"] = max(1, int(src.get("radius", 1) or 1))
+    elif target == "enemy":
+        out["range"] = max(1, int(max(a.get("range", 0) or 0, b.get("range", 0) or 0) or 1))
+    for key in ("ranged", "line", "pierce", "shake", "tag", "vfx", "seal", "back", "ignore_shield"):
+        if key in a:
+            out[key] = copy.deepcopy(a[key])
+        elif key in b:
+            out[key] = copy.deepcopy(b[key])
+    out["do"] = copy.deepcopy(a.get("do") or []) + copy.deepcopy(b.get("do") or [])
+    if a.get("if"):
+        out["if"] = copy.deepcopy(a["if"])
+    elif b.get("if"):
+        out["if"] = copy.deepcopy(b["if"])
+    if a.get("echo"):
+        out["echo"] = copy.deepcopy(a["echo"])
+    elif b.get("echo"):
+        out["echo"] = copy.deepcopy(b["echo"])
+    return out
+
+
+def _fuse_def(run, a, b):
+    da, db = a.base, b.base
+    total_cost = int(da.get("cost", 0) or 0) + int(db.get("cost", 0) or 0)
+    cheap = total_cost > 4
+    main = _fuse_use(da.get("main") or {}, db.get("main") or {}, cheap)
+    alts = [x for x in (da.get("alt"), db.get("alt")) if x and x.get("do")]
+    if alts:
+        alt = _fuse_use(alts[0], alts[1] if len(alts) > 1 else {}, cheap)
+    else:
+        alt = copy.deepcopy(NOALT)
+    tags = sorted(set(da.get("tags") or ()) | set(db.get("tags") or ()))
+    rules = sorted(set(da.get("rules") or ()) | set(db.get("rules") or ()))
+    rules = [r for r in rules if r not in ("auto_end", "unactivatable")]
+    cids = _fusion_sources(a) + [cid for cid in _fusion_sources(b) if cid not in _fusion_sources(a)]
+    ills = [da.get("ill") or db.get("ill")]
+    ills_b = (db.get("fusion") or {}).get("ills") or [db.get("ill")]
+    ills = [ills[0], (ills_b[0] if ills_b else None)]
+    name = _fuse_name(a, b)
+    out = {
+        "name": name,
+        "type": "attack" if da.get("type") == "attack" and db.get("type") == "attack" else "skill",
+        "cost": min(4, total_cost),
+        "rarity": max(int(da.get("rarity", 1) or 1), int(db.get("rarity", 1) or 1)),
+        "category": "neutral" if da.get("category") == db.get("category") == "neutral" else "hero",
+        "tags": tags,
+        "rules": rules,
+        "main": main,
+        "alt": alt,
+        "vfx": main.get("vfx"),
+        "ill": ills[0] or ills[1],
+        "fusion": {
+            "sources": cids,
+            "names": [da.get("name"), db.get("name")],
+            "layer": max(_fusion_layer(a), _fusion_layer(b)) + 1,
+            "ills": ills,
+        },
+    }
+    if "unique" in tags or da.get("deck_unique") or db.get("deck_unique"):
+        out["deck_unique"] = True
+    return out
+
+
+def fuse_preview(run, a, b):
+    why = fusion_pair_block(run, a, b)
+    if why:
+        return None
+    cid = f"__fused_preview_{a.uid}_{b.uid}"
+    card = Card(cid, {cid: _fuse_def(run, a, b)})
+    card.stats = run.stats
+    return card
+
+
+def fuse_commit(run, a, b):
+    why = fusion_pair_block(run, a, b)
+    if why:
+        return None
+    d = _fuse_def(run, a, b)
+    run.fusion_seq += 1
+    cid = f"__fused_{run.fusion_seq}"
+    run.defs[cid] = d
+    fused = Card(cid, run.defs)
+    run.attach_card(fused)
+    in_deck = [c for c in (a, b) if c in run.deck]
+    if len(in_deck) == 2 and len(run.deck) <= MIN_DECK:
+        run.defs.pop(cid, None)
+        run.fusion_seq -= 1
+        return None
+    for c in (a, b):
+        if c in run.album:
+            run.album.remove(c)
+        if c in run.deck:
+            run.deck.remove(c)
+        run.new_cards.discard(c.uid)
+    run.album.append(fused)
+    if in_deck:
+        run.deck.append(fused)
+    run.new_cards.add(fused.uid)
+    run._mark_heat_payment([fused])
+    return fused
 
 
 # ---------- стартовая колода ----------
@@ -2111,23 +2433,27 @@ class Run:
     """Забег прототипа: герой, его HP и колода, номер боя."""
 
     def __init__(self, data=None, seed=None, hero="merc", variant=None, starter=None, difficulty="easy",
-                 route=None, milestone=1, focus=None, prologue=False):
+                 route=None, milestone=1, focus=None, prologue=False, all_unlocked=False, endless=False):
         """hero — герой, variant — пассивка, starter — своя стартовая колода (10 карт).
 
         route — готовый маршрут глав (id или словари); по умолчанию три случайные главы.
+        all_unlocked — отладочный режим: все вехи, фокус и печати доступны без прогресса.
+        endless — бесконечный режим: своя карта, блистеры, сложность от дистанции.
         """
         self.data = data or load()
+        self.endless = bool(endless)
         self.difficulty = difficulty
         self.prologue = bool(prologue)
-        self.milestone = milestones.clamp(1 if self.prologue else milestone)
-        self.focus = None if self.prologue else focus_mod.normalize(focus)
+        self.all_unlocked = bool(all_unlocked) or self.endless
+        self.milestone = milestones.clamp(1 if (self.prologue or self.endless) else milestone)
+        self.focus = None if (self.prologue or self.endless) else focus_mod.normalize(focus)
         if self.focus and not self.has_unlock("focus"):
             self.focus = None
         if self.prologue:
             route = ["swamp"]
         self.rng = random.Random(seed)
         self.defs = dict(self.data["cards"]["cards"])   # свой словарь: Волхву в него пишутся созданные свитки
-        self.route = self.pick_route(route, random.Random(seed))   # отдельный поток: не сдвигает колоду и этажи
+        self.route = [] if self.endless else self.pick_route(route, random.Random(seed))   # отдельный поток: не сдвигает колоду и этажи
         h = self.data["heroes"]["heroes"][hero]
         self.hero_id = hero
         self.hero = h
@@ -2135,6 +2461,7 @@ class Run:
         self.sprite = h["sprite"]
         self.max_hp = max(1, h["hp"] + self.milestone_cfg["max_hp"])
         self.hp = self.max_hp
+        self.stats = HeroStats(self.max_hp) if self.endless else None
         self.variant = variant or (next(iter(h["passives"])) if h.get("passives") else None)
         chosen = list(starter) if starter else None
         if not chosen:
@@ -2144,13 +2471,16 @@ class Run:
         if self.uses_blisters:
             self._pad_starter()
         self.album = list(self.deck)     # все карты забега; в колоду берётся подмножество
+        self.attach_stats(self.album)
         self._mark_heat_payment(self.album)
         self.blisters = []               # закрытые блистеры: ["basic", "rare", "epic", ...]
         self.special_bought = set()      # особые паки, купленные за забег: rare_only/legendary_only
         self.seals = []                  # отложенные печати: ["burn3", ...]
         self.deck_presets = {}           # сохранённые наборы колоды: {"a": [uid, ...], "b": [...]}
         self.new_cards = set()           # uid карт из свежих блистеров — для метки NEW в альбоме
-        self.boss_rush = False           # испытание: бойцы не масштабируются по глубине
+        self.endless_distance = 0        # бесконечный режим: пройдено узлов
+        self.endless_cycle = 0           # бесконечный режим: номер витка (страж — 7-й узел)
+        self.fusion_seq = 0              # бесконечный режим: номер созданной гибридной карты
         self.fight = 0                   # сколько боёв выиграно
         self.result = None
         fl = self.data["enemies"]["floor"]
@@ -2163,12 +2493,42 @@ class Run:
         self.god_picks = {}              # Волхв: ветки богов — {бог: [("m", смысл) | ("a", № ауры)]}
         self.god_pending = []            # Волхв: новые уровни, ветка выбирается после боя — [(бог, уровень)]
         self.relics = []                 # реликвии (data/deck/relics.json) — словари с id
-        self.next_floor()
+        if self.endless:
+            from .floor import EndlessFloor
+            self.depth = 1
+            self.floor = EndlessFloor(self.data, self.rng, depth=1)
+        else:
+            self.next_floor()
 
     @property
     def uses_blisters(self):
-        """Блистеры, альбом и колода без максимума — только нормальный режим."""
-        return self.difficulty == "normal"
+        """Блистеры, альбом и колода без максимума — нормальный и бесконечный режимы."""
+        return self.difficulty == "normal" or self.endless
+
+    def attach_stats(self, cards):
+        """Привязать ATK/DEF/HP к картам бесконечного режима."""
+        if self.stats is None:
+            return cards
+        for card in cards:
+            if isinstance(card, Card):
+                card.stats = self.stats
+                card._d = None
+        return cards
+
+    def attach_card(self, card):
+        return self.attach_stats([card])[0] if card is not None else card
+
+    def stats_changed(self):
+        """Уровень/статы изменились — пересчитать лица и тексты карт."""
+        if self.stats is None:
+            return
+        seen = set()
+        for card in (*self.album, *self.deck):
+            if card.uid in seen:
+                continue
+            seen.add(card.uid)
+            card.stats = self.stats
+            card._d = None
 
     def _pad_starter(self):
         """Нормальный режим начинает с 12 карт: добираем базовые, если набор героя короче."""
@@ -2356,7 +2716,7 @@ class Run:
                 weakest = min(range(len(cids)),
                               key=lambda i: int(self.defs[cids[i]].get("rarity", 1) or 1))
                 cids[weakest] = self.rng.choice(candidates)
-        return [Card(cid, self.defs) for cid in cids]
+        return self.attach_stats([Card(cid, self.defs) for cid in cids])
 
     def roll_blister(self, tier):
         """3 карты: редкость по шансам блистера, без повторов внутри пачки, затем гарантия."""
@@ -2381,7 +2741,7 @@ class Run:
                 weakest = min(range(len(cids)),
                               key=lambda i: int(self.defs[cids[i]].get("rarity", 1) or 1))
                 cids[weakest] = self.rng.choice(pool)
-        return [Card(cid, self.defs) for cid in cids]
+        return self.attach_stats([Card(cid, self.defs) for cid in cids])
 
     def add_to_deck(self, card):
         """Альбом → колода: конкретная копия, уникальная — только одна."""
@@ -2389,6 +2749,7 @@ class Run:
             return False
         if deck_limit_reached(card.cid, self.defs, (c.cid for c in self.deck)):
             return False
+        self.attach_card(card)
         self._mark_heat_payment([card])
         self.deck.append(card)
         return True
@@ -2489,6 +2850,8 @@ class Run:
     @property
     def chapters(self):
         """Главы текущего маршрута (data/deck/enemies.json: chapters; старое — одна chapter)."""
+        if self.endless:
+            return []
         route = getattr(self, "route", None)
         if route:
             return route
@@ -2497,6 +2860,8 @@ class Run:
 
     def chapter_at(self, depth=None):
         """(№ главы с 0, глава, № этажа в главе с 0) для глубины (этажи глав — подряд)."""
+        if self.endless:
+            return None
         d = (self.depth if depth is None else depth) - 1
         for i, ch in enumerate(self.chapters):
             if d < len(ch["floors"]):
@@ -2513,6 +2878,8 @@ class Run:
     def floor_cfg(self):
         """Настройки этажа: общие + состав врагов этого этажа его главы."""
         fl = self.data["enemies"]["floor"]
+        if self.endless:
+            return dict(fl, name="Бездна", boss_heal=0.2, pools={})
         at = self.chapter_at() if self.depth >= 1 else None
         if at:
             f = at[1]["floors"][at[2]]
@@ -2529,11 +2896,15 @@ class Run:
     @property
     def last_floor(self):
         """Этот этаж — последний во всём спуске (его страж — последний босс)."""
+        if self.endless:
+            return False
         return bool(self.chapters) and self.depth >= sum(len(c["floors"]) for c in self.chapters)
 
     @property
     def chapter_end(self):
         """Этот этаж — последний в своей главе (страж — босс главы, дальше — новая глава)."""
+        if self.endless:
+            return False
         at = self.chapter_at()
         return bool(at) and at[2] == len(at[1]["floors"]) - 1
 
@@ -2569,6 +2940,10 @@ class Run:
     def next_floor(self):
         from .floor import Floor
         from . import prologue
+        if self.endless:
+            self.endless_cycle += 1
+            self.depth += 1
+            return
         self.depth += 1
         layout = prologue.layout_for(self.depth) if self.prologue else None
         self.floor = Floor(self.floor_cfg, self.rng, self.depth, layout=layout)
@@ -2577,8 +2952,15 @@ class Run:
     def milestone_cfg(self):
         return milestones.get(self.milestone)
 
+    @property
+    def combat_cfg(self):
+        """Правила боя: веха в кампании, черты элит от витка в Бездне."""
+        if self.endless:
+            return {"elite_hp": 1.0, "elite_traits": min(3, self.endless_cycle // 3)}
+        return self.milestone_cfg
+
     def has_unlock(self, key):
-        return key in self.milestone_cfg["unlocks"]
+        return bool(getattr(self, "all_unlocked", False)) or key in self.milestone_cfg["unlocks"]
 
     def _card_focus_info(self, cid):
         d = self.defs.get(cid) or {}
@@ -2592,13 +2974,22 @@ class Run:
 
     @property
     def item_limit(self):
-        """Нормальный режим: не больше 6 предметов. Обычный — без лимита."""
-        return 6 if self.difficulty == "normal" else None
+        """Нормальный и бесконечный режимы: не больше 6 предметов. Обычный — без лимита."""
+        return 6 if self.uses_blisters else None
+
+    def endless_difficulty(self):
+        """Множитель сложности бесконечного режима от пройденной дистанции.
+
+        Кривая не меняется; стартовая база вынесена в `scale()`.
+        """
+        d = max(0, self.endless_distance)
+        return 1.0 + 0.05 * d + 0.001 * d * d
 
     def scale(self):
         """Сила врагов на этой глубине: (×HP, ×урон) с поправкой на веху."""
-        if getattr(self, "boss_rush", False):
-            return 1.0, 1.0
+        if self.endless:
+            mult = self.endless_difficulty()
+            return 0.5 * mult, 0.55 * mult          # старт мягче, кривая прежняя
         fl = self.floor_cfg
         d = max(0, self.depth - 1)
         curve = fl.get("difficulty_by_depth", ())
@@ -2616,11 +3007,15 @@ class Run:
         return hp * cfg["hp"], dmg * cfg["dmg"]
 
     NORMAL_GOLD_MULT = 4
+    ENDLESS_GOLD_MULT = 2
 
     def gold_range(self, kind):
-        """Диапазон золота за узел; нормальный режим ×4, веха может урезать доход."""
+        """Диапазон золота за узел; нормальный ×4, бесконечный ×2, веха может урезать доход."""
         lo, hi = self.floor_cfg["gold"].get(kind, [10, 15])
-        mult = (self.NORMAL_GOLD_MULT if self.uses_blisters else 1) * self.milestone_cfg["gold"]
+        if self.endless:
+            mult = self.ENDLESS_GOLD_MULT * (1.0 + 0.03 * max(0, self.endless_distance))
+        else:
+            mult = (self.NORMAL_GOLD_MULT if self.uses_blisters else 1) * self.milestone_cfg["gold"]
         return max(1, int(lo * mult)), max(1, int(hi * mult))
 
     def gold_for(self, kind):
@@ -2656,7 +3051,7 @@ class Run:
         if self.hero.get("mechanic") == "idols":           # Волхв: только свитки, без обычных карт
             from .idols import offer_scrolls
             scrolls = [cid for cid in offer_scrolls(self, count) if self.rewardable(cid)]
-            return [Card(cid, self.defs) for cid in scrolls]
+            return self.attach_stats([Card(cid, self.defs) for cid in scrolls])
         core = [cid for cid in ((self.hero.get("rewards_by_variant") or {}).get(self.variant) or [])
                 if self.rewardable(cid)]
         if core:                                      # школа: 2 карты направления + 1 свобода
@@ -2680,7 +3075,7 @@ class Run:
                 picks.append(pick)
                 rest.remove(pick)
             self.rng.shuffle(picks)
-            return [Card(cid, self.defs) for cid in picks]
+            return self.attach_stats([Card(cid, self.defs) for cid in picks])
         pool = [cid for cid in self.hero.get("rewards", []) if self.rewardable(cid)] + \
                [cid for cid in neutral if self.rewardable(cid)]
         picks = []
@@ -2690,9 +3085,10 @@ class Run:
                 break
             picks.append(pick)
             pool.remove(pick)
-        return [Card(cid, self.defs) for cid in picks]
+        return self.attach_stats([Card(cid, self.defs) for cid in picks])
 
     def take(self, card):
+        self.attach_card(card)
         self._mark_heat_payment([card])
         if self.uses_blisters:
             if deck_limit_reached(card.cid, self.defs, self._album_ids()):

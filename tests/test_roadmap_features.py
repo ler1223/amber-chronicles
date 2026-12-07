@@ -43,7 +43,7 @@ def test_deck_presets_save_load_and_survive_save():
     assert back.deck_presets == {"a": expected}
 
 
-def test_boss_rush_data_and_campaign_decks():
+def test_endless_data_and_campaign_decks():
     fights = M.boss_rush_fights(DATA)
     assert len(fights) == 15
     assert all(f.get("boss") and f.get("enemies") for f in fights)
@@ -53,36 +53,188 @@ def test_boss_rush_data_and_campaign_decks():
         assert all(cid in DATA["cards"]["cards"] for cid in deck)
 
 
-def test_boss_rush_starts_fixed_gauntlet():
+def test_endless_starts_with_map_and_blisters():
     game = DescentGame(seed=4)
-    game.start_boss_rush("merc", difficulty="easy")
-    assert game.boss_rush_active
-    assert len(game.boss_rush_fights) == 15
-    assert game.run.boss_rush
-    assert game.run.scale() == (1.0, 1.0)
-    assert game.node["type"] == "boss"
-    assert isinstance(game.scene, BattleScreen)
+    game.start_endless("merc")
+    assert game.run.endless
+    assert game.run.uses_blisters
+    assert len(game.run.deck) >= M.MIN_DECK
+    assert game.run.endless_distance == 0
+    assert game.run.scale()[0] > 0
+    assert game.scene.__class__.__name__ == "EndlessMapScreen"
+    fl = game.run.floor
+    assert fl.available()
+    assert all(fl.nodes[nid]["layer"] == 0 for nid in fl.available())
 
 
-def test_boss_rush_advances_and_finishes():
+def test_endless_boss_every_seventh_layer():
     game = DescentGame(seed=5)
-    game.start_boss_rush("merc", difficulty="easy")
+    game.start_endless("merc")
+    fl = game.run.floor
+    fl.ensure(15)
+    bosses = [n for n in fl.nodes.values() if n["type"] == "boss"]
+    assert [n["layer"] for n in bosses] == [6, 13]
+    for layer in range(14):
+        if layer % 7 == 6:
+            assert [n["type"] for n in fl._layers[layer]] == ["boss"]
+        else:
+            assert len(fl._layers[layer]) in (2, 3)
+    # все дорожки предыдущего ряда сходятся в стража
+    for n in fl._layers[5]:
+        assert fl._layers[6][0]["id"] in n["next"]
 
-    class FakeBattle:
-        result = "victory"
-        fight = {"name": "тест"}
 
-        def finish_into_run(self):
-            pass
+def test_endless_elite_traits_every_three_cycles():
+    game = DescentGame(seed=15)
+    game.start_endless("merc")
+    run = game.run
+    assert run.combat_cfg["elite_traits"] == 0
+    run.endless_cycle = 3
+    assert run.combat_cfg["elite_traits"] == 1
+    run.endless_cycle = 7
+    assert run.combat_cfg["elite_traits"] == 2
+    run.endless_cycle = 20
+    assert run.combat_cfg["elite_traits"] == 3
 
-    game.battle_over(FakeBattle())
+
+def test_endless_fusion_node_once_per_cycle():
+    game = DescentGame(seed=13)
+    game.start_endless("merc")
+    fl = game.run.floor
+    fl.ensure(21)
+    for cycle in range(3):
+        nodes = [n for n in fl.nodes.values() if n["layer"] // 7 == cycle]
+        assert sum(n["type"] == "fusion" for n in nodes) >= 1, cycle
+        assert sum(n["type"] == "camp" for n in nodes) >= 1, cycle
+        fusion = next(n for n in nodes if n["type"] == "fusion" and n["layer"] % 7 == 2)
+        camp = next(n for n in nodes if n["type"] == "camp" and n["layer"] % 7 == 5)
+        for prev in fl._layers[cycle * 7 + 1]:
+            assert fusion["id"] in prev["next"]
+        for prev in fl._layers[cycle * 7 + 4]:
+            assert camp["id"] in prev["next"]
+
+
+def test_endless_scale_and_distance():
+    game = DescentGame(seed=6)
+    game.start_endless("merc")
+    run = game.run
+    base = run.scale()
+    gold0 = run.gold_range("elite")
+    assert base == (0.5, 0.55)
+    run.endless_distance = 10
+    later = run.scale()
+    assert later[0] > base[0] and later[1] > base[1]
+    assert later == (0.5 * 1.6, 0.55 * 1.6)
+    assert run.gold_range("elite")[0] > gold0[0]
+
+
+def test_endless_map_draws():
+    game = DescentGame(seed=8)
+    game.start_endless("merc")
+    surf = pygame.Surface((1280, 800))
+    game.scene.draw(surf)
+    assert game.scene.pos
+
+
+def test_endless_cards_scale_from_stats():
+    game = DescentGame(seed=9)
+    game.start_endless("merc")
+    run = game.run
+    strike = next(c for c in run.deck if c.cid == "strike")
+    defend = next(c for c in run.deck if c.cid == "defend")
+    assert strike.d["main"]["do"][0]["_pct"] == 60
+    assert defend.d["main"]["do"][0]["_pct"] == 50
+    assert "60%" in strike.text("main")
+    base = strike.d["main"]["do"][0]["n"]
+    run.stats.atk = 20
+    run.stats_changed()
+    assert strike.d["main"]["do"][0]["n"] == base * 2
+    assert "60%" in strike.text("main")
+
+
+def test_endless_xp_and_new_cards_get_stats():
+    game = DescentGame(seed=14)
+    game.start_endless("merc")
+    run = game.run
+    run.stats.elite_xp()
+    assert run.stats.pending == 0 and run.stats.xp == 1
+    run.stats.elite_xp()
+    assert run.stats.pending == 1
+    run.stats.boss_xp()
+    assert run.stats.pending == 3
+    assert all(c.stats is run.stats for c in run.roll_blister("basic"))
+    assert all(c.stats is run.stats for c in run.reward_offer())
+
+
+def test_endless_fusion_forge_flow():
+    game = DescentGame(seed=12)
+    game.start_endless("merc")
+    run = game.run
+    a = next(c for c in run.deck if c.cid == "strike")
+    run.take(M.Card("defend", run.defs))
+    b = run.album[-1]
+    game.open_fusion_forge()
+    assert game.scene.__class__.__name__ == "DeckScreen"
+    game.scene.on_pick(a)
+    assert game.scene.__class__.__name__ == "DeckScreen"
+    game.scene.on_pick(b)
     assert isinstance(game.scene, ChoiceScreen)
-    assert game.boss_rush_index == 0
+    game.scene.on_pick((a, b))
+    assert game.fusion_left == 1
+    fused = next(c for c in run.album if c.base.get("fusion"))
+    assert fused.d["fusion"]["layer"] == 1
+    assert a not in run.album and b not in run.album
+    assert fused in run.deck
 
-    game.boss_rush_index = len(game.boss_rush_fights) - 1
-    game.battle_over(FakeBattle())
-    assert isinstance(game.scene, EndScreen)
-    assert game.scene.won and not game.boss_rush_active
+
+def test_endless_battle_starts_with_scaled_cards():
+    game = DescentGame(seed=11)
+    game.start_endless("merc")
+    fl = game.run.floor
+    elite = next(nid for nid in fl.available() if fl.nodes[nid]["type"] == "elite")
+    game.enter_node(elite)
+    assert game.scene.__class__.__name__ == "BattleScreen"
+    assert game.scene.b.run.stats is game.run.stats
+    game.update(1 / 30)
+    surf = pygame.Surface((1280, 800))
+    game.scene.draw(surf)
+
+
+def test_endless_level_choice_updates_stats_and_cards():
+    game = DescentGame(seed=10)
+    game.start_endless("merc")
+    run = game.run
+    run.stats.pending = 1
+    game.to_map()
+    assert isinstance(game.scene, ChoiceScreen)
+    max_hp = run.max_hp
+    game.scene.on_pick("hp")
+    assert run.max_hp == max_hp + run.stats.HP_PER_LEVEL
+    assert run.stats.pending == 0
+    assert game.scene.__class__.__name__ == "EndlessMapScreen"
+    atk = run.stats.atk
+    run.stats.pending = 1
+    game.to_map()
+    game.scene.on_pick("atk")
+    assert run.stats.atk == atk + run.stats.STAT_PER_LEVEL
+
+
+def test_endless_save_roundtrip(tmp_path):
+    path = tmp_path / "descent_run.json"
+    game = DescentGame(seed=7, save_path=str(path))
+    game.start_endless("merc")
+    game.run.stats.atk = 14
+    game.run.stats_changed()
+    game.autosave()
+    assert game.has_endless_save()
+    assert not game.has_save()
+    game.new_run()
+    assert game.continue_endless()
+    assert game.run.endless
+    assert game.run.endless_distance == 0
+    assert game.run.stats.atk == 14
+    assert game.run.deck[0].stats is game.run.stats
+    assert game.run.floor.available()
 
 
 def test_normal_intro_flag_survives_settings_reload():

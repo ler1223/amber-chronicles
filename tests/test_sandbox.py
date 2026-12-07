@@ -80,6 +80,14 @@ def test_build_battle_uses_chosen_deck_and_enemies():
     assert fight["map"] in {e["id"] for e in ED.encounters}
 
 
+def test_build_battle_unlocks_all_milestone_content():
+    from deck import milestones as MS
+    run, _, err = build_battle(FakeGame(), setup())
+    assert err is None
+    assert run.all_unlocked
+    assert all(run.has_unlock(key) for key in MS.get(MS.MAX)["unlocks"])
+
+
 def test_build_battle_uses_preset_map_and_name():
     config = setup(map_id="ex_kvaks_throne", fight_name="Трон Квакса")
     _, fight, err = build_battle(FakeGame(), config)

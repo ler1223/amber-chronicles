@@ -135,6 +135,30 @@ def test_add_and_mult_blends(ctx, fbo):
     assert close(pixel(data, 40, 32), (64, 64, 64, 255), 2)
 
 
+def test_native_proxy_blits_passes_source_area():
+    """Прокси native не должен игнорировать area: иначе веер блистера рисуется копиями."""
+    from ui.gpu_canvas import _NativeProxy
+
+    class Spy:
+        def __init__(self):
+            self.calls = []
+
+        def _blit_surface(self, src, pos, area, flags, scaled=True):
+            self.calls.append((pos, area, flags))
+            return None
+
+    cap = pygame.Surface((40, 10), pygame.SRCALPHA)
+    spy = Spy()
+    _NativeProxy(spy).blits([
+        (cap, (100, 50), (0, 0, 4, 10)),
+        (cap, (104, 50), (4, 0, 4, 10), pygame.BLEND_RGBA_ADD),
+    ], doreturn=False)
+    assert spy.calls == [
+        ((100, 50), (0, 0, 4, 10), 0),
+        ((104, 50), (4, 0, 4, 10), pygame.BLEND_RGBA_ADD),
+    ]
+
+
 def test_none_blend_overwrites(ctx, fbo):
     b = make(ctx)
     b.solid((0, 0, SIZE, SIZE), (255, 0, 0, 255))

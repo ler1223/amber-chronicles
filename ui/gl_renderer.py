@@ -657,7 +657,7 @@ class GLRenderer:
             self.levels.append((a, b, ctx.framebuffer([a]), ctx.framebuffer([b]), size))
         # кадр собирается в буфер логического холста; в окно он выводится под его размер (view)
         self.out = ctx.texture((self.w, self.h), 4)
-        self.out.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self._set_world_filter()
         self.fbo_out = ctx.framebuffer([self.out])
         # маленькая копия кадра для размытого фона в полях (без читаемого интерфейса)
         bw, bh = max(1, self.w // 10), max(1, self.h // 10)
@@ -665,6 +665,12 @@ class GLRenderer:
         self.bg_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.fbo_bg = ctx.framebuffer([self.bg_tex])
         self._world_valid = False
+
+    def _set_world_filter(self):
+        if SETTINGS.get("world_filter", "nearest") == "linear":
+            self.out.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        else:
+            self.out.filter = (moderngl.NEAREST, moderngl.NEAREST)
 
     def resize(self, w, h):
         """Холст стал другим (окно потянули/полный экран): пересоздать буферы."""
@@ -855,6 +861,7 @@ class GLRenderer:
         plane — (плоская карта, цвет дымки): земля HD-2D вместо world. glow — яркие пиксели эффектов для bloom.
         upload_world=False — мир не менялся с прошлого кадра, текстура уже актуальна."""
         ctx = self.ctx
+        self._set_world_filter()
         sc = vfx.screen if vfx else None
         add = (moderngl.ONE, moderngl.ONE)
         if plane is None:
