@@ -277,8 +277,8 @@ def illustration(spec, size):
         src, fx, fy, z = spec
         full = pygame.image.load(os.path.join(ILL_DIR, src + ".png"))
         W0, H0 = full.get_size()
-        cw = int(W0 * z)
-        ch = int(cw * size[1] / size[0])
+        cw = max(1, int(min(W0 * z, W0, H0 * size[0] / size[1])))
+        ch = max(1, min(H0, int(cw * size[1] / size[0])))
         x = int(min(max(0, fx * W0 - cw / 2), W0 - cw))
         y = int(min(max(0, fy * H0 - ch / 2), H0 - ch))
         img = pygame.transform.smoothscale(full.subsurface((x, y, cw, ch)), size)

@@ -7,3 +7,4 @@ from dataclasses import dataclass
 class RelicChoice:
     prompt: str
     options: list
+    allow_skip: bool = True

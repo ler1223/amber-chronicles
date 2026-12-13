@@ -45,6 +45,9 @@ class DeckScreen:
         return next((c for r, c in self.rects if r.collidepoint(self.mouse) and 90 < self.mouse[1] < T.SCREEN_H - 70),
                     None)
 
+    def draw_card(self, surf, rect, card, hot=False):
+        CF.blit_card(surf, rect, card, hot=hot)
+
     def handle(self, ev):
         if reading_event(self, ev, self.card_under):
             return
@@ -82,7 +85,7 @@ class DeckScreen:
         for r, c in self.rects:
             if r.bottom < clip.top or r.top > clip.bottom:
                 continue
-            CF.blit_card(surf, r, c)
+            self.draw_card(surf, r, c)
             caption = c.rarity_name
             if self.title == "Прозрение у костра":
                 caption = f"№{c.uid} · {c.insight_misses}/{M.INSIGHT_PITY} промахов"
@@ -101,7 +104,7 @@ class DeckScreen:
             sh = pygame.Surface(big.size, pygame.SRCALPHA)
             pygame.draw.rect(sh, (0, 0, 0, 140), sh.get_rect(), border_radius=22)
             surf.blit(sh, big.move(8, 10))
-            CF.blit_card(surf, big, c, hot=self.on_pick is not None)
+            self.draw_card(surf, big, c, hot=self.on_pick is not None)
         T.heading(surf, self.title, (self.W // 2, 30), center=True)
         if self.sub:
             T.text(surf, self.sub, (self.W // 2, 62), 15, T.TEXT_DIM, center=True)

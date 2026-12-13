@@ -1,0 +1,976 @@
+"""Бой Эльфа и переходы между страницами Рощи."""
+from functools import partial
+from math import sin, pi
+
+import pygame
+
+from deck import cardface as CF, gfx as G, model as M
+from deck.piles import PileScreen
+from deck.screens.battle import BattleScreen
+from deck.screens.rendering import INTENT_COL, full_card_text
+from ui import projection as P, theme as T
+from .combat import GroveBattle
+from .expansion import choose, cell_name
+from sim.grid import cheb
+from .run import LATE_CARDS, SEALS
+from .trails import PACKET_ANCHORS, FREE_HINTS, SCHOOLS, TRAILS, STARTING_MARKS
+from .content import PARTNER_SEALS
+from .panels import (DeckJournal, Page, Option, GroveInspector, GREEN, GOLD, PAPER, DIM,
+                     stamped, prepare_inspector, draw_face, draw_seal, frame, lines, card_grid)
+from .reward_table import RewardTable
+from .camp import Camp
+from .selection import Selection
+from .table import Table
+from .imprints import GLOBALS
+from .voyage_battle import VoyageBattle
+from .roster import NAMES
+from .lobby import Gallery, Workshop
+from .run import Journey
+
+
+class GrovePiles(PileScreen):
+    def draw_card(self, surf, rect, card, hot=False):
+        draw_face(surf, rect, card, tuple(m["key"] for m in self.game.journey.slots(card)))
+
+    def _tabs(self):
+        super()._tabs()
+        self.tab_rects = [(rect, key, label.replace("Колода", "Добор") if key == "deck" else label)
+                          for rect, key, label in self.tab_rects]
+
+    def draw(self, surf):
+        prepare_inspector(self, "reading")
+        super().draw(surf)
+
+
+class GroveFightScreen(BattleScreen):
+    draw_pile_label = "добор"
+    def __init__(self, game, battle):
+        self.enemy_numbers = {}
+        self.roster_offset = 0
+        self.board_press = None
+        self.proc_cues = []
+        super().__init__(game, battle)
+        self.hv.face_tilt = self.tilted_face
+
+    def card_face(self, card, st, zoom=1.0):
+        return self.tilted_face(card, st, None, zoom)
+
+    def tilted_face(self, card, st, tilt, zoom=1.0):
+        base = CF.face(card, *st, tilt=tilt, width=self.face_w(zoom), inverted=True)
+        marks = self.game.journey.slots(card)
+        return stamped(base, tuple(m["key"] for m in marks)) if marks else base
+
+    def hint_text(self):
+        if self.end_rect.collidepoint(self.mouse) and not self.busy and not self.sel:
+            kept = [c.name for c in self.b.hand if "retain" in M.card_rules(c.d)
+                    or c.uid in self.b.temporary_retain or self.b.protect_from_link(c)]
+            return "В руке останутся " + ", ".join(kept) if kept else "Карты из руки уйдут в сброс"
+        if self.sel and "linked" in M.card_rules(self.sel[0].d):
+            source = self.sel[0]
+            discarded = [card for card in self.b.hand if card is not source and "linked" in M.card_rules(card.d)
+                         and not self.b.protect_from_link(card)]
+            if discarded:
+                played = [card.name for card in discarded if self.b.quietus(card)
+                          and self.b.targets(card, "main", auto=True)]
+                text = "Связь сбросит " + ", ".join(card.name for card in discarded)
+                return text + (" · Тишина: " + ", ".join(played) if played else "")
+        uid = self.sel[0].uid if self.sel else self.hv.hover
+        card = next((c for c in self.b.hand if c.uid == uid), None)
+        if card and not self.sel:
+            light = self.b.held_light.get(card.uid, 0)
+            if isinstance(self.b,VoyageBattle):
+                light += self.b.bonus.get(card.uid,0)+self.b.v.s["props"].get(str(card.uid),{}).get("damage",0)
+            label = self.game.seal_label(card)
+            if isinstance(self.b, VoyageBattle):
+                extra = []
+                if card in self.b.bonds:
+                    extra.append("Близнец · "+self.b.bonds[card].name)
+                if card in self.b.grafts:
+                    extra.append("Прививка памяти")
+                if card in self.b.backward:
+                    extra.append("Обратная нить")
+                if "Прорастание" in card.tag_ids or getattr(card, "living", False):
+                    extra.append(f"Рост {self.b.ages.get(card.uid,0)}/3")
+                if card.cid.startswith("e_part_") and "hopper" in self.b.garden.beasts:
+                    extra.append("Перетащи на кузнечика, чтобы передать деталь")
+                label = " · ".join(filter(None,[label,*extra]))
+            if self.b.protect_from_link(card):
+                duration = self.b.link_knots[card.uid]-self.b.turn+1
+                label += (" · " if label else "") + f"Узел на запястье · ходов защиты {duration}"
+            partners = self.game.journey.linked_to(card)
+            if partners:
+                label += (" · " if label else "") + "Связана с " + ", ".join(c.name for c in partners)
+            if label or light:
+                return " · ".join(filter(None, (label, f"+{light} урона" if light else "")))
+            if "linked" in M.card_rules(card.d):
+                return "Связь · розыгрыш сбрасывает остальные карты Связи в руке"
+        return super().hint_text()
+
+    def draw_ui_top(self, surf):
+        sprites = [self.hv.sprites[c.uid] for c in self.b.hand
+                   if c.uid in self.hv.sprites and self.hv.sprites[c.uid].drawn_face
+                   and "linked" in M.card_rules(c.d)]
+        if len(sprites) >= 2:
+            sprites.sort(key=lambda sprite: sprite.x)
+            edges = []
+            for sprite in sprites:
+                bump, dy = sprite.flip_bump()
+                size, face_width = sprite.drawn_face
+                tilt = sprite.tilt if abs(sprite.tilt[0]) + abs(sprite.tilt[1]) > 0.05 else (0, 0)
+                edge = G.card_points(surf, size, (sprite.x, sprite.y + dy), sprite.a + sprite.f,
+                                     sprite.s * bump * self.hv.cw / face_width, tilt,
+                                     ((-0.36, -0.48), (0.36, -0.48)))
+                edges.append(tuple(sorted(edge, key=lambda point: point.x)))
+            for start, end in zip(edges, edges[1:]):
+                left, right = start[1], end[0]
+                span = left.distance_to(right)
+                points = []
+                for i in range(19):
+                    fraction = i / 18
+                    p = left.lerp(right, fraction)
+                    p.y -= sin(pi * fraction) * (12 + min(22, span * .12) +
+                                                  2.5 * sin(self.hv.t * 6 + fraction * 10))
+                    points.append(p)
+                pygame.draw.lines(surf, (32, 71, 65), False, points, 7)
+                pygame.draw.lines(surf, (103, 210, 168), False, points, 3)
+                pygame.draw.aalines(surf, (237, 255, 201), False, points)
+            for edge in edges:
+                pygame.draw.line(surf, (36, 84, 70), *edge, 4)
+                pygame.draw.aaline(surf, (152, 238, 187), *edge)
+                for point in edge:
+                    pygame.draw.circle(surf, (74, 140, 108), point, 5)
+                    pygame.draw.circle(surf, (234, 255, 204), point, 2)
+        super().draw_ui_top(surf)
+        if isinstance(self.b,VoyageBattle) and not (self.inspect or self.help_open or self.ui_hidden):
+            for i,key in enumerate(self.b.v.s["active"]):
+                center=(self.W-310-i*40,35)
+                draw_seal(surf,"hero_"+key,center,36)
+                if pygame.Vector2(self.mouse).distance_to(center)<20:
+                    name,body=GLOBALS[key]
+                    frame(surf,pygame.Rect(self.W-734,57,466,108))
+                    lines(surf,name+" · "+body,self.W-718,71,431,16,PAPER)
+        if self.proc_cues and not (self.inspect or self.help_open or self.relic_choice or self.ui_hidden):
+            for i, (event, _) in enumerate(self.proc_cues[-3:]):
+                card = event["card"]
+                sprite = self.hv.sprites.get(card.uid) if card else None
+                y = 93 + 28*i
+                if sprite and event["key"]:
+                    draw_seal(surf, event["key"], (sprite.x+25, sprite.y-75), 33, -10)
+                if event["key"]:
+                    draw_seal(surf, event["key"], (302, y+10), 23)
+                T.text(surf, event["text"], (320, y), 15, PAPER, True, shadow=True)
+
+    def update(self, dt):
+        self.proc_cues = [(event, left-dt) for event, left in self.proc_cues if left > dt]
+        super().update(dt)
+
+    def deck_fx(self, event):
+        from ui import grove_legacy_spells
+        kind = event["kind"]
+        unit = event.get("unit")
+        if kind == "grove_proc":
+            self.proc_cues.append((event, 1.65))
+        elif kind == "grove_spell":
+            from ui import grove_spells
+            grove_spells.cue(self.view, event)
+        elif kind == "grove_chain":
+            grove_legacy_spells.linked_chain(self.view, unit, event["count"])
+        elif kind == "grove_bud":
+            grove_legacy_spells.bud_reaction(self.view, unit)
+        elif kind == "elf_effect" and event["look"] in ("plant", "summon"):
+            if not getattr(unit, "grove_seed", None):
+                if not grove_legacy_spells.species(self.view, unit, event["look"]):
+                    super().deck_fx(event)
+        elif kind == "plant_mature":
+            super().deck_fx(event)
+            if not getattr(unit, "grove_seed", None):
+                grove_legacy_spells.species(self.view, unit, "plant", grown=True)
+        elif kind == "merge_weapon":
+            super().deck_fx(event)
+            from .content import UNIVERSAL
+            grove_legacy_spells.assembled(self.view, unit, any(c.cid == UNIVERSAL for c in event["parts"]))
+        else:
+            super().deck_fx(event)
+
+    def draw(self, surf):
+        prepare_inspector(self, "inspect")
+        super().draw(surf)
+        if self.journal_hint_visible():
+            j = self.game.journey
+            lesson = j.starting_lesson
+            instruction = lesson.lesson
+            if self.b.garden and not j.packets and j.school == 1 and self.b.garden.growing():
+                plant = self.b.garden.growing()[0]
+                instruction = f"{plant.name} уже растёт. Сыграй «Тропу» с печатью и закончи шаг рядом."
+            elif self.b.garden and j.school == 3 and self.b.garden.blueprint_recipes:
+                instruction = "Открой Добор или Сброс и найди части чертежа. Собери их вместе в руке."
+            wrapped = T.wrap(instruction, 14, 274)
+            panel = pygame.Rect(18, 152, 288, 32+len(wrapped)*16)
+            T.frame(surf, panel, 226, accent=GREEN, fill=(19, 35, 30))
+            y = panel.y+5
+            T.text(surf, lesson.theme + " · H", (panel.x+7, y), 15, GOLD, True)
+            for line in wrapped:
+                y += 16
+                T.text(surf, line, (panel.x+7,y), 14,PAPER)
+
+    def journal_hint_visible(self):
+        j = self.game.journey
+        return (j.stage == 0 and (not j.legacy or j.attempt == 1) and self.b.turn == 1
+                and not (self.sel or self.busy or self.help_open or self.ui_hidden)
+                and self.shown_t is not None and not self.inspect)
+
+    def help_rows(self):
+        j = self.game.journey
+        school = j.starting_lesson
+        lesson = [(school.theme if i == 0 else "", line) for i, line in enumerate(T.wrap(school.lesson, 14, 488))]
+        return [
+            ("Карта", "Перенеси на цель или щёлкни карту, затем цель."),
+            ("Автоцель", "На свободном поле подсветится цель быстрого броска."),
+            ("ПКМ", "Повернуть карту. Доступно и во время переноса."),
+            ("Shift", "Рассмотреть карту, теги и печати."),
+            ("F1 · L", "Дневник вылазки · журнал боя."),
+            ("Space · Esc", "Конец хода · закрыть окно или снять прицел."),
+            ("H или ?", "Боевые подсказки. В бою также можно открыть Добор и Сброс."),
+            *lesson,
+        ]
+
+    def open_pile(self, key):
+        self.game.scene = GrovePiles(self.game, self, key)
+
+    def draw_top(self, surf):
+        j, sk = self.game.journey, self.skin
+        kind, title = j.sortie.route[j.stage]
+        if kind in ("elite", "boss"):
+            title += " · " + ("элита" if kind == "elite" else "страж")
+        status = f"Веха {j.level} · бой {j.stage + 1}/{len(j.sortie.route)} · ход {self.b.turn}"
+        if j.level == 4:
+            status = f"Веха {j.cycle*3+j.stage//5+1} · бой {j.stage%5+1}/5 · ход {self.b.turn}"
+        width = max(sk.size(title, 21, True)[0], sk.size(status, 15)[0]) + 36
+        rect = pygame.Rect(278, 10, width, 68)
+        sk.panel(surf, rect, 228, accent=True)
+        sk.text(surf, title, (rect.x + 18, rect.y + 7), 21, sk.p["title"], title=True)
+        sk.text(surf, status, (rect.x + 18, rect.y + 36), 15, sk.p["dim"])
+        self.bag.bar(surf, j.run, (rect.x + 6, rect.bottom + 8), self.mouse, battle=self.b)
+        hr = self.help_rect
+        hot = hr.collidepoint(self.mouse) or self.help_open
+        sk.badge(surf, hr.center, 15, "", sk.p["accent"] if hot else sk.p["dim"])
+        sk.text(surf, "?", hr.center, 20, sk.p["title"], center=True, title=True)
+
+    def fit_board(self):
+        from deck.screens.rendering import CH
+        P.fit(158, 92, self.W-292, self.H-getattr(getattr(self, "hv", None), "ch", CH)-18)
+        self.view._ground = None
+
+    def number(self, u):
+        return self.enemy_numbers.setdefault(u.id, len(self.enemy_numbers)+1)
+
+    def roster(self):
+        foes = self.b.foes()
+        top = 202 if self.log_open else 62
+        visible = max(1, (self.hand_area.top-top-40)//48)
+        self.roster_offset = min(self.roster_offset, max(0,len(foes)-visible))
+        shown = foes[self.roster_offset:self.roster_offset+visible]
+        box = pygame.Rect(self.W-268, top, 252, 37+48*len(shown))
+        return box, shown
+
+    def roster_enemy(self):
+        box, foes = self.roster()
+        for i, foe in enumerate(foes):
+            if pygame.Rect(box.x+6,box.y+31+i*48,box.w-12,46).collidepoint(self.mouse):
+                return foe
+        return None
+
+    def collect_hints(self, hints):
+        if getattr(self.b,"snares",None):
+            hints.zone(list(self.b.snares), (247,178,74), 80, 233, 2.5)
+        super().collect_hints(hints)
+        if self.ui_hidden or self.busy or self.sel or self.inspect or self.help_open:
+            return
+        foe = self.roster_enemy()
+        if foe is None:
+            return
+        hints.ring(self.feet(foe), .48, GOLD, 245, 2.8, squash=.55)
+        intent = foe.intent or {}
+        kind = intent.get("kind")
+        if kind in ("shot", "pull"):
+            cells = self.b.fire_zone(foe, intent)
+        elif kind == "zone":
+            cells = self.b.zone_hit_cells(intent)
+        else:
+            cells = intent.get("cells", ())
+        if cells:
+            hints.zone(cells, (255, 164, 92), 50, 250, 2.8)
+
+    def handle(self, ev):
+        if (ev.type == pygame.MOUSEBUTTONUP and ev.button == 1 and self.drag and self.sel
+                and self.b.garden and self.b.garden.beasts.get("hopper") and not self.busy):
+            from .expansion import is_part
+            card=self.sel[0]
+            bug=self.b.garden.beasts["hopper"]
+            if is_part(card) and card in self.b.hand and (self.view.pick_unit(ev.pos) is bug or self.cell_at(ev.pos)==bug.cell):
+                self.cancel_pointer()
+                self.sel=None
+                if bug.cargo is None:
+                    self.b.hand.remove(card)
+                    bug.cargo=card
+                    self.b.flare("f_hopper",bug.cell)
+                    self.toast=("Кузнечик принял деталь",1.3)
+                else:self.toast=("Кузнечик уже несёт деталь",1.3)
+                return
+        if ev.type == pygame.WINDOWFOCUSLOST:
+            self.cancel_pointer()
+            return
+        if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT) and self.drag:
+            self.cancel_pointer()
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and (self.drag or self.press or self.board_press):
+            self.cancel_pointer()
+            self.sel = None
+            return
+        if self.relic_choice is not None:
+            super().handle(ev)
+            return
+        if ev.type == pygame.MOUSEWHEEL and not (self.inspect or self.relic_choice or self.help_open
+                                                or self.ui_hidden) and self.roster()[0].collidepoint(self.mouse):
+            self.roster_offset = max(0,self.roster_offset-ev.y)
+            return
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and not (self.inspect or self.help_open or self.busy):
+            if self.end_rect.collidepoint(ev.pos) or (self.sel and ev.pos[1] < self.hand_area.y
+                                                       and self.hv.hit(ev.pos) is None):
+                self.board_press = ev.pos
+                return
+        if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1 and self.board_press is not None:
+            start, self.board_press = self.board_press, None
+            same_end = self.end_rect.collidepoint(start) and self.end_rect.collidepoint(ev.pos)
+            same_point = pygame.Vector2(start).distance_to(ev.pos) <= 10
+            if not self.busy and (same_end or same_point and not self.end_rect.collidepoint(start)):
+                super().handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=ev.pos))
+                if self.press is not None:
+                    self.cancel_pointer()
+            return
+        super().handle(ev)
+
+    def unplayable_reason(self, card, mode):
+        if mode=="main" and isinstance(self.b,VoyageBattle) and self.b.can_afford(card):
+            reason={"f_snare":"Нужны деталь в руке и свободная клетка", "f_trail":"Сначала призови зверя",
+                    "f_queen":"Собери хотя бы 4 феи", "f_salvage":"В руке нет оружия для разборки",
+                    "f_twins":"Нужны две свободные карты в руке", "f_seed":"Нужны вторая карта и свободная клетка"}
+            if card.cid in reason:
+                return reason[card.cid]
+        return super().unplayable_reason(card,mode)
+
+    def fire(self, card, mode, target):
+        if mode != "main" or card.cid not in ("g_transplant", "g_harvest") or self.busy:
+            return super().fire(card, mode, target)
+        self.sel = None
+        self.run_job(self.plan_garden_card(card, target))
+
+    def plan_garden_card(self, card, target):
+        garden = self.b.garden
+        plants = [(f"{p.name} · {cell_name(p.cell)}", p) for p in garden.growing()]
+        plant = yield from choose("Выбери растущее растение", plants)
+        if plant is None:
+            return
+        cell = None
+        if card.cid == "g_transplant":
+            reach, cells = garden.transplant_cells(plant)
+            cell = yield from choose(f"Пересадка · выбери клетку в пределах {reach}",
+                                     [(cell_name(p), p) for p in cells])
+            if cell is None:
+                return
+        self.b.garden_plan = (card, plant, cell)
+        try:
+            x, y = self.view.cam(P.cell_screen(cell)) if cell is not None else self.view.cam(self.view.feet_pos(plant))
+            self.hv.played(card, (x, y-32))
+            yield from self.b.play(card, "main", target)
+        finally:
+            self.b.garden_plan = None
+
+    def handle_relic_choice(self, ev):
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            self.board_press = ev.pos
+            return
+        if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+            start, self.board_press = self.board_press, None
+            if start is not None and pygame.Vector2(start).distance_to(ev.pos) <= 10:
+                body = self.view.pick_unit(ev.pos, lambda u: any(u is value for _, value in self.relic_choice.options))
+                if body is not None and not any(rect.collidepoint(ev.pos) for rect, _ in self.relic_choice_hits):
+                    self.complete_relic_choice(body)
+                    return
+                super().handle_relic_choice(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=ev.pos))
+            return
+        super().handle_relic_choice(ev)
+
+    def draw_relic_choice(self, surf):
+        choice = self.relic_choice
+        if all(self.relic_choice_cell(value) is not None or value is None for _, value in choice.options):
+            panel = pygame.Rect(self.W-268, 102, 252, 129)
+            frame(surf, panel)
+            y = lines(surf, choice.prompt, panel.x+12, panel.y+9, panel.w-24, 17, GOLD, True)
+            lines(surf, "Щёлкни подсвеченную цель на поле.", panel.x+12, y+1, panel.w-24, 14, PAPER)
+            self.relic_choice_hits = []
+            if choice.allow_skip:
+                rect = pygame.Rect(panel.x+9, panel.bottom-31, panel.w-18, 27)
+                self.skin.button(surf, rect, "Пропустить · Esc", rect.collidepoint(self.mouse), size=14)
+                self.relic_choice_hits.append((rect, None))
+            return
+        cards = []
+        for _, value in choice.options:
+            card = value[1] if isinstance(value, tuple) and len(value) == 2 else value
+            if not isinstance(card, M.Card):
+                return super().draw_relic_choice(surf)
+            cards.append(card)
+        panel = pygame.Rect((self.W-772)//2, self.hand_area.y-222, 772, 205)
+        frame(surf, panel)
+        T.text(surf, choice.prompt, (panel.x+12, panel.y+6), 17, GOLD, True)
+        index = self.relic_choice_offset
+        self.relic_choice_hits = []
+        for j, card in enumerate(cards[index:index+6]):
+            label, value = choice.options[index+j]
+            rect = pygame.Rect(panel.x+15+j*124, panel.y+32, 92, 138)
+            draw_face(surf, rect, card, tuple(m["key"] for m in self.game.journey.slots(card)))
+            if rect.collidepoint(self.mouse):
+                pygame.draw.rect(surf, GOLD, rect.inflate(4,4), 2)
+            suffix = label.rsplit(" · ", 1)[-1] if " · " in label else card.name
+            T.text(surf, f"{j+1} · {T.wrap(suffix, 12, 100)[0]}", (rect.x, rect.bottom+3), 12, PAPER)
+            self.relic_choice_hits.append((rect, value))
+        if len(cards) > 6:
+            T.text(surf, f"{index+1}–{min(index+6,len(cards))} из {len(cards)} · колесо",
+                   (panel.x+13, panel.bottom-19), 13, DIM)
+        if choice.allow_skip:
+            rect = pygame.Rect(panel.right-174, panel.y+3, 164, 24)
+            self.skin.button(surf, rect, "Пропустить · Esc", rect.collidepoint(self.mouse), size=13)
+            self.relic_choice_hits.append((rect, None))
+
+    def cancel_pointer(self):
+        if self.drag:
+            self.sel = None
+        self.press = self.board_press = self.hv.drag = None
+        self.drag = False
+
+    def aim(self):
+        if self.sel and self.target_at(self.mouse) is None:
+            if self.pointed_enemy(self.mouse) or not self.field_drop(self.mouse):
+                return None, False
+        return super().aim()
+
+    def pointer_auto_target(self, pos, card, mode):
+        pointed = self.pointed_enemy(pos)
+        if pointed is not None:
+            self.toast = (self.target_reason(card, mode, pointed), 1.4)
+            return None
+        if self.field_drop(pos):
+            return super().pointer_auto_target(pos, card, mode)
+        return None
+
+    def field_drop(self, pos):
+        return self.cell_at(pos) is not None and (self.ui_hidden or not self.roster()[0].collidepoint(pos))
+
+    def target_at(self, pos, sel=None):
+        selection = sel or self.sel
+        if selection and pos[1] < self.hand_area.y:
+            card, mode = selection
+            if card.d[mode]["target"] == "enemy":
+                enemy = self.pointed_enemy(pos)
+                if enemy is not None:
+                    return enemy if enemy in self.b.targets(card, mode) else None
+        return super().target_at(pos, sel)
+
+    def pointed_enemy(self, pos):
+        pointed = self.view.pick_unit(pos)
+        cell = self.cell_at(pos)
+        if pointed is None and cell is not None:
+            pointed = self.b.c.unit_at(cell)
+        return pointed if pointed is not None and pointed.team != self.b.hero.team else None
+
+    def draw_ui_dynamic(self, surf):
+        super().draw_ui_dynamic(surf)
+        if isinstance(self.b,VoyageBattle) and self.sel and self.sel[1]=="main" and not (self.busy or self.inspect or self.help_open):
+            card=self.sel[0]
+            keys=self.b.keys(card)
+            if keys & {"close","exact","far","wall"}:
+                for foe in self.b.foes():
+                    d=cheb(self.b.hero.cell,foe.cell)
+                    if (("close" in keys and d==1) or ("exact" in keys and d==3) or
+                        ("far" in keys and d>3) or ("wall" in keys and self.b.met({"k":"wall"},foe))):
+                        if foe in self.b.targets(card,"main"):
+                            x,y=self.view.cam(self.view.feet_pos(foe))
+                            pygame.draw.ellipse(surf,GOLD,(round(x)-32,round(y)-11,64,22),3)
+        if (not self.sel or self.busy or self.inspect or self.help_open or self.relic_choice
+                or self.mouse[1] >= self.hand_area.y or self.target_at(self.mouse) is not None):
+            return
+        card, mode = self.sel
+        foe = self.pointed_enemy(self.mouse)
+        if foe is not None:
+            text = self.target_reason(card, mode, foe)
+            color = (245, 163, 138)
+        else:
+            foe = self.b.auto_target(card, mode) if self.field_drop(self.mouse) else None
+            if foe is None:
+                return
+            text = f"Автоцель · {foe.name}" if hasattr(foe, "name") else "Автоцель · область"
+            color = GOLD
+        x, y = self.view.cam(self.view.feet_pos(foe) if hasattr(foe, "cell") else P.cell_screen(foe))
+        pygame.draw.ellipse(surf, color, (round(x)-22, round(y)-8, 44, 16), 2)
+        T.text(surf, text, (round(x), max(94, round(y)-65)), 15, color, True, center=True)
+
+    def target_reason(self, card, mode, foe):
+        reach = card.d[mode].get("range")
+        if reach is not None and cheb(self.b.hero.cell, foe.cell) > reach:
+            return f"Цель дальше {reach} клеток"
+        if not self.b.los(self.b.hero.cell, foe.cell):
+            return "Линию огня закрывает препятствие"
+        return "«Рваный шов» выбирает ближайшего врага" if card.cid == "g_seam" else "Эта цель недоступна"
+
+    def unplayable_reason(self, card, mode):
+        if mode == "main":
+            if not self.b.can_afford(card):
+                cost = 1 if card.d.get("x_cost") else self.b.effective_cost(card)
+                if isinstance(self.b,VoyageBattle) and "pay" in self.b.keys(card):
+                    return f"Нужно больше {card.cost*2} здоровья"
+                resource = "жара" if card.uses_heat else "энергии"
+                return f"Нужно {resource} {cost} · доступно {self.b.available_card_resource(card)}"
+            if card.cid in ("g_harvest", "g_transplant") and not self.b.garden.growing():
+                return "Нужно растущее растение. Сначала посади семя"
+            if card.cid == "g_knot" and self.b.can_afford(card):
+                return "В руке нужна другая карта со Связью"
+        return super().unplayable_reason(card, mode)
+
+    def draw_intents(self, surf):
+        box, foes = self.roster()
+        if not foes or self.ui_hidden:
+            return
+        T.frame(surf, box, 242, accent=(119,131,102), fill=(18,32,31))
+        title = "Намерения"
+        if len(foes) < len(self.b.foes()):
+            title += f"  {self.roster_offset+1}–{self.roster_offset+len(foes)} / {len(self.b.foes())} ↕"
+        T.text(surf,title,(box.x+10,box.y+6),16,GOLD,True)
+        hot = self.view.pick_unit(self.mouse) if self.mouse[1]<self.hand_area.y else None
+        for i,u in enumerate(foes):
+            row = pygame.Rect(box.x+6,box.y+31+i*48,box.w-12,46)
+            over = row.collidepoint(self.mouse)
+            if u is hot or over:
+                pygame.draw.rect(surf,(45,65,57),row,border_radius=3)
+            n = self.number(u)
+            T.text(surf, str(n), (row.x+8,row.y+2), 15,GOLD,True)
+            name_size = 16
+            while name_size > 12 and T.font(name_size,True).size(u.name)[0] > row.w-34:
+                name_size -= 1
+            T.text(surf,u.name,(row.x+28,row.y+2),name_size,PAPER,True)
+            intent = u.intent or {}
+            v = self.intent_value(u,intent)
+            text = intent.get("name","Ожидает") + (f"  {v}" if v is not None else "")
+            hp = f"{u.hp}/{u.max_hp}"
+            hp_x = row.right - T.font(14,True).size(hp)[0] - 4
+            size = 14
+            while size > 11 and T.font(size).size(text)[0] > hp_x-row.x-34:
+                size -= 1
+            T.text(surf,text,(row.x+28,row.y+24),size,INTENT_COL.get(intent.get("kind"),DIM))
+            T.text(surf,hp,(hp_x,row.y+24),14,GREEN,True)
+            if over:
+                x,y = self.view.cam(self.view.feet_pos(u))
+                pygame.draw.ellipse(surf,GOLD,(round(x)-20,round(y)-7,40,14),2)
+        if self.b.env_now:
+            T.text(surf,self.b.env_now["name"], (box.x+8,box.bottom+2),15,GOLD)
+        foe = self.roster_enemy() or (hot if hot in foes else None)
+        if foe is not None and not (self.busy or self.sel or self.inspect or self.help_open):
+            y = box.bottom + (27 if self.b.env_now else 5)
+            rows = self.enemy_tip_rows(foe)
+            content = [(line, col, bold) for value, col, bold in rows
+                       for line in T.wrap(value, 14 if bold else 13, box.w-20, bold)]
+            available = max(0, (self.hand_area.y-y-16)//16)
+            if available:
+                body = pygame.Rect(box.x, y, box.w, 12+16*min(len(content), available))
+                frame(surf, body)
+                for i, (line, col, bold) in enumerate(content[:available]):
+                    T.text(surf, line, (body.x+10, y+5+i*16), 14 if bold else 13, col, bold)
+
+    def enemy_tip(self, surf, u):
+        # Подробности открываются под списком намерений, за границей поля.
+        pass
+
+    def draw_unit_hud(self, surf, u, fc=None):
+        super().draw_unit_hud(surf,u,fc)
+        if not u.obj:
+            x,y = self.view.cam(self.view.feet_pos(u))
+            enemy = u.team != self.b.hero.team
+            prefix = f"{self.number(u)} · " if enemy else ""
+            label = prefix + f"{u.hp}/{u.max_hp}"
+            width = T.font(13,True).size(label)[0]+8
+            rect = pygame.Rect(0,0,width,16)
+            has_status = any(state[3] != "Защита" for state in self.state_badges(u))
+            rect.midbottom = (round(x), round(y-self.view.unit_h(u)-(27 if has_status else 7)))
+            pygame.draw.rect(surf,(25,31,32),rect,border_radius=3)
+            T.text(surf,label,rect.center,13,PAPER if enemy else GREEN,True,center=True)
+
+
+class GroveGame:
+    def __init__(self, journey, gd, camp_theme=None):
+        self.camp_theme = camp_theme
+        self.journey, self.gd = journey, gd
+        self.profiles = {journey.hero: journey}
+        self.base_path = journey.path
+        self.sync_ground = False
+        self.scene = None
+        self.home()
+
+    @property
+    def run(self):
+        return self.journey.run
+
+    def page(self, title, lead, options, back=None):
+        self.scene = Page(self, title, lead, options, back)
+
+    def heroes(self):
+        for hero in NAMES:
+            if hero not in self.profiles:
+                path = self.base_path
+                if path and hero != "elf":
+                    path = path.with_name(f"{path.stem}_{hero}{path.suffix}")
+                self.profiles[hero] = Journey(path, self.journey.seed_override, hero)
+        self.scene = Gallery(self)
+
+    def choose_hero(self, hero):
+        self.journey = self.profiles[hero]
+        self.home()
+
+    def card(self, cid):
+        card = M.Card(cid, self.journey.data["cards"]["cards"])
+        card.heat_payment = self.journey.hero == "pyro"
+        return card
+
+    def journal(self, close):
+        opts = []
+        if self.run:
+            j = self.journey
+            battle = getattr(self.scene, "b", None)
+            for c in sorted(self.run.deck,key=lambda c:not j.slots(c)):
+                marks = j.slots(c)
+                desc = []
+                for m in marks:
+                    seal = SEALS[m["key"]]
+                    desc.append(f"{seal.name}. {seal.text}")
+                    if m["partner"]:
+                        p = next((p for p in self.run.deck if p.uid==m["partner"]),None)
+                        if p:
+                            location = ""
+                            if battle:
+                                location = next((s for pile,s in ((battle.hand," · рука"),(battle.draw_pile," · добор"),
+                                    (battle.discard," · сброс"),(battle.used," · сыграна"),(battle.exhaust," · изгнана"))
+                                    if p in pile),"")
+                            desc.append(f"Партнёр — {j.card_label(p)}{location}.")
+                desc.extend(f"Связана с «{j.card_label(p)}»." for p in j.linked_to(c))
+                opts.append(Option(j.card_label(c),"\n".join(desc) or M.plain(full_card_text(c)),close,c,
+                                   self.seal_label(c) or "Колода",button="Вернуться",icon=marks[0]["key"] if marks else ""))
+            opts.extend(Option(r["name"],r["about"],close,label="Реликвия",button="Вернуться") for r in self.run.relics)
+        opts.append(Option("Управление", "ЛКМ — разыграть карту. ПКМ — повернуть. Space — конец хода. "
+                           "Shift — рассмотреть карту и её печати. Победы и награды сохраняются сразу.",
+                           close,label="Справка",button="Вернуться"))
+        if self.run:
+            return DeckJournal(self, opts, close)
+        return Page(self,"Дневник вылазки","Управление вылазкой",opts,close)
+
+    def seal_label(self, card):
+        labels = []
+        for mark in self.journey.slots(card):
+            name = SEALS[mark["key"]].name
+            if mark.get("partner"):
+                partner = next((c for c in self.run.deck if c.uid == mark["partner"]), None)
+                if partner:
+                    name += " → " + self.journey.card_label(partner)
+            labels.append(name)
+        return " + ".join(labels)
+
+    def home(self):
+        j = self.journey
+        if j.phase in ("won", "lost"):
+            self.result()
+            return
+        if j.phase == "new":
+            self.expeditions()
+        else:
+            detail = "Привал · продолжить с сохранённой колодой" if j.phase == "reward" else (
+                f"Бой {j.stage+1}/{len(j.sortie.route)} · {j.sortie.route[j.stage][1]}. Бой начнётся заново.")
+            if j.phase in ("draft","between"):
+                detail = "Продолжить сборы. Блистеры и выбранные карты сохранены."
+            op = Option(j.sortie.name, detail,
+                        self.resume, label=f"Веха {j.level}", art=self.route_art(j.sortie), button="Продолжить")
+            routes = Option("Выбрать другую вылазку", "Можно посмотреть доступные вылазки. Новая попытка начнётся после выбора старта.",
+                            self.expeditions, label="Карта вылазок", button="Карта вылазок")
+            self.page("Возвращение в рощу", NAMES[j.hero]+" · Твоя вылазка сохранена.", [op, routes, Option("Сменить героя", "У каждого героя свой путь.", self.heroes)], self.heroes)
+
+    @staticmethod
+    def route_art(sortie):
+        return "act_0" if sortie.chapter == "swamp" else sortie.chapter+"_act_0"
+
+    def expeditions(self):
+        j = self.journey
+        opts = []
+        for level,s in enumerate(j.trails,1):
+            locked = level > j.unlocked
+            state = "Пройдена" if level in j.cleared else "Закрыта" if locked else "Доступна"
+            action = None if locked else self.draft if level == 4 else partial(self.start,level)
+            info = s.lesson
+            if level == 4:
+                info = f"Печать героя и три случайных блистера. Собери 10 карт. Каждые 5 боёв — страж. Победи трёх и реши, идти ли дальше. Рекорд вех · {j.record}."
+            if level < 4:
+                cid, key = j.start_marks[level-1]
+                info += f" Стартовая печать — «{SEALS[key].name}» на карте «{self.card(cid).name}»."
+            route = s.route if level < 4 else tuple((k, n if k == "boss" else
+                                                    "Случайная элита" if k == "elite" else "Случайная встреча")
+                                                   for k,n in s.route)
+            collection = ()
+            if level < 4 and not locked:
+                first = s.starter.index(cid)
+                collection = tuple((self.card(item), (key,) if n == first else ())
+                                   for n, item in enumerate(s.starter))
+                info = f"Сначала · {route[0][1]}. " + info
+            if locked:
+                info = f"Победи стража вылазки «{j.trails[level-2].name}», чтобы открыть эту землю."
+            opts.append(Option(f"{s.name} · {len(s.route)} боёв",info,action,label=f"{s.theme} · {state}",art=self.route_art(s),
+                               button="Веха закрыта" if locked else "Начать драфт" if level == 4 else "Начать вылазку",
+                               route=route, collection=collection))
+        active = j.phase in ("battle", "reward", "draft", "between")
+        lead = ("Начало новой вылазки заменит текущую попытку. Пройденные вехи сохранятся." if active else
+                "Три учебные вылазки открывают бесконечный поход. У каждого героя свой прогресс.")
+        self.scene = Selection(self, "Карта вылазок · "+NAMES[j.hero], lead, opts, self.home if active else self.heroes)
+        self.scene.select(j.unlocked-1)
+
+    def draft(self):
+        self.journey.start(4,draft=True)
+        self.resume()
+
+    def table(self,tab="packs"):
+        self.scene=Table(self,tab)
+
+    def choose_school(self, at_camp=False, starter=None):
+        j = self.journey
+        opts = []
+        collection = () if at_camp else tuple((self.card(cid), ()) for cid in (starter or j.trails[-1].starter))
+        hints = ("Выращивай растения и собирай фей для сильных чар.",
+                 "Соедини карты Связью. Тишина сыграет сброшенную карту бесплатно.",
+                 "Собирай детали в руке, чтобы создать оружие.")
+        for i, school in enumerate(j.schools, 1):
+            action = partial(self.open_packet, i) if at_camp else partial(self.start, 4, i, starter)
+            detail = hints[i-1] if j.hero == "elf" else school.lesson
+            if not at_camp and starter is None:
+                detail += " В первом блистере будет «" + self.card(j.anchors[i-1]).name + "»."
+            opts.append(Option(school.theme, detail, action, label=school.name,
+                               button="Вскрыть блистер" if at_camp else "Начать вылазку", collection=collection))
+        lead = ("Выбери один блистер и возьми одну из четырёх карт. На следующем привале можно сменить школу."
+                if at_camp else "Школа задаёт первый блистер после победы. Можно собрать все 10 карт вручную.")
+        if not at_camp and self.journey.phase in ("battle", "reward"):
+            lead += " Старт заменит текущий забег."
+        self.scene = Selection(self, "Блистеры" if at_camp else "Стартовая школа", lead, opts,
+                               self.camp if at_camp else self.expeditions, packets=True)
+        if at_camp:
+            self.scene.select(self.journey.school-1)
+        else:
+            self.scene.edit_deck = lambda index: self.workshop(index, starter)
+
+    def workshop(self, index, starter):
+        self.scene = Workshop(self, index, starter)
+
+    def open_packet(self, school):
+        self.journey.open_packet(school)
+        self.rewards()
+
+    def start(self, level=1, school=None, starter=None):
+        self.journey.start(level, school or 1, starter, draft=level==4 and school is None)
+        self.resume()
+
+    def resume(self):
+        if self.journey.phase in ("draft","between"):
+            self.table()
+        elif self.journey.phase == "reward":
+            self.camp()
+        else:
+            self.battle()
+
+    def camp(self):
+        if (self.camp_theme or self.journey.voyage) and not self.journey.legacy:
+            self.journey.open_camp()
+            if self.journey.voyage and (self.journey.voyage["pending"] or self.journey.voyage["choices"]):
+                self.table("wax")
+            else:
+                self.scene = Camp(self)
+        else:
+            self.rewards()
+
+    def battle(self):
+        battle_type = VoyageBattle if self.journey.voyage else GroveBattle
+        self.scene = GroveFightScreen(self, battle_type(self.gd, self.journey))
+        if self.scene.b.run_relics.owned:
+            self.scene.run_job(self.scene.b.run_relics.opening())
+
+    def battle_over(self, battle):
+        self.journey.complete_battle(battle)
+        if self.journey.phase == "reward":
+            self.camp()
+        else:
+            self.result()
+
+    def result(self):
+        won = self.journey.phase == "won"
+        j = self.journey
+        detail = f"{j.sortie.name} · Побед {j.run.fight}/{len(j.sortie.route)} · Карт в колоде {len(j.run.deck)} · Печатей {sum(map(len,j.marks.values()))}"
+        if j.level == 4:
+            detail = f"{NAMES[j.hero]} · Круг {j.cycle+1} · Вех пройдено {j.run.fight//5} · Побед {j.run.fight} · Рекорд вех {j.record}"
+        scene = self.journal(self.expeditions)
+        scene.title = "Страж повержен" if won else "Роща погасла"
+        scene.lead = detail
+        scene.close_text = "Карта вылазок"
+        scene.restart = self.draft if j.level == 4 else partial(self.start,j.level,j.school)
+        history = scene.options[scene.extras[-1][1]]
+        history.title = "История усилений"
+        scene.history_option = scene.extras[-1][1]
+        scene.history = j.history
+        scene.select(scene.history_option)
+        if j.build_counts:
+            cid, count = max(j.build_counts.items(), key=lambda item: item[1])
+            scene.summary = f"{self.card(cid).name} · сборок за вылазку {count}"
+        if not won:
+            scene.lead += f" · Последний бой — {j.sortie.route[j.stage][1]}"
+        if won and j.first_clear and j.level<len(TRAILS):
+            s = j.trails[j.level]
+            scene.opening = f"Доступна «{s.name}»"
+            scene.opening_action = self.draft if j.level == 3 else partial(self.start, j.level+1)
+        if won and j.level == 4 and not j.legacy:
+            scene.title = "Круг пройден"
+            scene.opening = "Колода сохранится. Враги станут сильнее."
+            scene.opening_label = f"Продолжить · круг {j.cycle+2}"
+            scene.opening_action = self.next_cycle
+        self.scene = scene
+
+    def next_cycle(self):
+        self.journey.continue_cycle()
+        self.resume()
+
+    def camp_activity(self, step):
+        if self.journey.voyage:
+            self.table({"cards":"packs","seals":"wax"}.get(step,step))
+            return
+        if step in self.journey.camp_pending:
+            self.journey.reward_step = step
+            self.rewards()
+
+    def leave_camp(self, branch=None):
+        branches = self.journey.branch_options()
+        if branches and branch is None:
+            options = [Option(name, FREE_HINTS.get(name, ""), partial(self.leave_camp, name),
+                              label="Элитная встреча", button="Пойти этой тропой") for name in branches]
+            self.page("Развилка", "Выбери элитную встречу и трофеи для своей колоды.", options, self.camp)
+            return
+        self.journey.leave_camp(branch)
+        self.battle()
+
+    def rewards(self):
+        j = self.journey
+        if j.voyage:
+            self.table()
+            return
+        if not j.legacy:
+            j.open_camp()
+            if j.packets and not j.packet_open and j.reward_step == "cards" and "cards" in j.camp_pending:
+                self.choose_school(at_camp=True)
+                return
+            if not j.camp_pending:
+                self.scene = RewardTable(self, (), ())
+                return
+        opts = []
+        double = j.legacy and j.stage == 2
+        offers = j.offers()
+        for key in offers:
+            if key == "skip":
+                opts.append(Option("Пропустить", "Сохрани текущий состав колоды и печати.", partial(self.take,key), button="Пропустить"))
+            elif j.is_seal_offer(key):
+                s = SEALS[key]
+                hosts = tuple(j.hosts(key, double=double))
+                action = partial(self.choose_partner, key) if key in PARTNER_SEALS else partial(self.take, key)
+                opts.append(Option(s.name, s.text, action, hosts[0],
+                                   "Печать · "+M.tag_label(s.tag),button="Связать карту" if key in PARTNER_SEALS else "Наложить печать",
+                                   icon=key,hosts=hosts))
+            elif key == "relic":
+                r = j.relic()
+                opts.append(Option(r["name"], r["about"], partial(self.take, key), label="Реликвия забега"))
+            else:
+                card = self.card("e_moon_wolf" if key == "wolf" else key)
+                stamp = dict(LATE_CARDS).get(key) if j.legacy else None
+                desc = SEALS[stamp].name + ". " + SEALS[stamp].text if stamp else M.plain(full_card_text(card))
+                action = partial(self.offer_exchange, key) if stamp or not j.legacy else partial(self.take, key)
+                opts.append(Option(card.name, desc, action, card, "Карта с печатью" if stamp else "Новая карта",
+                                   (stamp,) if stamp else (),button="Получить карту",icon=stamp or ""))
+        if not j.legacy:
+            self.scene = RewardTable(self, offers[:-1], opts[:-1])
+        else:
+            self.page("Усиление за победу", f"Впереди — {j.sortie.route[j.stage+1][1]}.", opts)
+
+    def choose_partner(self, key, host):
+        j = self.journey
+        text = "Вернётся в руку, когда растение созреет." if key == "bond" else SEALS[key].text
+        opts = [Option(j.card_label(c), text, partial(self.take, key, host, c), c, self.seal_label(c))
+                for c in self.run.deck if c is not host and (key == "bond" or "linked" in M.card_rules(c.d))]
+        self.page("Связать карту", f"Выбери партнёра для «{j.card_label(host)}» до конца забега.", opts,
+                  self.rewards)
+
+    def offer_exchange(self, key):
+        card = self.card(key)
+        options = [Option("Добавить в колоду", "Сохрани все текущие карты.", partial(self.take, key), card),
+                   Option("Обменять карту", "Выбери карту, которую отдашь вместе с её печатями.",
+                          partial(self.choose_outgoing, key))]
+        self.page(card.name, "Как добавить карту в колоду?", options, self.rewards)
+
+    def can_exchange(self, key, card):
+        j = self.journey
+        return all(not j.needs_linked_partner(source, card)
+                   or "linked" in M.card_rules(self.run.defs[key])
+                   or any(other not in (source, card) and "linked" in M.card_rules(other.d)
+                          for other in self.run.deck)
+                   for source in j.linked_to(card))
+
+    def choose_outgoing(self, key):
+        j = self.journey
+        opts = [Option(j.card_label(c), "Уйдёт из колоды до конца забега.", partial(self.rebind, key, c, {}),
+                       c, self.seal_label(c)) for c in self.run.deck
+                if self.can_exchange(key, c)]
+        self.page("Обмен", "Выбери карту. Если она была партнёром, ты сразу сможешь связать другую.",
+                  opts, partial(self.offer_exchange, key))
+
+    def rebind(self, key, old, changes):
+        j = self.journey
+        source = next((c for c in j.linked_to(old) if c.uid not in changes), None)
+        if source is None:
+            self.take(key, outgoing=old, rebind=changes)
+            return
+        new = self.card(key)
+        opts = []
+        for card in [new, *self.run.deck]:
+            if card in (old, source):
+                continue
+            if j.needs_linked_partner(source, old) and "linked" not in M.card_rules(card.d):
+                continue
+            selected = {**changes, source.uid: "new" if card is new else card.uid}
+            label = new.name if card is new else j.card_label(card)
+            opts.append(Option(label, "Новый партнёр по связи.", partial(self.rebind, key, old, selected), card))
+        self.page("Перепривязка", f"Кого связать с картой «{j.card_label(source)}»?", opts,
+                  partial(self.choose_outgoing, key) if j.legacy else self.rewards)
+
+    def take(self, key, host=None, partner=None, **exchange):
+        j = self.journey
+        outgoing = exchange.get("outgoing")
+        message = None
+        if j.is_seal_offer(key) and host is not None:
+            message = (key, host, f"{SEALS[key].name} · {host.name}")
+        elif outgoing is not None:
+            message = (None, None, f"{outgoing.name} → {self.card(key).name}")
+        elif j.reward_step == "cards" and key not in ("skip", "relic"):
+            message = (None, None, "В колоду · " + self.card("e_moon_wolf" if key == "wolf" else key).name)
+        self.journey.accept(key, host, partner, **exchange)
+        self.resume()
+        if message:
+            seal, card, title = message
+            if isinstance(self.scene, GroveFightScreen):
+                self.scene.proc_cues.append((dict(key=seal, card=card, text=title), 2.8))
+            elif isinstance(self.scene, RewardTable):
+                self.scene.receipt = (title, 2.8)
+            elif isinstance(self.scene, Camp):
+                self.scene.message = title

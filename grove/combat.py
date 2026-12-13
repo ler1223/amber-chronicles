@@ -1,0 +1,504 @@
+"""Боевые эффекты Рощи поверх обычного тактического боя Эльфа."""
+from sim.grid import cheb
+from deck import model as M
+from deck.battle import Battle, HAND_MAX
+from deck.fae import FaeGarden, PLANTS
+from deck.relic_choice import RelicChoice
+
+from .run import SEALS
+from .roster import SIGILS
+from .trails import SCHOOLS
+from . import content as C
+from .expansion import ExpansionBattle, ExpansionGarden, choose, is_part
+
+QUIETUS_PLAY = {"op": "grove_quietus_play"}
+
+
+class GroveGarden(ExpansionGarden, FaeGarden):
+    def __init__(self, battle):
+        super().__init__(battle)
+        self.trigger_turn = {}
+
+    def plant_reaction_fx(self, card):
+        if card.cid == "e_sleeping_bud":
+            self.b.fx("grove_bud", unit=self.b.hero)
+        else:
+            super().plant_reaction_fx(card)
+
+    def retrieve(self, piles, matches):
+        if len(self.b.hand) >= HAND_MAX:
+            return False
+        for pile in piles:
+            card = next((c for c in reversed(pile) if matches(c)), None)
+            if card:
+                pile.remove(card)
+                self.b.receive_card(card)
+                if pile is self.b.discard and hasattr(self.b,'back_in_hand'): self.b.back_in_hand(card)
+                return True
+        return False
+
+    def spawn_plant(self, sid, cell, growth=0, bonus=None, *, empowered=False, thr=None, inherit=True):
+        source = self.b.run_relics.active_card if inherit else None
+        if self.b.has(source, "seed"):
+            growth += 1
+            self.b.notice("seed")
+        plant = super().spawn_plant(sid, cell, growth, bonus, empowered=empowered, thr=thr)
+        plant.grove_origin = source
+        return plant
+
+    def mature(self, plant):
+        if not plant.alive:
+            return
+        already = getattr(plant, "mature", False)
+        if getattr(plant, "grove_seed", None):
+            yield from self.mature_seed(plant)
+        else:
+            yield from super().mature(plant)
+        if already or self.b.result:
+            return
+        origin = getattr(plant, "grove_origin", None)
+        yield from self.plant_seals(plant, origin)
+        if self.b.has(origin, "pollen_chain"):
+            growing = [p for p in self.plants if p is not plant and p.alive and p.growth < PLANTS[p.plant_id]["grow"]]
+            if growing:
+                self.b.notice("pollen_chain")
+                yield from self.grow_plant(min(growing, key=lambda p: cheb(p.cell, plant.cell)))
+        if self.b.has(origin, "harvest"):
+            self.b.draw(1)
+            self.b.gain_shield(self.b.hero, 2)
+            self.b.notice("harvest")
+        for mark in self.b.journey.slots(origin) if origin else ():
+            if mark["key"] != "bond" or len(self.b.hand) >= HAND_MAX:
+                continue
+            for pile in (self.b.discard, self.b.used):
+                card = next((c for c in pile if c.uid == mark["partner"]), None)
+                if card:
+                    pile.remove(card)
+                    self.b.receive_card(card)
+                    self.b.notice("bond", card.name)
+                    break
+
+    def after_card(self, card, target):
+        yield from super().after_card(card, target)
+        b = self.b
+        if not b.result:
+            yield from self.weapon_used(card)
+        for mark in b.journey.slots(card):
+            key = mark["key"]
+            if b.result:
+                return
+            if key in ("trail", "bellows") and self.trigger_turn.get(key) != b.turn:
+                if key == "trail":
+                    active = any(p.alive and cheb(p.cell,b.hero.cell) == 1 for p in self.plants)
+                    fired = active and self.retrieve((b.discard,), lambda c: "spell" in c.tag_ids)
+                else:
+                    fired = any(is_part(c) for c in b.hand)
+                    if fired:
+                        b.gain_fae(2)
+                        b.gain_shield(b.hero, 2)
+                if fired:
+                    self.trigger_turn[key] = b.turn
+                    b.notice(key)
+            if key == "care":
+                plants = [p for p in self.plants if p.alive and p.growth < PLANTS[p.plant_id]["grow"]
+                          and cheb(p.cell, b.hero.cell) == 1]
+                if plants:
+                    plant = plants[0]
+                    if len(plants) > 1:
+                        choices = [(f"{p.name} · {p.cell[0]+1}, {p.cell[1]+1}", p) for p in plants]
+                        plant = yield RelicChoice("Какому растению дать рост?", choices)
+                    if plant in plants:
+                        b.notice(key)
+                        yield from self.grow_plant(plant)
+            elif key == "furrows":
+                plants = [p for p in self.plants if p.alive and cheb(p.cell, b.hero.cell) == 1]
+                if len(plants) >= 2:
+                    plant = yield from self.select_plant(plants)
+                    b.sheltered[plant.id] = b.turn
+                    b.notice(key)
+            elif key == "dew":
+                b.gain_shield(b.hero, 3)
+                b.notice(key)
+            elif key == "poise" and b.poise_turn != b.turn:
+                nearest = min((cheb(b.hero.cell, foe.cell) for foe in b.foes()), default=0)
+                if nearest == 2:
+                    b.poise_turn = b.turn
+                    b.draw(1)
+                    b.notice(key)
+            elif key == "call":
+                b.gain_fae(2)
+                b.notice(key)
+            elif key == "thread":
+                b.draw(1)
+                b.notice(key)
+            elif key in ("graft", "forge"):
+                b.energy += 1
+                if key == "forge":
+                    b.gain_shield(b.hero, 4)
+                b.notice(key)
+
+
+class GroveBattle(ExpansionBattle, Battle):
+    # Эти группы из более длинной кампании встречаются уже на первом этаже вылазки.
+    SORTIE_SCALE = ((1.,1.), (.79,.82), (.70,.75))
+
+    def _setup(self, u, d, eid=None, hp=None):
+        if eid and self.journey.level > 1:
+            d = dict(d, hp=max(1,round(d["hp"]*self.encounter_scale[0])))
+        if eid and not self.journey.legacy:
+            name = self.journey.sortie.route[self.journey.stage][1]
+            if name == "Псарня" and eid == "hammer_thrower":
+                d = dict(d, cycle=[dict(kind="block", name="Прикрывается", n=4), *d["cycle"]])
+            elif name == "Бунт рабов" and eid == "hammer_thrower":
+                _, sweep, followup = d["cycle"]
+                d = dict(d, cycle=[dict(sweep, name="Бросок вдоль ряда", shape="row", dmg=7),
+                                   dict(kind="block", name="Подбирает молот", n=4), followup])
+            elif name == "Двор надсмотрщика" and eid == "overseer_groh":
+                pull, melee, _, _ = d["cycle"]
+                sweep = dict(kind="zone", name="Цепь вдоль ряда", dmg=10, shape="row", vfx="e_lash")
+                recovery = dict(kind="block", name="Возвращает цепь", n=3)
+                reinforce = dict(pull, name="Подтягивает цепью · зовёт подкрепление", dmg=4)
+                phases = [dict(p, enter=[], cycle=[sweep, recovery, dict(p["cycle"][0], dmg=9), reinforce])
+                          for p in d["phases"]]
+                d = dict(d, cycle=[sweep, recovery, reinforce, dict(melee, dmg=9)],
+                         phases=phases, shield_reinforce="pull")
+            elif name == "Огненное гнездо" and eid == "bog_archer":
+                aimed, shot, followup = d["cycle"]
+                d = dict(d, cycle=[dict(aimed, shape="row", name="Залп вдоль тропы"), shot, followup])
+            elif name == "Отряд Ржавых" and eid == "rust_captain":
+                sweep = dict(kind="zone", name="Оцепление тропы", shape="row", dmg=8)
+                d = dict(d, cycle=[dict(kind="rally", name="Прикрыть проход", n=1, r=3),
+                                   sweep, *d["cycle"]])
+            elif name == "Ограда кладбища" and eid == "banshee":
+                roar, shot, veil = d["cycle"]
+                d = dict(d, cycle=[veil, roar, shot])
+            elif name == "Рыцарский склеп" and eid == "skeleton_archer":
+                aim, shot = d["cycle"]
+                d = dict(d, cycle=[aim, dict(shot, kind="zone", shape="beam", name="Прострел прохода"), shot])
+            if self.journey.level == 4:
+                d = self.free_encounter(name, eid, d)
+        super()._setup(u,d,eid,hp)
+
+    @staticmethod
+    def free_encounter(name, eid, enemy):
+        cycle = enemy.get("cycle", ())
+        if eid == "bone_golem" and name == "Костяной голем":
+            # У голема есть ещё одно, более слабое тело после возрождения.
+            slam = dict(kind="zone", name="Разлом пола", shape="cross", dmg=13)
+            rush = dict(kind="charge", name="Костяной таран", range=5, dmg=10, push=1)
+            return dict(enemy, cycle=[rush, cycle[1], slam, cycle[0]])
+        if name == "Зал плача" and eid == "banshee":
+            cry = dict(kind="zone", name="Эхо плача", shape="col", dmg=10)
+            return dict(enemy, cycle=[cry, cycle[1], cycle[2], cycle[0]])
+        if name == "Галерея гробов" and eid == "skeleton_archer":
+            return dict(enemy, cycle=[dict(cycle[1], range=7), *cycle])
+        if name == "Ограда кладбища" and eid == "crypt_ghoul":
+            return dict(enemy, cycle=[dict(kind="zone", name="Могильный холод",
+                                            shape="cell", dmg=8), *cycle])
+        if name == "Литейный пролёт" and eid == "bellows_keeper":
+            lane = dict(cycle[1], shape="row", name="Полоса расплава", dmg=9)
+            return dict(enemy, cycle=[lane, cycle[2], cycle[0]])
+        if name == "Зал мехов" and eid == "slag_thief":
+            return dict(enemy, cycle=[dict(kind="charge", name="Налёт", range=6,
+                                           dmg=8, push=1), cycle[0]])
+        return enemy
+
+    def __init__(self, gd, journey):
+        self.journey = journey
+        region_index = next(i for i,s in enumerate(SCHOOLS) if s.chapter == journey.chapter)
+        self.encounter_scale = self.SORTIE_SCALE[region_index]
+        if region_index == 2 and journey.sortie.route[journey.stage][0] == "boss":
+            self.encounter_scale = (.64,.62) if journey.legacy else (.58,.50)
+        if journey.cycle:
+            hp, damage = self.encounter_scale
+            self.encounter_scale = hp*(1+.25*journey.cycle), damage*(1+.12*journey.cycle)
+        self.held_light = {}
+        self.poise_turn = -1
+        self.last_seal = ""
+        self.moon_target = None
+        self.quietus_card = None
+        self.quietus_light = 0
+        self.pending_quietus = set()
+        self.expansion_triggers = {}
+        self.link_knots = {}
+        self.sheltered = {}
+        self.quietus_turn = -1
+        self.quietus_count = 0
+        self.link_source = None
+        self.link_target = None
+        self.card_target = None
+        self.garden_plan = None
+        self.build_counts = {}
+        super().__init__(gd, journey.run, journey.fight(), seed=journey.seed + 101 * journey.stage)
+
+    def fx(self, kind, **kw):
+        if kind == "merge_weapon":
+            cid = kw["weapon"].cid
+            self.build_counts[cid] = self.build_counts.get(cid, 0) + 1
+        return super().fx(kind, **kw)
+
+    def battle_start_mods(self):
+        if self.journey.hero == "elf":
+            self.garden = getattr(self,"garden_type",GroveGarden)(self)
+        self.dmg_k *= self.encounter_scale[1]
+        super().battle_start_mods()
+        if not self.journey.custom and not self.journey.cycle and self.journey.stage == 0 and (not self.journey.legacy or self.journey.attempt == 1):
+            opening = (("e_call_fae", "e_basic_defense", "e_basic_move", "e_moon_arrow", "e_thorn_seed")
+                       if self.journey.legacy else self.journey.starting_lesson.opening)
+            for cid in opening:
+                copies = [c for c in self.draw_pile if c.cid == cid]
+                card = next((c for c in copies if self.journey.slots(c)), copies[0])
+                self.draw_pile.remove(card)
+                self.draw_pile.append(card)
+
+    def try_insight(self, card):
+        return False
+
+    def card_event_ops(self, event, card):
+        ops = Battle.card_event_ops(event, card)
+        if event == "discarded" and self.quietus(card):
+            return (*ops, QUIETUS_PLAY)
+        return ops
+
+    def can_afford(self, card):
+        return card is self.quietus_card or super().can_afford(card)
+
+    def place_discarded_card(self, card):
+        super().place_discarded_card(card)
+        if self.quietus(card):
+            if card in self.discard:
+                self.discard.remove(card)
+                self.used.append(card)
+            self.pending_quietus.add(card.uid)
+
+    def targets(self, card, mode, auto=False):
+        targets = super().targets(card, mode, auto=auto)
+        if mode == "main" and card.cid in ("g_transplant", "g_harvest") and not self.garden.growing():
+            return []
+        if mode == "main" and card.cid == "g_seam" and targets:
+            if card is self.quietus_card and self.link_target in targets:
+                return [self.link_target]
+            return [min(targets, key=lambda foe: (cheb(foe.cell, self.hero.cell), foe.hp))]
+        return targets
+
+    def end_turn(self, *, from_finale=False):
+        for card in self.hand:
+            if self.protect_from_link(card):
+                self.temporary_retain.setdefault(card.uid, 0)
+        yield from super().end_turn(from_finale=from_finale)
+
+    def hurt(self, unit, value, src=None, kind="melee"):
+        if value > 0 and self.sheltered.get(unit.id) == self.turn:
+            return
+        if self.garden and unit is self.hero and value > 0 and kind in ("melee", "shot", "spell", "collision"):
+            for plant in self.garden.plants:
+                origin = getattr(plant, "grove_origin", None)
+                if plant.alive and cheb(unit.cell, plant.cell) == 1 and self.has(origin, "canopy") and self.once("canopy", 0):
+                    self.notice("canopy")
+                    return self.hurt(plant, value, src, kind)
+            if any(self.has(getattr(c, "grove_blueprint", None), "safety")
+                   for c in self.hand if is_part(c)) and self.once("safety", 0):
+                value -= 3
+                self.notice("safety")
+        return super().hurt(unit, value, src, kind)
+
+    def _apply_card_reaction(self, card, ops, target=None):
+        if not ops or ops[-1] is not QUIETUS_PLAY:
+            yield from super()._apply_card_reaction(card, ops, target)
+            return
+        yield from super()._apply_card_reaction(card, ops[:-1], target)
+        if card.uid not in self.pending_quietus:
+            return
+        self.pending_quietus.remove(card.uid)
+        if card not in self.used or self.result:
+            return
+        previous, self.quietus_card = self.quietus_card, card
+        previous_light = self.quietus_light
+        self.quietus_light = self.held_light.get(card.uid, 0)
+        board = self.board_relics
+        board_play = board.playing_card, board.move_card, board.steps
+        try:
+            targets = self.targets(card, "main", auto=True)
+            linked_target = self.link_target
+            if linked_target and not linked_target.alive:
+                linked_target = None
+            if linked_target and card.d["main"]["target"] == "area":
+                linked_target = linked_target.cell
+            target = linked_target if linked_target in targets else self.auto_target(card, "main", auto=True)
+            if card.cid == "g_windseed" and targets:
+                nearest = self.garden.nearest_foe(self.hero.cell)
+                if nearest:
+                    target = min(targets, key=lambda cell: cheb(cell, nearest.cell))
+            if target is None and not self.is_attack(card, "main"):
+                target = next(iter(self.targets(card, "main", auto=True)), None)
+            if target is None:
+                reason = "нет доступной цели"
+                if card.cid == "e_fallen_leaf" and self.foes():
+                    if all(cheb(self.hero.cell, foe.cell) > 4 for foe in self.foes()):
+                        reason = "нет врага в пределах 4 клеток"
+                    else:
+                        reason = "линия огня закрыта"
+                self.say(f"Тишина · {card.name}: {reason}", (190, 207, 183))
+                self.fx("grove_proc", key=None, card=card, text=reason)
+                return
+            self.used.remove(card)
+            self.hand.append(card)
+            self.say(f"Тишина · {card.name}", (178, 240, 199))
+            before = self.played
+            yield from self._show_hand_effect(card, self.play(card, "main", target, free=True, auto=True))
+            if self.played > before:
+                self.quietus_turn = self.turn
+                self.quietus_count += 1
+                source = self.link_source
+                if source and any(m["key"] == "mute_knot" and m["partner"] == source.uid
+                                  for m in self.journey.slots(card)) and self.once("mute_knot", 0):
+                    self.energy += 1
+                    self.notice("mute_knot", card=card)
+            if card in self.hand:
+                self.hand.remove(card)
+                self.used.append(card)
+        finally:
+            self.quietus_card = previous
+            self.quietus_light = previous_light
+            board.playing_card, board.move_card, board.steps = board_play
+
+    def linked_play(self, card):
+        if "linked" not in M.card_rules(card.d):
+            return
+        others = [held for held in self.hand if "linked" in M.card_rules(held.d) and not self.protect_from_link(held)]
+        if self.has(card, "relay"):
+            receiver = next((held for held in others if any(op["op"] == "damage" for op in held.d["main"]["do"])), None)
+            if receiver:
+                self.held_light[receiver.uid] = self.held_light.get(receiver.uid, 0) + 3
+                self.notice("relay", receiver.name, card=card)
+        previous = self.link_source, self.link_target
+        self.link_source = card
+        self.link_target = self.card_target if self.has(card, "aim_thread") and hasattr(self.card_target, "alive") else None
+        before = self.quietus_count
+        for held in others:
+            self.hand.remove(held)
+            self.place_discarded_card(held)
+        try:
+            for held in others:
+                yield from self.card_event("discarded", held)
+            yield from self.hand_relics.link(others)
+        finally:
+            self.link_source, self.link_target = previous
+        reactions = self.quietus_count - before
+        if reactions >= 2:
+            self.fx("grove_chain", unit=self.hero, count=reactions)
+        if self.result:
+            return
+        if self.has(card, "smith_thread") and self.quietus_count > before:
+            if self.expansion_triggers.get(("smith_thread", 0)) != self.turn:
+                yield from self.garden.choose_part()
+                self.once("smith_thread", 0)
+        if self.has(card, "double_stitch") and len(self.hand) < HAND_MAX:
+            candidates = [held for held in others if held in self.discard and not self.quietus(held)]
+            if candidates and self.once("double_stitch", 0):
+                picked = yield from choose("Какую карту вернуть?", [(c.name, c) for c in candidates], required=True)
+                self.discard.remove(picked)
+                self.receive_card(picked)
+                if hasattr(self,'back_in_hand'): self.back_in_hand(picked)
+                if self.garden.fae() >= 6:
+                    self.retained_card_discounts[picked.uid] = (self.turn, 1)
+                self.notice("double_stitch", picked.name, card=card)
+        if others and not self.result and self.has(card, "spool") and self.garden.trigger_turn.get("spool") != self.turn:
+            if self.garden.retrieve((self.discard,), lambda c: "linked" in M.card_rules(c.d) and not self.quietus(c)):
+                self.garden.trigger_turn["spool"] = self.turn
+                self.notice("spool")
+
+    def has(self, card, key):
+        return isinstance(card, M.Card) and any(m["key"] == key for m in self.journey.slots(card))
+
+    def notice(self, key, detail="", *, card=None):
+        self.last_seal = SEALS[key].name + (f" · {detail}" if detail else "")
+        self.say(self.last_seal, (165, 235, 190))
+        if card is None:
+            carriers = [c for c in self.run.deck if self.has(c, key)]
+            card = carriers[0] if len(carriers) == 1 else None
+        self.fx("grove_proc", key=key, card=card, text=self.last_seal)
+
+    def gain_fae(self, n):
+        gain = super().gain_fae(n)
+        if gain > 0:
+            for card in self.hand:
+                if self.has(card, "charge"):
+                    self.held_light[card.uid] = self.held_light.get(card.uid, 0) + gain
+                    self.notice("charge", f"{card.name} +{self.held_light[card.uid]}")
+        return gain
+
+    def card_damage_buff(self, unit, card, *, consume=False):
+        base = super().card_damage_buff(unit, card, consume=consume)
+        if consume:
+            return base + self.held_light.pop(card.uid, 0)
+        return base + self.held_light.get(card.uid, 0)
+
+    def move_value(self, u, key, card=None):
+        value = super().move_value(u, key, card)
+        return value + int(self.has(card, "stride") and u is card.d["main"])
+
+    def vfx(self, u, sid, name, target=None, center=None, radius=0, tag=None, *, effect_only=False,
+            empowered=False, line=()):
+        card = self.run_relics.active_card
+        look = None
+        if card and u is self.hero:
+            if card.cid in C.CLASSIC_CASTS and (name == card.name or card.cid == "e_link_break"):
+                look = card.cid
+            elif effect_only:
+                look = C.CAST_CUES.get(card.cid)
+                if look is None and target is not None:
+                    look = C.CAST_VISUALS.get(card.cid)
+            if look == "fallen_leaf" and card is self.quietus_card and self.quietus_light > 0:
+                empowered = True
+        return super().vfx(u, sid, name, target, center, radius, tag, effect_only=effect_only,
+                           empowered=empowered, line=line, visual=look)
+
+    def play(self, card, mode, target, free=False, auto=False):
+        previous = self.moon_target, self.card_target
+        self.moon_target = target if mode == "main" and self.has(card, "moon") else None
+        self.card_target = target if mode == "main" else None
+        try:
+            before = self.played
+            yield from super().play(card, mode, target, free=free, auto=auto)
+            if self.journey.hero != "elf" and mode == "main" and self.played > before and not self.result:
+                for mark in self.journey.slots(card):
+                    key = mark["key"]
+                    if key not in SIGILS or not self.once(key, card.uid):
+                        continue
+                    if key in ("bracelet", "tracker", "ashfall", "blade", "breaker"):
+                        self.gain_shield(self.hero, 4 if key in ("breaker", "blade") else 5)
+                    if key in ("advance", "scope", "ashfall", "tempo", "breaker"):
+                        self.draw(1)
+                    if key in ("coal", "tempo"):
+                        self.hero.ds["heat"] = min(self.hero_def.get("heat_max", 12), self.hero.ds["heat"]+1)
+                    if key == "echo":
+                        self.energy += 1
+                    self.notice(key, card=card)
+        finally:
+            self.moon_target, self.card_target = previous
+
+    def apply(self, src, ops, tgt, ctx=None):
+        card = (ctx or {}).get("card")
+        style = C.ATTACK_VISUALS.get(card.cid) if card else None
+        if (self.journey.hero == "elf" and style is None and card and tgt is not None and hasattr(tgt, "cell") and cheb(src.cell, tgt.cell) > 1
+                and card.d["main"].get("target") == "enemy" and (card.d["main"].get("range") or 0) > 1):
+            style = "distant"
+        if style and not ctx.get("damage_visual"):
+            ctx["damage_visual"] = (style, src)
+        push = (tgt is self.moon_target and self.has(card, "moon") and src is self.hero and getattr(tgt, "alive", False)
+                and tgt.team != src.team and cheb(src.cell, tgt.cell) == 2
+                and any(op["op"] == "damage" for op in ops))
+        if src is self.hero and any("grove" in op for op in ops) and card is not None:
+            for op in ops:
+                if self.result:
+                    break
+                if "grove" in op:
+                    yield from self.expanded_effect(op["grove"], tgt, ctx)
+                else:
+                    yield from super().apply(src, [op], tgt, ctx)
+        else:
+            yield from super().apply(src, ops, tgt, ctx)
+        if push and tgt.alive and not self.result:
+            self.notice("moon")
+            yield from self.push(src, tgt, 1, card=card)

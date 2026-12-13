@@ -42,6 +42,7 @@ class Sprite:
         self.f = 0.0             # поворот переворота (0 — основное сверху, 180 — простое), отдельно от пружины
         self.f0 = self.ft = 0.0
         self.fp = 1.0            # ход переворота 0..1
+        self.drawn_face = None    # размер слоя после декора и ширина, по которой его масштабируют
 
     def flip_bump(self):
         """Середина переворота: карта чуть приподнята и крупнее."""
@@ -317,6 +318,7 @@ class HandView:
                 motion = sp.graft_motion.angles if active and sp.graft_motion else None
                 face = decorate(face, sp.card, motion, tilt=sp.tilt if use_tilt else None,
                                 time=sp.age if active else None)
+            sp.drawn_face = face.get_size(), face_width
             glowing = self.glow is not None and self.glow(sp.card, st) and not sp.fly
             lead = self.lead_glow is not None and self.lead_glow(sp.card, st) and not sp.fly
             bump, dy = sp.flip_bump()

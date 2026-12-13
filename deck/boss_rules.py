@@ -389,8 +389,11 @@ def _groh_spawn(b, u, n):
 
 
 def _groh_phase(b, u):
+    reinforce = u.edef.get("shield_reinforce")
+    if reinforce and (u.intent or {}).get("kind") != reinforce:
+        return
     if u.alive and not living(b, "chain_slave"):
-        _groh_spawn(b, u, 2)
+        _groh_spawn(b, u, 1 if reinforce else 2)
         b.say("Грох зовёт новых смертников", (230, 180, 140))
 
 

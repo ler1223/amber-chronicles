@@ -1,0 +1,617 @@
+"""Вылазки Эльфа, награды и сохранения Рощи."""
+import json
+import os
+import random
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from deck import model as M, save as SV
+from deck.floor import make_fight
+from . import content as C
+from .imprints import RUNES, compatible
+from .faerie_cards import CARDS as FAERIE_CARDS
+from .voyage import Voyage, fresh
+from .roster import campaign, NAMES, SIGILS
+from .trails import ELITE_BRANCHES, TRAILS, SCHOOLS, STARTING_MARKS, FREE, free_encounters
+
+
+SAVE = Path(__file__).resolve().parents[1] / "save" / "elf_grove.json"
+ROUTE = (
+    ("battle", "Браконьеры"),
+    ("battle", "Камыши"),
+    ("elite", "Отряд Ржавых"),
+    ("battle", "Комариная топь"),
+    ("boss", "Трон короля слизней"),
+)
+
+
+@dataclass(frozen=True)
+class Sortie:
+    name: str
+    chapter: str
+    route: tuple
+    cards: tuple = ()
+    seal: str = ""
+    enemies: tuple = ()
+
+
+LEGACY_SORTIES = (
+    Sortie("Камышовая тропа", "swamp", ROUTE),
+    Sortie("Роща у склепа", "crypt", (
+        ("battle", "Зал плача"), ("battle", "Ограда кладбища"), ("elite", "Рыцарский склеп"),
+        ("battle", "Галерея гробов"), ("boss", "Склеп аббата")),
+        ("e_moon_flower", "e_hunting_vine"), "harvest",
+        (("banshee","skeleton"), ("grave_hound","crypt_ghoul"), ("death_knight","skeleton_archer"),
+         ("skeleton_archer","grave_hound","crypt_ghoul"), ("crypt_abbot",))),
+    Sortie("Пепельная кузня", "forge", (
+        ("battle", "Псарня"), ("battle", "Бунт рабов"), ("elite", "Вольный голем"),
+        ("battle", "Зал мехов"), ("boss", "Двор надсмотрщика")),
+        ("e_bear_guard", "e_deer_guide"), "poise",
+        (("ember_hound","hammer_thrower"), ("slag_slave","fire_imp","apprentice"), ("free_golem","fire_imp"),
+         ("bellows_keeper","slag_thief","fire_imp"), ("overseer_groh",))),
+)
+
+
+@dataclass(frozen=True)
+class Seal:
+    name: str
+    tag: str
+    text: str
+
+
+SEALS = {
+    **{key: Seal(*spec) for key, spec in C.NEW_SEALS.items()},
+    "pollen_chain": Seal("Перекрёстное опыление", "plant", "Когда это растение созреет, ближайшее другое растущее растение получит 1 рост. Может запустить следующее созревание."),
+    "trail": Seal("Тропа корней", "step", "Раз за ход закончи шаг рядом со своим растением, чтобы вернуть последнюю карту Чар из сброса в руку."),
+    "relay": Seal("Звёздная эстафета", "linked", "Перед сбросом первая другая атакующая Связь в руке получает +3 урона до её основного розыгрыша. Бонус сохраняется в сбросе и складывается."),
+    "spool": Seal("Обратный стежок", "linked", "Раз за ход после сброса Связи верни из сброса последнюю карту Связи без Тишины."),
+    "magnet": Seal("Магнитная руна", "assembly", "При розыгрыше чертежа одна его деталь переходит в руку из сброса или добора, если есть место."),
+    "quench": Seal("Закалка росой", "assembly", "До конца боя оружие этого типа, собранное после розыгрыша чертежа, при применении даёт ещё 4 защиты и добирает карту."),
+    "bellows": Seal("Живые меха", "fae", "После розыгрыша, если в руке есть деталь оружия, получи 2 феи и 2 защиты. Раз за ход."),
+    "harvest": Seal("Лунная жатва", "plant", "Когда посаженное этой картой растение созреет, возьми 1 карту и получи 2 защиты."),
+    "poise": Seal("Точный шаг", "step", "Раз за ход после шага возьми 1 карту, если до ближайшего врага ровно 2 клетки."),
+    "moon": Seal("Лунный толчок", "spell", "При попадании с расстояния ровно 2 клетки оттолкни цель на 1."),
+    "care": Seal("Уход за садом", "step", "После шага дай соседнему растению 1 рост. Если их несколько, выбери одно."),
+    "bond": Seal("Корневая нить", "plant", "Когда твоё растение созреет, верни связанную карту в руку из сброса или из сыгранных."),
+    "charge": Seal("Свет в ладони", "fae", "Каждая полученная фея даёт этой атаке в руке +1 урона до основного розыгрыша."),
+    "dew": Seal("Утренняя роса", "spell", "После основного розыгрыша получи 3 защиты."),
+    "stride": Seal("Лесная тропа", "step", "Дальность основного шага +1."),
+    "seed": Seal("Первый росток", "plant", "Посаженное этой картой растение начинает с 1 дополнительным ростом."),
+    "call": Seal("Лунный вой", "beast", "При розыгрыше призыва получи 2 феи."),
+    "thread": Seal("Узел памяти", "linked", "После основного розыгрыша возьми 1 карту."),
+    "graft": Seal("Живой сок", "attachment", "После прививки получи 1 энергию."),
+    "forge": Seal("Звёздный сплав", "assembly", "При розыгрыше чертежа получи 4 защиты и 1 энергию."),
+}
+ELF_SEALS = tuple(SEALS)
+SEALS.update({key: Seal(name, tag, "Раз за ход после основного розыгрыша. " + text)
+              for key, (tag, name, text, _) in SIGILS.items()})
+SEALS.update({k: Seal(name, "any", text) for k, (_,name,text) in RUNES.items()})
+PREFERRED = {"moon": "e_moon_arrow", "care": "e_basic_move", "bond": "e_thorn_seed",
+             "charge": "e_moon_arrow", "dew": "e_basic_defense"}
+LATE_CARDS = (("e_ariadne_thread", "thread"), ("e_thorn_graft", "graft"), ("e_moon_scythe", "forge"))
+
+
+def fits(card, key):
+    if key in RUNES:
+        return compatible(card,key)
+    seal = SEALS[key]
+    if seal.tag not in card.tag_ids:
+        return False
+    main = card.d["main"]
+    ops = {op["op"] for op in main["do"]}
+    if key in ("double_root", "canopy", "far_sow", "bond", "seed", "harvest", "pollen_chain"):
+        return "plant" in ops or card.cid in C.SEED_TYPES
+    if key in ("mold", "rivet", "safety", "slip_grip", "living_guard", "magnet", "quench", "forge"):
+        return "blueprint" in ops
+    if key in ("sewn_silence", "aim_thread"):
+        return "damage" in ops and main["target"] in ("enemy", "area") and (key != "sewn_silence" or "quietus" not in card.tag_ids)
+    if key in ("moon", "charge"):
+        return "damage" in ops and main["target"] == "enemy"
+    if key in ("care", "stride", "poise", "trail", "furrows"):
+        return main["target"] == "cell_step"
+    return True
+
+
+class Journey:
+    def __init__(self, path=SAVE, seed=None, hero="elf"):
+        if hero not in NAMES:
+            raise ValueError("Недоступный герой")
+        self.hero = hero
+        self.cycle = self.record = 0
+        self.custom = False
+        self.voyage = None
+        self.path = Path(path) if path is not None else None
+        data = M.load()
+        definitions = dict(data["cards"]["cards"])
+        for cid, definition in definitions.items():
+            if "Связь" in definition.get("tags", ()) or cid in ("e_fallen_leaf", "e_star_ash"):
+                definition = dict(definition)
+                definition.pop("pair", None)
+                definition["rules"] = list(dict.fromkeys((*definition.get("rules", ()), "linked")))
+                definition["tags"] = list(dict.fromkeys((*definition.get("tags", ()), "Связь")))
+                definitions[cid] = definition
+            if "quietus" in M.card_rules(definition):
+                reactions = {key: value for key, value in definition.get("reactions", {}).items() if key != "quietus"}
+                definitions[cid] = dict(definition, reactions=reactions)
+        ash = definitions["e_star_ash"]
+        main = dict(ash["main"])
+        main["if"] = [{"when": {"k": "fae", "n": 6}, "do": [{"op": "root", "n": 1}]}]
+        definitions["e_star_ash"] = dict(ash, main=main)
+        definitions.update({cid: dict(definition, ill=[f"card_{cid}", 0.5, C.ART_FOCUS_Y.get(cid, 0.5), 1.0])
+                            for cid, definition in C.CARDS.items()})
+        if self.hero == "elf":
+            definitions.update(FAERIE_CARDS)
+        self.data = dict(data, cards=dict(data["cards"], cards=definitions))
+        self.seed_override = seed
+        self.attempt = 0
+        self.phase = "new"
+        self.stage = 0
+        self.run = None
+        self.marks = {}
+        self.history = []
+        self.level = 1
+        self.school = 1
+        self.packets = self.packet_open = False
+        self.legacy = False
+        self.reward_step = "cards"
+        self.camp_pending = None
+        self.camp_heal = None
+        self.branches = {}
+        self.build_counts = {}
+        self.first_clear = False
+        self.shown = {}
+        self.free_route = FREE
+        self.cleared = set()
+        if self.path and self.path.exists():
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
+            if saved["version"] not in (1, 2, 3):
+                raise ValueError("Неизвестная версия сохранения Рощи")
+            self.seed, self.attempt = saved["seed"], saved["attempt"]
+            self.stage, self.phase = saved["stage"], saved["phase"]
+            self.run = SV.run_from(self.data, saved["run"])
+            self.hero = self.run.hero_id
+            self.cycle = saved.get("cycle", 0)
+            self.record = saved.get("record", 0)
+            self.custom = saved.get("custom", False)
+            self.voyage = saved.get("voyage")
+            self.marks = {int(uid): seals for uid, seals in saved["marks"].items()}
+            self.history = saved["history"]
+            self.level = saved.get("level", 1)
+            self.cleared = set(saved.get("cleared", [1] if self.phase == "won" else []))
+            self.school = saved.get("school", self.level)
+            self.packets = saved.get("packets", False)
+            self.packet_open = saved.get("packet_open", False)
+            self.legacy = saved.get("legacy", saved["version"] < 3)
+            self.reward_step = saved.get("reward_step", "cards")
+            self.camp_pending = saved.get("camp_pending")
+            self.camp_heal = saved.get("camp_heal")
+            self.branches = saved.get("branches", {})
+            self.build_counts = saved.get("build_counts", {})
+            self.first_clear = saved.get("first_clear", self.phase == "won")
+            self.shown = saved.get("shown", {})
+        self.trails, self.start_marks, self.anchors = campaign(self.hero, self.data)
+        if self.level == 4:
+            self.build_free_route()
+        if self.run:
+            self.run.hero_name = NAMES[self.hero]
+
+        if self.voyage:
+            Voyage(self).refresh()
+
+    @property
+    def schools(self):
+        return self.trails[:3]
+
+    def native_seals(self):
+        pool = ELF_SEALS if self.hero == "elf" else self.schools[0].seals
+        return [k for k in pool if any(fits(c,k) for c in self.run.album)]
+
+    def catalogue(self):
+        h = self.data["heroes"]["heroes"][self.hero]
+        ids = [*h["basic"].values(), *h["starter"], *h["rewards"], *self.data["cards"]["neutral"]]
+        for group in h.get("rewards_by_variant", {}).values():
+            ids.extend(group)
+        if self.hero == "elf":
+            if self.voyage:
+                ids.extend(FAERIE_CARDS)
+            ids.extend((*C.GARDEN_CARDS, *C.WEAVE_CARDS, *C.FORGE_CARDS, *C.FREE_CARDS))
+        return [k for k in dict.fromkeys(ids) if self.data["cards"]["cards"][k].get("category") != "token"]
+
+    def continue_cycle(self):
+        if self.level != 4 or self.phase != "won" or self.legacy:
+            raise ValueError("Сначала победи трёх стражей")
+        self.cycle += 1
+        self.seed += 100003
+        self.branches = {}
+        self.build_free_route()
+        self.stage, self.phase = 0, "battle"
+        self.run.hp = self.run.max_hp
+        self.packet_open = False
+        self.camp_pending = self.camp_heal = None
+        self.reward_step = "cards"
+        self.first_clear = False
+        if self.voyage:
+            self.phase = "between"
+        self.history.append(f"Круг {self.cycle+1}")
+        self.save()
+
+    def build_free_route(self):
+        encounters = list(free_encounters(self.seed))
+        for region, name in self.branches.items():
+            school = SCHOOLS[int(region)]
+            encounters[int(region)*5+2] = next(
+                (e for e in school.encounters if e[1] == name), ("elite", name, ()))
+        self.free_route = replace(self.trails[-1], encounters=tuple(encounters))
+
+    def branch_options(self):
+        if self.level == 4 and self.stage % 5 == 1 and self.phase == "reward":
+            return ELITE_BRANCHES[self.stage//5]
+        return ()
+
+    @property
+    def unlocked(self):
+        return min(max(self.cleared, default=0) + 1, len(TRAILS))
+
+    @property
+    def sortie(self):
+        if self.legacy:
+            return LEGACY_SORTIES[self.level - 1]
+        return self.free_route if self.level == 4 else self.trails[self.level - 1]
+
+    @property
+    def chapter(self):
+        return SCHOOLS[self.stage // 5].chapter if self.level == 4 else self.sortie.chapter
+
+    @property
+    def starting_lesson(self):
+        return self.sortie if self.packets else self.schools[0 if self.legacy else self.school-1]
+
+    def unlocked_cards(self):
+        return [cid for sortie in LEGACY_SORTIES[:self.unlocked] for cid in sortie.cards]
+
+    def save(self):
+        if self.path is None:
+            return
+        payload = dict(version=3, cycle=self.cycle, record=self.record, custom=self.custom, seed=self.seed, attempt=self.attempt, stage=self.stage, phase=self.phase,
+                       legacy=self.legacy, reward_step=self.reward_step, school=self.school, packets=self.packets, packet_open=self.packet_open,
+                       level=self.level, cleared=sorted(self.cleared),
+                       run=SV.run_to(self.run), marks=self.marks, history=self.history, shown=self.shown,
+                       camp_pending=self.camp_pending, camp_heal=self.camp_heal, branches=self.branches,
+                       build_counts=self.build_counts, first_clear=self.first_clear)
+        if self.voyage:
+            payload["voyage"] = self.voyage
+            payload["run"]["album"] = [SV.card_to(c) for c in self.run.album]
+            payload["run"]["defs"].update({cid:d for cid,d in self.run.defs.items() if cid.startswith("__grove_")})
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def start(self, level=1, school=1, starter=None, *, draft=False):
+        if not 1 <= level <= self.unlocked:
+            raise ValueError("Эта веха ещё закрыта")
+        if school not in (1, 2, 3):
+            raise ValueError("Неизвестная стартовая школа")
+        if starter is not None:
+            allowed = set(self.catalogue())
+            if (level != 4 or len(starter) != 10 or not set(starter) <= allowed or
+                    any(starter.count(k) > (2 if k in self.data["heroes"]["heroes"][self.hero]["basic"].values() else 1)
+                        for k in starter)):
+                raise ValueError("Выбери 10 карт героя и нейтральных карт")
+        self.voyage = fresh() if draft and level==4 else None
+        self.custom = starter is not None or bool(self.voyage)
+        self.cycle = 0
+        self.packets = self.packet_open = level == 4
+        self.level, self.school = level, school if level == 4 else level
+        self.legacy, self.reward_step = False, "cards"
+        self.camp_pending = self.camp_heal = None
+        self.branches = {}
+        self.build_counts = {}
+        self.first_clear = False
+        self.seed = self.seed_override if self.seed_override is not None else random.SystemRandom().randrange(2**30)
+        if level == 4:
+            self.build_free_route()
+        self.run = M.Run(data=self.data, seed=self.seed, hero=self.hero, starter=starter or self.sortie.starter,
+                         route=[s.chapter for s in SCHOOLS] if level == 4 else [self.sortie.chapter])
+        self.run.hero_name = NAMES[self.hero]
+        self.run.gold = 0
+        self.attempt += 1
+        self.stage, self.phase = 0, "battle"
+        self.marks, self.history, self.shown = {}, [], {}
+        if not self.packets:
+            cid, key = self.start_marks[self.school-1]
+            host = next(c for c in self.run.deck if c.cid == cid)
+            self.marks[host.uid] = [{"key": key, "partner": None}]
+        if self.voyage:
+            Voyage(self).begin()
+        else:
+            self.save()
+
+    def fight(self):
+        kind, name = self.sortie.route[self.stage]
+        region = next(ch for ch in self.run.route if ch["id"] == self.chapter)
+        floor, pool = next((f,p) for f in region["floors"] for p in f["pools"][kind] if p["name"] == name)
+        if self.legacy:
+            enemies = self.sortie.enemies[self.stage] if self.sortie.enemies else ()
+        else:
+            enemies = self.sortie.encounters[self.stage][2]
+        if enemies:
+            pool = dict(pool,enemies=list(enemies))
+        rng = random.Random(self.seed + self.stage * 101)
+        return make_fight(dict(floor, pools={kind: [pool]}), kind, rng)
+
+    def complete_battle(self, battle):
+        if self.phase != "battle" or battle.result not in ("victory", "defeat"):
+            raise ValueError("Бой ещё не завершён")
+        battle.finish_into_run()
+        for cid, count in getattr(battle, "build_counts", {}).items():
+            self.build_counts[cid] = self.build_counts.get(cid, 0) + count
+        if battle.result == "defeat":
+            self.phase = "lost"
+        else:
+            self.run.fight += 1
+            if self.level == 4:
+                self.record = max(self.record, self.run.fight // 5)
+            self.phase = "won" if self.stage == len(self.sortie.route)-1 else "reward"
+            if self.phase == "won":
+                self.first_clear = self.level not in self.cleared
+                self.cleared.add(self.level)
+            if self.phase == "reward":
+                kind = self.sortie.route[self.stage][0]
+                heal = self.run.max_hp if kind == "boss" else 16 if kind == "elite" and not self.legacy else 10
+                before = self.run.hp
+                self.run.hp = min(self.run.max_hp, self.run.hp + heal)
+                self.camp_heal = (before, self.run.hp)
+                self.camp_pending = None
+                self.reward_step = "cards"
+            if self.voyage:
+                Voyage(self).reward(battle)
+        self.save()
+
+    def open_packet(self, school):
+        if (not self.packets or self.packet_open or self.phase != "reward"
+                or "cards" not in (self.camp_pending or ()) or school not in (1, 2, 3)):
+            raise ValueError("Блистер недоступен")
+        self.school, self.packet_open = school, True
+        self.reward_step = "cards"
+        self.save()
+
+    def open_camp(self):
+        if self.voyage:
+            self.camp_pending = []
+            return
+        if self.camp_pending is None:
+            self.camp_pending = [self.reward_step]
+            if self.reward_step == "cards" and self.gives_seal:
+                self.camp_pending.append("seals")
+        if self.camp_pending and self.reward_step not in self.camp_pending:
+            self.reward_step = self.camp_pending[0]
+
+    def leave_camp(self, branch=None):
+        if self.voyage and (self.voyage["choices"] or self.voyage["pending"]):
+            raise ValueError("Сначала выбери печати")
+        if self.phase != "reward":
+            raise ValueError("Привал недоступен")
+        if branch is not None:
+            if branch not in self.branch_options():
+                raise ValueError("Этот путь недоступен")
+            self.branches[str(self.stage//5)] = branch
+            self.build_free_route()
+        self.camp_pending = self.camp_heal = None
+        self.packet_open = False
+        self.stage += 1
+        self.phase = "battle"
+        self.save()
+
+    def slots(self, card):
+        return self.marks.get(card.uid, [])
+
+    def replaceable_slots(self, card, key):
+        marks = self.slots(card)
+        needs_silence = ("quietus" not in card.tag_ids and
+                         (key == "mute_knot" or any(m["key"] == "mute_knot" for m in marks)))
+        return [i for i, mark in enumerate(marks) if mark["key"] != "sewn_silence" or not needs_silence]
+
+    def hosts(self, key, *, double=False):
+        cards = [c for c in self.run.deck if (fits(c, key) or
+                 (key == "mute_knot" and any(s["key"] == "sewn_silence" for s in self.slots(c))))
+                 and all(s["key"] != key for s in self.slots(c))
+                 and (not self.slots(c) or self.adds_slot(c) or self.replaceable_slots(c, key))
+                 and (key != "mute_knot" or any(other is not c and "linked" in M.card_rules(other.d) for other in self.run.deck))
+                 and (not double or len(self.slots(c)) == 1)]
+        return sorted(cards, key=lambda c: c.cid != PREFERRED.get(key))
+
+    def offers(self):
+        if self.legacy:
+            return self.legacy_offers()
+        rng = random.Random(self.seed + 197 * self.stage + 37 * self.level)
+        picks = []
+        owned = {c.cid for c in self.run.deck}
+
+        def deal(candidates, count=1):
+            eligible = [k for k in candidates if k not in picks]
+            rng.shuffle(eligible)
+            # При равной частоте сначала предлагаем то, чего ещё нет в колоде.
+            eligible.sort(key=lambda k: (self.shown.get(self.reward_step + "/" + k, 0),
+                                         self.reward_step == "cards" and k in owned))
+            picks.extend(eligible[:count])
+
+        if self.reward_step == "cards":
+            pool = self.card_pool()
+            school = self.schools[self.school-1]
+            core = [k for k in school.cards if k in pool]
+            if self.packets and self.stage == 0:
+                anchor = self.anchors[self.school-1]
+                deal([anchor] if anchor in core else [])
+            elif self.stage == 0 and self.hero == "elf":
+                new = (C.GARDEN_CARDS, C.WEAVE_CARDS, C.FORGE_CARDS, C.FREE_CARDS)[self.level-1]
+                deal([k for k in new if k in pool])
+            deal(core, 2-len(picks))
+            neutral = self.data["cards"]["neutral"] if self.level == 4 else school.neutral
+            if self.level == 4:
+                support = [k for k in pool if k not in core and k not in neutral]
+            else:
+                support = school.support
+            deal([k for k in support if k in pool])
+            deal([k for k in neutral if k in pool])
+            deal(pool, 4-len(picks))
+            return picks + ["skip"]
+        keys = (ELF_SEALS if self.hero == "elf" else self.schools[0].seals) if self.level == 4 else self.sortie.seals
+        options = [k for k in keys if self.hosts(k)]
+        if self.level < 4 and not any(kind == "elite" for kind, _ in self.sortie.route[:self.stage+1]):
+            options = [k for k in options if k not in ("double_root", "sewn_silence", "mold")]
+        if self.stage == 0 and self.level < 4 and self.hero == "elf":
+            family = ("plant", "linked", "assembly")[self.level-1]
+            deal([k for k in options if SEALS[k].tag == family])
+        elif self.sortie.route[self.stage][0] == "elite":
+            branch = self.branches.get(str(self.stage//5)) if self.level == 4 else None
+            if branch:
+                preferred = (("step",), ("plant",), ("spell",),
+                             ("linked",), ("assembly",), ("step",))
+                family = preferred[2*(self.stage//5)+ELITE_BRANCHES[self.stage//5].index(branch)]
+                deal([k for k in options if SEALS[k].tag in family])
+            deal([k for k in options if k in C.NEW_SEALS])
+        deal(options, 3-len(picks))
+        if self.sortie.route[self.stage][0] != "battle" and self.relic_pool():
+            picks.append("relic")
+        return picks + ["skip"]
+
+    def card_pool(self):
+        if self.legacy:
+            ids = self.sortie.cards
+        elif self.level == 4:
+            ids = [*self.run.hero["starter"], *self.run.hero["rewards"], *self.run.blister_pool()]
+            if self.hero == "elf":
+                ids.extend((*C.GARDEN_CARDS, *C.WEAVE_CARDS, *C.FORGE_CARDS, *C.FREE_CARDS))
+        else:
+            ids = (*self.sortie.cards, *self.sortie.support, *self.sortie.neutral)
+        owned = {c.cid for c in self.run.deck}
+        return [cid for cid in dict.fromkeys(ids) if not M.deck_limit_reached(cid, self.run.defs, owned)]
+
+    def is_seal_offer(self, key):
+        return key in SEALS and (self.legacy or self.reward_step == "seals")
+
+    @property
+    def gives_seal(self):
+        return self.stage % 2 == 0 or self.sortie.route[self.stage][0] != "battle"
+
+    def adds_slot(self, card):
+        if self.legacy:
+            return self.stage == 2
+        return self.sortie.route[self.stage][0] in ("elite", "boss") and len(self.slots(card)) == 1
+
+    def legacy_offers(self):
+        seals = [s.seal for s in reversed(LEGACY_SORTIES[:self.unlocked]) if s.seal]
+        if self.stage == 0:
+            if self.attempt == 1:
+                return ["moon", "care"]
+            picks = random.Random(self.seed + self.attempt).sample(["moon", "care", "charge", "seed"], 2)
+            return picks + seals
+        if self.stage == 1:
+            previous = next(iter(self.marks.values()))[0]["key"]
+            return ["wolf", "bond" if previous in ("care", "seed", "harvest") else "charge" if previous == "moon" else "moon",
+                    *self.unlocked_cards()]
+        if self.stage == 2:
+            keys = [k for k in (*seals, "charge", "seed", "stride", "dew", "moon", "care", "bond")
+                    if self.hosts(k, double=True)]
+            return keys[:2] + ["relic"]
+        if self.stage == 3:
+            return [cid for cid, _ in LATE_CARDS] + (["call"] if self.hosts("call") else []) + ["relic"]
+        return []
+
+    def relic_pool(self):
+        pool = ("spin_top", "fan", "pocketwatch", "horn_cleat")
+        owned = {r["id"] for r in self.run.relics}
+        return [k for k in pool if k not in owned]
+
+    def relic(self):
+        key = random.Random(self.seed + self.stage).choice(self.relic_pool())
+        return dict(self.run.data["relics"]["relics"][key], id=key)
+
+    def linked_to(self, card):
+        return [c for c in (self.run.album if self.voyage else self.run.deck) if c is not card
+                and any(s["partner"] == card.uid for s in self.slots(c))]
+
+    def accept(self, key, host=None, partner=None, replace=0, outgoing=None, rebind=None):
+        offered = self.offers() if self.phase == "reward" else []
+        if key not in offered:
+            raise ValueError("Награда недоступна")
+        if key == "skip":
+            label = None
+        elif self.is_seal_offer(key):
+            if host not in self.hosts(key, double=self.legacy and self.stage == 2):
+                raise ValueError("Несовместимая карта")
+            double = self.adds_slot(host)
+            if self.slots(host) and not double and replace not in self.replaceable_slots(host, key):
+                raise ValueError("Эту печать нельзя заменить")
+            if key in C.PARTNER_SEALS and (partner is host or partner not in self.run.deck):
+                raise ValueError("Выберите другую карту")
+            if key == "mute_knot" and "linked" not in M.card_rules(partner.d):
+                raise ValueError("Партнёру нужна Связь")
+            entry = {"key": key, "partner": partner.uid if partner else None}
+            slots = self.marks.setdefault(host.uid, [])
+            if slots and not double:
+                slots[replace] = entry
+            else:
+                slots.append(entry)
+            label = f"{host.name} · {SEALS[key].name}"
+        elif key == "relic":
+            relic = self.relic()
+            self.run.relics.append(relic)
+            label = relic["name"]
+        else:
+            cid = "e_moon_wolf" if key == "wolf" else key
+            card = M.Card(cid, self.run.defs)
+            changes = {}
+            if outgoing is not None:
+                if (self.legacy and self.stage != 3) or outgoing not in self.run.deck:
+                    raise ValueError("Эту карту нельзя отдать")
+                for source in self.linked_to(outgoing):
+                    target_uid = (rebind or {}).get(source.uid)
+                    target = card if target_uid == "new" else next(
+                        (c for c in self.run.deck if c.uid == target_uid or c is target_uid), None)
+                    if target in (outgoing, source) or (target is not card and target not in self.run.deck):
+                        raise ValueError("Нужен новый партнёр для связанной карты")
+                    if self.needs_linked_partner(source, outgoing) and "linked" not in M.card_rules(target.d):
+                        raise ValueError("Партнёру нужна Связь")
+                    changes[source] = target
+            if not self.run.take(card):
+                raise ValueError("Эта карта уже в колоде")
+            if outgoing:
+                self.run.deck.remove(outgoing)
+                self.run.album.remove(outgoing)
+                self.marks.pop(outgoing.uid, None)
+                for source, target in changes.items():
+                    for mark in self.slots(source):
+                        if mark["partner"] == outgoing.uid:
+                            mark["partner"] = target.uid
+            label = card.name
+            stamp = dict(LATE_CARDS).get(cid) if self.legacy else None
+            if stamp:
+                self.marks[card.uid] = [{"key": stamp, "partner": None}]
+        if label:
+            self.history.append(label)
+        if not self.legacy:
+            for item in offered:
+                if item not in ("skip", "relic"):
+                    record = self.reward_step + "/" + item
+                    self.shown[record] = self.shown.get(record, 0) + 1
+        if self.camp_pending is not None:
+            self.camp_pending.remove(self.reward_step)
+            self.open_camp()
+        elif not self.legacy and self.reward_step == "cards" and self.gives_seal:
+            self.reward_step = "seals"
+        else:
+            self.packet_open = False
+            self.stage += 1
+            self.phase = "battle"
+        self.save()
+
+    def card_label(self, card):
+        copies = [c for c in self.run.album if c.cid == card.cid]
+        if card not in copies:
+            return card.name
+        return f"{card.name} · {copies.index(card)+1}/{len(copies)}" if len(copies) > 1 else card.name
+
+    def needs_linked_partner(self, card, partner):
+        return any(mark["key"] == "mute_knot" and mark["partner"] == partner.uid for mark in self.slots(card))

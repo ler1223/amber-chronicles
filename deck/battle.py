@@ -315,7 +315,7 @@ class Battle:
         self.c.emit("deck_fx", kind=kind, **kw)
 
     def vfx(self, u, sid, name, target=None, center=None, radius=0, tag=None, *, effect_only=False,
-            empowered=False, line=()):
+            empowered=False, line=(), visual=None):
         """Эффект навыка из библиотеки игры (data/vfx.json): событие «skill» — экран сыграет каст, полёт и удар,
         а урон, пришедший следом, покажет в момент попадания."""
         if not sid:
@@ -331,7 +331,8 @@ class Battle:
         u.skill_defs[sid] = sk
         c = center if center is not None else (target.cell if target is not None else u.cell)
         self.c.emit("skill", unit=u, skill=sid, center=tuple(c), radius=radius, target=target, auto=False,
-                    effect_only=effect_only, empowered=empowered, line=line)
+                    effect_only=effect_only, empowered=empowered, line=line,
+                    **({"visual": visual} if visual else {}))
         return True
 
     def elf_cast(self, source, effect, name, target=None, center=None, radius=0, *, empowered=False):
@@ -869,12 +870,16 @@ class Battle:
             v = int(v * 1.5)
         return v + tgt.ds["mark"]
 
-    def strike(self, src, tgt, n, kind="melee", el=None, anim=True, tag=None, mult=1):
+    def strike(self, src, tgt, n, kind="melee", el=None, anim=True, tag=None, mult=1, visual=None):
         """Удар (генератор): замах/снаряд, ожидание попадания, потом урон — цифра и полоска HP в момент удара."""
         if not tgt.alive:
             return
         if kind in ("melee", "shot") and anim:
-            self.c.emit("attack", src=src, dst=tgt, kind="melee" if kind == "melee" else "ranged", tag=tag)
+            if visual:
+                style, origin = visual
+                self.c.emit("attack", src=src, dst=tgt, kind="ranged", tag=tag, visual=style, origin=origin)
+            else:
+                self.c.emit("attack", src=src, dst=tgt, kind="melee" if kind == "melee" else "ranged", tag=tag)
             yield IMPACT
             if not tgt.alive or not src.alive:
                 return
@@ -3038,7 +3043,8 @@ class Battle:
                 if op.get("ignore_shield"):
                     tgt.shield = 0
                 yield from self.strike(src, tgt, n, kind="shot" if ctx.get("ranged") else "melee",
-                                       el=op.get("el"), anim=not ctx.get("vfx"), tag=ctx.get("tag"), mult=dbl)
+                                       el=op.get("el"), anim=not ctx.get("vfx"), tag=ctx.get("tag"), mult=dbl,
+                                       visual=op.get("visual") or ctx.get("damage_visual"))
                 if op.get("ignore_shield"):
                     tgt.shield = saved_shield
                 if src is h and not self.result:
@@ -3065,7 +3071,8 @@ class Battle:
                     if ctx.get("double_done"):
                         dbl = 2
                 hp, shield = tgt.hp, tgt.shield
-                yield from self.strike(src, tgt, n, anim=not ctx.get("vfx"), mult=dbl)
+                yield from self.strike(src, tgt, n, anim=not ctx.get("vfx"), mult=dbl,
+                                       visual=op.get("visual") or ctx.get("damage_visual"))
                 if src is h:
                     yield from self.hand_relics.hit(ctx.get("card"), tgt, hp, shield)
             elif k == "double_next":

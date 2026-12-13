@@ -2046,7 +2046,7 @@ class Card:
 
     @property
     def rarity_name(self):
-        return CARD_RARITY_NAME.get(self.rarity, CARD_RARITY_NAME[1])
+        return self.d.get("grove_rarity", CARD_RARITY_NAME.get(self.rarity, CARD_RARITY_NAME[1]))
 
     @property
     def category(self):

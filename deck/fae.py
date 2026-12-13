@@ -663,12 +663,15 @@ class FaeGarden:
         target = self.nearest_foe(cell or self.b.hero.cell)
         for c in list(self.b.hand):
             if "unactivatable" in M.card_rules(c.d) and M.card_reactions(c.d, "plant_matured"):
-                self.b.fx("elf_effect", unit=self.b.hero, look="firefly")
+                self.plant_reaction_fx(c)
                 repeats = max(1, int(c.d.get("plant_repeats", 1)))
                 for _ in range(repeats):
                     yield from self.b.card_event("plant_matured", c, target)
                 if self.fae() >= int(c.d.get("plant_threshold", 6)):
                     yield from self.b.card_event("plant_matured", c, target)
+
+    def plant_reaction_fx(self, card):
+        self.b.fx("elf_effect", unit=self.b.hero, look="firefly")
 
     def in_ring(self, cell):
         return self.ring_for(cell) is not None

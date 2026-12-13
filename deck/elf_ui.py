@@ -5,7 +5,7 @@ import pygame
 
 from . import cardface as CF
 from . import skin as SK
-from .fae import FAE_MAX, PLANTS
+from .fae import PLANTS
 
 FAE_THRESHOLD = 6
 GREATER_THRESHOLD = 8
@@ -152,21 +152,24 @@ def draw_garden(surf, sk, garden, x, bottom, mouse, hovered_cell):
     height = 95 + 23 * len(shown) + 15 * len(notes)
     panel = pygame.Rect(x, bottom - height, 240, height)
     left, right = panel.left + 25, panel.right - 25
+    cap = garden.b.fae_cap()
+    pitch = min(19, (right-left)/cap)
     fae = garden.fae()
     charged = fae >= FAE_THRESHOLD
     sk.panel(surf, panel, 239, accent=True)
     sk.text(surf, "Феи", (left, panel.y + 13), 17, sk.p["title"], title=True)
-    sk.text(surf, f"{fae} / {FAE_MAX}", (right, panel.y + 13), 17,
+    sk.text(surf, f"{fae} / {cap}", (right, panel.y + 13), 17,
             GOLD if charged else sk.p["text"], right=True, title=True)
-    for i in range(FAE_MAX):
+    for i in range(cap):
         lit = i < fae
-        cx, cy = left + 9 + 19 * i, panel.y + 44
+        cx, cy = round(left + pitch * (i + .5)), panel.y + 44
         native, scale, point = SK.ctx(surf)
         if i + 1 in (FAE_THRESHOLD, GREATER_THRESHOLD):
-            rect = pygame.Rect(point((cx - 9, cy - 9)), (round(18 * scale), round(18 * scale)))
+            half = min(9, int(pitch/2))
+            rect = pygame.Rect(point((cx - half, cy - 9)), (round(2 * half * scale), round(18 * scale)))
             color = GOLD if lit else SK.mix(sk.p["fill"][0], GOLD, .46)
             pygame.draw.rect(native, color, rect, max(1, round(scale)), border_radius=round(4 * scale))
-        if not _icon(surf, sk, "fairy", cx, cy, 14, 255 if lit else 74):
+        if not _icon(surf, sk, "fairy", cx, cy, min(14,int(pitch)-1), 255 if lit else 74):
             _fae_glyph(surf, cx, cy, sk.p["accent"] if lit else sk.p["dim"], lit)
     threshold = ("Порог 8 активен" if fae >= GREATER_THRESHOLD else
                  f"Порог 6 активен · до 8: {GREATER_THRESHOLD - fae}" if charged else

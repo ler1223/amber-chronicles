@@ -33,6 +33,7 @@ class BattleScreen:
     """Бой: поле, рука, намерения, журнал."""
 
     PLANT_BLOOM_TIME = .62
+    draw_pile_label = "колода"
 
     def __init__(self, game, battle):
         self.game = game
@@ -1007,7 +1008,7 @@ class BattleScreen:
             if self.sel and not self.busy:
                 t = self.target_at(ev.pos)
                 if t is None and not self.shot_pick and ev.pos[1] < self.hand_area.y:
-                    t = self.b.auto_target(*self.sel)
+                    t = self.pointer_auto_target(ev.pos, *self.sel)
                 if t is not None and not self.ask_pick(*self.sel, t):
                     self.fire(*self.sel, t)
         elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
@@ -1034,7 +1035,7 @@ class BattleScreen:
                 else:
                     t = self.target_at(ev.pos)
                     if t is None and ev.pos[1] < self.hand_area.y:      # атаку просто разыграли — ближайшему
-                        t = self.b.auto_target(card, mode)
+                        t = self.pointer_auto_target(ev.pos, card, mode)
                     if self.ask_pick(card, mode, t):
                         self.drag = False
                         self.hv.drag = None
@@ -1716,6 +1717,9 @@ class BattleScreen:
 
         self.run_job(job())
 
+    def pointer_auto_target(self, pos, card, mode):
+        return self.b.auto_target(card, mode)
+
     def handle_relic_choice(self, ev):
         if ev.type == pygame.MOUSEMOTION:
             self.mouse = ev.pos
@@ -1724,7 +1728,7 @@ class BattleScreen:
             self.relic_choice_offset = max(0, min(limit, self.relic_choice_offset - ev.y))
             self.relic_choice_hits = []
         elif ev.type == pygame.KEYDOWN:
-            if ev.key == pygame.K_ESCAPE:
+            if ev.key == pygame.K_ESCAPE and self.relic_choice.allow_skip:
                 self.complete_relic_choice(None)
             elif pygame.K_1 <= ev.key <= pygame.K_6:
                 index = self.relic_choice_offset + ev.key - pygame.K_1
@@ -1764,9 +1768,10 @@ class BattleScreen:
             rect = pygame.Rect(panel.x + 14, panel.y + 74 + 44 * i, panel.w - 28, 38)
             button(surf, rect, f"{i + 1}. {label}", self.mouse)
             self.relic_choice_hits.append((rect, value))
-        decline = pygame.Rect(panel.x + 14, panel.bottom - 50, panel.w - 28, 38)
-        button(surf, decline, "Пропустить (Esc)", self.mouse)
-        self.relic_choice_hits.append((decline, None))
+        if choice.allow_skip:
+            decline = pygame.Rect(panel.x + 14, panel.bottom - 50, panel.w - 28, 38)
+            button(surf, decline, "Пропустить (Esc)", self.mouse)
+            self.relic_choice_hits.append((decline, None))
         if self.shown_t is not None and G.is_canvas(surf):  # бой проявляется из темноты заставки
             k = (self.intro_t - self.shown_t) / 0.5
             if k < 1:
@@ -2448,7 +2453,7 @@ class BattleScreen:
             return
         if chrome:
             self.draw_mechanic(surf, 14, ey - 168)
-            self.deck_pile_rect = self.pile(surf, (60, self.H - 34), len(b.draw_pile), "колода")
+            self.deck_pile_rect = self.pile(surf, (60, self.H - 34), len(b.draw_pile), self.draw_pile_label)
             self.discard_pile_rect = self.pile(surf, (self.W - 240, self.H - 40), len(b.discard),
                                                "сброс", side=-1)
         if cards:
@@ -2665,6 +2670,12 @@ class BattleScreen:
             return
         if any(isinstance(cue, Constellation) for cue in self.view.vfx.cues):
             return
+        self.enemy_tip(surf, u)
+
+    def enemy_tip(self, surf, u):
+        self.tip_box(surf, self.enemy_tip_rows(u), self.mouse)
+
+    def enemy_tip_rows(self, u):
         sk = self.skin
         d = u.edef or {}
         it = u.intent or {}
@@ -2696,7 +2707,7 @@ class BattleScreen:
             lines.append((d["boss_rule_text"], (245, 200, 110), False))
         if d.get("seal_about"):
             lines.append((d["seal_about"], (245, 200, 110), False))
-        self.tip_box(surf, lines, self.mouse)
+        return lines
 
     def draw_help(self, surf):
         """Справка по управлению (? или H/F1)."""
@@ -2704,7 +2715,19 @@ class BattleScreen:
             return
         sk = self.skin
         dim(surf, 120)
-        rows = [("Сыграть карту", "тяните карту на цель и отпустите — или щёлкните карту, затем цель"),
+        rows = self.help_rows()
+        r = pygame.Rect(0, 0, 720, 70 + len(rows) * 34)
+        r.center = (self.W // 2, self.H // 2 - 40)
+        sk.panel(surf, r, 250, accent=True)
+        sk.text(surf, "Управление", (r.centerx, r.y + 26), 24, sk.p["title"], center=True, title=True)
+        y = r.y + 58
+        for k, v in rows:
+            sk.text(surf, k, (r.x + 28, y), 15, sk.p["accent"], title=True)
+            sk.text(surf, v, (r.x + 200, y + 1), 14, sk.p["text"], outline=False)
+            y += 34
+
+    def help_rows(self):
+        return [("Сыграть карту", "тяните карту на цель и отпустите — или щёлкните карту, затем цель"),
                 ("Без цели", "атака, отпущенная где угодно, бьёт ближайшего врага"),
                 ("Повернуть карту", "ПКМ (и на лету, пока тянете): сверху — простое применение за 0"),
                 ("Подробно", "держите карту нажатой; Shift — читать, наводя на слова"),
@@ -2717,15 +2740,6 @@ class BattleScreen:
                 ("Скрыть интерфейс", "Tab или глаз рядом с «?» — останутся карты, энергия, намерения, HP и состояния"),
                 ("Esc", "закрыть чтение или снять выбор; выйти из боя нельзя"),
                 ("Справка", "H, F1 или «?» — закрыть: любой клик, Esc")]
-        r = pygame.Rect(0, 0, 720, 70 + len(rows) * 34)
-        r.center = (self.W // 2, self.H // 2 - 40)
-        sk.panel(surf, r, 250, accent=True)
-        sk.text(surf, "Управление", (r.centerx, r.y + 26), 24, sk.p["title"], center=True, title=True)
-        y = r.y + 58
-        for k, v in rows:
-            sk.text(surf, k, (r.x + 28, y), 15, sk.p["accent"], title=True)
-            sk.text(surf, v, (r.x + 200, y + 1), 14, sk.p["text"], outline=False)
-            y += 34
 
     def ui_event(self, ev):
         """Справка, сумка и журнал: True — событие съедено."""

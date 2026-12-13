@@ -137,7 +137,7 @@ class Canvas(pygame.Surface):
             _warps.move_to_end(key)
             out = hit[1]
         else:
-            out, _ = warp_card(img, (0, 0), angle, scale * self.S, round(tx * q) / q, round(ty * q) / q)
+            out, _ = warp_card(img, (0, 0), key[3] / 2, key[4], key[1] / q, key[2] / q)
             _warps[key] = (img, out)
             if len(_warps) > 120:
                 _warps.popitem(last=False)
@@ -224,41 +224,77 @@ STRIP = 6                # ширина полосы перспективы, п�
 _warps = OrderedDict()   # готовые повороты: (лицо, наклон, угол, масштаб) → картинка
 
 
-def warp_card(img, center, angle, k, tx, ty):
-    """Перспективный поворот карты из полос (быстро, средствами SDL): строки растягиваются по ширине (наклон
-    вверх-вниз), столбцы — по высоте (наклон влево-вправо); пиксели ближайшие — пиксель-арт не размывается.
-    Уходящая сторона темнее. center — пиксели окна, k — масштаб, angle — ещё поворот в плоскости.
-    Возвращает (Surface, левый верхний угол)."""
-    w, h = img.get_size()
+def _card_warp_geometry(w, h, k, tx, ty):
     ax, ay = math.radians(MAX_TILT) * tx, math.radians(MAX_TILT) * ty
-    f = 1.9 * h                                             # фокусное расстояние — заметная, но мягкая перспектива
-    # проход 1 — строки: наклон вокруг горизонтальной оси
+    f = 1.9 * h
+
     def py(yc):
         return f / (f + yc * math.sin(ay))
-    top = (-h / 2) * math.cos(ay) * py(-h / 2) * k
-    bot = (h / 2) * math.cos(ay) * py(h / 2) * k
+
+    def row_y(yc):
+        return yc * math.cos(ay) * py(yc) * k
+
+    top, bot = row_y(-h / 2), row_y(h / 2)
     rw = int(math.ceil(w * k * max(py(-h / 2), py(h / 2)))) + 2
     rh = int(math.ceil(bot - top)) + 2
+
+    def px(xc):
+        return f / (f + xc / max(k, 1e-3) * math.sin(ax))
+
+    def column_x(xc):
+        return xc * math.cos(ax) * px(xc)
+
+    left, right = column_x(-rw / 2), column_x(rw / 2)
+    ow = int(math.ceil(right - left)) + 2
+    oh = int(math.ceil(rh * max(px(-rw / 2), px(rw / 2)))) + 2
+    return py, row_y, px, column_x, top, left, rw, rh, ow, oh
+
+
+def card_points(surf, size, center, angle, scale, tilt, points):
+    """Координаты точек лица карты в логическом холсте. Точки заданы долями ширины и высоты от центра."""
+    w, h = size
+    native = is_canvas(surf)
+    canvas_scale = surf.S if native else 1.0
+    k = scale * canvas_scale
+    tx, ty = tilt
+    if native and abs(tx) + abs(ty) >= 0.02:
+        tx, ty = round(tx * 10) / 10, round(ty * 10) / 10
+        angle, k = round(angle * 2) / 2, round(k, 3)
+        py, row_y, px, column_x, top, left, _, rh, ow, _ = _card_warp_geometry(w, h, k, tx, ty)
+        projected = []
+        for u, v in points:
+            x = u * w * k * py(v * h)
+            y = (row_y(v * h) - top - rh / 2) * px(x)
+            projected.append((column_x(x) - left - ow / 2, y))
+        angle = angle if abs(angle) > 0.3 else 0
+    else:
+        if native:
+            k = round(k, 2)
+            angle = round(angle / 2) * 2
+        projected = [(u * max(1, w * k), v * max(1, h * k)) for u, v in points]
+    return tuple(pygame.Vector2(center) + pygame.Vector2(point).rotate(-angle) / canvas_scale
+                 for point in projected)
+
+
+def warp_card(img, center, angle, k, tx, ty):
+    """Перспективный поворот карты из полос. Возвращает поверхность и её левый верхний угол."""
+    w, h = img.get_size()
+    py, row_y, px, column_x, top, left, rw, rh, ow, oh = _card_warp_geometry(w, h, k, tx, ty)
+    # Проход 1 — наклон вокруг горизонтальной оси.
     rows = pygame.Surface((rw, rh), pygame.SRCALPHA)
     for y0 in range(0, h, STRIP):
         y1 = min(h, y0 + STRIP)
-        a = (y0 - h / 2) * math.cos(ay) * py(y0 - h / 2) * k - top
-        b = (y1 - h / 2) * math.cos(ay) * py(y1 - h / 2) * k - top
+        a = row_y(y0 - h / 2) - top
+        b = row_y(y1 - h / 2) - top
         dh = max(1, round(b) - round(a))
         dw = max(1, round(w * k * py((y0 + y1) / 2 - h / 2)))
         rows.blit(pygame.transform.scale(img.subsurface((0, y0, w, y1 - y0)), (dw, dh)), ((rw - dw) // 2, round(a)))
-    # проход 2 — столбцы: наклон вокруг вертикальной оси
-    def px(xc):
-        return f / (f + xc / max(k, 1e-3) * math.sin(ax))
-    left = (-rw / 2) * math.cos(ax) * px(-rw / 2)
-    right = (rw / 2) * math.cos(ax) * px(rw / 2)
-    ow = int(math.ceil(right - left)) + 2
-    oh = int(math.ceil(rh * max(px(-rw / 2), px(rw / 2)))) + 2
+    # Проход 2 — наклон вокруг вертикальной оси.
     out = pygame.Surface((ow, oh), pygame.SRCALPHA)
     for x0 in range(0, rw, STRIP):
         x1 = min(rw, x0 + STRIP)
-        a = (x0 - rw / 2) * math.cos(ax) * px(x0 - rw / 2) - left
-        b = (x1 - rw / 2) * math.cos(ax) * px(x1 - rw / 2) - left
+        a = column_x(x0 - rw / 2) - left
+        b = column_x(x1 - rw / 2) - left
         dw = max(1, round(b) - round(a))
         dh = max(1, round(rh * px((x0 + x1) / 2 - rw / 2)))
         out.blit(pygame.transform.scale(rows.subsurface((x0, 0, x1 - x0, rh)), (dw, dh)), (round(a), (oh - dh) // 2))

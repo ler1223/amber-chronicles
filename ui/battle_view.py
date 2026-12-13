@@ -528,6 +528,11 @@ class BattleView:
         if e["t"] == "attack":
             src, dst = e["src"], e["dst"]
             a, b = self.unit_pos(src), self.unit_pos(dst)
+            if e.get("visual") and e["visual"] != "distant":
+                from ui import grove_spells
+                if e["origin"] is src:
+                    self._face(src, b[0])
+                return grove_spells.attack(self, e)
             self._face(src, b[0])
             if e["kind"] == "melee":
                 an = self.anim(src)
@@ -548,6 +553,10 @@ class BattleView:
                 return self._launch(spec, ctx, a, b, color, melee=e["kind"] == "melee")
         u = e["unit"]
         sid = e["skill"]
+        if e.get("visual"):
+            from ui import grove_spells
+            self._skill_now = None
+            return grove_spells.cast(self, e)
         effect_only = e.get("effect_only", False)
         sk = u.skill_defs.get(sid) if sid else None
         tags = [eff.get("tag") for eff in (sk["effects"] if sk else []) if eff.get("tag")]
@@ -798,6 +807,11 @@ class BattleView:
             V.play("cleanse_small", self._ctx(target=e["unit"]))
         elif t == "fizzle":
             self.float_text(e["unit"], "Не вышло", T.TEXT_DIM, 13)
+        elif t == "rise" or (t == "death" and e.get("rises")):
+            u = e["unit"]
+            self.gone.discard(u.id)
+            self.float_text(u, "Встаёт!", (190, 230, 160), 16, ttl=1.1)
+            V.play("rise_fx", self._ctx(target=u, color=(170, 230, 160)))
         elif t == "death":
             u = e["unit"]
             V.play("death", self._ctx(target=u))
@@ -851,11 +865,6 @@ class BattleView:
             pts = [T.cell_feet(p) for p in e["cells"]]
             if pts:
                 V.play("tide_wave", {"cells": pts[::3], "target": pts[0], "target_ground": pts[0], "scale": 0.6})
-        elif t == "rise":
-            u = e["unit"]
-            self.gone.discard(u.id)
-            self.float_text(u, "Встаёт!", (190, 230, 160), 16, ttl=1.1)
-            V.play("rise_fx", self._ctx(target=u, color=(170, 230, 160)))
         elif t == "charm":
             self.float_text(e["unit"], "Очарован!", (255, 140, 210), 16)
             V.play("charm_fx", self._ctx(target=e["unit"], color=(255, 140, 210)))

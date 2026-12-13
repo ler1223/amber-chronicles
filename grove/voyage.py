@@ -1,0 +1,446 @@
+"""Состояние бесконечного похода. Все случайные предложения фиксируются до показа."""
+
+from copy import copy
+from deck import model as M
+from .imprints import FOREST, GLOBALS, EXCLUSIVE, RUNES, PAIRS, RESONANCES, compatible, decorate
+
+TIERS = ("Обычный", "Необычный", "Редкий", "Эпический", "Легендарный")
+ART = ("basic", "basic", "rare", "epic", "epic")
+PRICES = (35, 55, 85, 130, 200)
+# Количество, лимит выбора и гарантированный минимум по пятиступенчатой шкале.
+SPECS = ((5, 2, ()), (5, 2, (2, 2)), (6, 2, (3, 3)), (6, 3, (4,)), (7, 3, (5,)))
+KINDS = {
+    "plain": ("Классический", "Выбери карты в сумку."),
+    "wax": ("Запечатанный", "На каждой карте есть печать."),
+    "old": ("Древний", "На каждой карте дополнительное гнездо."),
+    "mirror": ("Зеркальный", "Копии карт колоды с новыми печатями."),
+    "curse": ("Искажённый", "Усиление в обмен на здоровье или изгнание карты."),
+    "road": ("Странствующий", "Только нейтральные карты."),
+    "lost": ("Утраченный", "Вернулись ранее оставленные карты."),
+    "pair": ("Переплетённый", "Соседние пары связаны. Забери пару, чтобы сохранить связь."),
+    "mix": ("Алхимический", "Выбери две карты для слияния в одну."),
+    "blind": ("Таинственный", "Видны цена, редкость и теги. Находка получит печать."),
+    "fate": ("Судьба", "Выбери одну карту. Остальные станут печатями."),
+}
+PRICE_REMOVE = 25
+
+
+def fresh():
+    return dict(
+        packs=[],
+        stock=[],
+        vault=[],
+        active=[],
+        choices=[],
+        pending=[],
+        shop=[],
+        seen=[],
+        discoveries=[],
+        props={},
+        serial=0,
+        income=0,
+        earned=0,
+    )
+
+
+class Voyage:
+    def __init__(self, j):
+        self.j, self.r, self.s = j, j.run, j.voyage
+        self.rng = self.r.rng
+
+    def begin(self):
+        basics = [self.r.hero["basic"][role] for role in ("attack", "defense", "movement")]
+        self.r.deck = [M.Card(k, self.r.defs) for k in ([basics[0]] * 4 + [basics[1]] * 3 + [basics[2]] * 3)]
+        self.r.album = list(self.r.deck)
+        self.r._mark_heat_payment(self.r.deck)
+        self.j.phase = "draft"
+        self.global_offer()
+        self.j.save()
+
+    def global_offer(self):
+        pool = [k for k in GLOBALS if (k not in EXCLUSIVE or k == self.j.hero) and k not in self.s["vault"]]
+        self.s["choices"] = self.rng.sample(pool, min(3, len(pool)))
+
+    def choose_global(self, key):
+        if key not in self.s["choices"]:
+            raise ValueError("Эта печать недоступна")
+        self.s["choices"] = []
+        self.s["vault"].append(key)
+        if len(self.s["active"]) < self.limit:
+            self.s["active"].append(key)
+        if self.j.phase == "draft":
+            for _ in range(3):
+                self.give_pack()
+        self.j.history.append("Печать героя · " + GLOBALS[key][0])
+        self.j.save()
+
+    @property
+    def limit(self):
+        return min(5, 1 + self.r.fight // 5)
+
+    def toggle(self, key):
+        active = self.s["active"]
+        if key not in self.s["vault"]:
+            raise ValueError("Печать ещё не найдена")
+        if key in active:
+            active.remove(key)
+        elif len(active) < self.limit:
+            active.append(key)
+        else:
+            raise ValueError("Сначала отключи одну из активных печатей")
+        self.j.save()
+
+    def prop(self, c):
+        return self.s["props"].setdefault(str(c.uid), {})
+
+    def rank(self, c):
+        return self.prop(c).get("rank", c.rarity)
+
+    def capacity(self, c):
+        return (1, 1, 2, 2, 3, 3)[self.rank(c)] + self.prop(c).get("extra", 0)
+
+    def socket_price(self, c):
+        return (50 if c.category == "basic" else 100) * (1 + self.prop(c).get("bought", 0)) ** 2
+
+    def refresh(self):
+        by_id = {c.uid: c for c in self.r.album}
+        for c in self.r.album:
+            p = self.prop(c)
+            decorate(c, self.r.defs[c.cid], self.keys(c), p.get("rank"))
+        for c in self.r.album:
+            for m in self.j.slots(c):
+                if m["key"] == "prism" and m["partner"] in by_id:
+                    decorate(c, self.r.defs[c.cid], self.keys(c), self.rank(c), by_id[m["partner"]].tag_ids)
+
+    def keys(self, c):
+        return {m["key"] for m in self.j.slots(c)}
+
+    def pool(self):
+        return [k for k in RUNES if self.j.hero == "elf" or (k != "wood" and k not in FOREST)]
+
+    def rune(self, card=None, minimum=1, simple=False):
+        keys = [
+            k
+            for k in self.pool()
+            if RUNES[k][0] >= minimum
+            and (not simple or k not in PAIRS and k not in ("fusion", "cocoon", "memory"))
+            and (card is None or k not in self.keys(card) and compatible(card, k))
+        ]
+        if not keys:
+            return "perfect"
+        return self.rng.choices(keys, weights=[(0, 12, 6, 3, 1)[RUNES[k][0]] for k in keys])[0]
+
+    def _mark(self, c, key, partner=None):
+        self.j.marks.setdefault(c.uid, []).append(
+            dict(key=key, partner=partner.uid if partner else None, uses=c.uses)
+        )
+        ids = self.keys(c)
+        for pair, (name, _) in RESONANCES.items():
+            if set(pair) <= ids and name not in self.s["discoveries"]:
+                self.s["discoveries"].append(name)
+                self.j.history.append("Открыт резонанс · " + name)
+
+    def install(self, c, key, partner=None):
+        from .run import fits, SEALS
+
+        if c not in self.r.album or key not in self.s["stock"] or key in self.keys(c) or not fits(c, key):
+            raise ValueError("Выбери совместимую карту без этой печати")
+        if key in PAIRS or key == "fusion":
+            if partner is c or partner not in self.r.album:
+                raise ValueError("Выбери другую карту")
+        if key == "mute_knot" and "linked" not in partner.tag_ids:
+            raise ValueError("Партнёру нужна Связь")
+        if key == "fusion":
+            if partner in self.r.deck or self.j.slots(partner) or self.j.linked_to(partner):
+                raise ValueError("Нужна свободная карта из сумки без печатей и связей")
+            self.fuse(c, partner)
+            self.r.album.remove(partner)
+        else:
+            if len(self.j.slots(c)) >= self.capacity(c):
+                raise ValueError("Нужно дополнительное гнездо")
+            self._mark(c, key, partner)
+        self.s["stock"].remove(key)
+        self.j.history.append(c.name + " · " + SEALS[key].name)
+        self.refresh()
+        self.j.save()
+
+    def pay(self, n):
+        if self.r.gold < n:
+            raise ValueError("Не хватает золота")
+        self.r.gold -= n
+
+    def extract(self, c, index):
+        slots = self.j.slots(c)
+        if c not in self.r.album or not 0 <= index < len(slots):
+            raise ValueError("Нет такой печати")
+        self.pay(PRICE_REMOVE)
+        self.s["stock"].append(slots.pop(index)["key"])
+        self.refresh()
+        self.j.save()
+
+    def socket(self, c):
+        if c not in self.r.album:
+            raise ValueError("Выбери карту")
+        self.pay(self.socket_price(c))
+        p = self.prop(c)
+        for k in ("extra", "bought"):
+            p[k] = p.get(k, 0) + 1
+        self.j.save()
+
+    def burn(self, c):
+        if c in self.r.deck or c not in self.r.album or self.j.slots(c) or self.j.linked_to(c):
+            raise ValueError("Сначала убери карту в сумку и сними связанные с ней печати")
+        self.pay(30)
+        self.r.album.remove(c)
+        self.j.save()
+
+    def change(self, c, other=None):
+        if c not in self.r.album:
+            raise ValueError("Карта недоступна")
+        deck = list(self.r.deck)
+        if c in deck:
+            deck.remove(c)
+        else:
+            slot = deck.index(other) if other in deck else len(deck)
+            if other in deck:
+                deck.remove(other)
+            if M.deck_limit_reached(c.cid, self.r.defs, {x.cid for x in deck}):
+                raise ValueError("В колоде уже есть эта уникальная карта")
+            deck.insert(slot, c)
+        if len(deck) < 10:
+            raise ValueError("Нужно 10 карт. Выбери замену из сумки")
+        self.r.deck = deck
+        self.j.save()
+
+    def roll(self):
+        bonus = min(20, self.r.fight // 5)
+        return self.rng.choices(
+            range(5), weights=[50 - bonus, 28, 15 + bonus * 0.5, 6 + bonus * 0.35, 1 + bonus * 0.15]
+        )[0]
+
+    def give_pack(self, tier=None, kind=None):
+        tier = self.roll() if tier is None else tier
+        if kind is None:
+            options = [k for k in KINDS if k != "plain" and (k != "lost" or len(self.s["seen"]) >= 7)]
+            kind = self.rng.choice(options) if self.rng.random() < 0.20 else "plain"
+        self.s["packs"].append(dict(tier=tier, kind=kind))
+
+    def can_fuse(self, c):
+        model = copy(self.r)
+        model.endless, model.album = True, [c]
+        return not M.fusion_block(model, c)
+
+    def fuse(self, c, other):
+        if not self.can_fuse(c) or not self.can_fuse(other):
+            raise ValueError("Для слияния нужны обычные действия без уровней жара, призыва и перемещения")
+        self.r.fusion_seq += 1
+        cid = f"__grove_{self.r.fusion_seq}"
+        self.r.defs[cid] = M._fuse_def(self.r, M.Card(c.cid, self.r.defs), M.Card(other.cid, self.r.defs))
+        c.cid = cid
+        c.base, c._d = self.r.defs[cid], None
+
+    def reveal(self, index):
+        pack = self.s["packs"][index]
+        if "items" in pack:
+            return pack
+        tier, kind = pack["tier"], pack["kind"]
+        n, take, minimum = SPECS[tier]
+        pack["take"] = 1 if kind == "fate" else 2 if kind in ("pair", "mix") else take
+        neutral = set(self.j.data["cards"]["neutral"])
+        pool = [k for k in self.j.catalogue() if self.r.defs[k].get("rarity", 0) > 0]
+        if kind == "mirror":
+            pool = [c.cid for c in self.r.deck]
+        elif kind == "lost":
+            pool = list(self.s["seen"])
+        elif kind == "road":
+            pool = [k for k in pool if k in neutral]
+        elif kind == "mix":
+            pool = [k for k in pool if self.can_fuse(M.Card(k, self.r.defs))]
+        tags = {t for c in self.r.deck for t in c.tag_ids}
+        items = []
+        for i in range(n):
+            floor = minimum[i] if i < len(minimum) else 1
+            roll = self.rng.random()
+            if kind in ("plain", "old", "wax", "curse", "pair", "blind", "fate"):
+                subset = (
+                    [k for k in pool if k not in neutral]
+                    if roll < 0.55
+                    else (
+                        [k for k in pool if tags.intersection(M.card_tag_ids(self.r.defs[k]))]
+                        if roll < 0.8
+                        else (
+                            [k for k in pool if k in neutral]
+                            if roll < 0.95
+                            else [k for k in pool if self.r.defs[k].get("rarity", 0) >= 3]
+                        )
+                    )
+                )
+            else:
+                subset = pool
+            # В пятом ранге есть собственные карты эльфа и усиленные экземпляры.
+            weight = ((72, 22, 5, 1), (48, 38, 12, 2), (27, 40, 28, 5), (12, 33, 42, 13), (5, 25, 45, 25))[tier]
+            desired = max(min(4, floor), self.rng.choices((1, 2, 3, 4), weights=weight)[0])
+            if self.j.hero == "elf" and (
+                floor == 5 or self.rng.random() < (0.002, 0.006, 0.015, 0.04, 0.08)[tier]
+            ):
+                special = [k for k in pool if self.r.defs[k].get("rarity") == 5]
+                if special:
+                    subset, desired = special, 5
+            choices = subset or pool
+            group = [k for k in choices if self.r.defs[k].get("rarity") == desired]
+            cid = self.rng.choice(group or choices)
+            pool.remove(cid)
+            card = M.Card(cid, self.r.defs)
+            rank = max(floor, card.rarity, 1)
+            if rank < 5 and self.rng.random() < (0.005, 0.01, 0.025, 0.05, 0.1)[tier]:
+                rank = 5
+            wax = []
+            if kind in ("wax", "mirror", "blind") or rank == 5:
+                wax.append(self.rune(card, simple=True))
+            if kind == "curse":
+                wax = [
+                    "perfect",
+                    self.rng.choice(("pay", "void")) if card.cost and not card.d.get("x_cost") else "void",
+                ]
+            items.append(dict(cid=cid, rank=rank, wax=wax, extra=int(kind == "old") + int(rank == 5)))
+        self.rng.shuffle(items)
+        pack["items"] = items
+        self.j.save()
+        return pack
+
+    def collect(self, index, chosen):
+        pack = self.reveal(index)
+        items, kind = pack["items"], pack["kind"]
+        chosen = sorted(set(chosen))
+        if len(chosen) > pack["take"] or any(i < 0 or i >= len(items) for i in chosen):
+            raise ValueError("Слишком много карт")
+        if kind == "mix" and len(chosen) == 1:
+            raise ValueError("Выбери две карты для слияния")
+        cards = [M.Card(items[i]["cid"], self.r.defs) for i in chosen]
+        if kind == "mix" and cards:
+            self.fuse(cards[0], cards.pop())
+        for c, i in zip(cards, chosen):
+            item = items[i]
+            self.r.album.append(c)
+            p = self.prop(c)
+            p.update(rank=item["rank"], extra=item["extra"] + int("smith" in self.s["active"]))
+            for key in item["wax"]:
+                self._mark(c, key)
+            p["extra"] += max(0, len(self.j.slots(c)) - self.capacity(c))
+            self.j.history.append("В сумку · " + c.name)
+        if kind == "pair" and len(cards) == 2 and chosen[0] // 2 == chosen[1] // 2:
+            self._mark(cards[0], "satellite", cards[1])
+            self._mark(cards[1], "follow", cards[0])
+            for c in cards:
+                self.prop(c)["extra"] += 1
+        self.r._mark_heat_payment(cards)
+        for i, item in enumerate(items):
+            if i not in chosen:
+                if item["cid"] not in self.s["seen"]:
+                    self.s["seen"].append(item["cid"])
+                if kind == "fate" and chosen:
+                    self.s["stock"].append(self.rune())
+        self.r.gold += 5 * (pack["take"] - len(chosen))
+        self.s["packs"].pop(index)
+        self.refresh()
+        self.j.save()
+        return cards
+
+    def market(self, paid=False):
+        if paid:
+            self.pay(15)
+        self.s["shop"] = [self.rng.randrange(3), self.roll(), self.roll(), "seals"]
+        if self.rng.random() < 0.25:
+            self.s["shop"][2] = "global"
+        if paid:
+            self.j.save()
+
+    def buy(self, i):
+        offer = self.s["shop"][i]
+        if offer is None or self.s["choices"] or self.s["pending"]:
+            raise ValueError("Сначала забери награду")
+        if offer == "global":
+            if len(self.s["vault"]) >= len(GLOBALS) - 3:
+                raise ValueError("Все печати героя собраны")
+            self.pay(120)
+            self.global_offer()
+        elif offer == "seals":
+            self.pay(60)
+            choices = self.rng.sample(self.pool(), 5)
+            native = self.j.native_seals()
+            if native:
+                choices[0] = self.rng.choice(native)
+            self.s["pending"].append(dict(keys=choices, take=2))
+        else:
+            self.pay(PRICES[offer])
+            self.give_pack(offer)
+        self.s["shop"][i] = None
+        self.j.save()
+
+    def take_seals(self, chosen):
+        row = self.s["pending"][0]
+        if len(set(chosen)) != row["take"] or not set(chosen) <= set(row["keys"]):
+            raise ValueError("Выбери нужное число печатей")
+        if "uid" in row:
+            c = next(x for x in self.r.album if x.uid == row["uid"])
+            self.prop(c)["extra"] = self.prop(c).get("extra", 0) + 1
+            self._mark(c, chosen[0])
+            self.refresh()
+        else:
+            self.s["stock"].extend(chosen)
+        self.s["pending"].pop(0)
+        self.j.save()
+
+    def reward(self, battle):
+        kind = self.j.sortie.route[self.j.stage][0]
+        strong = kind == "battle" and self.j.stage % 5 == 3
+        low, high = {"battle": (30, 45) if strong else (20, 30), "elite": (50, 70), "boss": (100, 100)}[kind]
+        final = self.j.phase == "won"
+        income = 150 if final else self.rng.randint(low, high)
+        self.s["income"] = income
+        self.r.gold += income
+        self.give_pack(
+            4 if final else 3 if kind == "boss" else 2 if kind == "elite" else max(int(strong), self.roll())
+        )
+        if kind != "battle":
+            pool = [k for k in self.pool() if RUNES[k][0] >= (4 if final else 3 if kind == "boss" else 2)]
+            choices = self.rng.sample(pool, 3)
+            native = self.j.native_seals()
+            if native and not final:
+                choices[-1] = self.rng.choice(native)
+            self.s["pending"].append(dict(keys=choices, take=1))
+        if final:
+            self.global_offer()
+        for c in self.r.deck:
+            p, keys = self.prop(c), self.keys(c)
+            if "veteran" in keys and c.uid in getattr(battle, "played_ids", ()):
+                p["damage"] = p.get("damage", 0) + 1
+            if "memory" in keys:
+                p["damage"] = p.get("damage", 0) + getattr(battle, "bonus", {}).get(c.uid, 0) // 4
+            if "adapt" in keys and kind == "boss":
+                opts = [
+                    k
+                    for k in self.pool()
+                    if k not in PAIRS and k not in keys and k not in ("fusion", "cocoon") and compatible(c, k)
+                ]
+                if len(opts) >= 3:
+                    self.s["pending"].append(dict(keys=self.rng.sample(opts, 3), take=1, uid=c.uid))
+            for m in list(self.j.slots(c)):
+                if m["key"] == "cut" and c.uses - m.get("uses", 0) >= 10:
+                    p["extra"] = p.get("extra", 0) + 1
+                    self.j.slots(c).remove(m)
+                if m["key"] == "cocoon":
+                    m["age"] = m.get("age", 0) + 1
+                    if m["age"] >= 3 and len(keys) > 1:
+                        self.j.slots(c).remove(m)
+                        self._mark(c, self.rune(c, 3, True))
+        self.market()
+        self.refresh()
+
+    def launch(self):
+        if self.j.phase not in ("draft", "between") or self.s["choices"] or self.s["pending"]:
+            raise ValueError("Заверши выбор печатей")
+        if self.j.phase == "draft" and (self.s["packs"] or len(self.r.deck) < 10):
+            raise ValueError("Открой три блистера и оставь в колоде хотя бы 10 карт")
+        self.j.phase = "battle"
+        self.j.save()
