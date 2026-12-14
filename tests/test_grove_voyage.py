@@ -213,6 +213,8 @@ def test_drag_deck_and_undo(width, tmp_path):
 
     old = t.r.deck[:]
     c = t.upper[0]
+    t.activate("lowernext")
+    assert t.bottom == t.n and t.offset == 0
     drop(c, at(old[3]), True)
     drop(c, (0, 0))
     assert t.r.deck == old
@@ -220,10 +222,11 @@ def test_drag_deck_and_undo(width, tmp_path):
     assert t.r.deck == old[:3] + [c] + old[4:]
     drop(c, at(old[3]))
     assert t.r.deck == old
-    back = (width - 50, t.reserve_area.centery)
+    t.activate(("lowerpage", 0))
+    back = t.rects["to_bag"].center
     drop(old[1], back)
     assert t.r.deck == old and "10" in t.msg
-    drop(c, (width - 50, t.deck_area.centery))
+    drop(c, t.rects["to_deck"].center)
     assert t.r.deck == old + [c] and len(Journey(j.path).run.deck) == 11
     drop(c, back)
     assert t.r.deck == old
@@ -231,3 +234,172 @@ def test_drag_deck_and_undo(width, tmp_path):
     assert t.r.deck == old + [c]
     v.launch()
     assert len(Journey(j.path).run.deck) == 11
+
+
+@pytest.mark.parametrize("width", [1280, 1911])
+def test_fire_drag_and_save(width, tmp_path):
+    j, v = draft(path=tmp_path / "burn.json")
+    t = Table(GroveGame(j, ED, "oak"), "bag")
+    for i in range(22):
+        v.r.album.append(M.Card("e_moon_arrow", v.r.defs))
+    v.r.gold = 0
+    v.change(v.r.album[-1])
+    t.relayout(width, 800)
+
+    def click(a, b=None):
+        t.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=t.rects[a].center))
+        t.handle(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=t.rects[b or a].center))
+
+    assert t.spread and len(t.faces) == 2 * t.n
+    assert all(rect.width >= 245 for rect, card in t.faces)
+    click("density")
+    assert len(t.faces) == len(v.r.album)
+    initial = v.r.deck[:]
+    click("sort")
+    click("density")
+    assert v.r.deck == initial
+    c = v.r.deck[2]
+    click(("lowerpage", t.ordered(t.r.deck).index(c) // t.n))
+    click(("card", c.uid), "burn")
+    assert t.confirm_burn is c and v.r.gold == 0 and c in v.r.deck
+    t.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    assert t.confirm_burn is None and v.r.gold == 0
+    click(("card", c.uid), "burn")
+    click("burn_yes")
+    assert len(v.r.deck) == 10 and c not in v.r.album and v.r.gold == 3
+    with pytest.raises(ValueError):
+        v.burn(c)
+    with pytest.raises(ValueError):
+        v.burn(v.r.deck[0])
+    other = Journey(j.path)
+    assert other.run.gold == 3 and c.uid not in [o.uid for o in other.run.album]
+    assert len(other.run.deck) == 10
+
+
+@pytest.mark.parametrize("width", [1280, 1911])
+def test_reading_pages_and_drag_across_pages(width, tmp_path):
+    j, v = draft(path=tmp_path / "pages.json")
+    for _ in range(25):
+        v.r.album.append(M.Card("e_moon_arrow", v.r.defs))
+    t = Table(GroveGame(j, ED, "oak"), "bag")
+    t.relayout(width, 800)
+    t.mouse = t.reserve_area.center
+    wheel = pygame.event.Event(pygame.MOUSEWHEEL, y=-1)
+    seen = []
+    for off in range(0, len(t.upper), t.n):
+        assert (t.offset, t.bottom) == (off, 0)
+        assert ("upperpage", off // t.n) in t.rects
+        seen.extend(c.uid for rect, c in t.faces if t.reserve_area.contains(rect))
+        t.handle(wheel)
+    assert seen == [c.uid for c in t.upper]
+    assert t.offset == off
+    t.activate("density")
+    t.activate("density")
+    assert t.offset == off
+    src = t.upper[off]
+    pos = t.rects["card", src.uid].center
+    t.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=pos))
+    t.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=t.deck_area.center))
+    t.handle(wheel)
+    assert t.bottom == t.n and t.offset == off
+    target = t.rects["card", v.r.deck[t.n].uid].center
+    t.handle(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=target))
+    assert v.r.deck[t.n] is src
+
+
+@pytest.mark.parametrize("width", [1280, 1911])
+def test_hand_pages_transfer_undo_and_fire(width, tmp_path):
+    j, v = draft(path=tmp_path / "hand.json")
+    cards = [M.Card("e_moon_arrow", v.r.defs) for _ in range(9)]
+    v.r.album.extend(cards)
+    t = Table(GroveGame(j, ED, "oak"), "bag")
+    t.relayout(width, 800)
+
+    def mouse(event, pos):
+        t.handle(pygame.event.Event(event, button=1, pos=pos))
+
+    def click(key):
+        p = t.rects[key].center
+        mouse(pygame.MOUSEBUTTONDOWN, p)
+        mouse(pygame.MOUSEBUTTONUP, p)
+
+    def drag(src, dst):
+        mouse(pygame.MOUSEBUTTONDOWN, t.rects[src].center)
+        pos = t.rects[dst].center
+        mouse(pygame.MOUSEMOTION, pos)
+        mouse(pygame.MOUSEBUTTONUP, pos)
+
+    auto = t.n
+    for _ in range(5):
+        click("more")
+    assert t.n == 6 and Journey(j.path).voyage["page_size"] == 6
+    assert len(t.faces) == 12
+    for rect, c in t.faces:
+        assert (t.reserve_area if c in cards else t.deck_area).contains(rect)
+        assert t.hit(rect.center) == ("card", c.uid)
+    click("auto_count")
+    assert t.n == auto
+    click("fewer")
+    assert t.n == 2
+    for i in [0, 1, 1, 1]:
+        click(("card", cards[i].uid))
+    click("uppernext")
+    click(("card", cards[2].uid))
+    assert t.hand == cards[:3]
+    deck = v.r.deck[:]
+    drag(("hand", t.picked.uid), ("card", deck[0].uid))
+    assert v.r.deck == deck + cards[:3] and not t.hand
+    click("undo")
+    assert v.r.deck == deck
+    click("upperprev")
+    click(("card", cards[0].uid))
+    click(("card", cards[1].uid))
+    gold = v.r.gold
+    total = v.burn_total(cards[:2])
+    drag(("card", cards[0].uid), "burn")
+    click("burn_no")
+    assert t.hand == cards[:2] and v.r.gold == gold
+    click("burn")
+    click("burn_yes")
+    assert not t.hand and not t.undo_stack
+    saved = Journey(j.path)
+    assert saved.run.gold == gold + total
+    assert not {c.uid for c in cards[:2]} & {c.uid for c in saved.run.album}
+
+
+def test_reject_entire_hand(tmp_path, monkeypatch):
+    j, v = draft(path=tmp_path / "atomic.json")
+    cards = [M.Card("e_moon_arrow", v.r.defs) for _ in range(3)]
+    v.r.album.extend(cards)
+    original = v.r.deck[:]
+    with monkeypatch.context() as m:
+        m.setitem(v.r.defs["e_moon_arrow"], "unique", True)
+        with pytest.raises(ValueError):
+            v.change_many(cards)
+    assert v.r.deck == original
+    v.change(cards[0])
+    gold = v.r.gold
+    for action in (v.change_many, v.burn_many):
+        with pytest.raises(ValueError):
+            action(v.r.deck[:2])
+        with pytest.raises(ValueError):
+            action([cards[1], cards[1]])
+    assert v.r.deck == original + cards[:1] and v.r.gold == gold
+    assert all(c in v.r.album for c in cards)
+
+
+def test_burn_dismantles_pairs_without_free_extraction(tmp_path):
+    j, v = draft(path=tmp_path / "pair.json")
+    c = M.Card("e_moon_arrow", v.r.defs)
+    v.r.album.append(c)
+    host = v.r.deck[0]
+    v.s["stock"] = ["satellite", "silent"]
+    v.install(host, "satellite", c)
+    v.install(c, "silent")
+    v.prop(c)["rank"] = 5
+    gold = v.r.gold
+    assert v.burn(c) == 20
+    assert v.r.gold == gold + 20
+    assert str(c.uid) not in v.s["props"] and c.uid not in j.marks
+    assert not j.slots(host) and v.s["stock"] == ["satellite"]
+    assert Journey(j.path).voyage["stock"] == ["satellite"]

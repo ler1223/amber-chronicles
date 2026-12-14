@@ -187,28 +187,73 @@ class Voyage:
             p[k] = p.get(k, 0) + 1
         self.j.save()
 
+    def burn_value(self, c):
+        if c not in self.r.album:
+            raise ValueError("Карты уже нет в сумке или колоде")
+        if c in self.r.deck and len(self.r.deck) <= 10:
+            raise ValueError("В колоде должно остаться 10 карт. Сначала добавь карту или замени её.")
+        return (3, 5, 7, 10, 14, 20)[self.rank(c)]
+
+    def validate_group(self, cards):
+        if not cards or len({c.uid for c in cards}) != len(cards) or any(c not in self.r.album for c in cards):
+            raise ValueError("Выбери доступные карты без повторов")
+        removed = sum(c in self.r.deck for c in cards)
+        if removed and len(self.r.deck) - removed < 10:
+            raise ValueError("В колоде должно остаться хотя бы 10 карт")
+        if removed and removed != len(cards):
+            raise ValueError("Выбери карты с одной стороны стола")
+
+    def burn_total(self, cards):
+        self.validate_group(cards)
+        return sum(self.burn_value(c) for c in cards)
+
     def burn(self, c):
-        if c in self.r.deck or c not in self.r.album or self.j.slots(c) or self.j.linked_to(c):
-            raise ValueError("Сначала убери карту в сумку и сними связанные с ней печати")
-        self.pay(30)
-        self.r.album.remove(c)
+        return self.burn_many([c])
+
+    def burn_many(self, cards):
+        cards = list(cards)
+        total = self.burn_total(cards)
+        prices = [self.burn_value(c) for c in cards]
+        # Only seals on surviving hosts return to stock, regardless of burn order.
+        for c, value in zip(cards, prices):
+            if c in self.r.deck:
+                self.r.deck.remove(c)
+            for other in self.j.linked_to(c):
+                if other in cards:
+                    continue
+                marks = self.j.slots(other)
+                for m in marks[:]:
+                    if m.get("partner") == c.uid:
+                        marks.remove(m)
+                        self.s["stock"].append(m["key"])
+            self.j.marks.pop(c.uid, None)
+            self.s["props"].pop(str(c.uid), None)
+            self.r.album.remove(c)
+            self.j.history.append(f"Сожжена карта «{c.name}» · +{value} золота")
+        self.r.gold += total
+        self.refresh()
         self.j.save()
+        return total
 
     def change(self, c, other=None):
-        if c not in self.r.album:
-            raise ValueError("Карта недоступна")
+        self.change_many([c], other)
+
+    def change_many(self, cards, other=None):
+        cards = list(cards)
+        self.validate_group(cards)
         deck = list(self.r.deck)
-        if c in deck:
-            deck.remove(c)
+        if cards[0] in deck:
+            deck = [c for c in deck if c not in cards]
         else:
             slot = deck.index(other) if other in deck else len(deck)
             if other in deck:
                 deck.remove(other)
-            if M.deck_limit_reached(c.cid, self.r.defs, {x.cid for x in deck}):
-                raise ValueError("В колоде уже есть эта уникальная карта")
-            deck.insert(slot, c)
-        if len(deck) < 10:
-            raise ValueError("Нужно 10 карт. Выбери замену из сумки")
+            ids = {x.cid for x in deck}
+            for c in cards:
+                if M.deck_limit_reached(c.cid, self.r.defs, ids):
+                    raise ValueError(f"В колоде уже есть уникальная карта «{c.name}»")
+                ids.add(c.cid)
+            deck[slot:slot] = cards
         self.r.deck = deck
         self.j.save()
 
