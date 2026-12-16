@@ -235,19 +235,30 @@ def test_linked_cards_draw_thread_visuals(tmp_path):
         scene.update(.04)
     paint(scene)
     calls = []
+    polygons = []
     canvas = G.Canvas(pygame.Surface((1280, 800)))
     with G.native(canvas), T.use_fonts(CF.title_style(), CF.font):
-        original = pygame.draw.lines
+        original_lines = pygame.draw.lines
+        original_polygon = pygame.draw.polygon
 
-        def capture(surf, color, closed, points, width=1):
+        def capture_lines(surf, color, closed, points, width=1):
             calls.append((tuple(color), len(points), width))
-            return original(surf, color, closed, points, width)
+            return original_lines(surf, color, closed, points, width)
 
-        pygame.draw.lines = capture
+        def capture_polygon(surf, color, points, width=0):
+            polygons.append(tuple(color))
+            return original_polygon(surf, color, points, width)
+
+        pygame.draw.lines = capture_lines
+        pygame.draw.polygon = capture_polygon
         try:
             scene.draw(canvas)
         finally:
-            pygame.draw.lines = original
-    assert ((17, 50, 43), 27, 6) in calls
-    assert ((37, 104, 84), 27, 4) in calls
-    assert ((106, 216, 168), 27, 2) in calls
+            pygame.draw.lines = original_lines
+            pygame.draw.polygon = original_polygon
+    assert ((69, 41, 10), 33, 12) in calls
+    assert any(color == (143, 88, 21) and npoints == 33 for color, npoints, _ in calls)
+    assert ((231, 170, 49), 33, 3) in calls
+    assert polygons.count((223, 155, 43)) >= 18
+    assert polygons.count((255, 221, 123)) >= 18
+    assert polygons.count((66, 38, 8)) >= 18

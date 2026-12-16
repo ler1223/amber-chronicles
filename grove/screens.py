@@ -1,6 +1,7 @@
 """Бой Эльфа и переходы между страницами Рощи."""
+from bisect import bisect_left
 from functools import partial
-from math import sin, pi
+from math import cos, pi, sin
 
 import pygame
 
@@ -30,6 +31,88 @@ from .trials import (TRIAL_BOSSES, TRIAL_ORDER, TrialJourney, chip_cards, evalua
 from .victory import VictoryScreen, battle_summary
 from .lobby import Gallery, Workshop
 from .run import Journey
+
+
+_RING = tuple((cos(2 * pi * i / 12), sin(2 * pi * i / 12)) for i in range(12))
+
+
+def _chain_ring(center, tangent, half_len, half_wid):
+    nx, ny = -tangent.y, tangent.x
+    return [
+        (center.x + tangent.x * ux * half_len + nx * uy * half_wid,
+         center.y + tangent.y * ux * half_len + ny * uy * half_wid)
+        for ux, uy in _RING
+    ]
+
+
+def _draw_gold_chain(surf, left, right, t, index):
+    """Золотая цепь со светящимся бегущим огоньком: из центра верха одной карты в центр верха другой."""
+    span = left.distance_to(right)
+    if span < 2:
+        return
+    lift = 19 + min(23, span * .13)
+
+    def point(frac):
+        frac = max(0.0, min(1.0, frac))
+        p = left.lerp(right, frac)
+        wave = sin(pi * frac)
+        p.y -= (wave ** .78) * lift + 1.8 * sin(t * 4.4 + frac * 7.5 + index * 1.9) * wave
+        return p
+
+    steps = 32
+    points = [point(i / steps) for i in range(steps + 1)]
+    traveled = [0.0]
+    for a, b in zip(points, points[1:]):
+        traveled.append(traveled[-1] + a.distance_to(b))
+    total = traveled[-1]
+    if total < 2:
+        return
+
+    pulse = .5 + .5 * sin(t * 4.6 + index * 1.7)
+    pygame.draw.lines(surf, (69, 41, 10), False, points, 12)
+    pygame.draw.lines(surf, (143, 88, 21), False, points, 7 + round(pulse * 2))
+    pygame.draw.lines(surf, (231, 170, 49), False, points, 3)
+    pygame.draw.aalines(surf, (255, 229, 140), False, points)
+
+    spacing = 13.5
+    count = max(3, round(total / spacing))
+    step = total / count
+    phase = (t * .46 + index * .29) % 1.0
+    half_len = min(9.0, step * .68)
+    half_wid = half_len * .56
+    for k in range(count):
+        s = (k + phase) * step
+        i = max(0, min(len(traveled) - 2, bisect_left(traveled, s) - 1))
+        seg = traveled[i + 1] - traveled[i]
+        mix = (s - traveled[i]) / seg if seg > 1e-6 else 0.0
+        center = points[i].lerp(points[i + 1], mix)
+        tangent = points[i + 1] - points[i]
+        if tangent.length_squared() < 1e-6:
+            tangent = pygame.Vector2(1, 0)
+        else:
+            tangent = tangent.normalize()
+        pygame.draw.polygon(surf, (66, 38, 8), _chain_ring(center, tangent, half_len + 1.3, half_wid + 1.3))
+        pygame.draw.polygon(surf, (223, 155, 43), _chain_ring(center, tangent, half_len, half_wid))
+        pygame.draw.polygon(surf, (255, 221, 123), _chain_ring(center, tangent, half_len * .66, half_wid * .50))
+        pygame.draw.polygon(surf, (79, 47, 11), _chain_ring(center, tangent, half_len * .43, half_wid * .25))
+
+    # Золотой огонёк с хвостом бежит по цепи от левой карты к правой.
+    fraction = (t * .58 + index * .33) % 1.0
+    for lag, color, radius in (
+        (.065, (95, 58, 14), 10),
+        (.038, (202, 132, 31), 8),
+        (.018, (255, 210, 105), 5),
+        (0.0, (255, 244, 188), 3),
+    ):
+        u = fraction - lag
+        if u >= 0:
+            glow = point(u)
+            pygame.draw.circle(surf, color, (round(glow.x), round(glow.y)), radius)
+    lead = point(fraction)
+    lx, ly = round(lead.x), round(lead.y)
+    for dx, dy in ((0, -8), (0, 8), (-8, 0), (8, 0)):
+        pygame.draw.line(surf, (255, 230, 145), (lx, ly), (lx + dx, ly + dy), 1)
+    pygame.draw.circle(surf, (255, 253, 225), (lx, ly), 2)
 
 
 class GrovePiles(PileScreen):
@@ -179,60 +262,26 @@ class GroveFightScreen(BattleScreen):
                    and "linked" in M.card_rules(c.d)]
         if len(sprites) >= 2:
             sprites.sort(key=lambda sprite: sprite.x)
-            edges = []
+            anchors = []
             for sprite in sprites:
                 bump, dy = sprite.flip_bump()
                 size, face_width = sprite.drawn_face
                 tilt = sprite.tilt if abs(sprite.tilt[0]) + abs(sprite.tilt[1]) > 0.05 else (0, 0)
-                edge = G.card_points(surf, size, (sprite.x, sprite.y + dy), sprite.a + sprite.f,
-                                     sprite.s * bump * self.hv.cw / face_width, tilt,
-                                     ((-0.36, -0.48), (0.36, -0.48)))
-                edges.append(tuple(sorted(edge, key=lambda point: point.x)))
+                anchor, = G.card_points(surf, size, (sprite.x, sprite.y + dy), sprite.a + sprite.f,
+                                        sprite.s * bump * self.hv.cw / face_width, tilt,
+                                        ((0.0, -0.49),))
+                anchors.append(anchor)
             t = self.hv.t
-
-            def arc_point(left, right, fraction, index):
-                span = left.distance_to(right)
-                lift = 18 + min(28, span * .32)
-                p = left.lerp(right, fraction)
-                wobble = sin(pi * fraction)
-                p.y -= (wobble ** .85) * lift + 2.4 * sin(t * 5.5 + fraction * 9 + index * .7) * wobble
-                return p
-
-            for index, (start, end) in enumerate(zip(edges, edges[1:])):
-                left, right = start[1], end[0]
-                points = [arc_point(left, right, i / 26, index) for i in range(27)]
-                pygame.draw.lines(surf, (17, 50, 43), False, points, 6)
-                pygame.draw.lines(surf, (37, 104, 84), False, points, 4)
-                pygame.draw.lines(surf, (106, 216, 168), False, points, 2)
-                pygame.draw.aalines(surf, (226, 255, 230), False, points)
-
-                # Бегущая искра по нити и тихий блик на середине дуги.
-                fraction = (t * 0.42 + index * 0.27) % 1
-                spark = arc_point(left, right, fraction, index)
-                pygame.draw.circle(surf, (42, 112, 88), spark, 4)
-                pygame.draw.circle(surf, (168, 255, 205), spark, 2)
-                pygame.draw.circle(surf, (255, 255, 235), spark, 1)
-                mid = arc_point(left, right, .5, index)
-                a = .55 + .45 * sin(t * 4.2 + index * 1.9)
-                d = 2.4 + 1.8 * a
-                pygame.draw.polygon(surf, (146, 236, 190), [
-                    (mid.x, mid.y - d), (mid.x + d * .45, mid.y), (mid.x, mid.y + d),
-                    (mid.x - d * .45, mid.y)])
-                pygame.draw.circle(surf, (242, 255, 228), (round(mid.x), round(mid.y)), 1)
-
-            for index, edge in enumerate(edges):
-                pygame.draw.line(surf, (27, 76, 61), *edge, 3)
-                pygame.draw.aaline(surf, (134, 226, 181), *edge)
-                for k, point in enumerate(edge):
-                    pulse = 1 + .16 * sin(t * 5.5 + index * 1.7 + k * 1.3)
-                    r = 3.6 * pulse
-                    pygame.draw.circle(surf, (30, 82, 67), (round(point.x), round(point.y)),
-                                       max(2, round(r + 2.8)))
-                    pygame.draw.polygon(surf, (118, 224, 174), [
-                        (point.x, point.y - r - 1.5), (point.x + r * .6, point.y),
-                        (point.x, point.y + r + 1.5), (point.x - r * .6, point.y)])
-                    pygame.draw.circle(surf, (244, 255, 228), (round(point.x), round(point.y)),
-                                       max(1, round(r * .38)))
+            for index, (left, right) in enumerate(zip(anchors, anchors[1:])):
+                _draw_gold_chain(surf, left, right, t, index)
+            for index, point in enumerate(anchors):
+                beat = .5 + .5 * sin(t * 5.2 + index * 1.4)
+                cx, cy = round(point.x), round(point.y)
+                pygame.draw.circle(surf, (73, 43, 10), (cx, cy), round(9.2 + beat * 1.2))
+                pygame.draw.circle(surf, (194, 129, 35), (cx, cy), round(7.1 + beat * .7))
+                pygame.draw.circle(surf, (246, 204, 100), (cx, cy), 4)
+                pygame.draw.circle(surf, (113, 66, 16), (cx, cy), 2)
+                pygame.draw.circle(surf, (255, 245, 199), (cx - 1, cy - 1), 1)
         super().draw_ui_top(surf)
         if isinstance(self.b,VoyageBattle) and not (self.inspect or self.help_open or self.ui_hidden):
             for i,key in enumerate(self.b.v.s["active"]):
