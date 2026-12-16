@@ -6,11 +6,11 @@ from math import ceil
 import pygame
 
 from deck import cardface as CF, gfx as G, model as M, seal_art
-from deck.screens.rendering import Inspector, wide_layout
+from deck.screens.rendering import Inspector, dim, wide_layout
 from ui import illustrations, theme as T
 from .run import SEALS
 from .roster import SIGILS
-from .imprints import RUNES, RESONANCES
+from .imprints import RESONANCES
 
 GREEN = (165, 221, 193)
 PAPER = (244, 237, 211)
@@ -34,7 +34,7 @@ def compact_surface(surf):
 
 
 def seal_kind(key):
-    return "Руна" if key in RUNES else "Печать"
+    return "Печать"
 
 
 def pixel_target(surf, rect):
@@ -324,8 +324,8 @@ class GroveInspector(Inspector):
             seal = SEALS.get(key)
             if seal is None:
                 continue
-            text = ("Руна · " + seal.text if key in RUNES
-                    else "Печать · " + M.tag_label(seal.tag) + ". " + seal.text)
+            tag = M.tag_label(seal.tag) if seal.tag not in ("", "any") else ""
+            text = ("Печать · " + tag + ". " if tag else "Печать. ") + seal.text
             mark = next((m for m in existing if m["key"] == key), None)
             if mark and mark["partner"]:
                 partner = next((c for c in j.run.album if c.uid == mark["partner"]), None) if j.run else None
@@ -333,7 +333,7 @@ class GroveInspector(Inspector):
                     text += "\nПартнёр — " + j.card_label(partner) + "."
             seals.append((seal.name, text, GOLD))
         if seals:
-            sections.append(("Печати и руны", seals, (238, 204, 144)))
+            sections.append(("Печати", seals, (238, 204, 144)))
 
         links = []
         for pair, (name, text) in RESONANCES.items():
@@ -388,8 +388,8 @@ class GroveInspector(Inspector):
             card_info.append(("Гнёзда", f"{len(existing)}/{capacity}", (190, 185, 170)))
         if card_info:
             sections.append(("Карта", card_info, (190, 185, 170)))
-        if seals and not any(heading == "Печати и руны" for heading, _, _ in sections):
-            sections.insert(0, ("Печати и руны", seals, (238, 204, 144)))
+        if seals and not any(heading == "Печати" for heading, _, _ in sections):
+            sections.insert(0, ("Печати", seals, (238, 204, 144)))
         return sections
 
     def panels(self):
@@ -442,6 +442,208 @@ class GroveInspector(Inspector):
         for i, key in enumerate(self.marks()):
             draw_seal(surf, key, (r.x+round(r.w*(.81-step*i)), r.y+round(r.h*.39)),
                       max(5,round(r.w*min(.26,step*1.3))), -14+28*(i%2))
+
+
+def seal_entries(journey, card=None, keys=None):
+    """Печати карты (с партнёрами) или список ключей запаса — для крупного чтения."""
+    entries = []
+    if card is not None:
+        album = journey.run.album if journey.run else ()
+        for mark in journey.slots(card):
+            key = mark.get("key")
+            if key not in SEALS:
+                continue
+            partner = next((c for c in album if c.uid == mark.get("partner")), None)
+            entries.append((key, partner))
+    else:
+        entries.extend((key, None) for key in (keys or ()) if key in SEALS)
+    return entries
+
+
+class SealInspector:
+    """Крупное понятное описание всех печатей: карта слева (если есть) и большие карточки печатей справа."""
+
+    def __init__(self, game, entries, *, title="ПЕЧАТИ", subtitle="", card=None,
+                 highlight=None, on_pick=None, back_tags=False):
+        self.game = game
+        self.entries = list(entries)
+        self.title = title
+        self.subtitle = subtitle
+        self.card = card
+        self.highlight = highlight
+        self.on_pick = on_pick
+        self.back_tags = back_tags
+        self.mouse = None
+        self.rects = []
+        self.card_rect = pygame.Rect(0, 0, 0, 0)
+        self.tags_rect = None
+        self.scroll = 0.0
+        self.max_scroll = 0.0
+
+    def wheel(self, dy):
+        self.scroll = max(0.0, min(self.max_scroll, self.scroll - dy * 80))
+
+    def pick(self, pos):
+        for rect, key in self.rects:
+            if rect.collidepoint(pos):
+                return key
+        if self.tags_rect is not None and self.tags_rect.collidepoint(pos):
+            return "tags"
+        return None
+
+    def contains(self, pos):
+        return (self.card_rect.collidepoint(pos)
+                or any(rect.collidepoint(pos) for rect, _ in self.rects)
+                or (self.tags_rect is not None and self.tags_rect.collidepoint(pos)))
+
+    def draw(self, surf):
+        W, H = wide_layout(surf)[0], T.SCREEN_H
+        dim(surf, 225)
+        top = 26
+        if self.card is not None:
+            cw = max(220, min(320, round(W * .24), round((H - 78) / 1.5)))
+            ch = round(cw * 1.5)
+            r = pygame.Rect(22, top, cw, ch)
+            pygame.draw.rect(surf, (0, 0, 0), r.move(9, 11), border_radius=16)
+            pygame.draw.rect(surf, (11, 9, 7), r.inflate(10, 10), border_radius=16)
+            CF.blit_card(surf, r, self.card, True, True, False)
+            keys = [key for key, _ in self.entries]
+            if keys:
+                step = min(.28, .65 / max(1, len(keys) - 1))
+                for i, key in enumerate(keys):
+                    draw_seal(surf, key, (r.x + round(r.w * (.81 - step * i)), r.y + round(r.h * .39)),
+                              max(5, round(r.w * min(.26, step * 1.3))), -14 + 28 * (i % 2))
+            self.card_rect = r
+            area = pygame.Rect(r.right + 20, top, W - r.right - 44, H - 58)
+        else:
+            self.card_rect = pygame.Rect(0, 0, 0, 0)
+            area = pygame.Rect(38, top, W - 76, H - 58)
+        T.text(surf, self.title, (area.x, area.y), 26, GOLD, True)
+        y = area.y + 36
+        if self.subtitle:
+            for line in wrap_text(surf, self.subtitle, 15, area.w)[:2]:
+                T.text(surf, line, (area.x, y), 15, DIM)
+                y += 19
+            y += 6
+        else:
+            y += 4
+        if not self.entries:
+            T.text(surf, "Печатей нет", (area.centerx, area.y + area.h // 2 - 16), 26, DIM, True, center=True)
+        else:
+            grid = pygame.Rect(area.x, y, area.w, H - y - (68 if self.back_tags else 50))
+            self._draw_entries(surf, grid)
+        if self.back_tags and self.card is not None:
+            self.tags_rect = pygame.Rect(area.right - 286, H - 47, 286, 34)
+            button(surf, self.tags_rect, "Теги и описание карты · T",
+                   bool(self.mouse and self.tags_rect.collidepoint(self.mouse)), size=15)
+            hint = "Esc или клик мимо — закрыть"
+            T.text(surf, hint, (area.x, H - 29), 15, (214, 205, 188))
+        elif self.on_pick is not None:
+            T.text(surf, "Клик по печати — выбрать её для наложения   ·   Esc или клик мимо — закрыть",
+                   (W // 2, H - 29), 15, (224, 214, 192), center=True)
+        else:
+            T.text(surf, "Esc или клик мимо — закрыть", (W // 2, H - 29), 15, (214, 205, 188), center=True)
+
+    @staticmethod
+    def _wrap_lines(surf, text, size, width, bold=False):
+        return [line for part in str(text).splitlines()
+                for line in wrap_text(surf, part, size, width, bold=bold)]
+
+    def _draw_entries(self, surf, grid):
+        n = len(self.entries)
+        self.grid_rect = grid
+        if n == 1:
+            cols = 1
+        elif n <= 4:
+            cols = 2
+        elif grid.w >= 780:
+            cols = 3
+        else:
+            cols = 2
+        cols = max(1, min(cols, n))
+        rows = ceil(n / cols)
+        gap = 12
+        cell_w = (grid.w - gap * (cols - 1)) // cols
+        if n == 1:
+            cell_w = min(cell_w, 760)
+        block_w = cell_w * cols + gap * (cols - 1)
+        x0 = grid.x + (grid.w - block_w) // 2
+        if n == 1:
+            base = dict(title=32, body=24, icon=160)
+        elif n == 2:
+            base = dict(title=27, body=21, icon=122)
+        elif n <= 4:
+            base = dict(title=23, body=18, icon=92)
+        elif n <= 6:
+            base = dict(title=20, body=16, icon=70)
+        else:
+            base = dict(title=18, body=14, icon=56)
+        title_size, body_size, icon = base["title"], base["body"], base["icon"]
+        pad = 15
+        while True:
+            measured = []
+            for key, partner in self.entries:
+                seal = SEALS[key]
+                body = seal.text + (("\nПартнёр — " + partner.name + ".") if partner is not None else "")
+                title_w = max(50, cell_w - pad * 2 - icon - 13)
+                title_lines = self._wrap_lines(surf, seal.name, title_size, title_w, bold=True)[:2]
+                body_lines = self._wrap_lines(surf, body, body_size, cell_w - pad * 2)
+                header_h = max(icon, len(title_lines) * (title_size + 4) + 17 + 4)
+                needed = pad + header_h + 9 + len(body_lines) * (body_size + 5) + pad
+                measured.append((title_lines, body_lines, header_h, needed))
+            row_heights = [max(measured[i][3] for i in range(r * cols, min(n, (r + 1) * cols)))
+                           for r in range(rows)]
+            total_h = sum(row_heights) + gap * (rows - 1)
+            if total_h <= grid.h or body_size <= 12:
+                break
+            body_size -= 1
+            title_size = max(15, title_size - 1)
+            icon = max(36, icon - 4)
+        self.max_scroll = max(0.0, total_h - grid.h)
+        self.scroll = max(0.0, min(self.max_scroll, self.scroll))
+        y = grid.y + (max(0, (grid.h - total_h) // 2) if not self.max_scroll else 0) - round(self.scroll)
+        previous = surf.get_clip()
+        if self.max_scroll:
+            surf.set_clip(grid.clip(previous))
+        for row in range(rows):
+            for col in range(cols):
+                index = row * cols + col
+                if index >= n:
+                    break
+                key, partner = self.entries[index]
+                rect = pygame.Rect(x0 + col * (cell_w + gap), y, cell_w, row_heights[row])
+                self.rects.append((rect, key))
+                self._entry(surf, rect, key, partner, measured[index],
+                            title_size, body_size, icon, pad)
+            y += row_heights[row] + gap
+        if self.max_scroll:
+            surf.set_clip(previous)
+            T.scroll_track(surf, pygame.Rect(grid.right - 5, grid.y, 5, grid.h), self.scroll, self.max_scroll)
+
+    def _entry(self, surf, rect, key, partner, measured, title_size, body_size, icon, pad):
+        title_lines, body_lines, header_h, _ = measured
+        accent = GOLD if self.highlight == key else (126, 103, 68)
+        T.frame(surf, rect, 248, accent=accent, fill=(19, 27, 23), corners=True, radius=12)
+        if self.highlight == key:
+            pygame.draw.rect(surf, GOLD, rect.inflate(-4, -4), 2, border_radius=10)
+        cx = rect.x + pad + icon // 2
+        cy = rect.y + pad + icon // 2
+        pygame.draw.circle(surf, (12, 19, 16), (cx, cy), icon // 2 + 5)
+        pygame.draw.circle(surf, accent, (cx, cy), icon // 2 + 5, 1)
+        draw_seal(surf, key, (cx, cy), icon, -8)
+        seal = SEALS[key]
+        tag = M.tag_label(seal.tag) if seal.tag not in ("", "any") else ""
+        label = "Печать" + (f" · {tag}" if tag else "")
+        tx = rect.x + pad + icon + 13
+        ty = rect.y + pad + 1
+        for line in title_lines:
+            T.text(surf, line, (tx, ty), title_size, GOLD, True)
+            ty += title_size + 4
+        T.text(surf, label, (tx, ty + 1), 13, (157, 205, 177), True)
+        by = rect.y + pad + header_h + 9
+        for line in body_lines:
+            T.text(surf, line, (rect.x + pad, by), body_size, (238, 231, 216))
+            by += body_size + 5
 
 
 def prepare_inspector(screen, attribute):
@@ -849,7 +1051,7 @@ class DeckJournal(Page):
                         build[name] = build.get(name, 0) + 1
             by = 584
             if build:
-                T.text(surf, "Печати и руны колоды", (x, by), 15, GOLD, True)
+                T.text(surf, "Печати колоды", (x, by), 15, GOLD, True)
                 by += 20
                 entries = sorted(build.items(), key=lambda item: (-item[1], item[0]))
                 for name, count in entries[:3]:

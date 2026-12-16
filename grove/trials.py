@@ -101,7 +101,7 @@ def trial_fight(boss_id):
 
 
 def build_chip(journey):
-    """Слепок только колоды перед боссом: карты, печати/руны и знаки героя, без реликвий."""
+    """Слепок только колоды перед боссом: карты, печати и знаки героя, без реликвий."""
     if journey.phase != "battle":
         return None
     route = journey.sortie.route

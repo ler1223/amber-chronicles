@@ -1243,7 +1243,7 @@ class GroveGame:
         for chip in chips:
             marks = sum(len(v) for v in (chip.get("marks") or {}).values())
             hero = NAMES.get(chip.get("hero"), chip.get("hero", ""))
-            parts = [f"Карт: {len(chip.get('deck', ()))} · Печатей и рун: {marks} · {hero}"]
+            parts = [f"Карт: {len(chip.get('deck', ()))} · Печатей: {marks} · {hero}"]
             if chip.get("voyage") and chip["voyage"].get("active"):
                 parts.append("Знаки героя: " + ", ".join(chip["voyage"]["active"]))
             parts.append("В испытании: HP на максимуме, без реликвий и предметов.")

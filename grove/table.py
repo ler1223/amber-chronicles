@@ -14,6 +14,8 @@ from .imprints import GLOBALS, RUNES, PAIRS, RESONANCES
 from .panels import (
     Page,
     GroveInspector,
+    SealInspector,
+    seal_entries,
     GREEN,
     GOLD,
     PAPER,
@@ -396,6 +398,7 @@ class Table(Page):
         self.hand = []
         self.seal_key = None
         self.host = None
+        self.seal_reading = None
         self.partner = None
         self.slot = 0
         self.stamp = None
@@ -407,6 +410,7 @@ class Table(Page):
         self.faces = []
         self.grid_cards = []
         self.deck_rows = []
+        self.host_rows = []
         self.seal_tiles = []
         self.sign_tiles = []
         self.shop_cells = []
@@ -452,7 +456,7 @@ class Table(Page):
     # --- общие помощники ---
 
     def seal_state(self, c, key):
-        """Можно ли поставить эту печать или руну на карту. Возвращает (можно, причина)."""
+        """Можно ли поставить эту печать на карту. Возвращает (можно, причина)."""
         if c not in self.r.album:
             return False, "Карты нет в сумке"
         if key in self.v.keys(c):
@@ -564,6 +568,7 @@ class Table(Page):
         self.faces = []
         self.grid_cards = []
         self.deck_rows = []
+        self.host_rows = []
         self.seal_tiles = []
         self.sign_tiles = []
         self.shop_cells = []
@@ -665,6 +670,12 @@ class Table(Page):
             if row.bottom < self.deck_view.top or row.top > self.deck_view.bottom:
                 continue
             remove = pygame.Rect(row.right - 22, y + 11, 20, 20)
+            for n, mark in enumerate(self.j.slots(c)[:3]):
+                cx = remove.x - 8 - n * 19
+                cy = row.centery
+                sr = pygame.Rect(cx - 10, cy - 10, 20, 20).clip(self.deck_view)
+                if sr.w > 0 and sr.h > 0:
+                    self.rects[("rowseal", c.uid, n)] = sr
             self.rects[("remove", c.uid)] = remove.clip(self.deck_view)
             self.rects[("deckrow", c.uid)] = row.clip(self.deck_view)
             self.deck_rows.append((row, c, remove))
@@ -678,9 +689,15 @@ class Table(Page):
             slots = self.j.slots(self.host)
             self.host_slots = list(enumerate(slots[:6]))
             row_h = 20 if len(slots) > 4 else 23
-            y = self.lower_y + 30
+            y = self.lower_y + 28
             for i, mark in self.host_slots:
-                self.rects[("extract", i)] = pygame.Rect(lower_x + 4, y, lower_w - 8, row_h)
+                full = pygame.Rect(lower_x + 4, y, lower_w - 8, row_h)
+                btn_w = 72
+                info = pygame.Rect(full.x, y, full.w - btn_w - 4, row_h)
+                btn = pygame.Rect(full.right - btn_w, y, btn_w, row_h)
+                self.host_rows.append((info, btn, i, mark["key"]))
+                self.rects[("hostseal", i)] = info
+                self.rects[("extract", i)] = btn
                 y += row_h + 2
             socket_y = max(y + 2, self.lower_y + self.lower_h - 30)
             self.rects["socket"] = pygame.Rect(lower_x + 4, min(socket_y, self.lower_y + self.lower_h - 28), lower_w - 8, 26)
@@ -821,10 +838,65 @@ class Table(Page):
         return None
 
     def inspect(self):
+        if self.tab == "deck":
+            hot = self.hit(self.mouse)
+            if isinstance(hot, tuple) and hot and hot[0] in ("seal", "hostseal", "rowseal"):
+                if hot[0] == "seal":
+                    key = self.s["stock"][hot[1]]
+                    entries = seal_entries(self.j, keys=self.s["stock"])
+                    self.reading = None
+                    self.seal_reading = SealInspector(
+                        self.game, entries, title="ПЕЧАТИ В ЗАПАСЕ",
+                        subtitle=f"В запасе: {len(self.s['stock'])}", highlight=key,
+                        on_pick=self._pick_stock_seal)
+                    self.cancel_pointer()
+                    return
+                if hot[0] == "hostseal" and self.host is not None:
+                    entries = seal_entries(self.j, card=self.host)
+                    if entries:
+                        slots = self.j.slots(self.host)
+                        key = slots[hot[1]]["key"] if hot[1] < len(slots) else None
+                        self.reading = None
+                        self.seal_reading = SealInspector(
+                            self.game, entries, title="ПЕЧАТИ", subtitle=self.host.name, card=self.host,
+                            highlight=key, back_tags=True)
+                        self.cancel_pointer()
+                        return
+                if hot[0] == "rowseal":
+                    c = next((x for x in self.r.album if x.uid == hot[1]), None)
+                    if c is not None:
+                        entries = seal_entries(self.j, card=c)
+                        slots = self.j.slots(c)
+                        key = slots[hot[2]]["key"] if hot[2] < len(slots) else None
+                        if entries:
+                            self.reading = None
+                            self.seal_reading = SealInspector(
+                                self.game, entries, title="ПЕЧАТИ", subtitle=c.name, card=c,
+                                highlight=key, back_tags=True)
+                            self.cancel_pointer()
+                            return
         c = self.card_at(self.mouse)
         if c is not None:
-            self.reading = GroveInspector(self.game, c)
+            entries = seal_entries(self.j, card=c)
+            if entries:
+                self.reading = None
+                self.seal_reading = SealInspector(
+                    self.game, entries, title="ПЕЧАТИ", subtitle=c.name, card=c, back_tags=True)
+            else:
+                self.seal_reading = None
+                self.reading = GroveInspector(self.game, c)
             self.cancel_pointer()
+
+    def _pick_stock_seal(self, key):
+        if key in self.s["stock"]:
+            self.seal_key = key
+            self.host = None
+            self.partner = None
+            self.clear_hand()
+            self.filter = 0
+            self.grid_scroll = self.grid_target = 0.0
+            self.msg = ""
+            self.relayout(self.w, 800)
 
     def drop_zone(self, pos):
         if self.tab != "deck":
@@ -1068,6 +1140,20 @@ class Table(Page):
             self.burst = 0.8
         elif key == "burn_no":
             self.confirm_burn = None
+        elif isinstance(key, tuple) and key and key[0] == "rowseal":
+            uid, n = key[1], key[2]
+            c = next((x for x in self.r.album if x.uid == uid), None)
+            if c is not None:
+                entries = seal_entries(self.j, card=c)
+                slots = self.j.slots(c)
+                mark = slots[n] if n < len(slots) else None
+                if entries:
+                    self.reading = None
+                    self.seal_reading = SealInspector(
+                        self.game, entries, title="ПЕЧАТИ", subtitle=c.name, card=c,
+                        highlight=mark["key"] if mark else None, back_tags=True)
+                    self.cancel_pointer()
+            return
         elif isinstance(key, tuple):
             kind, i = key
             if kind == "pick":
@@ -1078,6 +1164,17 @@ class Table(Page):
                     if len(self.selected) == n:
                         self.selected.clear()
                     self.selected.add(i)
+            elif kind == "hostseal":
+                if self.host is not None:
+                    entries = seal_entries(self.j, card=self.host)
+                    if entries:
+                        mark = self.j.slots(self.host)[i] if i < len(self.j.slots(self.host)) else None
+                        self.reading = None
+                        self.seal_reading = SealInspector(
+                            self.game, entries, title="ПЕЧАТИ", subtitle=self.host.name, card=self.host,
+                            highlight=mark["key"] if mark else None, back_tags=True)
+                        self.cancel_pointer()
+                        return
             elif kind == "card":
                 c = next((x for x in self.r.album if x.uid == i), None)
                 if c is None:
@@ -1257,8 +1354,57 @@ class Table(Page):
             if zkind == "card" and target is not None:
                 self.install_seal(target, self.s["stock"][drag[1]])
 
+    def _show_seals_for(self, card, highlight=None):
+        entries = seal_entries(self.j, card=card)
+        self.reading = None
+        if not entries:
+            self.seal_reading = None
+            return False
+        self.seal_reading = SealInspector(
+            self.game, entries, title="ПЕЧАТИ", subtitle=card.name, card=card,
+            highlight=highlight, back_tags=True)
+        return True
+
+    def _show_card_info(self, card):
+        self.seal_reading = None
+        self.reading = GroveInspector(self.game, card)
+
     def handle(self, ev):
+        if self.seal_reading:
+            if hasattr(ev, "pos"):
+                self.seal_reading.mouse = ev.pos
+            if ev.type == pygame.KEYDOWN:
+                if ev.key == pygame.K_ESCAPE:
+                    self.seal_reading = None
+                elif ev.key == pygame.K_t and self.seal_reading.card is not None:
+                    card = self.seal_reading.card
+                    self._show_card_info(card)
+                elif ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
+                    pass
+                return
+            if ev.type == pygame.MOUSEBUTTONDOWN:
+                if ev.button == 1:
+                    picked = self.seal_reading.pick(ev.pos)
+                    if picked == "tags" and self.seal_reading.card is not None:
+                        card = self.seal_reading.card
+                        self._show_card_info(card)
+                    elif isinstance(picked, str) and picked in SEALS and self.seal_reading.on_pick is not None:
+                        callback = self.seal_reading.on_pick
+                        self.seal_reading = None
+                        callback(picked)
+                    elif not self.seal_reading.contains(ev.pos):
+                        self.seal_reading = None
+                elif ev.button == 3:
+                    self.seal_reading = None
+                return
+            if ev.type == pygame.MOUSEWHEEL:
+                self.seal_reading.wheel(ev.y)
+            return
         if self.reading:
+            if (ev.type == pygame.KEYDOWN and ev.key == pygame.K_t
+                    and isinstance(self.reading, GroveInspector)
+                    and self._show_seals_for(self.reading.card)):
+                return
             return super().handle(ev)
         if hasattr(ev, "pos"):
             self.mouse = ev.pos
@@ -1308,9 +1454,21 @@ class Table(Page):
                     if c is not None:
                         if mask & pygame.KMOD_CTRL:
                             self.hand = [x for x in self.hand if x is not c]
+                            if self.host is c:
+                                self.host = None
+                                self.partner = None
+                                self.slot = 0
                             self.activate(("card", c.uid))
                         else:
                             self.toggle_hand(c)
+                            if c in self.hand:
+                                self.host = c
+                                self.partner = None
+                                self.slot = 0
+                            elif self.host is c:
+                                self.host = None
+                                self.partner = None
+                                self.slot = 0
                             self.relayout(self.w, 800)
                     return
                 self.activate(start)
@@ -1345,6 +1503,9 @@ class Table(Page):
                     self.msg = ""
                 elif self.hand:
                     self.clear_hand()
+                    self.host = None
+                    self.partner = None
+                    self.slot = 0
                     self.msg = ""
                 elif self.host is not None:
                     self.host = None
@@ -1556,6 +1717,8 @@ class Table(Page):
             self.draw_stamp(surf)
             if self.reading:
                 self.reading.draw(surf, self.mouse)
+            if self.seal_reading:
+                self.seal_reading.draw(surf)
             return
         hint = ""
         if self.tab == "deck":
@@ -1575,6 +1738,8 @@ class Table(Page):
             self.draw_leave_confirm(surf)
         if self.reading:
             self.reading.draw(surf, self.mouse)
+        if self.seal_reading:
+            self.seal_reading.draw(surf)
 
     def draw_forced(self, surf, hot, fs):
         row = None if self.s["choices"] else self.s["pending"][0]
@@ -1625,8 +1790,7 @@ class Table(Page):
                 pygame.draw.line(surf, border, (tx - 22, r.y + 34), (tx - 8, r.y + 34), 2)
             # Светящийся медальон с печатью/знаком.
             kind_label = "ЗНАК ГЕРОЯ" if not row else seal_kind(k).upper()
-            kind_color = ((211, 184, 235) if kind_label == "РУНА" else
-                          (238, 205, 148) if kind_label == "ПЕЧАТЬ" else (211, 222, 211))
+            kind_color = (238, 205, 148) if kind_label == "ПЕЧАТЬ" else (211, 222, 211)
             icon = min(180, int(r.w * 0.42), int(r.h * 0.34))
             center = (r.centerx, r.y + 126)
             halo_size = round(icon * 1.36)
@@ -1796,10 +1960,14 @@ class Table(Page):
             button(surf, self.rects["close_host"], "×", self.rects["close_host"].collidepoint(self.mouse), size=14)
             if not self.host_slots:
                 T.text(surf, "Печатей нет · свободные гнёзда", (lr.x + 4, lr.y + 40), 14, DIM)
-            for i, mark in self.host_slots:
-                key = mark["key"]
-                r = self.rects[("extract", i)]
-                button(surf, r, f"Снять: {SEALS[key].name} · {PRICE_REMOVE} з.", r.collidepoint(self.mouse), size=13)
+            for info_rect, btn_rect, i, key in self.host_rows:
+                hot_info = info_rect.collidepoint(self.mouse)
+                if hot_info:
+                    pygame.draw.rect(surf, (37, 66, 53), info_rect, border_radius=4)
+                draw_seal(surf, key, (info_rect.x + 10, info_rect.centery), 16, -8)
+                T.text(surf, fit_text(SEALS[key].name, 12, info_rect.w - 24),
+                       (info_rect.x + 24, info_rect.y + 4), 12, GOLD if hot_info else PAPER, True)
+                button(surf, btn_rect, f"Снять · {PRICE_REMOVE}з", btn_rect.collidepoint(self.mouse), size=11)
             socket = self.rects["socket"]
             button(surf, socket, f"Гнездо · {self.v.socket_price(h)} зол.", socket.collidepoint(self.mouse), size=14)
         else:
@@ -1814,14 +1982,14 @@ class Table(Page):
                 if not ok_n:
                     T.text(surf, "Нет подходящих карт — выбери другую.", (lr.x + 4, lr.y + 31), 13, PAPER)
             else:
-                T.text(surf, f"Печати и руны в запасе   ·   {len(stock)}", (lr.x + 4, lr.y + 4), fs(15), GOLD, True)
+                T.text(surf, f"Печати в запасе   ·   {len(stock)}", (lr.x + 4, lr.y + 4), fs(15), GOLD, True)
             if self.seal_max > 0:
                 for key, rect, enabled in (("seal_prev", self.seal_prev_rect, self.seal_target > 0.5),
                                            ("seal_next", self.seal_next_rect, self.seal_target < self.seal_max - 0.5)):
                     button(surf, rect, "‹" if key == "seal_prev" else "›",
                            rect.collidepoint(self.mouse), on=enabled, size=14)
             if not stock:
-                wrapped_lines(surf, "Запас пуст. Печати и руны приходят из наград, блистеров и лавки.",
+                wrapped_lines(surf, "Запас пуст. Печати приходят из наград, блистеров и лавки.",
                               lr.x + 4, lr.y + 38, lr.w - 8, 14, DIM, bottom=lr.bottom - 4)
             previous = surf.get_clip()
             surf.set_clip(self.seal_view.clip(previous))
@@ -1835,7 +2003,7 @@ class Table(Page):
                 nm = SEALS[key].name
                 for li, line in enumerate(T.wrap(nm, 11, r.w - 6)[:2]):
                     T.text(surf, line, (r.centerx, r.y + (r.h - 38) + li * 13), 11, GOLD if selected else PAPER, center=True)
-                T.text(surf, seal_kind(key), (r.centerx, r.bottom - 14), 10, GREEN if key in RUNES else DIM, center=True)
+                T.text(surf, seal_kind(key), (r.centerx, r.bottom - 14), 10, GREEN, center=True)
             surf.set_clip(previous)
             if self.seal_max > 0:
                 track = pygame.Rect(self.seal_view.x, self.lower_y + self.lower_h - 8, self.seal_view.w, 4)
@@ -1913,6 +2081,24 @@ class Table(Page):
         if active_seal in SEALS:
             hint = f"{seal_kind(active_seal)} «{SEALS[active_seal].name}»: {SEALS[active_seal].text}"
             return hint + "   ·   Клик по совместимой карте ставит, Esc · снять выбор."
+        if isinstance(hot, tuple) and hot and hot[0] == "rowseal":
+            c = next((x for x in self.r.album if x.uid == hot[1]), None)
+            if c is not None:
+                slots = self.j.slots(c)
+                if hot[2] < len(slots):
+                    key = slots[hot[2]]["key"]
+                    return (f"Печать «{SEALS[key].name}»: {SEALS[key].text}   ·   "
+                            "Клик или Shift — крупное описание всех печатей карты")
+        if isinstance(hot, tuple) and hot and hot[0] == "hostseal" and self.host is not None:
+            slots = self.j.slots(self.host)
+            if hot[1] < len(slots):
+                key = slots[hot[1]]["key"]
+                return (f"Печать «{SEALS[key].name}»: {SEALS[key].text}   ·   "
+                        "Клик или Shift — крупное описание всех печатей карты")
+        if isinstance(hot, tuple) and hot and hot[0] == "seal":
+            key = self.s["stock"][hot[1]]
+            return (f"Печать «{SEALS[key].name}»: {SEALS[key].text}   ·   "
+                    "Клик — выбрать для наложения, Shift — описание всех печатей в запасе")
         if hovered_card is not None:
             state = "в колоде" if hovered_card in self.r.deck else "в сумке"
             marks = len(self.j.slots(hovered_card))
@@ -1921,10 +2107,8 @@ class Table(Page):
             c = next((x for x in self.r.deck if x.uid == hot[1]), None)
             if c:
                 return f"«{c.name}» · клик — действия карты, × — убрать из колоды, перетаскивание — обмен или возврат"
-        if isinstance(hot, tuple) and hot and hot[0] == "seal":
-            key = self.s["stock"][hot[1]]
-            return f"{seal_kind(key)} «{SEALS[key].name}»: {SEALS[key].text}   ·   Клик — выбрать."
-        return "Колесо мыши плавно листает карты, колоду и запас печатей. Клик — выделить карту, Ctrl+клик — в колоду или сумку, Esc — снять выбор."
+        return ("Колесо мыши листает карты, колоду и запас печатей. Клик — выбрать карту и открыть её печати и гнёзда, "
+                "Ctrl+клик — в колоду или сумку, Shift по печати — крупное описание, Esc — снять выбор.")
 
     def draw_loot(self, surf, hot, fs):
         draft = self.loot_draft

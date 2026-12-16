@@ -63,7 +63,7 @@ class Voyage:
 
     def choose_global(self, key):
         if key not in self.s["choices"]:
-            raise ValueError("Эта печать недоступна")
+            raise ValueError("Этот знак недоступен")
         self.s["choices"] = []
         self.s["vault"].append(key)
         if len(self.s["active"]) < self.limit:
@@ -81,13 +81,13 @@ class Voyage:
     def toggle(self, key):
         active = self.s["active"]
         if key not in self.s["vault"]:
-            raise ValueError("Печать ещё не найдена")
+            raise ValueError("Знак ещё не найден")
         if key in active:
             active.remove(key)
         elif len(active) < self.limit:
             active.append(key)
         else:
-            raise ValueError("Сначала отключи одну из активных печатей")
+            raise ValueError("Сначала отключи один из активных знаков")
         self.j.save()
 
     def prop(self, c):
@@ -437,7 +437,7 @@ class Voyage:
             raise ValueError("Сначала забери награду")
         if offer == "global":
             if len(self.s["vault"]) >= len(GLOBALS) - 3:
-                raise ValueError("Все печати героя собраны")
+                raise ValueError("Все знаки героя собраны")
             self.pay(120)
             self.global_offer()
         elif offer == "seals":
@@ -515,7 +515,7 @@ class Voyage:
 
     def launch(self):
         if self.j.phase not in ("draft", "between") or self.s["choices"] or self.s["pending"]:
-            raise ValueError("Заверши выбор печатей")
+            raise ValueError("Сначала заверши выбор наград")
         if self.j.phase == "draft" and (self.s["packs"] or len(self.r.deck) < 10):
             raise ValueError("Открой три блистера и оставь в колоде хотя бы 10 карт")
         self.j.phase = "battle"

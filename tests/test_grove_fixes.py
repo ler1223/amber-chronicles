@@ -1,4 +1,4 @@
-"""Точечные исправления Рощи: руна «Последнее слово», выкуп блистера, порог оружия, Силы, доход, гнёзда, Shift."""
+"""Точечные исправления Рощи: печать «Последнее слово», выкуп блистера, порог оружия, Силы, доход, гнёзда, Shift."""
 import json
 from pathlib import Path
 
@@ -6,8 +6,7 @@ import pygame
 
 from deck import cardface as CF, gfx as G, model as M
 from deck.battle import finish
-from grove.imprints import RUNES
-from grove.panels import GroveInspector, seal_kind
+from grove.panels import GroveInspector, SealInspector, seal_kind
 from grove.run import Journey, SEALS
 from grove.screens import GroveGame, GrovePiles
 from grove.table import Table
@@ -114,6 +113,90 @@ def paint_capture(scene, capture_text=None, size=(1280, 800)):
     return canvas.native
 
 
+def test_click_card_opens_host_actions_in_place_of_stock():
+    j, v = draft()
+    finish_draft(v)
+    v.s["stock"] = ["moon", "forge"]
+    game = GroveGame(j, ED, "oak")
+    table = Table(game, "deck")
+    table.relayout(1280, 800)
+    card = next(c for c in table.grid_cards if c in table.r.deck)
+    j.marks[card.uid] = [{"key": "care", "partner": None}, {"key": "red", "partner": None}]
+    v.refresh()
+    table.relayout(1280, 800)
+    assert ("seal", 0) in table.rects and "socket" not in table.rects
+    pos = table.rects[("card", card.uid)].center
+
+    def click(at):
+        for event in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            table.handle(pygame.event.Event(event, button=1, pos=at))
+
+    click(pos)
+    assert table.host is card and card in table.hand
+    assert ("hostseal", 0) in table.rects and "socket" in table.rects and ("seal", 0) not in table.rects
+    click(pos)
+    assert table.host is None and not table.hand
+    assert ("seal", 0) in table.rects and "socket" not in table.rects
+
+
+def test_seal_stock_click_and_shift_gallery():
+    ready_pygame()
+    j, v = draft()
+    finish_draft(v)
+    v.s["stock"] = ["moon", "forge", "last"]
+    game = GroveGame(j, ED, "oak")
+    table = Table(game, "deck")
+    table.relayout(1280, 800)
+    tile = table.rects[("seal", 1)]
+    for event in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+        table.handle(pygame.event.Event(event, button=1, pos=tile.center))
+    assert table.seal_key == "forge"
+    table.mouse = tile.center
+    table.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LSHIFT))
+    assert isinstance(table.seal_reading, SealInspector)
+    assert [key for key, _ in table.seal_reading.entries] == ["moon", "forge", "last"]
+    assert table.seal_reading.highlight == "forge"
+    paint(table)
+    target = next(rect for rect, key in table.seal_reading.rects if key == "last")
+    table.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=target.center))
+    assert table.seal_reading is None and table.seal_key == "last"
+
+
+def test_host_and_row_seals_open_gallery_and_extract_button_works():
+    ready_pygame()
+    j, v = draft()
+    finish_draft(v)
+    card = j.run.deck[0]
+    j.marks[card.uid] = [{"key": "care", "partner": None}, {"key": "red", "partner": None}]
+    v.refresh()
+    v.s["stock"] = ["moon"]
+    table = Table(GroveGame(j, ED, "oak"), "deck")
+    table.relayout(1280, 800)
+
+    def click(at, button=1):
+        for event in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            table.handle(pygame.event.Event(event, button=button, pos=at))
+
+    row = next(r for r, c, _ in table.deck_rows if c is card)
+    click(row.center)
+    assert table.host is card
+    seal_row = table.rects[("hostseal", 0)]
+    click(seal_row.center)
+    assert isinstance(table.seal_reading, SealInspector)
+    assert [key for key, _ in table.seal_reading.entries] == ["care", "red"]
+    paint(table)
+    table.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    assert table.seal_reading is None and table.host is card
+    remove = table.rects[("extract", 0)]
+    click(remove.center)
+    assert [m["key"] for m in j.slots(card)] == ["red"] and "moon" in v.s["stock"]
+
+    badge = table.rects[("rowseal", card.uid, 0)]
+    click(badge.center)
+    assert isinstance(table.seal_reading, SealInspector)
+    assert [key for key, _ in table.seal_reading.entries] == ["red"]
+
+
 def test_inspector_and_deck_show_socket_count():
     ready_pygame()
     j, v = draft()
@@ -148,13 +231,19 @@ def test_shift_in_table_deck_column_shows_seals():
     row = next(r for r, c, _ in table.deck_rows if c is card)
     table.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=row.center))
     table.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LSHIFT))
-    assert isinstance(table.reading, GroveInspector)
-    assert table.reading.marks() == ("care", "red")
+    assert isinstance(table.seal_reading, SealInspector)
+    entries = table.seal_reading.entries
+    assert [key for key, _ in entries] == ["care", "red"]
+    assert table.seal_reading.card is card
+    table.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_t))
+    assert table.seal_reading is None and isinstance(table.reading, GroveInspector)
     headings = [h for h, _, _ in table.reading._sections()]
-    assert "Печати и руны" in headings
-    section = next(items for h, items, _ in table.reading._sections() if h == "Печати и руны")
+    assert "Печати" in headings
+    section = next(items for h, items, _ in table.reading._sections() if h == "Печати")
     titles = {title for title, _, _ in section}
     assert {SEALS["care"].name, SEALS["red"].name} <= titles
+    table.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_t))
+    assert isinstance(table.seal_reading, SealInspector) and table.reading is None
 
 
 def test_workshop_shift_in_deck_column_opens_inspector():
@@ -191,10 +280,10 @@ def test_battle_pile_shift_uses_grove_inspector():
         piles.draw(canvas)
     assert isinstance(piles.reading, GroveInspector)
     assert piles.reading.marks() == ("care",)
-    assert "Печати и руны" in [h for h, _, _ in piles.reading._sections()]
+    assert "Печати" in [h for h, _, _ in piles.reading._sections()]
 
 
-def test_elite_reward_shows_native_seals_as_seals():
+def test_elite_reward_uses_unified_seal_label():
     ready_pygame()
     j, v = draft()
     finish_draft(v)
@@ -208,15 +297,14 @@ def test_elite_reward_shows_native_seals_as_seals():
     v.reward(Battle())
     row = v.s["pending"][0]
     kinds = [seal_kind(k) for k in row["keys"]]
-    assert kinds.count("Печать") == 1 and kinds.count("Руна") == 2
-    assert all((k in RUNES) == (kind == "Руна") for k, kind in zip(row["keys"], kinds))
+    assert kinds == ["Печать", "Печать", "Печать"]
     game = GroveGame(j, ED, "oak")
     table = Table(game, "deck")
     table.relayout(1280, 800)
     calls = []
     paint_capture(table, calls)
     upper = [text.upper() for text in calls]
-    assert "ПЕЧАТЬ" in upper and "РУНА" in upper
+    assert "ПЕЧАТЬ" in upper and "РУНА" not in upper
 
 
 def test_linked_cards_draw_thread_visuals(tmp_path):

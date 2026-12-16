@@ -44,8 +44,8 @@ def open_draft(tmp_path, name="open.json"):
 
 def test_terms_and_big_expedition_name():
     assert FREE.theme == "Большая вылазка"
-    assert seal_kind("red") == "Руна"
-    assert seal_kind("heavy") == "Руна"
+    assert seal_kind("red") == "Печать"
+    assert seal_kind("heavy") == "Печать"
     assert seal_kind("care") == "Печать"
     j = Journey(None, 11)
     j.cleared = {1, 2, 3}
@@ -102,7 +102,7 @@ def test_wax_marks_compatible_cards_and_feedback(tmp_path):
     paint(t)
     t.activate(("card", host.uid))
     assert "heavy" in t.v.keys(host)
-    assert t.msg.startswith("Руна установлена")
+    assert t.msg.startswith("Печать установлена")
     assert t.stamp is not None
     t.update(1.0)
     assert t.stamp is None
@@ -234,7 +234,7 @@ def test_inspector_separates_sections_and_explains_every_tag(tmp_path):
     ins = GroveInspector(FakeGame(), card, pinned=True)
     sections = ins._sections()
     headings = [heading for heading, _, _ in sections]
-    assert headings.index("Печати и руны") < headings.index("Связи и резонансы")
+    assert headings.index("Печати") < headings.index("Связи и резонансы")
     assert headings.index("Связи и резонансы") < headings.index("Теги карты")
     assert headings.index("Теги карты") < headings.index("Ключевые слова")
     tag_items = next(items for heading, items, _ in sections if heading == "Теги карты")
