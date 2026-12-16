@@ -507,10 +507,12 @@ class RewardTable:
             op, key = self.options[i], self.keys[i]
             active = i == self.index and self.armed
             hovered = rect.collidepoint(self.mouse) or i == self.index
-            border = GOLD if active else (GREEN if hovered else (94, 112, 98))
-            fill = (40, 68, 55) if active else (32, 55, 46) if hovered else (24, 40, 36)
-            pygame.draw.rect(surf, fill, rect, border_radius=7)
-            pygame.draw.rect(surf, border, rect, 2 if active or hovered else 1, border_radius=7)
+            border = GOLD if active else (212, 176, 111) if hovered else (103, 86, 64)
+            fill = (46, 36, 26) if active else (35, 28, 22) if hovered else (24, 20, 18)
+            T.frame(surf, rect, 250, accent=border, fill=fill, corners=False, radius=8)
+            if hovered:
+                pygame.draw.line(surf, T.mix(border, fill, 0.55), (rect.x + 12, rect.y + 5),
+                                 (rect.right - 12, rect.y + 5), 1)
             if self.j.is_seal_offer(key):
                 draw_seal(surf, key, (rect.centerx, rect.y + rect.h // 2 - 12), min(112, rect.w - 34), -10)
                 T.text(surf, fit_text(op.title, 14, rect.w - 12), (rect.centerx, rect.bottom - 22), 14,

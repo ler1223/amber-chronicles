@@ -73,7 +73,7 @@ class Gallery(Page):
         small = compact_surface(surf)
         draw_backdrop(surf, "swamp", camp=True)
         T.text(surf, self.title, (self.mid, 51 if small else 55), 42, PAPER, True, center=True, shadow=True)
-        T.text(surf, "Три школы → Большая вылазка   ·   выбери героя", (self.mid, 100), 21 if not small else 22, GOLD, center=True)
+        T.text(surf, "Три школы и Большая вылазка   ·   выбери героя", (self.mid, 100), 21 if not small else 22, GOLD, center=True)
         hot = self.hit(self.mouse)
         for i, (hero, tile) in enumerate(zip(self.options, self.tiles)):
             j = self.game.profiles[hero]
@@ -87,14 +87,11 @@ class Gallery(Page):
             T.text(surf, NAMES[hero], (r.centerx, r.y + 304), 25, GOLD if self.index == i else PAPER, True, center=True)
             cleared = len(j.cleared & {1, 2, 3})
             in_run = j.phase in ("battle", "reward", "draft", "between")
-            progress = f"В пути   ·   Побед {j.run.fight}" if in_run else f"Школы {cleared}/3 → Большая вылазка"
+            progress = f"В пути   ·   Побед {j.run.fight}" if in_run else f"Пройдено школ: {cleared}/3"
             T.text(surf, progress, (r.centerx, r.y + 340), 16 if not small else 17, GREEN if in_run else PAPER, True, center=True)
             if not in_run:
-                if cleared >= 3:
-                    nxt = "Открыта Большая вылазка" + (f"   ·   рекорд {j.record}" if j.record else "")
-                else:
-                    nxt = "Дальше: " + j.trails[cleared].name
-                T.text(surf, nxt, (r.centerx, r.y + 365), 14 if not small else 15, GOLD if cleared >= 3 else DIM, center=True)
+                nxt = "Большая вылазка открыта" + (f"   ·   рекорд {j.record}" if j.record else "")
+                T.text(surf, nxt, (r.centerx, r.y + 365), 14 if not small else 15, GOLD, center=True)
         j = self.game.profiles[self.options[self.index]]
         rect = pygame.Rect(self.tiles[0].x, 558, self.tiles[-1].right - self.tiles[0].x, 161)
         frame(surf, rect)

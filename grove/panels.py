@@ -191,8 +191,114 @@ class Option:
     route: tuple = ()
 
 
+GROVE_TAG_INFO = {
+    **M.TAG_INFO,
+    "Удар": "Урон вплотную: дальность 1, подход к врагу или удар по соседним врагам.",
+    "Выстрел": "Дальняя атака (стрелы, болты, снаряды); проверяет дальность и линию огня.",
+    "Область": "Эффект по области: несколько клеток или соседние враги.",
+    "Защита": "Поглощает урон от ударов (не от горения и яда); спадает в начале вашего следующего хода.",
+    "Сохранение": "Карта не сбрасывается в конце хода — остаётся в руке.",
+    "Шаг": "Двигает героя: шаг, рывок, подход или отскок; по диагонали — тоже одна клетка.",
+    "Толчок": "Толкает, притягивает или сталкивает цель; столкновение наносит урон.",
+    "Шипы": "Ответный урон тем, кто бьёт вплотную: шипы и контратака.",
+    "Кровь": "Кровотечение, плата здоровьем и эффекты от ран.",
+    "Создание": "Создаёт временные карты в руку; после розыгрыша они изгоняются, в колоду не попадают.",
+    "Изгнание": "После розыгрыша карта уходит до конца боя; эффекты «при изгнании» срабатывают. Карта также может изгонять другие карты из руки.",
+    "Изгнание 2": "После второго основного розыгрыша карта изгоняется до конца боя.",
+    "Изгнание 3": "После третьего основного розыгрыша карта изгоняется до конца боя.",
+    "Клич": "Карта усиливает героя или ослабляет врагов: сила, слабость, уязвимость.",
+    "Метка": "Следующий удар по цели наносит +N урона, затем метка снимается.",
+    "Яд": "В начале хода носителя наносит урон по числу стаков мимо защиты, затем −1 стак.",
+    "Ловушка": "Капканы и корни: срабатывают на врагов или сковывают их.",
+    "Комбо": "Карта считает или строит серию розыгрышей за ход.",
+    "Резонанс": "Условие: за этот ход сыграно основным нужное число карт с указанным тегом. Резонансные карты повторяют или усиливают эффект при выполнении условия.",
+    "Повтор": "Карта повторяется или даёт дополнительный удар при выполнении условия.",
+    "Цепочка": "Тег-условие: при выполнении условия карта сама играется из руки раз за ход без оплаты.",
+    "Поле": "Карта создаёт объект или зону на поле: кольцо, семя, стену, ветер.",
+    "Фея": "Феи — запас 0–10, он не гаснет в конце хода. Карты с Порогом усиливаются при N феях и тратят фей на Усиление; избыток сверх 10 даёт защиту. ^+N — получить фей, ^-N — потратить.",
+    "Чары": "Школа заклинаний эльфа; тег для условий и синергий.",
+    "Растение": "Семя или растение занимает клетку: 2 HP, растёт в конце хода; при созревании срабатывает и исчезает. Порог фей ускоряет или усиливает эффект.",
+    "Зверь": "Призванный зверь занимает клетку, действует сам и бьёт в свой ход. Один живой зверь каждого вида; HP и сила фиксируются при призыве.",
+    "Связь": "Розыгрыш карты Связи сбрасывает остальные карты Связи из руки. Сброшенные срабатывают по своим правилам (например, по Тишине), а Связь сохраняется после возврата.",
+    "Тишина": "Когда карта сбрасывается, разыграй её основное действие бесплатно, если есть допустимая цель. Соблюдаются дальность и Изгнание; повторно Связь не запускается.",
+    "Прививка": "Крепится к карте в руке. Хозяин получает Сохранение, а после его основного применения прививки срабатывают по порядку; на карте помещаются до трёх разных прививок.",
+    "Сборка": "Детали чертежа лежат в колоде и сбросе и приходят в руку при доборе. Собери все детали в руке — они заменятся оружием; после розыгрыша оружие изгоняется.",
+    "Благословение": "При сбросе карта даёт защиту 60% максимального HP, если текущая защита ниже 30% максимального HP.",
+    "Дробление": "Урон по цели со щитом увеличен на 20%.",
+    "Инициация": "В начале боя карта лежит на верху колоды.",
+    "Мимолётная": "Если карта осталась в руке в конце хода, она изгоняется.",
+    "Наведение": "В начале хода 50% шанс скидки 1; при 6 феях скидка действует всегда.",
+    "Надлом": "Стаки на враге: столкновение со стеной, краем или юнитом наносит +N урона и тратит 1 стак.",
+    "Ритм": "Карты [Ритм] задают мотив; следующие [Ритм]-карты повторяют или усиливают предыдущую [Ритм]-карту.",
+    "Тлен": "Неактивируемая карта с Сохранением: занимает руку, пока её не сбросят или не изгонят.",
+    "Финал": "После розыгрыша карта сразу заканчивает ход.",
+    "Неактивируемая": "Карту нельзя разыграть вручную: её эффекты срабатывают по событию.",
+    "Постоянство": "Карта-Сила: после розыгрыша остаётся в бою и действует до конца боя.",
+    "Прорастание": "Пока карта в руке, в конце хода получает +1 возраст (до 3). Печать «Живая почка» даёт +25% урона и защиты за каждый возраст.",
+    "Наследие": "Эффект наследуется: при изгнании или гибели бонус переходит дальше, пересборка сохраняет усиления, а зверь возвращается цветком.",
+    "Возвращение": "Карта или печать синергирует с возвратом из сброса или сыгранных в руку: усиливает эффект или возвращает карту.",
+    "Гнездо": "После розыгрыша карты с Гнездом можно вложить другую карту из руки; в начале следующего хода она сыграет бесплатно.",
+    "Эхо": "Повторный розыгрыш карты с меньшей силой, обычно раз за ход; у печатей и карт может требовать фей или Порог.",
+    "Единственная": "В колоде и в руке может быть только одна такая карта: вторая копия не входит в колоду, а вторая карта в руке при доборе уходит под низ колоды.",
+}
+
+GROVE_KEYWORD_INFO = {
+    "Феи": GROVE_TAG_INFO["Фея"],
+    "Порог": "Сколько фей нужно, чтобы включилась усиленная часть карты. Ниже порога работает базовый эффект, феи не тратятся.",
+    "Усиление": "На пороге карта тратит указанное число фей (^-N) и получает усиленный эффект; без нужного запаса эффект базовый.",
+    "Связь": GROVE_TAG_INFO["Связь"],
+    "Тишина": GROVE_TAG_INFO["Тишина"],
+    "Прививка": GROVE_TAG_INFO["Прививка"],
+    "Сборка": GROVE_TAG_INFO["Сборка"],
+    "Растение": GROVE_TAG_INFO["Растение"],
+    "Зверь": GROVE_TAG_INFO["Зверь"],
+    "Резонанс": GROVE_TAG_INFO["Резонанс"],
+    "Цепочка": GROVE_TAG_INFO["Цепочка"],
+    "Изгнание": GROVE_TAG_INFO["Изгнание"],
+    "Сохранение": GROVE_TAG_INFO["Сохранение"],
+    "Дальность": "Насколько далеко цель, в клетках (по диагонали — тоже одна клетка).",
+    "Отскок": "Отпрыгнуть от цели на N клеток по прямой.",
+    "Корни": "Цель не может двигаться N ходов (бить, если достаёт, может).",
+    "Уязвимость": "Носитель получает от ударов на 50% больше; −1 в конце его хода.",
+    "Слабость": "Удары носителя слабее на 25%; −1 в конце его хода.",
+    "Метка": "Следующий удар по цели наносит +N урона, затем метка снимается.",
+    "Кровотечение": "В начале хода носителя: урон по числу стаков мимо защиты, затем стаков вдвое меньше.",
+    "Толчок": "Сдвинуть цель от себя на N клеток; при столкновении — урон.",
+    "Притянуть": "Подтянуть цель к себе на N клеток; при столкновении — урон.",
+    "Столкновение": "Толкнутый упёрся: 3 урона за каждую не пройденную клетку ему и тому, в кого он врезался.",
+    "Огонь": "Горение, поджог и жар; огонь по мокрому превращается в пар.",
+}
+
+
+def grove_tag_info(value):
+    label = M.tag_label(value)
+    return GROVE_TAG_INFO.get(label) or ""
+
+
+def grove_lookup(word, style="k"):
+    raw = str(word).strip(" .,:;()![]<>")
+    if not raw:
+        return None
+    if style == "g":
+        label = M.tag_label(raw)
+        text = grove_tag_info(label)
+        return (label, text) if text else None
+    info = M.lookup(word, style)
+    if info:
+        name = info[0]
+        if name in GROVE_KEYWORD_INFO:
+            return name, GROVE_KEYWORD_INFO[name]
+        return info
+    label = M.tag_label(raw)
+    text = grove_tag_info(label)
+    return (label, text) if text else None
+
+
 class GroveInspector(Inspector):
-    """Использует обычное чтение тегов и созданных карт, добавляя изменения экземпляра."""
+    """Чтение карты Рощи: карта слева и разделы с печатями, тегами и пояснениями справа."""
+
+    PW = 280
+
     def __init__(self, game, card, anchor_x=None, state=None, pinned=True, preview=()):
         super().__init__(card, anchor_x, state, pinned)
         self.game = game
@@ -204,40 +310,128 @@ class GroveInspector(Inspector):
             return self.preview
         return tuple(m["key"] for m in self.game.journey.slots(self.card))
 
-    def word_at(self, mouse):
-        found = super().word_at(mouse)
-        if found:
-            info = M.lookup(found[1], found[2])
-            if info and info[0] in ("Связь", "Тег: Связь", "Тишина", "Тег: Тишина"):
-                return None  # Правило Рощи показано в отдельной плашке.
-        return found
+    def lookup(self, word, style="k"):
+        return grove_lookup(word, style)
 
-    def panels(self):
+    def _sections(self):
         j = self.game.journey
-        out = []
+        marks = self.marks()
         existing = j.slots(self.card)
-        for key in self.marks():
-            seal = SEALS[key]
-            text = f"Руна. {seal.text}" if key in RUNES else f"Печать · {M.tag_label(seal.tag)}. {seal.text}"
+        sections = []
+
+        seals = []
+        for key in marks:
+            seal = SEALS.get(key)
+            if seal is None:
+                continue
+            text = ("Руна · " + seal.text if key in RUNES
+                    else "Печать · " + M.tag_label(seal.tag) + ". " + seal.text)
             mark = next((m for m in existing if m["key"] == key), None)
             if mark and mark["partner"]:
-                partner = next((c for c in j.run.album if c.uid == mark["partner"]), None)
+                partner = next((c for c in j.run.album if c.uid == mark["partner"]), None) if j.run else None
                 if partner:
-                    text += " Партнёр — " + j.card_label(partner) + "."
-            out.append((seal.name, text, GOLD))
-        for pair,(name,text) in RESONANCES.items():
-            if set(pair)<=set(self.marks()):
-                out.append(("Резонанс · "+name,text,GREEN))
+                    text += "\nПартнёр — " + j.card_label(partner) + "."
+            seals.append((seal.name, text, GOLD))
+        if seals:
+            sections.append(("Печати и руны", seals, (238, 204, 144)))
+
+        links = []
+        for pair, (name, text) in RESONANCES.items():
+            if set(pair) <= set(marks):
+                links.append(("Резонанс · " + name, text, GREEN))
         if j.run:
             for other in j.linked_to(self.card):
-                out.append(("Связанная карта", j.card_label(other), GREEN))
-        rules = M.card_rules(self.card.d)
-        if "linked" in rules:
-            out.append(("Связь", "Розыгрыш карты сбрасывает остальные карты Связи, соединённые нитью в руке.", GREEN))
-        if "quietus" in rules or "sewn_silence" in self.marks():
-            text = "При сбросе основное действие разыгрывается бесплатно. Цель выбирается автоматически из доступных целей карты."
-            out.append(("Тишина", text, GREEN))
-        return out + [p for p in super().panels() if p[0] not in ("Рост карты", "Связь", "Тишина")]
+                links.append(("Связанная карта", j.card_label(other), GREEN))
+        if links:
+            sections.append(("Связи и резонансы", links, GREEN))
+
+        tag_labels = list(dict.fromkeys(self.card.tags))
+        tag_items = []
+        for label in tag_labels:
+            desc = grove_tag_info(label)
+            if desc:
+                tag_items.append((label, desc, (159, 205, 235)))
+        if tag_items:
+            sections.append(("Теги карты", tag_items, (159, 205, 235)))
+
+        base = Inspector.panels(self)
+        fixed = {"Редкость", "Полное описание", "При сохранении", "Простое — бесплатно", "Рост карты"}
+        keywords, development, full_text, card_info = [], [], [], []
+        aliases = {"Феи": "Фея"}
+        tags_set = set(tag_labels)
+        for title, body, col in base:
+            if title.startswith("Печать:"):
+                seals.append((title, body, col))
+                continue
+            if title == "Редкость":
+                card_info.append((title, body, col))
+            elif title == "Полное описание":
+                full_text.append((title, body, col))
+            elif title in fixed or title.startswith("Слияние · ранг") or title.startswith("Дар: "):
+                development.append((title, body, col))
+            else:
+                key_title = aliases.get(title, title)
+                if key_title in tags_set:
+                    continue
+                keywords.append((title, GROVE_KEYWORD_INFO.get(title, body), col))
+        if keywords:
+            sections.append(("Ключевые слова", keywords, GOLD))
+        if development:
+            sections.append(("Развитие", development, (255, 214, 120)))
+        if full_text:
+            sections.append(("Текст карты", full_text, (236, 228, 212)))
+        if card_info:
+            sections.append(("Карта", card_info, (190, 185, 170)))
+        if seals and not any(heading == "Печати и руны" for heading, _, _ in sections):
+            sections.insert(0, ("Печати и руны", seals, (238, 204, 144)))
+        return sections
+
+    def panels(self):
+        return [item for _, items, _ in self._sections() for item in items]
+
+    def panel_h(self, text):
+        if text is None:
+            return 22
+        return super().panel_h(text)
+
+    def columns(self):
+        columns, current, y = [], [], 26
+        limit = T.SCREEN_H - 26
+        gap = 4
+        for heading, items, color in self._sections():
+            if not items:
+                continue
+            heights = [self.panel_h(text) + gap for _, text, _ in items]
+            total = 22 + sum(heights)
+            if current and y + total > limit and total <= limit - 26:
+                columns.append(current)
+                current, y = [], 26
+            if current and y + 22 + heights[0] > limit:
+                columns.append(current)
+                current, y = [], 26
+            current.append((heading, None, color))
+            y += 22
+            for item, h in zip(items, heights):
+                if current and y + h > limit and len(current) > 1:
+                    columns.append(current)
+                    current = [(heading, None, color)]
+                    y = 26 + 22
+                current.append(item)
+                y += h
+        if current:
+            columns.append(current)
+        return columns
+
+    def _panel(self, surf, x, y, title, text, col, hot=False):
+        if text is None:
+            h = 22
+            T.text(surf, title.upper(), (x + 6, y), 14, col, True)
+            ly = y + h - 3
+            pygame.draw.line(surf, (82, 72, 58), (x + 2, ly), (x + self.PW - 10, ly), 1)
+            pygame.draw.polygon(surf, col, [(x + self.PW - 7, ly - 3), (x + self.PW - 4, ly),
+                                            (x + self.PW - 7, ly + 3), (x + self.PW - 10, ly)])
+            return pygame.Rect(x, y, self.PW, h)
+        return super()._panel(surf, x, y, title, text, col, hot=hot)
 
     def draw(self, surf, mouse):
         super().draw(surf, mouse)
@@ -418,7 +612,9 @@ class Page:
         for rect, i in self.layout():
             item = self.options[i]
             active = i == self.index
-            pygame.draw.rect(surf, (46,73,60) if active else (26,45,41), rect, border_radius=3)
+            fill = (45, 35, 25) if active else (24, 21, 19)
+            border = (207, 170, 107) if active else (92, 78, 59)
+            T.frame(surf, rect, 247, accent=border, fill=fill, corners=False, radius=4)
             if active:
                 pygame.draw.rect(surf, GOLD, (rect.x, rect.y, 4, rect.h))
             left = rect.x+16

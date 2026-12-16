@@ -12,6 +12,7 @@ from grove.run import Journey, LATE_CARDS, ROUTE, SEALS, fits
 from grove.trails import SCHOOLS
 from grove.screens import GroveGame, Page
 from grove.reward_table import RewardTable
+from grove.table import Table
 from tests.test_expedition import ED
 
 
@@ -652,12 +653,27 @@ def test_table_objects_and_packet_checkpoint(tmp_path, width):
         saved.open_packet(1)
 
 
+def test_big_expedition_available_from_start(tmp_path):
+    j = Journey(tmp_path / "fresh.json", seed=11)
+    g = GroveGame(j, ED)
+    assert j.level == 1 and j.phase == "new"
+    assert j.level_available(4) and not j.level_available(2) and not j.level_available(3)
+    g.expeditions()
+    opts = g.scene.options
+    assert opts[0].action is not None and opts[1].action is None and opts[2].action is None
+    assert opts[3].action is not None and "Большая вылазка" in opts[3].label
+    g.scene.select(3)
+    g.scene.confirm()
+    assert j.level == 4 and j.phase == "draft" and j.voyage
+    assert isinstance(g.scene, Table)
+
+
 def test_free_school_selection_exchange_and_all_seals(tmp_path):
     j = Journey(tmp_path/"free.json", seed=3)
     g = GroveGame(j,ED)
     g.scene.select(3)
-    g.scene.confirm()
-    assert j.phase == "new"
+    assert g.scene.current().action is not None
+    assert j.level_available(4) and not j.level_available(2)
     j.cleared = {1,2,3}
     g.choose_school()
     g.scene.select(1)

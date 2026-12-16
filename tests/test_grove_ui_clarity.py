@@ -4,7 +4,7 @@ import pytest
 from deck import cardface as CF, gfx as G, model as M
 from ui import theme as T
 from grove.lobby import Workshop
-from grove.panels import DeckJournal, Option, seal_kind
+from grove.panels import DeckJournal, GroveInspector, Option, grove_lookup, grove_tag_info, seal_kind
 from grove.run import Journey
 from grove.screens import GroveFightScreen, GroveGame
 from grove.table import Table
@@ -199,6 +199,85 @@ def test_deck_column_uses_artwork_crops(tmp_path, monkeypatch):
     monkeypatch.setattr(table_mod, "draw_art_slice", spy)
     paint(t)
     assert calls and any(size == (t.thumb_w, t.thumb_h) for size, _ in calls)
+
+
+def test_forced_choices_use_styled_cards(tmp_path):
+    j = make_draft(tmp_path, "styled.json")
+    g = GroveGame(j, ED, "oak")
+    g.resume()
+    t = g.scene
+    key = t.s["choices"][0]
+    t.selected.add(key)
+    t.relayout(1280, 800)
+    paint(t)
+    paint(t, (3440, 1440))
+    assert key in t.selected
+
+
+def test_inspector_separates_sections_and_explains_every_tag(tmp_path):
+    pygame.font.init()
+    if not pygame.display.get_init():
+        pygame.display.init()
+    if not pygame.display.get_surface():
+        pygame.display.set_mode((16, 16))
+    j = Journey(tmp_path / "inspect.json", 11)
+    j.cleared = {1, 2, 3}
+    j.start(4, draft=True)
+    card = M.Card("e_star_ash", j.run.defs)
+    partner = j.run.deck[0]
+    j.marks[card.uid] = [
+        {"key": "red", "partner": partner.uid},
+        {"key": "silent", "partner": None},
+    ]
+    class FakeGame:
+        journey = j
+    ins = GroveInspector(FakeGame(), card, pinned=True)
+    sections = ins._sections()
+    headings = [heading for heading, _, _ in sections]
+    assert headings.index("Печати и руны") < headings.index("Связи и резонансы")
+    assert headings.index("Связи и резонансы") < headings.index("Теги карты")
+    assert headings.index("Теги карты") < headings.index("Ключевые слова")
+    tag_items = next(items for heading, items, _ in sections if heading == "Теги карты")
+    tags = {title: body for title, body, _ in tag_items}
+    for label in card.tags:
+        assert tags.get(label), label
+    assert "сбрасывает остальные карты Связи" in tags["Связь"]
+    assert "разыграй её основное действие бесплатно" in tags["Тишина"]
+    assert "Своего эффекта у резонанса нет" not in grove_tag_info("Резонанс")
+    missing = [(cid, label) for cid in j.catalogue() if cid in j.run.defs
+               for label in M.Card(cid, j.run.defs).tags if not grove_tag_info(label)]
+    assert not missing
+    assert "сбрасывает остальные карты Связи" in grove_lookup("Связь", "g")[1]
+    assert "разыграй её основное действие" in grove_lookup("Тишина", "k")[1]
+    assert "Порог" in [title for title, _, _ in ins.panels()]
+    with T.use_fonts(CF.title_style(), CF.font):
+        assert len(ins.columns()) <= 3
+        surf = pygame.Surface((1280, 800))
+        canvas = G.Canvas(surf)
+        with G.native(canvas), T.use_fonts(CF.title_style(), CF.font):
+            ins.draw(canvas, (900, 500))
+
+
+def test_elite_mechanics_banner_is_raised_above_field():
+    pygame.font.init()
+    if not pygame.display.get_init():
+        pygame.display.init()
+    if not pygame.display.get_surface():
+        pygame.display.set_mode((16, 16))
+    j = Journey(None, 11)
+    j.start(1)
+    j.stage = 3
+    j.phase = "battle"
+    g = GroveGame(j, ED, "oak")
+    g.battle()
+    scene = g.scene
+    scene.relayout(1911, 800)
+    assert scene.mechanics_lines()
+    surf = pygame.Surface((1911, 800))
+    with T.use_fonts(CF.title_style(), CF.font):
+        scene.draw_mechanics(surf)
+    r = scene._mechanics_rect
+    assert r.top < 60 and r.bottom <= 82
 
 
 def test_smooth_scrolling_in_table_workshop_and_journal(tmp_path):

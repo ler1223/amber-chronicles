@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from math import sin, ceil
+from math import sin, cos, ceil, pi
 
 import pygame
 from deck import cardface as CF
@@ -88,6 +88,45 @@ def pack_label(surf, r, tier):
 def small_panel(surf, rect, fill=(24, 42, 37), border=(96, 114, 98)):
     pygame.draw.rect(surf, fill, rect, border_radius=7)
     pygame.draw.rect(surf, border, rect, 1, border_radius=7)
+
+
+@lru_cache(maxsize=64)
+def choice_sigil_layer(size, accent, bright):
+    """Орнаментальный медальон-компас под крупной печатью или знаком героя."""
+    w, h = size
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    cx, cy = w / 2, h / 2
+    radius = min(w, h) * 0.49
+    dim = tuple(int(c * 0.55) for c in accent)
+    hi = tuple(min(255, int(c * 1.08)) for c in accent)
+    line = max(1, round(radius * 0.018))
+    pygame.draw.circle(surf, (*dim, 170), (round(cx), round(cy)), round(radius * 0.97), line)
+    pygame.draw.circle(surf, (*hi, 225 if bright else 170), (round(cx), round(cy)),
+                       round(radius * 0.86), max(1, round(radius * 0.024)))
+    arc_rect = pygame.Rect(cx - radius * 0.75, cy - radius * 0.75,
+                           radius * 1.5, radius * 1.5)
+    for k in range(24):
+        a0 = k * pi / 12 + 0.025
+        pygame.draw.arc(surf, (*dim, 160), arc_rect, a0, a0 + pi / 18,
+                        max(1, round(radius * 0.02)))
+    for k in range(12):
+        ang = k * pi / 6
+        long = k % 3 == 0
+        r0 = radius * (0.88 if long else 0.91)
+        r1 = radius * (0.985 if long else 0.965)
+        pygame.draw.line(surf, (*hi, 210 if long else 130),
+                         (cx + r0 * cos(ang), cy + r0 * sin(ang)),
+                         (cx + r1 * cos(ang), cy + r1 * sin(ang)),
+                         max(1, round(radius * (0.026 if long else 0.016))))
+    for ang in (0, pi / 2, pi, 3 * pi / 2):
+        px, py = cx + radius * 0.92 * cos(ang), cy + radius * 0.92 * sin(ang)
+        d = radius * 0.06
+        pygame.draw.polygon(surf, (*hi, 240 if bright else 190),
+                            [(px, py - d), (px + d * 0.55, py), (px, py + d), (px - d * 0.55, py)])
+    for ang in (pi / 4, 3 * pi / 4, 5 * pi / 4, 7 * pi / 4):
+        px, py = cx + radius * 0.74 * cos(ang), cy + radius * 0.74 * sin(ang)
+        pygame.draw.circle(surf, (*hi, 170), (round(px), round(py)), max(2, round(radius * 0.018)))
+    return surf
 
 
 def fit_text(text, size, width):
@@ -1536,45 +1575,111 @@ class Table(Page):
     def draw_forced(self, surf, hot, fs):
         row = None if self.s["choices"] else self.s["pending"][0]
         if row and "uid" in row:
-            text = "Адаптация  ·  " + next(c.name for c in self.r.album if c.uid == row["uid"])
+            text = "Адаптация   ·   " + next(c.name for c in self.r.album if c.uid == row["uid"])
+            kicker = "Выбери новую печать"
         elif not row:
-            text = "Знак героя   ·   выбери один"
+            text = "Знак героя"
+            kicker = "Выбери один знак"
         else:
-            text = f"Награда   ·   выбери {row['take']}"
-        T.text(surf, text, (self.w // 2, 98), fs(27), GOLD, True, center=True)
+            text = "Награда"
+            kicker = f"Выбери {row['take']}"
+        cx = self.w // 2
+        T.text(surf, text, (cx, 88), fs(29), GOLD, True, center=True, shadow=True)
+        T.text(surf, kicker.upper(), (cx, 116), fs(12), (196, 172, 128), True, center=True)
+        line_y = 134
+        half = min(self.w // 2 - 60, 220)
+        pygame.draw.line(surf, (111, 87, 57), (cx - half, line_y), (cx - 28, line_y), 1)
+        pygame.draw.line(surf, (111, 87, 57), (cx + 28, line_y), (cx + half, line_y), 1)
+        for dx in (-half, 0, half):
+            d = 4
+            pygame.draw.polygon(surf, (218, 183, 118),
+                                [(cx + dx, line_y - d), (cx + dx + d, line_y),
+                                 (cx + dx, line_y + d), (cx + dx - d, line_y)])
         keys = self.s["choices"] or row["keys"]
         for idx, k in enumerate(keys):
             r = self.rects["pick", k]
             name, body = GLOBALS[k] if not row else (SEALS[k].name, SEALS[k].text)
             selected = k in self.selected
-            fill = (31, 58, 47) if selected else (25, 41, 37)
-            border = GREEN if selected else GOLD if hot == ("pick", k) else (105, 121, 102)
-            small_panel(surf, r, fill, border)
-            if hot == ("pick", k) or selected:
-                wash(surf, pygame.Rect(r.centerx - 120, r.y + 18, 240, 220), GREEN if selected else GOLD, 105)
-            icon = min(200, int(min(r.w * 0.5, 196)))
-            draw_seal(surf, k if row else "hero_" + k, (r.centerx, r.y + 168), icon, -6)
-            number = str(idx + 1)
-            badge = (r.x + 24, r.y + 24)
-            pygame.draw.circle(surf, (22, 43, 36), badge, 16)
-            pygame.draw.circle(surf, GOLD, badge, 16, 1)
-            T.text(surf, number, badge, 17, PAPER, True, center=True)
+            hovered = hot == ("pick", k)
+            border = (246, 213, 143) if selected else (212, 176, 111) if hovered else (116, 92, 61)
+            fill = (43, 33, 25) if selected else (34, 28, 23) if hovered else (25, 21, 19)
+            if selected or hovered:
+                wash(surf, r.inflate(32, 28), (241, 195, 116) if selected else (178, 140, 91),
+                     94 if selected else 46)
+            T.frame(surf, r, 247, accent=border, fill=fill, corners=True, radius=13)
+            # Тонкая внутренняя рамка и тёплый блик сверху.
+            pygame.draw.rect(surf, T.mix(border, fill, 0.58), r.inflate(-12, -12), 1, border_radius=9)
+            # Номер выбора — без кружка-плашки: тонкая черта и цифра.
+            nx, ny = r.x + 28, r.y + 22
+            pygame.draw.line(surf, border, (nx - 10, ny + 4), (nx - 10, ny + 29), 2)
+            T.text(surf, str(idx + 1), (nx + 2, ny), fs(20), border, True, shadow=True)
             if selected:
-                label = "Выбрано"
-                bw = T.font(fs(15), True).size(label)[0]
-                T.text(surf, label, (r.right - 18 - bw, r.y + 20), fs(15), GREEN, True)
-            if row:
-                T.text(surf, seal_kind(k), (r.centerx, r.y + 272), fs(15),
-                       GREEN if k in RUNES else GOLD, center=True)
-                name_y = r.y + 294
-            else:
-                name_y = r.y + 280
-            y = lines(surf, name, r.x + 22, name_y, r.w - 44, fs(23), GOLD, True)
-            wrapped_lines(surf, body, r.x + 22, y + 12, r.w - 44, fs(18), PAPER, bottom=r.bottom - 16)
+                tag = "ВЫБРАНО"
+                tw = T.font(fs(12), True).size(tag)[0]
+                tx = r.right - 28 - tw
+                T.text(surf, tag, (tx, r.y + 27), fs(12), border, True, shadow=True)
+                pygame.draw.line(surf, border, (tx - 22, r.y + 34), (tx - 8, r.y + 34), 2)
+            # Светящийся медальон с печатью/знаком.
+            kind_label = "ЗНАК ГЕРОЯ" if not row else seal_kind(k).upper()
+            kind_color = ((211, 184, 235) if kind_label == "РУНА" else
+                          (238, 205, 148) if kind_label == "ПЕЧАТЬ" else (211, 222, 211))
+            icon = min(180, int(r.w * 0.42), int(r.h * 0.34))
+            center = (r.centerx, r.y + 126)
+            halo_size = round(icon * 1.36)
+            halo_rect = pygame.Rect(0, 0, halo_size, halo_size)
+            halo_rect.center = center
+            accent = (249, 219, 154) if selected else (222, 186, 121) if hovered else (179, 148, 99)
+            target, dest = pixel_target(surf, halo_rect)
+            target.blit(choice_sigil_layer(dest.size, accent, selected or hovered), dest)
+            draw_seal(surf, k if row else "hero_" + k, center, icon, -8 if selected else -5)
+            # Тип награды между короткими линиями.
+            ky = r.y + 247
+            kw = T.font(fs(13), True).size(kind_label)[0]
+            T.text(surf, kind_label, (r.centerx, ky), fs(13), kind_color, True, center=True)
+            gap = 12
+            pygame.draw.line(surf, T.mix(kind_color, fill, 0.55),
+                             (r.centerx - kw // 2 - gap - 44, ky + 2),
+                             (r.centerx - kw // 2 - gap, ky + 2), 1)
+            pygame.draw.line(surf, T.mix(kind_color, fill, 0.55),
+                             (r.centerx + kw // 2 + gap, ky + 2),
+                             (r.centerx + kw // 2 + gap + 44, ky + 2), 1)
+            # Название и описание.
+            title_y = r.y + 264
+            T.text(surf, fit_text(name, fs(25), r.w - 56), (r.centerx, title_y), fs(25),
+                   (250, 224, 170) if selected else PAPER, True, center=True, shadow=True)
+            div_y = r.y + 302
+            half_w = min(120, r.w // 3)
+            pygame.draw.line(surf, T.mix(border, fill, 0.4), (r.centerx - half_w, div_y),
+                             (r.centerx - 10, div_y), 1)
+            pygame.draw.line(surf, T.mix(border, fill, 0.4), (r.centerx + 10, div_y),
+                             (r.centerx + half_w, div_y), 1)
+            pygame.draw.polygon(surf, T.mix(border, fill, 0.15),
+                                [(r.centerx, div_y - 4), (r.centerx + 4, div_y),
+                                 (r.centerx, div_y + 4), (r.centerx - 4, div_y)])
+            wrapped_lines(surf, body, r.x + 32, r.y + 318, r.w - 64, fs(17),
+                          (239, 231, 213) if selected or hovered else (222, 214, 199),
+                          bottom=r.bottom - 30)
+            # Маленький орнамент внизу карточки.
+            pygame.draw.line(surf, T.mix(border, fill, 0.55), (r.centerx - 42, r.bottom - 22),
+                             (r.centerx - 7, r.bottom - 22), 1)
+            pygame.draw.line(surf, T.mix(border, fill, 0.55), (r.centerx + 7, r.bottom - 22),
+                             (r.centerx + 42, r.bottom - 22), 1)
+            pygame.draw.polygon(surf, T.mix(border, fill, 0.25),
+                                [(r.centerx, r.bottom - 26), (r.centerx + 4, r.bottom - 22),
+                                 (r.centerx, r.bottom - 18), (r.centerx - 4, r.bottom - 22)])
+        take = self.rects.get("take")
+        if take:
+            on = bool(self.selected)
+            take_hot = take.collidepoint(self.mouse) and on
+            fill = (83, 61, 35) if take_hot else (52, 39, 25) if on else (26, 24, 22)
+            border = (250, 220, 147) if take_hot else (205, 170, 105) if on else (86, 78, 66)
+            T.frame(surf, take, 255, accent=border, fill=fill, corners=True, radius=9)
+            T.text(surf, "Забрать · Enter", take.center, fs(17),
+                   (255, 238, 194) if take_hot else GOLD if on else DIM, True, center=True, shadow=True)
         hint = "Клик или 1–5 · выбери награду, затем «Забрать · Enter»"
         if self.j.phase == "draft" and not row:
             hint = "Шаг 1 из 3: выбери знак героя. Дальше — три блистера и сборка колоды."
-        T.text(surf, hint, (self.w // 2, 740), fs(16), PAPER, center=True, shadow=True)
+        T.text(surf, hint, (self.w // 2, 740), fs(16), (223, 214, 198), True, center=True, shadow=True)
 
     def draw_deck(self, surf, hot, fs):
         x0 = self.left_x

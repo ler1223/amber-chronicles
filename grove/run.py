@@ -252,6 +252,10 @@ class Journey:
     def unlocked(self):
         return min(max(self.cleared, default=0) + 1, len(TRAILS))
 
+    def level_available(self, level):
+        """Большая вылазка открыта сразу; школы 1–3 открываются по очереди."""
+        return level == 4 or 1 <= level <= self.unlocked
+
     @property
     def sortie(self):
         if self.legacy:
@@ -288,7 +292,7 @@ class Journey:
         os.replace(tmp, self.path)
 
     def start(self, level=1, school=1, starter=None, *, draft=False):
-        if not 1 <= level <= self.unlocked:
+        if not self.level_available(level):
             raise ValueError("Эта веха ещё закрыта")
         if school not in (1, 2, 3):
             raise ValueError("Неизвестная стартовая школа")

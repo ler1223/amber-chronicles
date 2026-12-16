@@ -246,6 +246,10 @@ class Inspector:
         CF.rich(surf, text, pygame.Rect(r.x + 16, r.y + 12 + th, w - 30, body_h), 15, (226, 220, 208), left=True)
         return r
 
+    def lookup(self, word, style="k"):
+        from .. import model as M
+        return M.lookup(word, style)
+
     def word_at(self, mouse):
         """Выделенное слово карты под мышью: (экранный rect, слово, стиль) или None."""
         from .. import cardart
@@ -275,7 +279,7 @@ class Inspector:
         pygame.draw.rect(surf, (10, 8, 6), r, border_radius=14)        # непрозрачная подложка: фон не просвечивает
         CF.blit_card(surf, r, self.card, main_ok, alt_ok, False, heat=heat, lit=lit, tilt=tilt)
         hover = self.word_at(mouse) if self.pinned else None
-        info = M.lookup(hover[1], hover[2]) if hover else None
+        info = self.lookup(hover[1], hover[2]) if hover else None
         # плашки — справа (или слева, если справа нет места)
         self.rects = []
         for i, column in enumerate(cols):                               # колонки плашек — справа от карты

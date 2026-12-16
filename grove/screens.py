@@ -60,6 +60,48 @@ class GroveFightScreen(BattleScreen):
         marks = self.game.journey.slots(card)
         return stamped(base, tuple(m["key"] for m in marks)) if marks else base
 
+    def draw_mechanics(self, surf):
+        """Плашка правил элиты/босса в верхней полосе, чтобы не закрывать поле боя."""
+        lines = self.mechanics_lines()
+        if not lines:
+            return
+        sk = self.skin
+        b = self.b
+        last = getattr(self.game.run, "last_floor", False)
+        tag = (" · босс главы" if last else " · страж лестницы") if b.fight.get("boss") else \
+            " · элита" if b.fight.get("elite") else ""
+        title = f"{b.fight['name']}{tag}"
+        title_w = min(max(sk.size(title, 21, True)[0], 200) + 36, self.W - 640)
+        left_bound = 278 + title_w + 14
+        active = len(self.b.v.s["active"]) if isinstance(self.b, VoyageBattle) else 0
+        icons_left = max(340, 328 + max(0, active - 1) * 40) + 12
+        right_bound = self.W - icons_left
+        gap = right_bound - left_bound
+        max_w = max(320, min(760, self.W - 560))
+        in_header = gap >= 200
+        if in_header:
+            max_w = min(max_w, gap)
+        wrapped = []
+        for text, dim in lines:
+            wrapped.append((T.wrap(text, 14, max_w - 36), dim))
+        widths = [sk.size(part, 14, not dim)[0] for parts, dim in wrapped for part in parts]
+        w = min(max_w, max(widths) + 40) if widths else max_w
+        h = sum(len(parts) * 20 for parts, _ in wrapped) + 14
+        if in_header:
+            top_h = 68 if b.garden is not None else 60
+            y = 10 + max(0, (top_h - h) // 2)
+            r = pygame.Rect(left_bound + max(0, (gap - w) // 2), y, w, h)
+        else:
+            r = pygame.Rect((self.W - w) // 2, 84, w, h)
+        self._mechanics_rect = r
+        sk.panel(surf, r, 236, accent=True)
+        y = r.y + 8
+        for parts, dim in wrapped:
+            for part in parts:
+                color = (205, 180, 135) if dim else (245, 200, 110)
+                sk.text(surf, part, (r.centerx, y), 14, color, center=True, title=not dim)
+                y += 20
+
     def hint_text(self):
         if self.end_rect.collidepoint(self.mouse) and not self.busy and not self.sel:
             kept = [c.name for c in self.b.hand if "retain" in M.card_rules(c.d)
@@ -707,7 +749,7 @@ class GroveGame:
         j = self.journey
         opts = []
         for level,s in enumerate(j.trails,1):
-            locked = level > j.unlocked
+            locked = not j.level_available(level)
             state = "Пройдена" if level in j.cleared else "Закрыта" if locked else "Доступна"
             action = None if locked else self.draft if level == 4 else partial(self.start,level)
             info = s.lesson
@@ -732,7 +774,7 @@ class GroveGame:
                                route=route, collection=collection))
         active = j.phase in ("battle", "reward", "draft", "between")
         lead = ("Начало новой вылазки заменит текущую попытку. Пройденные вехи сохранятся." if active else
-                "Три учебные вылазки открывают «Большую вылазку». У каждого героя свой прогресс.")
+                "«Большая вылазка» открыта сразу: три земли, стражи и бесконечные круги. Учебные вылазки — по желанию.")
         self.scene = Selection(self, "Карта вылазок · "+NAMES[j.hero], lead, opts, self.home if active else self.heroes)
         self.scene.select(j.unlocked-1)
 
@@ -831,10 +873,14 @@ class GroveGame:
             scene.summary = f"{self.card(cid).name} · сборок за вылазку {count}"
         if not won:
             scene.lead += f" · Последний бой — {j.sortie.route[j.stage][1]}"
-        if won and j.first_clear and j.level<len(TRAILS):
+        if won and j.first_clear and j.level < 3:
             s = j.trails[j.level]
             scene.opening = f"Доступна «{s.name}»"
-            scene.opening_action = self.draft if j.level == 3 else partial(self.start, j.level+1)
+            scene.opening_action = partial(self.start, j.level+1)
+        if won and j.level == 3:
+            scene.opening = "Все три школы пройдены · Большая вылазка открыта"
+            scene.opening_label = "Начать поход"
+            scene.opening_action = self.draft
         if won and j.level == 4 and not j.legacy:
             scene.title = "Круг пройден"
             scene.opening = "Колода сохранится. Враги станут сильнее."
