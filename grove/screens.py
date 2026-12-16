@@ -958,6 +958,7 @@ class GroveFightScreen(BattleScreen):
         return super().unplayable_reason(card, mode)
 
     def draw_intents(self, surf):
+        self._intent_hover = None
         box, foes = self.roster()
         if not foes or self.ui_hidden:
             return
@@ -970,6 +971,8 @@ class GroveFightScreen(BattleScreen):
         for i,u in enumerate(foes):
             row = pygame.Rect(box.x+6,box.y+31+i*48,box.w-12,46)
             over = row.collidepoint(self.mouse)
+            if over:
+                self._intent_hover = u
             if u is hot or over:
                 pygame.draw.rect(surf,(45,65,57),row,border_radius=3)
             n = self.number(u)
@@ -1011,7 +1014,9 @@ class GroveFightScreen(BattleScreen):
         pass
 
     def draw_unit_hud(self, surf, u, fc=None):
-        super().draw_unit_hud(surf,u,fc)
+        if not self.is_active_unit(u):
+            return
+        super().draw_unit_hud(surf, u, fc)
         if not u.obj:
             x,y = self.view.cam(self.view.feet_pos(u))
             enemy = u.team != self.b.hero.team

@@ -114,6 +114,7 @@ class BattleScreen:
         self.relic_choice_offset = 0
         self.relic_choice_hits = []
         self.sel = None                    # (карта, режим): выбрана кликом или тянется
+        self._active_units = None          # кэш активных (выбран/наведён/цель) юнитов на кадр
         self.hand_picks = []
         self.press = None                  # (карта, кнопка, точка) — нажали на карту, ещё не ясно: клик или тяга
         self.press_t = 0.0                 # сколько держат нажатой без движения
@@ -1487,6 +1488,8 @@ class BattleScreen:
             self.hints.draw(Plain(surf))
             for img, r in v.unit_blits:
                 surf.blit(img, r)
+            for img, pos in getattr(v, "world_overlays", ()):
+                surf.blit(img, pos)
             v.vfx.draw_cpu(surf, v._cpu_tex, v._cpu_cache, props=v.props)
         self.draw_ui_overlay(surf)
 
@@ -1505,9 +1508,13 @@ class BattleScreen:
                 self.fae_flight.draw(surf, self.skin, rect, v.anim(hero).facing)
         v.icon_tips = []                                   # полоски HP и цифры урона — на чётком слое
         v._fc = self.forecast()
-        for u in self.combat.units:                       # HP и состояния — видны и при скрытом интерфейсе
-            if u.alive:
-                self.draw_unit_hud(surf, u, v._fc)
+        self._active_units = self.active_units()
+        try:
+            for u in self.combat.units:                   # активные плашки; постоянные полоски — на земле
+                if u.alive:
+                    self.draw_unit_hud(surf, u, v._fc)
+        finally:
+            self._active_units = None
         self.draw_intents(surf)
         self.draw_idol_intents(surf)
         v._draw_fx(surf)                                   # цифры урона — поверх табличек намерений
@@ -1926,8 +1933,89 @@ class BattleScreen:
             if u is self.b.prey:                               # Метка добычи
                 sk.badge(surf, (fx - 30, top + 4), 11, "s_mark", (255, 215, 110), "+3")
 
+    def field_hover_unit(self):
+        """Юнит под курсором на поле (если курсор не над рукой и не над панелями)."""
+        if getattr(self, "mouse", (0, 0))[1] >= self.hand_area.y:
+            return None
+        try:
+            return self.view.pick_unit(self.mouse)
+        except Exception:
+            return None
+
+    def active_units(self):
+        """Кому показывать полную плашку: выбранные, наведённые (поле/список/сад) и цель карты."""
+        out = set()
+
+        def add(u):
+            if u is not None and hasattr(u, "id"):
+                out.add(u)
+
+        add(getattr(self, "selected", None))
+        for u in (getattr(self, "selected_units", ()) or ()):
+            add(u)
+        add(self.field_hover_unit())
+        add(getattr(getattr(self, "view", None), "hover_unit", None))
+        add(getattr(self, "_intent_hover", None))
+        mouse = getattr(self, "mouse", (0, 0))
+        if mouse[1] < self.hand_area.y:
+            for r, p in (getattr(self, "garden_rows", ()) or ()):
+                if getattr(p, "alive", True) and r.collidepoint(mouse):
+                    add(p)
+            hc = getattr(self, "hover_cell", None)
+            if hc is not None:
+                for u in self.combat.units:
+                    if u.alive and u.cell == hc:
+                        add(u)
+                        break
+            if getattr(self, "sel", None):
+                try:
+                    t = self.target_at(self.mouse)
+                except Exception:
+                    t = None
+                if isinstance(t, tuple):               # клетка или (клетка, необязательный враг)
+                    if len(t) == 2 and isinstance(t[0], tuple):
+                        add(t[1])
+                else:
+                    add(t)
+                    add(getattr(t, "victim", None))
+        return out
+
+    def is_active_unit(self, u):
+        cache = getattr(self, "_active_units", None)
+        return u in (cache if cache is not None else self.active_units())
+
+    def draw_ground_hud(self, surf):
+        """Тонкие полоски HP на земле под ногами — рисуются в мировом слое до фигурок."""
+        v = self.view
+        c = self.combat
+        for u in c.units:
+            if not u.alive or u.id in v.fallen or u.id in v.gone or getattr(u, "merged", 0) > 0:
+                continue
+            if u.hidden and self.phase == "deploy":
+                continue
+            if u.obj and u.hp >= u.max_hp and u.team == 0:
+                continue
+            fx, fy = v.feet_pos(u)
+            if u.obj:
+                w, h = 30, 3
+            elif getattr(u, "boss", False):
+                w, h = 50, 5
+            else:
+                w, h = 38, 4
+            x, y = round(fx - w / 2), round(fy + 7)
+            pygame.draw.rect(surf, (14, 11, 9), (x - 1, y - 1, w + 2, h + 2), border_radius=2)
+            k = max(0.0, min(1.0, u.hp / max(1, u.max_hp)))
+            if k > 0:
+                col = (105, 190, 255) if u.team != ENEMY else T.mix((235, 70, 55), (130, 215, 90), k)
+                pygame.draw.rect(surf, col, (x, y, max(1, round(w * k)), h), border_radius=2)
+            if u.shield:
+                sw = max(1, round(w * min(1.0, u.shield / max(1, u.max_hp))))
+                pygame.draw.rect(surf, (236, 242, 255), (x, y, sw, max(2, h - 2)), border_radius=1)
+
     def draw_unit_hud(self, surf, u, fc=None):
-        """Над фигуркой: полоска здоровья (гладкая, с делениями), щит значком, состояния значками, прогноз."""
+        """Над фигуркой — полная плашка только у активного (выбран/наведён/цель) юнита."""
+        if not self.is_active_unit(u):
+            return
         v = self.view
         sk = self.skin
         fx, fy = v.cam(v.feet_pos(u))

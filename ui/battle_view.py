@@ -193,6 +193,11 @@ class BattleView:
         self._emit_acc = {}
         self.num_boost, self.num_dy = 0, 0     # цифры урона: прибавка к размеру и сдвиг (пошаговый «Спуск»)
         self._dim = {}
+        self._fade_ids = set()        # кого приглушить из-за перекрытия активного юнита
+        self._sil_plan = []           # [(юнит, активен)] — кому рисовать силуэт поверх
+        self._drawn_units = {}        # id юнита → (итоговый спрайт, rect) в текущем кадре
+        self._silhouettes = {}        # кэш силуэтов (id(img), цвет, альфа, контур)
+        self.world_overlays = []      # силуэты поверх фигурок (повторяются после crisp-слоя)
         self._line = ("pierce_line", (235, 240, 255), 1.0, 0)
         self.gl_camera = False     # рисуем через OpenGL — интерфейс над юнитами следует за камерой
         self.fx_bounds = (0, 0, T.SCREEN_W, T.SCREEN_H)   # область экранных частиц (в превью — его окно)
@@ -226,6 +231,10 @@ class BattleView:
         self._emit_acc.clear()
         self.gone.clear()
         self.fallen.clear()
+        self._fade_ids = set()
+        self._sil_plan = []
+        self._drawn_units = {}
+        self.world_overlays = []
         self.marks.clear()
         self._prop_imgs.clear()
         self.pix.reset()
@@ -2096,7 +2105,17 @@ class BattleView:
         if life is not None:
             items += life.world_items(self)
         items.sort(key=lambda it: (it[0], it[1]))
+        ground_hud = getattr(scene, "draw_ground_hud", None)
+        readability = callable(ground_hud)                 # «Спуск»/Роща; экспедиция и сюжет — без слоя
+        if readability:
+            self._prepare_occlusion(scene, items)
+            ground_hud(surf)
+        else:
+            self._fade_ids = set()
+            self._sil_plan = []
+            self.world_overlays = []
         self.sprite_rects = []
+        self._drawn_units = {}
         for _, _, kind, obj in items:
             if kind == "pix":
                 obj[0](surf, *obj[1])
@@ -2117,6 +2136,152 @@ class BattleView:
                 self._draw_unit(surf, obj, selected, scene)
         if life is not None:
             life.draw_air(surf, self)
+        if readability:
+            self._draw_occlusion_overlays(surf)
+
+    # ---------- читаемость при скоплении: фейд перекрывающих и силуэты скрытых ----------
+
+    def _approx_rect(self, u):
+        fx, fy = self.feet_pos(u)
+        img = self.scaled(self.sprite_of(u), self.depth(u))
+        w, h = img.get_size()
+        return pygame.Rect(round(fx - w / 2), round(fy - h + 4), w, h)
+
+    @staticmethod
+    def _rect_covered(rect, occluders):
+        if not occluders or rect.w <= 0 or rect.h <= 0:
+            return 0.0
+        hit = total = 0
+        for ix in range(5):
+            x = rect.left + rect.w * (ix + 0.5) / 5
+            for iy in range(5):
+                y = rect.top + rect.h * (iy + 0.5) / 5
+                total += 1
+                if any(r.collidepoint(x, y) for r in occluders):
+                    hit += 1
+        return hit / max(1, total)
+
+    def _prepare_occlusion(self, scene, items):
+        ordered = []
+        for _, _, kind, obj in items:
+            if kind != "unit" or obj.id in self.fallen or not getattr(obj, "alive", False):
+                continue
+            ordered.append((obj, self._approx_rect(obj)))
+        active, selected = set(), set()
+        if scene is not None:
+            if getattr(scene, "selected", None) is not None:
+                selected.add(scene.selected)
+            selected.update(u for u in (getattr(scene, "selected_units", ()) or ()) if u is not None)
+            active |= selected
+            method = getattr(scene, "active_units", None)
+            if callable(method):
+                try:
+                    active |= set(method())
+                except Exception:
+                    pass
+        hover = None
+        mouse = getattr(scene, "mouse", None)
+        hand = getattr(scene, "hand_area", None)
+        if mouse is not None and (hand is None or mouse[1] < hand.y):
+            for u, rect in reversed(ordered):
+                if rect.collidepoint(mouse):
+                    hover = u
+                    break
+        if hover is not None:
+            active.add(hover)
+        rect_by_id = {u.id: rect for u, rect in ordered}
+        active_ids = {u.id for u in active if hasattr(u, "id") and u.id in rect_by_id}
+        selected_ids = {u.id for u in selected if hasattr(u, "id") and u.id in rect_by_id}
+        primary_ids = active_ids - selected_ids
+        fade = set()
+        for i, (a, ar) in enumerate(ordered):
+            if a.id not in active_ids or a.obj:
+                continue
+            area = max(1, ar.w * ar.h)
+            threshold = 0.10 if a.id in primary_ids else 0.42
+            for f, fr in ordered[i + 1:]:
+                if f is a or not fr.colliderect(ar) or f.id in primary_ids:
+                    continue
+                clip = ar.clip(fr)
+                if clip.w * clip.h / area >= threshold:
+                    fade.add(f.id)
+        if hover is not None and hover is not getattr(scene, "selected", None):
+            hr = rect_by_id.get(hover.id)
+            if hr is not None:
+                for b, br in ordered:
+                    if b is hover or b.obj or not getattr(b, "alive", False) or not hr.colliderect(br):
+                        continue
+                    clip = hr.clip(br)
+                    if clip.w * clip.h / max(1, br.w * br.h) >= 0.30:
+                        fade.add(hover.id)
+                        break
+        plan = []
+        for i, (b, br) in enumerate(ordered):
+            if b.obj or not getattr(b, "alive", False) or b.id in fade:
+                continue
+            occ = [fr for _, fr in ordered[i + 1:] if fr.colliderect(br)]
+            if not occ:
+                continue
+            coverage = self._rect_covered(br, occ)
+            if b.id in active_ids:
+                if coverage >= 0.25:
+                    plan.append((b, True))
+            elif coverage >= 0.58:
+                plan.append((b, False))
+        self._fade_ids = fade
+        self._sil_plan = plan
+
+    def _silhouette(self, img, color, alpha, active, bar_ratio=None, bar_color=None):
+        bucket = None if bar_ratio is None else max(0, min(20, int(round(bar_ratio * 20))))
+        key = (id(img), color, alpha, active, bucket, bar_color)
+        hit = self._silhouettes.get(key)
+        if hit is not None and hit[0] is img:
+            return hit[1]
+        if len(self._silhouettes) > 128:
+            self._silhouettes.clear()
+        w, h = img.get_size()
+        extra_h = 11 if bucket is not None else 0
+        out = pygame.Surface((w + 4, h + 4 + extra_h), pygame.SRCALPHA)
+        mask = pygame.mask.from_surface(img, 40)
+        body = mask.to_surface(setcolor=(*color, alpha), unsetcolor=(0, 0, 0, 0))
+        out.blit(body, (2, 2))
+        try:
+            pts = mask.outline(2)
+        except Exception:
+            pts = []
+        if len(pts) > 2:
+            bright = (min(255, color[0] + 80), min(255, color[1] + 80), min(255, color[2] + 80),
+                      255 if active else 190)
+            pygame.draw.lines(out, bright, True, [(x + 2, y + 2) for x, y in pts], 2)
+        if bucket is not None and bar_color is not None:
+            bw = max(20, min(44, w - 6))
+            bx, by = 2 + (w - bw) // 2, h + 5
+            pygame.draw.rect(out, (14, 11, 9), (bx - 1, by - 1, bw + 2, 5), border_radius=2)
+            fw = max(1, round(bw * bucket / 20))
+            if bucket:
+                pygame.draw.rect(out, bar_color, (bx, by, fw, 3), border_radius=2)
+        self._silhouettes[key] = (img, out)
+        return out
+
+    def _draw_occlusion_overlays(self, surf):
+        overlays = []
+        # сначала неактивные скрытые, затем активные — их контур всегда сверху
+        for u, active in sorted(self._sil_plan, key=lambda item: 1 if item[1] else 0):
+            hit = self._drawn_units.get(u.id)
+            if hit is None:
+                continue
+            img, rect = hit
+            if img.get_width() < 2 or img.get_height() < 2:
+                continue
+            color = (125, 200, 255) if u.team == PLAYER else (255, 105, 85)
+            ratio = max(0.0, min(1.0, u.hp / max(1, u.max_hp)))
+            bar_col = (105, 190, 255) if u.team != ENEMY else T.mix((235, 70, 55), (130, 215, 90), ratio)
+            sil = self._silhouette(img, color, 42 if active else 48, active,
+                                   None if active else ratio, None if active else bar_col)
+            overlays.append((sil, (rect.x - 2, rect.y - 2)))
+        self.world_overlays = overlays
+        for img, pos in overlays:
+            surf.blit(img, pos)
 
     def _prop_image(self, kind, col, gy, flip):
         """Картинка укрытия с дымкой по глубине; собирается один раз на вид."""
@@ -2404,7 +2569,11 @@ class BattleView:
         elif u.obj.get("source"):
             pygame.draw.ellipse(surf, T.TEAM_ENEMY, shadow.inflate(8, 4), 2)
         rect = pygame.Rect(fx - w / 2 + dx, fy - h + 4 - lift, w, h)
-        surf.blit(img, rect)
+        draw_img = img
+        if u.id in getattr(self, "_fade_ids", ()):
+            draw_img = img.copy()
+            draw_img.set_alpha(80)
+        surf.blit(draw_img, rect)
         self._mark_depth(img, rect.topleft, fy)
         if u.fuse > 0 and int(self.clock * 12) % 2:
             pygame.draw.circle(surf, (255, 220, 120), (rect.centerx + 4, rect.top + 4), 4)
@@ -2511,14 +2680,26 @@ class BattleView:
         rect = pygame.Rect(fx - w / 2 + dx, fy - h + 4 + dy - hop, w, h)
         if look == "trap":
             self._draw_trap(surf, fx, fy, dk)
+        fade = u.id in getattr(self, "_fade_ids", ())
+        base_img = img
         if hd:
             native_rect = surf.rect(rect)
-            surf.native.blit(pygame.transform.smoothscale(img, native_rect.size), native_rect)
-            img = pygame.transform.smoothscale(img, rect.size)
-        else:
-            surf.blit(img, rect)
+            big = pygame.transform.smoothscale(base_img, native_rect.size)
+            if fade:
+                big = big.copy()
+                big.set_alpha(80)
+            surf.native.blit(big, native_rect)
+            base_img = pygame.transform.smoothscale(base_img, rect.size)
+        self._drawn_units[u.id] = (base_img, rect.copy())
+        draw_img = base_img
+        if fade:
+            draw_img = base_img.copy()
+            draw_img.set_alpha(80)
+        if not hd:
+            surf.blit(draw_img, rect)
         if self.crisp:                                # «Спуск»: фигурку кладут ещё раз поверх чётких подсказок
-            self.unit_blits.append((img, rect))
+            self.unit_blits.append((draw_img, rect))
+        img = base_img
         self._mark_depth(img, rect.topleft, fy)
         req = self._ghost_req.pop(u.id, None)
         if req:                                       # послеобраз: тонированная копия тает на месте
