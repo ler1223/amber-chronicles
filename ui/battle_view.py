@@ -22,6 +22,7 @@ from ui.marks import MarkLayer
 from ui.fxlab.router import FxRouter
 from ui.props import load_props
 from ui.sprites import DRAWERS, SpriteBank, res as sprite_resolution
+from ui.unit_sizes import height as visual_height
 from ui.vfx import Light, READABLE_TEMPO, VfxWorld, resolve_color
 from ui.vfx_textures import make_textures
 
@@ -152,6 +153,7 @@ class BattleView:
         self.start_button = None
         self.clock = 0.0
         self.sprites = SpriteBank()
+        self.unit_sizes = False    # «Спуск»: индивидуальные размеры фигурок (ui/unit_sizes.py)
         self.props = load_props()
         self.vfx = VfxWorld(props={n: i for i, n in enumerate(self.props)})
         self.marks = MarkLayer((P.FLAT_W, P.FLAT_H), self.props)
@@ -366,7 +368,18 @@ class BattleView:
             hit = self._tints[key] = (img, copy)
         return hit[1]
 
+    def sprite_height(self, u):
+        """Целевая высота спрайта (px при глубине 1.0) или None — прежний путь без обрезки полей."""
+        if not getattr(self, "unit_sizes", False):
+            return None
+        # обычные герои «Спуска» остаются на прежнем спрайте 64×64
+        if getattr(u, "team", None) == "player" and not u.obj and not getattr(u, "summon", False) \
+                and not getattr(u, "form", None) and not getattr(u, "beast", None):
+            return None
+        return visual_height(u)
+
     def sprite_of(self, u, flip=False, flash=False, *, full_resolution=False):
+        h = self.sprite_height(u)
         if u.obj:                      # объект поля: своя моделька (assets/sprites/<id>.png или заглушка)
             names = [u.obj.get("sprite"), u.proto_id]
             if growth_art := u.obj.get("growth_art"):
@@ -375,9 +388,11 @@ class BattleView:
                 names.insert(0, f"{prefix}_{stage}")
             if u.proto_id == "ballista" and getattr(u, "charge", 0):
                 names.insert(0, "ballista_loaded")
-            return self.sprites.get(names, "object", u.color, False, flip, flash, {"object": u.obj.get("art")})
+            return self.sprites.get(names, "object", u.color, False, flip, flash, {"object": u.obj.get("art")},
+                                    height=h)
         if u.form:                     # облик друида: свой спрайт (druid_bear.png / bear.png) или заглушка зверя
-            return self.sprites.get([f"{u.proto_id}_{u.form}", u.form], u.form, u.color, u.boss, flip, flash)
+            return self.sprites.get([f"{u.proto_id}_{u.form}", u.form], u.form, u.color, u.boss, flip, flash,
+                                    height=h)
         names = [getattr(u, "art_sprite", None), u.proto.get("path"), u.proto_id,
                  SPRITE_ALIAS.get(u.proto_id), u.proto.get("sprite_fallback")]
         if u.proto.get("mirror") and u.owner is not None:     # отражение лучника: свой призрак, иначе фигурка хозяина
@@ -386,7 +401,8 @@ class BattleView:
             names.insert(0, f"skeleton_minion_{u.id % 4 + 1}")
         look = u.proto.get("look")
         kind = u.proto_id if u.proto_id in DRAWERS or look else u.role
-        return self.sprites.get(names, kind, u.color, u.boss, flip, flash, look, full_resolution=full_resolution)
+        return self.sprites.get(names, kind, u.color, u.boss, flip, flash, look,
+                                full_resolution=full_resolution, height=h)
 
     def _water(self, img, seed=0):
         """Фигурка-отражение: голубоватая, полупрозрачная, строки колышутся синусоидой (искажение воды)."""

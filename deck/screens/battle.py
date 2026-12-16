@@ -46,6 +46,7 @@ class BattleScreen:
         self._fit_w = 0
         self.combat = battle.c
         self.view = BattleView(game.gd)
+        self.view.unit_sizes = True
         self.view.simple = True
         self.view.hero_scale = 1.0
         self.view.num_boost, self.view.num_dy = 6, -34    # цифры урона крупнее и всплывают от фигурки, не под табличкой

@@ -57,9 +57,9 @@ class SpriteBank:
         self.cache = {}
         self.base = {}
 
-    def _base(self, names, kind, color, boss, look=None, full_resolution=False):
+    def _base(self, names, kind, color, boss, look=None, full_resolution=False, height=None):
         """Спрайт в итоговом масштабе, смотрит вправо. names — кандидаты имени файла по порядку."""
-        key = (tuple(names), boss, res(), full_resolution)
+        key = (tuple(names), boss, res(), full_resolution, height)
         if key in self.base:
             return self.base[key]
         img = None
@@ -79,21 +79,42 @@ class SpriteBank:
             return img
         if res() <= 16:
             img = lowres(img)
-        target = TARGET_H["boss" if boss else "normal"]
-        if img.get_height() > target:                 # x4-герой: много пикселей, но тот же рост на экране
-            img = pygame.transform.smoothscale(
-                img.convert_alpha() if pygame.display.get_surface() else img,
-                (max(1, round(img.get_width() * target / img.get_height())), target))
+        if height is not None:
+            # высота задаётся по видимой части фигурки: прозрачные поля холста
+            # обрезаем, чтобы крупные спрайты не «висели» подписями в пустоте
+            rect = img.get_bounding_rect(1)
+            if rect.w and rect.h and rect.size != img.get_size():
+                img = img.subsurface(rect).copy()
+            target = max(1, int(round(height)))
+            h = img.get_height()
+            if h > target:                          # уменьшаем — сглаживаем
+                img = pygame.transform.smoothscale(
+                    img.convert_alpha() if pygame.display.get_surface() else img,
+                    (max(1, round(img.get_width() * target / h)), target))
+            elif h < target:                        # увеличиваем — целым шагом без смазывания пикселей
+                k = target / h
+                if abs(k - round(k)) < 1e-6:
+                    img = pygame.transform.scale(img, (img.get_width() * int(round(k)), target))
+                else:
+                    img = pygame.transform.scale(
+                        img, (max(1, round(img.get_width() * target / h)), target))
         else:
-            k = max(1, round(target / img.get_height()))
-            img = pygame.transform.scale(img, (img.get_width() * k, img.get_height() * k))
+            target = TARGET_H["boss" if boss else "normal"]
+            if img.get_height() > target:            # x4-герой: много пикселей, но тот же рост на экране
+                img = pygame.transform.smoothscale(
+                    img.convert_alpha() if pygame.display.get_surface() else img,
+                    (max(1, round(img.get_width() * target / img.get_height())), target))
+            else:
+                k = max(1, round(target / img.get_height()))
+                img = pygame.transform.scale(img, (img.get_width() * k, img.get_height() * k))
         self.base[key] = img
         return img
 
-    def get(self, names, kind, color, boss=False, flip=False, flash=False, look=None, *, full_resolution=False):
-        key = (tuple(names), boss, flip, flash, res(), full_resolution)
+    def get(self, names, kind, color, boss=False, flip=False, flash=False, look=None, *,
+            full_resolution=False, height=None):
+        key = (tuple(names), boss, flip, flash, res(), full_resolution, height)
         if key not in self.cache:
-            img = self._base(names, kind, color, boss, look, full_resolution)
+            img = self._base(names, kind, color, boss, look, full_resolution, height)
             if flip:
                 img = pygame.transform.flip(img, True, False)
             if flash:
