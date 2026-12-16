@@ -1,6 +1,7 @@
 import pygame
 import pytest
 
+from deck import model as M
 from deck import cardface as CF, gfx as G
 from grove.expansion import choose
 from grove import content as C
@@ -113,6 +114,79 @@ def test_reward_needs_source_release_and_cancel():
     assert card in journey.run.deck
     mouse(table, pygame.MOUSEBUTTONUP, dest)
     assert card not in journey.run.deck
+
+
+def test_card_choice_in_hand_uses_the_hand():
+    pygame.font.init()
+    journey, combat = battle()
+    if len(combat.hand) < 2:
+        add(combat, "e_thorn_seed")
+        add(combat, "e_moon_arrow")
+    hand = list(combat.hand[:2])
+    game = GroveGame(journey, ED)
+    scene = game.scene = GroveFightScreen(game, combat)
+    ready(scene)
+    answers = []
+
+    def action():
+        answers.append((yield from choose("Выбери карту в руке", [(c.name, c) for c in hand], required=False)))
+
+    scene.run_job(action())
+    for _ in range(5):
+        scene.update(.03)
+    assert scene.relic_choice is not None and scene._relic_card_options(scene.relic_choice)
+    paint(scene)
+    centre = scene.hv.rect_of(scene.hv.sprites[hand[0].uid]).center
+    scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=centre))
+    scene.handle(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=centre))
+    for _ in range(4):
+        scene.update(.03)
+    assert answers == [hand[0]] and scene.relic_choice is None
+
+    scene.run_job(action())
+    for _ in range(5):
+        scene.update(.03)
+    assert scene.relic_choice is not None
+    scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    for _ in range(4):
+        scene.update(.03)
+    assert answers[-1] is None
+
+
+def test_card_choice_outside_hand_floats_as_cards():
+    pygame.font.init()
+    journey, combat = battle()
+    cids = ("e_thorn_seed", "e_moon_arrow", "e_basic_defense", "e_basic_move",
+            "e_twin_stars", "e_ariadne_thread", "e_fallen_leaf", "e_moon_scythe",
+            "g_transplant", "g_burdock", "g_veil", "g_seam")
+    cards = [M.Card(cid, combat.run.defs) for cid in cids]
+    options = [(f"{c.name} · сброс", ("сброс", c)) for c in cards]
+    game = GroveGame(journey, ED)
+    scene = game.scene = GroveFightScreen(game, combat)
+    ready(scene)
+    answers = []
+
+    def action():
+        answers.append((yield from choose("Выбери карту из сброса", options, required=False)))
+
+    scene.run_job(action())
+    for _ in range(5):
+        scene.update(.03)
+    assert scene.relic_choice is not None
+    paint(scene)
+    opts = scene._relic_card_options(scene.relic_choice)
+    assert opts is not None and len(opts) == len(cards)
+    layout, _ = scene._floating_card_layout(scene.relic_choice, opts)
+    assert len(layout) == len(cards)
+    assert all(0 <= r.left and r.right <= 1280 and 0 <= r.top and r.bottom <= 800
+               for r, _, _, _ in layout)
+    assert any(r.bottom > scene.hand_area.top for r, _, _, _ in layout)
+    assert any(r.top < scene.hand_area.top for r, _, _, _ in layout)
+    rect = layout[3][0]
+    scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+    for _ in range(4):
+        scene.update(.03)
+    assert answers and answers[0][0] == "сброс" and answers[0][1] is cards[3]
 
 
 def test_optional_cell_skip_and_required_cell_stay_modal():

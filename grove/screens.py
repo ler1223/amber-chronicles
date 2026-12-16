@@ -7,7 +7,7 @@ import pygame
 from deck import cardface as CF, gfx as G, model as M
 from deck.piles import PileScreen
 from deck.screens.battle import BattleScreen
-from deck.screens.rendering import INTENT_COL, full_card_text
+from deck.screens.rendering import INTENT_COL, full_card_text, dim
 from ui import projection as P, theme as T
 from .combat import GroveBattle
 from .expansion import choose, cell_name
@@ -427,7 +427,232 @@ class GroveFightScreen(BattleScreen):
         finally:
             self.b.garden_plan = None
 
+    def _relic_card_options(self, choice):
+        """Опции-карты (включая пары «колода/сброс + карта») или None для прочих выборов."""
+        if not choice.options:
+            return None
+        out = []
+        for label, value in choice.options:
+            card = None
+            if isinstance(value, M.Card):
+                card = value
+            elif isinstance(value, tuple) and len(value) == 2 and isinstance(value[1], M.Card):
+                card = value[1]
+            if card is None:
+                return None
+            out.append((label, value, card))
+        return out
+
+    def _relic_in_hand(self, cards):
+        hand = {id(c) for c in self.b.hand}
+        return bool(cards) and all(id(c) in hand for c in cards)
+
+    @staticmethod
+    def _relic_label_suffix(label, card):
+        prefix = card.name + " · "
+        return label[len(prefix):] if label.startswith(prefix) else ""
+
+    def _relic_prompt_rect(self, choice, *, above_hand):
+        max_w = min(self.W - 80, 720)
+        title_lines = T.wrap(choice.prompt, 17, max_w - 40, True) or [choice.prompt]
+        hint = "Клик по карте в руке" if above_hand else "Клик по парящей карте"
+        hint_w = T.font(13).size(hint)[0]
+        skip_w = T.font(13, True).size("Пропустить · Esc")[0] if choice.allow_skip else 0
+        title_w = max(T.font(17, True).size(line)[0] for line in title_lines)
+        extra = skip_w + 52 if choice.allow_skip else 28
+        w = max(380, min(max_w, max(title_w + 48, hint_w + extra)))
+        h = 10 + 21 * len(title_lines) + 4 + 20 + 8
+        y = max(154, self.hand_area.top - h - 12) if above_hand else 82
+        return pygame.Rect((self.W - w) // 2, y, w, h)
+
+    def _relic_skip_rect(self, choice, prompt):
+        if not choice.allow_skip:
+            return None
+        sw = T.font(13, True).size("Пропустить · Esc")[0]
+        return pygame.Rect(prompt.right - sw - 24, prompt.bottom - 28, sw + 18, 20)
+
+    def _draw_relic_prompt(self, surf, choice, *, above_hand):
+        r = self._relic_prompt_rect(choice, above_hand=above_hand)
+        T.frame(surf, r, 250, accent=(242, 207, 137), fill=(27, 22, 18), corners=False, radius=10)
+        pygame.draw.line(surf, (242, 207, 137), (r.x + 3, r.y + 2), (r.right - 4, r.y + 2), 1)
+        lines = T.wrap(choice.prompt, 17, r.w - 40, True) or [choice.prompt]
+        y = r.y + 8
+        for line in lines:
+            T.text(surf, line, (r.centerx, y), 17, GOLD, True, center=True, shadow=True)
+            y += 21
+        hint = "Клик по карте в руке" if above_hand else "Клик по парящей карте"
+        T.text(surf, hint, (r.x + 18, r.bottom - 24), 13, PAPER)
+        sr = self._relic_skip_rect(choice, r)
+        if sr is not None:
+            hot = sr.collidepoint(self.mouse)
+            T.text(surf, "Пропустить · Esc", sr.center, 13,
+                   (255, 228, 165) if hot else (217, 191, 145), True, center=True)
+        return r
+
+    def _floating_card_layout(self, choice, opts):
+        prompt = self._relic_prompt_rect(choice, above_hand=False)
+        margin = 24
+        top = prompt.bottom + 10
+        area = pygame.Rect(margin, top, self.W - margin * 2, max(140, self.H - top - 14))
+        n = len(opts)
+        gap_x, gap_y = 12, 10
+        max_cols = min(n, 12 if area.w < 1500 else 16)
+        best = None
+        for cols in range(1, max_cols + 1):
+            rows = (n + cols - 1) // cols
+            cw = min(214, (area.w - gap_x * (cols - 1)) // cols)
+            ch_max = (area.h - gap_y * (rows - 1)) // max(1, rows)
+            if ch_max <= 8:
+                continue
+            cw = min(cw, int(ch_max / 1.5))
+            if cw < 28:
+                continue
+            if best is None or cw > best[0] or (cw == best[0] and cols > best[1]):
+                best = (cw, cols, rows)
+        cw, cols, rows = best if best is not None else (72, 1, n)
+        ch = round(cw * 1.5)
+        gap_x, gap_y = min(gap_x, max(4, cw // 8)), min(gap_y, max(4, ch // 14))
+        grid_h = rows * ch + gap_y * (rows - 1)
+        y0 = area.y + max(0, (area.h - grid_h) // 2)
+        t = self.hv.t
+        layout = []
+        for i, (label, value, card) in enumerate(opts):
+            row, col = divmod(i, cols)
+            row_n = min(cols, n - row * cols)
+            row_w = row_n * cw + gap_x * (row_n - 1)
+            row_x = area.centerx - row_w // 2
+            bob = round(2.5 * sin(t * 1.6 + i * 0.8))
+            arc = round(5 * sin(pi * (col + 1) / (row_n + 1))) if row_n > 1 else 0
+            x = row_x + col * (cw + gap_x)
+            y = y0 + row * (ch + gap_y) - arc + bob
+            layout.append((pygame.Rect(x, y, cw, ch), label, value, card))
+        return layout, prompt
+
+    def _handle_hand_card_choice(self, ev, choice, opts):
+        if ev.type == pygame.MOUSEMOTION:
+            self.mouse = ev.pos
+        elif ev.type == pygame.KEYDOWN:
+            if ev.key == pygame.K_ESCAPE and choice.allow_skip:
+                self.complete_relic_choice(None)
+            elif pygame.K_1 <= ev.key <= pygame.K_9:
+                index = ev.key - pygame.K_1
+                if index < len(opts):
+                    self.complete_relic_choice(opts[index][1])
+        elif ev.type == pygame.MOUSEBUTTONDOWN:
+            self.mouse = ev.pos
+            if ev.button == 3:
+                if choice.allow_skip:
+                    self.complete_relic_choice(None)
+                return
+            if ev.button != 1:
+                return
+            prompt = self._relic_prompt_rect(choice, above_hand=True)
+            sr = self._relic_skip_rect(choice, prompt)
+            if sr is not None and sr.collidepoint(ev.pos):
+                self.complete_relic_choice(None)
+                return
+            uid = self.hv.hit(ev.pos)
+            card = next((c for c in self.b.hand if c.uid == uid), None)
+            if card is not None:
+                for label, value, optcard in opts:
+                    if optcard is card:
+                        self.complete_relic_choice(value)
+                        return
+
+    def _handle_floating_card_choice(self, ev, choice, opts):
+        if ev.type == pygame.MOUSEMOTION:
+            self.mouse = ev.pos
+            self.hover_cell = None
+        elif ev.type == pygame.KEYDOWN:
+            if ev.key == pygame.K_ESCAPE and choice.allow_skip:
+                self.complete_relic_choice(None)
+            elif pygame.K_1 <= ev.key <= pygame.K_9:
+                index = ev.key - pygame.K_1
+                if index < len(opts):
+                    self.complete_relic_choice(opts[index][1])
+        elif ev.type == pygame.MOUSEBUTTONDOWN:
+            self.mouse = ev.pos
+            if ev.button == 3:
+                if choice.allow_skip:
+                    self.complete_relic_choice(None)
+                return
+            if ev.button != 1:
+                return
+            layout, prompt = self._floating_card_layout(choice, opts)
+            sr = self._relic_skip_rect(choice, prompt)
+            if sr is not None and sr.collidepoint(ev.pos):
+                self.complete_relic_choice(None)
+                return
+            for rect, label, value, card in reversed(layout):
+                if rect.inflate(4, 10).collidepoint(ev.pos):
+                    self.complete_relic_choice(value)
+                    return
+
+    def _draw_hand_card_choice(self, surf, choice, opts):
+        prompt = self._draw_relic_prompt(surf, choice, above_hand=True)
+        self.relic_choice_hits = []
+        sr = self._relic_skip_rect(choice, prompt)
+        if sr is not None:
+            self.relic_choice_hits.append((sr, None))
+        allowed = {id(card): value for _, value, card in opts}
+        hover_uid = self.hv.hit(self.mouse)
+        for card in self.b.hand:
+            if id(card) not in allowed:
+                continue
+            sprite = self.hv.sprites.get(card.uid)
+            if sprite is None:
+                continue
+            rect = self.hv.rect_of(sprite)
+            if card.uid == hover_uid:
+                pygame.draw.rect(surf, (255, 231, 166), rect.inflate(11, 11), 4, border_radius=11)
+                pygame.draw.rect(surf, (92, 68, 37), rect.inflate(17, 17), 2, border_radius=13)
+            else:
+                pygame.draw.rect(surf, (238, 204, 128), rect.inflate(8, 8), 2, border_radius=9)
+            self.relic_choice_hits.append((rect, allowed[id(card)]))
+
+    def _draw_floating_card_choice(self, surf, choice, opts):
+        layout, prompt = self._floating_card_layout(choice, opts)
+        dim(surf, 138)
+        self._draw_relic_prompt(surf, choice, above_hand=False)
+        self.relic_choice_hits = []
+        for base, label, value, card in layout:
+            hot = base.inflate(4, 8).collidepoint(self.mouse)
+            rect = base.move(0, -5) if hot else base
+            pygame.draw.rect(surf, (7, 6, 5), rect.move(5, 8), border_radius=10)
+            if hot:
+                pygame.draw.rect(surf, (86, 64, 36), rect.inflate(18, 18), border_radius=16)
+                pygame.draw.rect(surf, (248, 214, 144), rect.inflate(10, 10), border_radius=12)
+            else:
+                pygame.draw.rect(surf, (17, 14, 12), rect.inflate(6, 6), border_radius=11)
+                pygame.draw.rect(surf, (104, 86, 61), rect.inflate(2, 2), border_radius=9)
+            marks = tuple(m["key"] for m in self.game.journey.slots(card))
+            draw_face(surf, rect, card, marks)
+            suffix = self._relic_label_suffix(label, card)
+            if suffix:
+                chip_w = min(base.w - 8, T.font(12, True).size(suffix)[0] + 18)
+                chip = pygame.Rect(base.centerx - max(0, chip_w) // 2, base.y + 4, max(20, chip_w), 21)
+                pygame.draw.rect(surf, (38, 29, 20), chip, border_radius=6)
+                pygame.draw.rect(surf, (221, 186, 120), chip, 1, border_radius=6)
+                T.text(surf, suffix, chip.center, 12, (246, 226, 190), True, center=True)
+            if hot:
+                x, y = base.centerx, base.y - 14
+                pygame.draw.polygon(surf, (248, 214, 144), [(x - 7, y - 7), (x + 7, y - 7), (x, y + 2)])
+            self.relic_choice_hits.append((base.inflate(4, 10), value))
+        sr = self._relic_skip_rect(choice, prompt)
+        if sr is not None:
+            self.relic_choice_hits.append((sr, None))
+
     def handle_relic_choice(self, ev):
+        choice = self.relic_choice
+        if choice is None:
+            return
+        opts = self._relic_card_options(choice)
+        if opts is not None:
+            if self._relic_in_hand([card for _, _, card in opts]):
+                self._handle_hand_card_choice(ev, choice, opts)
+            else:
+                self._handle_floating_card_choice(ev, choice, opts)
+            return
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             self.board_press = ev.pos
             return
@@ -444,6 +669,13 @@ class GroveFightScreen(BattleScreen):
 
     def draw_relic_choice(self, surf):
         choice = self.relic_choice
+        opts = self._relic_card_options(choice)
+        if opts is not None:
+            if self._relic_in_hand([card for _, _, card in opts]):
+                self._draw_hand_card_choice(surf, choice, opts)
+            else:
+                self._draw_floating_card_choice(surf, choice, opts)
+            return
         if all(self.relic_choice_cell(value) is not None or value is None for _, value in choice.options):
             panel = pygame.Rect(self.W-268, 102, 252, 129)
             frame(surf, panel)
@@ -455,33 +687,7 @@ class GroveFightScreen(BattleScreen):
                 self.skin.button(surf, rect, "Пропустить · Esc", rect.collidepoint(self.mouse), size=14)
                 self.relic_choice_hits.append((rect, None))
             return
-        cards = []
-        for _, value in choice.options:
-            card = value[1] if isinstance(value, tuple) and len(value) == 2 else value
-            if not isinstance(card, M.Card):
-                return super().draw_relic_choice(surf)
-            cards.append(card)
-        panel = pygame.Rect((self.W-772)//2, self.hand_area.y-222, 772, 205)
-        frame(surf, panel)
-        T.text(surf, choice.prompt, (panel.x+12, panel.y+6), 17, GOLD, True)
-        index = self.relic_choice_offset
-        self.relic_choice_hits = []
-        for j, card in enumerate(cards[index:index+6]):
-            label, value = choice.options[index+j]
-            rect = pygame.Rect(panel.x+15+j*124, panel.y+32, 92, 138)
-            draw_face(surf, rect, card, tuple(m["key"] for m in self.game.journey.slots(card)))
-            if rect.collidepoint(self.mouse):
-                pygame.draw.rect(surf, GOLD, rect.inflate(4,4), 2)
-            suffix = label.rsplit(" · ", 1)[-1] if " · " in label else card.name
-            T.text(surf, f"{j+1} · {T.wrap(suffix, 12, 100)[0]}", (rect.x, rect.bottom+3), 12, PAPER)
-            self.relic_choice_hits.append((rect, value))
-        if len(cards) > 6:
-            T.text(surf, f"{index+1}–{min(index+6,len(cards))} из {len(cards)} · колесо",
-                   (panel.x+13, panel.bottom-19), 13, DIM)
-        if choice.allow_skip:
-            rect = pygame.Rect(panel.right-174, panel.y+3, 164, 24)
-            self.skin.button(surf, rect, "Пропустить · Esc", rect.collidepoint(self.mouse), size=13)
-            self.relic_choice_hits.append((rect, None))
+        super().draw_relic_choice(surf)
 
     def cancel_pointer(self):
         if self.drag:
