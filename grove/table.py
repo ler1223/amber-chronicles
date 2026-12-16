@@ -5,6 +5,7 @@ from pathlib import Path
 from math import sin, ceil
 
 import pygame
+from deck import cardface as CF
 from deck import model as M
 from deck.screens.blisters import BlisterOpeningScreen, draw_blister_pack, _blister_table
 from deck.screens.rendering import wide_layout
@@ -25,6 +26,8 @@ from .panels import (
     compact_surface,
     seal_kind,
     wrap_text,
+    draw_art_slice,
+    ease_scroll,
 )
 from .run import SEALS, fits
 from .voyage import Voyage, TIERS, ART, KINDS, PRICES, SPECS, PRICE_REMOVE
@@ -339,8 +342,15 @@ class Table(Page):
         self.clock = self.hover_age = self.burst = 0
         self.sort_mode = 0
         self.filter = 0
-        self.page = self.deck_page = self.seal_page = 0
+        self.grid_scroll = self.grid_target = 0.0
+        self.grid_max = 0
+        self.deck_scroll = self.deck_target = 0.0
+        self.deck_max = 0
+        self.seal_scroll = self.seal_target = 0.0
+        self.seal_max = 0
         self.pack_sel = 0
+        self.pack_shift = 0.0
+        self.burn_scroll = 0.0
         self.offset = self.bottom = 0
         self.msg = ""
         self.selected = set()
@@ -376,6 +386,19 @@ class Table(Page):
 
     def update(self, dt):
         self.clock += dt
+        self.grid_scroll = ease_scroll(self.grid_scroll, max(0.0, min(float(self.grid_max), self.grid_target)), dt)
+        self.deck_scroll = ease_scroll(self.deck_scroll, max(0.0, min(float(self.deck_max), self.deck_target)), dt)
+        self.seal_scroll = ease_scroll(self.seal_scroll, max(0.0, min(float(self.seal_max), self.seal_target)), dt)
+        if abs(self.grid_scroll - self.grid_target) < 0.05:
+            self.grid_scroll = self.grid_target
+        if abs(self.deck_scroll - self.deck_target) < 0.05:
+            self.deck_scroll = self.deck_target
+        if abs(self.seal_scroll - self.seal_target) < 0.05:
+            self.seal_scroll = self.seal_target
+        self.burn_scroll = ease_scroll(self.burn_scroll, float(self.burn_start), dt)
+        self.pack_shift = ease_scroll(self.pack_shift, 0.0, dt, rate=14.0)
+        if abs(self.pack_shift) < 0.02:
+            self.pack_shift = 0.0
         self.burst = max(0, self.burst - dt)
         if self.stamp and self.clock >= self.stamp[2]:
             self.stamp = None
@@ -471,11 +494,14 @@ class Table(Page):
             else:
                 self.msg = "Блистеры открыты. Новые карты ждут в «Колоде»."
             self.filter = 0
-            self.page = 0
         else:
             self.msg = "В сумке · " + ", ".join(c.name for c in cards) if cards else "Карты обменены на золото"
         self.offset = 0
         self.pack_sel = 0
+        self.pack_shift = 0.0
+        self.grid_scroll = self.grid_target = 0.0
+        self.deck_scroll = self.deck_target = 0.0
+        self.seal_scroll = self.seal_target = 0.0
 
     # --- раскладка ---
 
@@ -540,65 +566,69 @@ class Table(Page):
         self.left_x = 24
         self.left_right = self.panel_x - 14
         self.left_w = self.left_right - self.left_x
-        # Заголовок и фильтры
         fx = self.left_x + 182
         for i, name in enumerate(FILTERS):
             wbtn = (52, 88, 88)[i]
             self.control(("filter", i), fx, 104, wbtn, name, 28)
             fx += wbtn + 5
         self.control("sort", fx + 4, 104, 152, SORTS[self.sort_mode], 28)
-        # Пагинация сетки
-        self.page_prev_rect = pygame.Rect(self.left_right - 130, 104, 32, 28)
-        self.page_next_rect = pygame.Rect(self.left_right - 32, 104, 32, 28)
-        self.page_label_rect = pygame.Rect(self.left_right - 96, 104, 62, 28)
-        self.rects["page_prev"] = self.page_prev_rect
-        self.rects["page_next"] = self.page_next_rect
         if self.undo_stack:
-            self.control("undo", self.left_right - 130 - 6 - 140, 104, 140, "Отменить · Ctrl+Z", 28)
+            self.control("undo", self.left_right - 148, 104, 140, "Отменить · Ctrl+Z", 28)
         cards = self.grid_order()
-        self.card_w = 176
-        self.card_h = 264
+        self.grid_cards_all = cards
         self.gap = 5
-        self.cols = max(1, (self.left_w + self.gap) // (self.card_w + self.gap))
-        self.rows = 2
-        self.per_page = max(1, self.cols * self.rows)
-        pages = max(1, ceil(len(cards) / self.per_page)) if cards else 1
-        self.page = max(0, min(self.page, pages - 1))
-        self.page_count = pages
+        avail = max(120, self.left_w - 14)
+        self.cols, self.card_w = 1, min(176, avail)
+        for c in range(1, 9):
+            w = min(176, (avail - self.gap * (c - 1)) // c)
+            if w >= 160:
+                self.cols, self.card_w = c, w
+        self.card_h = round(self.card_w * 1.5)
         self.grid_top = 138
-        start = self.page * self.per_page
-        visible = cards[start:start + self.per_page]
-        for i, c in enumerate(visible):
+        self.grid_view = pygame.Rect(self.left_x, self.grid_top, self.left_w, 534)
+        rows = max(1, ceil(len(cards) / self.cols)) if cards else 1
+        total_h = rows * self.card_h + max(0, rows - 1) * self.gap
+        self.grid_max = max(0, total_h - self.grid_view.h)
+        self.grid_target = max(0.0, min(float(self.grid_max), self.grid_target))
+        self.grid_scroll = max(0.0, min(float(self.grid_max), self.grid_scroll))
+        offset = round(self.grid_scroll)
+        self.faces = []
+        self.grid_cards = []
+        for i, c in enumerate(cards):
             row, col = divmod(i, self.cols)
             x = self.left_x + col * (self.card_w + self.gap)
-            y = self.grid_top + row * (self.card_h + self.gap)
+            y = self.grid_top + row * (self.card_h + self.gap) - offset
             rect = pygame.Rect(x, y, self.card_w, self.card_h)
-            self.rects[("card", c.uid)] = rect
+            vis = rect.clip(self.grid_view)
+            if vis.w <= 0 or vis.h <= 0:
+                continue
+            self.rects[("card", c.uid)] = vis
             self.faces.append((rect, c))
-        self.grid_cards = visible
-        # Правая панель: колода
+            self.grid_cards.append(c)
+        # Правая панель: колода со скроллом и фрагментами иллюстраций
         deck = self.deck_order()
-        self.row_h = 27
+        self.row_h = 43
+        self.row_step = 46
+        self.thumb_w, self.thumb_h = 56, 37
         self.deck_top = 138
-        self.deck_per_page = 14
-        deck_pages = max(1, ceil(len(deck) / self.deck_per_page)) if deck else 1
-        self.deck_page = max(0, min(self.deck_page, deck_pages - 1))
-        self.deck_page_count = deck_pages
-        dstart = self.deck_page * self.deck_per_page
-        dvis = deck[dstart:dstart + self.deck_per_page]
-        for i, c in enumerate(dvis):
-            y = self.deck_top + i * self.row_h
-            row = pygame.Rect(self.panel_x + 10, y, self.panel_w - 20, self.row_h - 2)
-            remove = pygame.Rect(row.right - 22, y + 3, 20, 20)
-            self.rects[("remove", c.uid)] = remove
-            self.rects[("deckrow", c.uid)] = row
+        self.deck_view = pygame.Rect(self.panel_x + 8, self.deck_top, self.panel_w - 24, 422)
+        total_h = len(deck) * self.row_step - 3 if deck else 0
+        self.deck_max = max(0, total_h - self.deck_view.h)
+        self.deck_target = max(0.0, min(float(self.deck_max), self.deck_target))
+        self.deck_scroll = max(0.0, min(float(self.deck_max), self.deck_scroll))
+        doff = round(self.deck_scroll)
+        start = max(0, doff // self.row_step)
+        stop = min(len(deck), start + (self.deck_view.h + doff - start * self.row_step) // self.row_step + 2)
+        for idx in range(start, stop):
+            c = deck[idx]
+            y = self.deck_top + idx * self.row_step - doff
+            row = pygame.Rect(self.panel_x + 10, y, self.panel_w - 34, self.row_h)
+            if row.bottom < self.deck_view.top or row.top > self.deck_view.bottom:
+                continue
+            remove = pygame.Rect(row.right - 22, y + 11, 20, 20)
+            self.rects[("remove", c.uid)] = remove.clip(self.deck_view)
+            self.rects[("deckrow", c.uid)] = row.clip(self.deck_view)
             self.deck_rows.append((row, c, remove))
-        self.deck_pager_y = 530
-        self.deck_prev_rect = pygame.Rect(self.panel_x + 10, self.deck_pager_y, 34, 26)
-        self.deck_next_rect = pygame.Rect(self.panel_x + self.panel_w - 44, self.deck_pager_y, 34, 26)
-        if deck_pages > 1:
-            self.rects["deck_prev"] = self.deck_prev_rect
-            self.rects["deck_next"] = self.deck_next_rect
         # Нижняя секция правой панели: запас печатей или действия карты
         self.lower_y = 566
         self.lower_h = 152
@@ -618,21 +648,26 @@ class Table(Page):
             self.rects["close_host"] = pygame.Rect(lower_x + lower_w - 26, self.lower_y + 4, 22, 22)
         else:
             stock = self.s["stock"]
-            self.seal_cols = 4
-            self.seal_per_page = self.seal_cols
-            spages = max(1, ceil(len(stock) / self.seal_per_page)) if stock else 1
-            self.seal_page = max(0, min(self.seal_page, spages - 1))
-            self.seal_page_count = spages
-            tile_gap = 6
-            tw = (lower_w - 8 - tile_gap * (self.seal_cols - 1)) // self.seal_cols
-            sstart = self.seal_page * self.seal_per_page
-            for n, idx in enumerate(range(sstart, min(len(stock), sstart + self.seal_per_page))):
-                r = pygame.Rect(lower_x + 4 + n * (tw + tile_gap), self.lower_y + 28, tw, self.lower_h - 32)
-                self.rects[("seal", idx)] = r
-                self.seal_tiles.append((r, stock[idx], idx))
-            self.seal_prev_rect = pygame.Rect(lower_x + lower_w - 62, self.lower_y + 2, 26, 22)
-            self.seal_next_rect = pygame.Rect(lower_x + lower_w - 30, self.lower_y + 2, 26, 22)
-            if spages > 1:
+            self.seal_tile_w = 78 if self.panel_w < 360 else 88
+            self.seal_gap = 6
+            self.seal_step = self.seal_tile_w + self.seal_gap
+            self.seal_view = pygame.Rect(lower_x + 4, self.lower_y + 28, lower_w - 8, self.lower_h - 42)
+            total_w = len(stock) * self.seal_step - self.seal_gap if stock else 0
+            self.seal_max = max(0, total_w - self.seal_view.w)
+            self.seal_target = max(0.0, min(float(self.seal_max), self.seal_target))
+            self.seal_scroll = max(0.0, min(float(self.seal_max), self.seal_scroll))
+            soff = round(self.seal_scroll)
+            for idx, key in enumerate(stock):
+                x = lower_x + 4 + idx * self.seal_step - soff
+                r = pygame.Rect(x, self.seal_view.y, self.seal_tile_w, self.seal_view.h)
+                vis = r.clip(self.seal_view)
+                if vis.w <= 0 or vis.h <= 0:
+                    continue
+                self.rects[("seal", idx)] = vis
+                self.seal_tiles.append((r, key, idx))
+            self.seal_prev_rect = pygame.Rect(lower_x + lower_w - 54, self.lower_y + 2, 22, 22)
+            self.seal_next_rect = pygame.Rect(lower_x + lower_w - 28, self.lower_y + 2, 22, 22)
+            if self.seal_max > 0:
                 self.rects["seal_prev"] = self.seal_prev_rect
                 self.rects["seal_next"] = self.seal_next_rect
         # Нижняя строка действий
@@ -739,10 +774,10 @@ class Table(Page):
 
     def card_at(self, pos):
         for r, c in self.faces:
-            if r.collidepoint(pos):
+            if r.clip(self.grid_view).collidepoint(pos):
                 return c
         for row, c, _ in self.deck_rows:
-            if row.collidepoint(pos):
+            if row.clip(self.deck_view).collidepoint(pos):
                 return c
         return None
 
@@ -765,7 +800,7 @@ class Table(Page):
         key = self.hit(pos)
         if isinstance(key, tuple) and key[0] == "card":
             return ("card", next((c for r, c in self.faces if c.uid == key[1]), None))
-        if self.left_x <= pos[0] <= self.left_right and self.grid_top <= pos[1] <= 670:
+        if self.grid_view.collidepoint(pos):
             return ("grid", None)
         return None
 
@@ -785,7 +820,11 @@ class Table(Page):
         self.host = self.partner = None
         self.selected.clear()
         self.msg = ""
-        self.page = self.deck_page = self.seal_page = 0
+        self.pack_shift = 0.0
+        self.burn_scroll = 0.0
+        self.grid_scroll = self.grid_target = 0.0
+        self.deck_scroll = self.deck_target = 0.0
+        self.seal_scroll = self.seal_target = 0.0
         self.filter = 0
         self.reading_offsets = (0, 0)
         self.slot = 0
@@ -837,6 +876,7 @@ class Table(Page):
         self.v.burn_total(cards)
         self.confirm_burn = cards
         self.burn_start = 0
+        self.burn_scroll = 0.0
 
     def install_seal(self, card, key=None, partner=None):
         key = key or self.seal_key
@@ -912,29 +952,28 @@ class Table(Page):
             self.msg = "Изменение отменено"
         elif isinstance(key, tuple) and key[0] == "filter":
             self.filter = key[1]
-            self.page = 0
+            self.grid_target = self.grid_scroll = 0.0
         elif key == "sort":
             self.sort_mode = (self.sort_mode + 1) % len(SORTS)
-            self.page = 0
-            self.deck_page = 0
-        elif key == "page_prev":
-            self.page = max(0, self.page - 1)
-        elif key == "page_next":
-            self.page = min(getattr(self, "page_count", 1) - 1, self.page + 1)
-        elif key == "deck_prev":
-            self.deck_page = max(0, self.deck_page - 1)
-        elif key == "deck_next":
-            self.deck_page = min(getattr(self, "deck_page_count", 1) - 1, self.deck_page + 1)
-        elif key == "seal_prev":
-            self.seal_page = max(0, self.seal_page - 1)
-        elif key == "seal_next":
-            self.seal_page = min(getattr(self, "seal_page_count", 1) - 1, self.seal_page + 1)
+            self.grid_target = self.grid_scroll = 0.0
+            self.deck_target = self.deck_scroll = 0.0
+        elif key in ("page_prev", "page_next"):
+            step = self.grid_view.h * 0.82
+            self.grid_target = max(0.0, min(float(self.grid_max), self.grid_target + (step if key == "page_next" else -step)))
+        elif key in ("deck_prev", "deck_next"):
+            step = self.deck_view.h * 0.82
+            self.deck_target = max(0.0, min(float(self.deck_max), self.deck_target + (step if key == "deck_next" else -step)))
+        elif key in ("seal_prev", "seal_next"):
+            step = self.seal_step * 1.15
+            self.seal_target = max(0.0, min(float(self.seal_max), self.seal_target + (step if key == "seal_next" else -step)))
         elif key == "pack_prev":
             if self.packs:
                 self.pack_sel = (self.pack_sel - 1) % self.packs
+                self.pack_shift = -1.0
         elif key == "pack_next":
             if self.packs:
                 self.pack_sel = (self.pack_sel + 1) % self.packs
+                self.pack_shift = 1.0
         elif key == "reroll":
             self.v.market(True)
             self.msg = "Товары обновлены"
@@ -1043,7 +1082,7 @@ class Table(Page):
                 self.host = None
                 self.clear_hand()
                 self.filter = 0
-                self.page = 0
+                self.grid_scroll = self.grid_target = 0.0
                 self.msg = ""
             elif kind == "extract":
                 if not self.host:
@@ -1234,12 +1273,15 @@ class Table(Page):
                 self.activate(start)
         elif ev.type == pygame.MOUSEWHEEL and not self.forced:
             if self.tab == "deck":
-                if self.panel_x <= self.mouse[0] <= self.panel_x + self.panel_w and self.mouse[1] >= self.lower_y and not self.host and getattr(self, "seal_page_count", 1) > 1:
-                    self.activate("seal_next" if ev.y < 0 else "seal_prev")
-                elif self.panel_x <= self.mouse[0] <= self.panel_x + self.panel_w and self.mouse[1] < self.lower_y and getattr(self, "deck_page_count", 1) > 1:
-                    self.activate("deck_next" if ev.y < 0 else "deck_prev")
-                else:
-                    self.activate("page_next" if ev.y < 0 else "page_prev")
+                mx, my = self.mouse
+                if self.panel_x - 4 <= mx <= self.panel_x + self.panel_w and my >= 120:
+                    if my >= self.lower_y and not self.host:
+                        self.seal_target = max(0.0, min(float(self.seal_max),
+                                                       self.seal_target - ev.y * self.seal_step))
+                    elif my < self.lower_y:
+                        self.deck_target = max(0.0, min(float(self.deck_max), self.deck_target - ev.y * 92))
+                elif self.left_x - 8 <= mx <= self.left_right and my >= self.grid_top - 20:
+                    self.grid_target = max(0.0, min(float(self.grid_max), self.grid_target - ev.y * 138))
             elif self.tab == "loot":
                 if self.packs:
                     self.activate("pack_next" if ev.y < 0 else "pack_prev")
@@ -1276,12 +1318,16 @@ class Table(Page):
                 choices = self.s["choices"] or self.s["pending"][0]["keys"]
                 if ev.key - pygame.K_1 < len(choices):
                     self.activate(("pick", choices[ev.key - pygame.K_1]))
-            elif not self.forced and ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
-                d = 1 if ev.key == pygame.K_RIGHT else -1
-                if self.tab == "deck":
-                    self.activate("page_next" if d > 0 else "page_prev")
-                elif self.tab == "loot" and self.packs:
-                    self.activate("pack_next" if d > 0 else "pack_prev")
+            elif not self.forced and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_PAGEDOWN, pygame.K_PAGEUP):
+                if ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                    d = 1 if ev.key == pygame.K_RIGHT else -1
+                    if self.tab == "deck":
+                        self.activate("page_next" if d > 0 else "page_prev")
+                    elif self.tab == "loot" and self.packs:
+                        self.activate("pack_next" if d > 0 else "pack_prev")
+                elif self.tab == "deck":
+                    d = 1 if ev.key in (pygame.K_DOWN, pygame.K_PAGEDOWN) else -1
+                    self.deck_target = max(0.0, min(float(self.deck_max), self.deck_target + d * 92))
 
     # --- отрисовка ---
 
@@ -1334,10 +1380,18 @@ class Table(Page):
             total = self.v.burn_total(cards)
             self.draw_fan(surf, cards, x - 260, 352, 128)
             T.text(surf, f"Сжечь карты ({len(cards)})?", (x - 22, 140), 29, GOLD, True)
-            for i, c in enumerate(cards[self.burn_start:self.burn_start + 7]):
-                y = 194 + 30 * i
+            view = pygame.Rect(x - 32, 188, 570, 214)
+            previous = surf.get_clip()
+            surf.set_clip(view.clip(previous))
+            first = max(0, int(self.burn_scroll))
+            for idx in range(first, min(len(cards), first + 9)):
+                c = cards[idx]
+                y = round(194 + 30 * (idx - self.burn_scroll))
+                if y + 22 < view.y or y > view.bottom:
+                    continue
                 T.text(surf, c.name, (x - 22, y), 18, PAPER, True)
                 T.text(surf, f"+{self.v.burn_value(c)}", (x + 350, y), 18, GOLD, True)
+            surf.set_clip(previous)
             if len(cards) > 7:
                 T.text(surf, f"Колесо · {self.burn_start+1}–{self.burn_start+7} из {len(cards)}",
                        (x - 22, 405), 16, GOLD)
@@ -1525,16 +1579,12 @@ class Table(Page):
     def draw_deck(self, surf, hot, fs):
         x0 = self.left_x
         T.text(surf, f"Карты   ·   {len(self.r.album)}", (x0, 107), fs(20), GOLD, True)
-        page_txt = f"{self.page+1} / {self.page_count}"
-        button(surf, self.page_prev_rect, "‹", self.page_prev_rect.collidepoint(self.mouse) and self.page > 0,
-               on=self.page > 0, size=fs(18))
-        T.text(surf, page_txt, self.page_label_rect.center, fs(15), PAPER, True, center=True)
-        button(surf, self.page_next_rect, "›", self.page_next_rect.collidepoint(self.mouse) and self.page < self.page_count - 1,
-               on=self.page < self.page_count - 1, size=fs(18))
-        # Сетка карт
+        # Сетка карт (плавная прокрутка)
         active_seal = self.active_seal()
-        if not self.faces:
+        if not self.grid_cards_all:
             T.text(surf, "Здесь пока нет карт", (self.left_x + self.left_w // 2, 390), 22, DIM, center=True)
+        previous = surf.get_clip()
+        surf.set_clip(self.grid_view.clip(previous))
         for r, c in self.faces:
             if self.drag == ("card", c.uid):
                 wash(surf, r, (14, 9, 6), 170)
@@ -1547,7 +1597,7 @@ class Table(Page):
             elif self.drag and self.tab == "deck":
                 zone = self.drop_zone(self.mouse)
                 if zone and ((zone[0] == "card" and zone[1] is c) or zone[0] == "deckrow" and zone[1] is c):
-                    wash(surf, r.inflate(20, 22), GREEN if (self.drop_zone(self.mouse) and zone[0] == "card") else GOLD, 180)
+                    wash(surf, r.inflate(20, 22), GREEN if (zone and zone[0] == "card") else GOLD, 180)
             keys = self.v.keys(c)
             draw_face(surf, r, c, keys)
             if self.glow.get(c.uid, 0) > self.clock:
@@ -1569,8 +1619,7 @@ class Table(Page):
                 pygame.draw.circle(surf, (25, 53, 43), p, 13)
                 pygame.draw.circle(surf, GREEN, p, 13, 2)
                 T.text(surf, str(self.hand.index(c) + 1), p, 14, PAPER, True, center=True)
-            in_deck = c in self.r.deck
-            if in_deck:
+            if c in self.r.deck:
                 badge = pygame.Rect(r.right - 80, r.y + 5, 75, 19)
                 pygame.draw.rect(surf, (25, 53, 43), badge, border_radius=4)
                 pygame.draw.rect(surf, GREEN, badge, 1, border_radius=4)
@@ -1580,57 +1629,58 @@ class Table(Page):
                 pygame.draw.rect(surf, (25, 50, 41), badge, border_radius=4)
                 pygame.draw.rect(surf, GREEN, badge, 1, border_radius=4)
                 T.text(surf, "Новая", badge.center, 12, GREEN, True, center=True)
-        # Правая панель
+        surf.set_clip(previous)
+        T.scroll_track(surf, pygame.Rect(self.left_x, self.grid_top, self.left_w, self.grid_view.h),
+                       self.grid_scroll, self.grid_max)
+        # Правая панель: колода со скроллом и фрагментами иллюстраций
         panel = pygame.Rect(self.panel_x, self.panel_y, self.panel_w, self.panel_h)
         frame(surf, panel)
         T.text(surf, f"Колода   ·   {len(self.r.deck)}", (self.panel_x + 12, 109), fs(20), GOLD, True)
-        if len(self.r.deck) > self.deck_per_page:
-            T.text(surf, f"Стр. {self.deck_page+1}/{self.deck_page_count}",
-                   (self.panel_x + self.panel_w - 12, 114), fs(14), DIM, center=True, shadow=False)
-        if not self.deck_rows:
+        if not self.deck_rows and not self.r.deck:
             T.text(surf, "Колода пуста", (panel.centerx, 300), 19, DIM, center=True)
+        previous = surf.get_clip()
+        surf.set_clip(self.deck_view.clip(previous))
         for row, c, remove in self.deck_rows:
-            hover_row = row.collidepoint(self.mouse)
+            vis = row.clip(self.deck_view)
+            hover_row = vis.collidepoint(self.mouse)
+            if hover_row:
+                pygame.draw.rect(surf, (33, 56, 47), row, border_radius=5)
             if c is self.host:
                 pygame.draw.rect(surf, (38, 68, 54), row, border_radius=5)
                 pygame.draw.rect(surf, GREEN, row, 1, border_radius=5)
-            elif hover_row:
-                pygame.draw.rect(surf, (33, 56, 47), row, border_radius=5)
+            if self.glow.get(c.uid, 0) > self.clock:
+                pygame.draw.rect(surf, GOLD, row, 2, border_radius=5)
+            art = pygame.Rect(row.x + 24, row.y + 3, self.thumb_w, self.thumb_h)
+            draw_art_slice(surf, art, c)
+            cy = row.centery
             cost = c.cost if not c.d.get("x_cost") else "X"
-            cost_txt = str(cost)
-            cx, cy = row.x + 14, row.centery
-            pygame.draw.circle(surf, (21, 43, 37), (cx, cy), 10)
-            pygame.draw.circle(surf, GOLD, (cx, cy), 10, 1)
-            T.text(surf, cost_txt, (cx, cy), 13, PAPER, True, center=True)
+            cxy = (row.x + 13, cy)
+            pygame.draw.circle(surf, (18, 28, 25), cxy, 9)
+            pygame.draw.circle(surf, GOLD, cxy, 9, 1)
+            T.text(surf, str(cost), cxy, 12, PAPER, True, center=True)
             marks = self.j.slots(c)
-            icon_space = min(3, len(marks)) * 20 + (6 if len(marks) > 3 else 0)
+            icon_space = min(3, len(marks)) * 19 + (5 if len(marks) > 3 else 0)
             if marks:
                 for n, mark in enumerate(marks[:3]):
-                    draw_seal(surf, mark["key"], (remove.x - 10 - n * 20, cy), 18)
+                    draw_seal(surf, mark["key"], (remove.x - 8 - n * 19, cy), 17)
                 if len(marks) > 3:
-                    T.text(surf, f"+{len(marks)-3}", (remove.x - 10 - 3 * 20, cy - 8), 11, DIM, center=True)
-            name_x = row.x + 30
+                    T.text(surf, f"+{len(marks)-3}", (remove.x - 8 - 3 * 19, cy - 8), 11, DIM, center=True)
+            name_x = row.x + 85
             name_w = remove.x - name_x - (icon_space + 4 if marks else 2)
-            T.text(surf, fit_text(c.name, 15, max(40, name_w)), (name_x, cy - 10), 15, PAPER if not hover_row else GOLD, True)
-            if remove.collidepoint(self.mouse):
+            T.text(surf, fit_text(c.name, 15, max(34, name_w)), (name_x, cy - 10), 15,
+                   GOLD if hover_row or c is self.host else PAPER, True)
+            if remove.clip(self.deck_view).collidepoint(self.mouse):
                 button(surf, remove, "×", True, size=14)
             else:
                 T.text(surf, "×", remove.center, 16, DIM, True, center=True)
-        if len(self.r.deck) > self.deck_per_page:
-            dstart = self.deck_page * self.deck_per_page
-            dend = min(len(self.r.deck), dstart + self.deck_per_page)
-            button(surf, self.deck_prev_rect, "‹", self.deck_prev_rect.collidepoint(self.mouse) and self.deck_page > 0,
-                   on=self.deck_page > 0, size=16)
-            button(surf, self.deck_next_rect, "›", self.deck_next_rect.collidepoint(self.mouse) and self.deck_page < self.deck_page_count - 1,
-                   on=self.deck_page < self.deck_page_count - 1, size=16)
-            T.text(surf, f"{dstart+1}–{dend} из {len(self.r.deck)}", (panel.centerx, self.deck_pager_y + 12),
-                   14, DIM, center=True)
+        surf.set_clip(previous)
+        if self.deck_max > 0:
+            T.scroll_track(surf, self.deck_view, self.deck_scroll, self.deck_max)
         # Нижняя секция
         lr = self.lower_rect
         pygame.draw.line(surf, (92, 111, 94), (self.panel_x + 10, lr.y - 4), (self.panel_x + self.panel_w - 10, lr.y - 4))
         if self.host:
             h = self.host
-            slots = self.j.slots(h)
             T.text(surf, f"Карта · {fit_text(h.name, fs(17), self.panel_w - 62)}", (lr.x + 4, lr.y + 3), fs(17), GREEN, True)
             button(surf, self.rects["close_host"], "×", self.rects["close_host"].collidepoint(self.mouse), size=14)
             if not self.host_slots:
@@ -1651,29 +1701,38 @@ class Table(Page):
                 lw = T.font(14, True).size(label)[0] + 6
                 T.text(surf, label, (lr.right - lw, lr.y + 5), 14, GREEN if ok_n else GOLD, True)
                 if not ok_n:
-                    lines(surf, "Нет подходящих карт — выбери другую или купи гнездо.", lr.x + 4, lr.y + 32, lr.w - 8, 14, PAPER)
+                    T.text(surf, "Нет подходящих карт — выбери другую.", (lr.x + 4, lr.y + 31), 13, PAPER)
             else:
                 T.text(surf, f"Печати и руны в запасе   ·   {len(stock)}", (lr.x + 4, lr.y + 4), fs(15), GOLD, True)
-            if len(stock) > self.seal_per_page:
-                button(surf, self.seal_prev_rect, "‹", self.seal_prev_rect.collidepoint(self.mouse) and self.seal_page > 0,
-                       on=self.seal_page > 0, size=15)
-                button(surf, self.seal_next_rect, "›", self.seal_next_rect.collidepoint(self.mouse) and self.seal_page < self.seal_page_count - 1,
-                       on=self.seal_page < self.seal_page_count - 1, size=15)
+            if self.seal_max > 0:
+                for key, rect, enabled in (("seal_prev", self.seal_prev_rect, self.seal_target > 0.5),
+                                           ("seal_next", self.seal_next_rect, self.seal_target < self.seal_max - 0.5)):
+                    button(surf, rect, "‹" if key == "seal_prev" else "›",
+                           rect.collidepoint(self.mouse), on=enabled, size=14)
             if not stock:
-                lines(surf, "Запас пуст. Печати и руны приходят из наград, блистеров и лавки.", lr.x + 4, lr.y + 40, lr.w - 8, 14, DIM)
+                wrapped_lines(surf, "Запас пуст. Печати и руны приходят из наград, блистеров и лавки.",
+                              lr.x + 4, lr.y + 38, lr.w - 8, 14, DIM, bottom=lr.bottom - 4)
+            previous = surf.get_clip()
+            surf.set_clip(self.seal_view.clip(previous))
             for r, key, idx in self.seal_tiles:
                 selected = key == self.seal_key
                 hovered = hot == ("seal", idx)
                 fill = (40, 72, 57) if selected else (33, 56, 47) if hovered else (26, 42, 38)
                 border = GOLD if selected or hovered else (96, 114, 98)
                 small_panel(surf, r, fill, border)
-                draw_seal(surf, key, (r.centerx, r.y + 26), 44 if r.h < 105 else 48, -8)
+                draw_seal(surf, key, (r.centerx, r.y + 27), 46 if r.h < 105 else 50, -8)
                 nm = SEALS[key].name
-                for li, line in enumerate(T.wrap(nm, 11, r.w - 4)[:2]):
-                    T.text(surf, line, (r.centerx, r.y + (r.h - 34) + li * 13), 11, GOLD if selected else PAPER, center=True)
-                T.text(surf, seal_kind(key), (r.centerx, r.bottom - 13), 10, GREEN if key in RUNES else DIM, center=True)
+                for li, line in enumerate(T.wrap(nm, 11, r.w - 6)[:2]):
+                    T.text(surf, line, (r.centerx, r.y + (r.h - 38) + li * 13), 11, GOLD if selected else PAPER, center=True)
+                T.text(surf, seal_kind(key), (r.centerx, r.bottom - 14), 10, GREEN if key in RUNES else DIM, center=True)
+            surf.set_clip(previous)
+            if self.seal_max > 0:
+                track = pygame.Rect(self.seal_view.x, self.lower_y + self.lower_h - 8, self.seal_view.w, 4)
+                pygame.draw.rect(surf, (78, 97, 82), track, border_radius=2)
+                tw = max(20, round(track.w * track.w / (track.w + self.seal_max)))
+                tx = track.x + round((track.w - tw) * self.seal_scroll / self.seal_max)
+                pygame.draw.rect(surf, GOLD, pygame.Rect(tx, track.y, tw, 4), border_radius=2)
         # Нижняя строка действий слева
-        action_bar = pygame.Rect(self.left_x, self.action_y, self.left_w, 36)
         if self.hand:
             self.draw_fan(surf, self.hand, self.left_x + 34, self.action_y + 19, 34)
             T.text(surf, f"Выбрано: {len(self.hand)}", (self.left_x + 76, self.action_y + 9), fs(15), GREEN, True)
@@ -1690,13 +1749,10 @@ class Table(Page):
                 label = {"group_add": f"В колоду ({len(self.hand)})", "group_remove": f"В сумку ({len(self.hand)})",
                          "group_burn": "Сжечь"}[key]
                 button(surf, r, label, r.collidepoint(self.mouse), size=fs(14))
-        # Жаровня
         br = self.burn_rect
-        burn_hot = br.collidepoint(self.mouse) or (self.drag and self.drag[0] in ("card", "deckrow")
-                                                  and br.collidepoint(self.mouse))
-        button(surf, br, "Сжечь", burn_hot or bool(self.drag and br.collidepoint(self.mouse)), size=fs(15))
+        burn_hot = br.collidepoint(self.mouse)
+        button(surf, br, "Сжечь", burn_hot, size=fs(15))
         # Подсказка
-        active_seal = self.active_seal()
         hovered_card = self.card_at(self.mouse)
         if self.drag:
             zone = self.drop_zone(self.mouse)
@@ -1757,7 +1813,7 @@ class Table(Page):
         if isinstance(hot, tuple) and hot and hot[0] == "seal":
             key = self.s["stock"][hot[1]]
             return f"{seal_kind(key)} «{SEALS[key].name}»: {SEALS[key].text}   ·   Клик — выбрать."
-        return "Колесо мыши листает карты и колоду. Ctrl+клик — выбрать несколько, Esc — снять выбор."
+        return "Колесо мыши плавно листает карты, колоду и запас печатей. Ctrl+клик — выбрать несколько, Esc — снять выбор."
 
     def draw_loot(self, surf, hot, fs):
         draft = self.loot_draft
@@ -1773,12 +1829,20 @@ class Table(Page):
         else:
             pack = self.s["packs"][self.pack_sel]
             r = self.loot_pack_rect
+            slide = round(self.pack_shift * min(190.0, area.w * 0.4))
+            view = pygame.Rect(area.x, 104, area.w, 596)
+            previous = surf.get_clip() if slide else None
+            if slide:
+                surf.set_clip(view.clip(previous))
+                r = r.move(slide, 0)
             draw_blister_pack(surf, r, ART[pack["tier"]], self.r, hot == ("pack", self.pack_sel))
             pack_label(surf, r, pack["tier"])
             T.text(surf, f"{TIERS[pack['tier']]}   ·   {KINDS[pack['kind']][0]}", (r.centerx, r.bottom + 18),
                    19, COLORS[pack["tier"]], True, center=True, shadow=True)
             T.text(surf, f"Блистер {self.pack_sel+1} из {len(self.s['packs'])}   ·   карт {SPECS[pack['tier']][0]}, выбери {SPECS[pack['tier']][1]}",
-                   (area.centerx, r.bottom + 45), 15, PAPER, center=True, shadow=True)
+                   (r.centerx, r.bottom + 45), 15, PAPER, center=True, shadow=True)
+            if slide:
+                surf.set_clip(previous)
             if len(self.s["packs"]) > 1:
                 button(surf, self.pack_prev_rect, "‹", self.pack_prev_rect.collidepoint(self.mouse), size=22)
                 button(surf, self.pack_next_rect, "›", self.pack_next_rect.collidepoint(self.mouse), size=22)

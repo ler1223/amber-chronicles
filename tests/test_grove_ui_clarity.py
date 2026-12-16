@@ -1,10 +1,10 @@
 import pygame
 import pytest
 
-from deck import cardface as CF, gfx as G
+from deck import cardface as CF, gfx as G, model as M
 from ui import theme as T
 from grove.lobby import Workshop
-from grove.panels import seal_kind
+from grove.panels import DeckJournal, Option, seal_kind
 from grove.run import Journey
 from grove.screens import GroveFightScreen, GroveGame
 from grove.table import Table
@@ -178,6 +178,77 @@ def test_loot_shop_and_hero_tiles_work(tmp_path):
     ws.activate(candidate[1])
     assert candidate[2].cid in ws.deck
     assert len(ws.deck) == 10
+
+
+def test_deck_column_uses_artwork_crops(tmp_path, monkeypatch):
+    import grove.table as table_mod
+    j, g, t = open_draft(tmp_path, "art.json")
+    while t.s["packs"]:
+        t.v.collect(0, [0])
+    t.change_tab("deck")
+    t.relayout(1280, 800)
+    assert t.thumb_w >= 48 and t.thumb_h >= 30
+    row_card = next(c for _, c, _ in t.deck_rows if c.d.get("ill"))
+    img = CF.illustration(row_card.d["ill"], (t.thumb_w, t.thumb_h))
+    assert img is not None and img.get_size() == (t.thumb_w, t.thumb_h)
+    calls = []
+    original = table_mod.draw_art_slice
+    def spy(surf, rect, card):
+        calls.append((rect.size, card.uid))
+        return original(surf, rect, card)
+    monkeypatch.setattr(table_mod, "draw_art_slice", spy)
+    paint(t)
+    assert calls and any(size == (t.thumb_w, t.thumb_h) for size, _ in calls)
+
+
+def test_smooth_scrolling_in_table_workshop_and_journal(tmp_path):
+    j, g, t = open_draft(tmp_path, "scroll.json")
+    for _ in range(15):
+        t.r.album.append(M.Card("e_moon_arrow", t.r.defs))
+    t.change_tab("deck")
+    t.s["stock"] = ["heavy", "red", "satellite", "seed", "moon", "dew", "thread", "care"]
+    t.relayout(1280, 800)
+    assert t.grid_max > 0 and t.deck_max > 0 and t.seal_max > 0
+    # Плавная прокрутка сетки карт.
+    t.mouse = (t.left_x + t.left_w // 2, t.grid_top + 80)
+    t.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=-1))
+    assert t.grid_target > 0 and t.grid_scroll == 0
+    t.update(0.05)
+    assert 0 < t.grid_scroll < t.grid_target
+    # Плавная прокрутка колонки колоды.
+    t.mouse = (t.panel_x + 20, t.deck_top + 60)
+    t.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=-1))
+    assert t.deck_target > 0 and t.deck_scroll == 0
+    t.update(0.05)
+    assert 0 < t.deck_scroll < t.deck_target
+    # Плавная прокрутка запаса печатей.
+    t.mouse = (t.panel_x + 20, t.lower_y + 60)
+    t.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=-1))
+    assert t.seal_target > 0 and t.seal_scroll == 0
+    t.update(0.05)
+    assert 0 < t.seal_scroll < t.seal_target
+    # Плавная смена блистера.
+    t.s["packs"] = [{"tier": 0, "kind": "plain"}, {"tier": 1, "kind": "plain"}]
+    t.change_tab("loot")
+    t.relayout(1280, 800)
+    t.activate("pack_next")
+    assert t.pack_sel == 1 and t.pack_shift == 1.0
+    t.update(0.05)
+    assert 0 < t.pack_shift < 1.0
+    paint(t)
+    # Мастерская: та же плавная прокрутка каталога.
+    ws = Workshop(GroveGame(Journey(tmp_path / "ws-scroll.json", 11), ED, "oak"), 0, FREE.starter)
+    ws.relayout(1280, 800)
+    assert ws.max_scroll > 0
+    ws.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=-1))
+    assert ws.scroll_target > 0 and ws.scroll == 0
+    ws.update(0.05)
+    assert 0 < ws.scroll < ws.scroll_target
+    # Дневник: история усилений прокручивается плавно.
+    journal = DeckJournal(g, [Option("Карта", "Описание", lambda: None)], lambda: None)
+    journal.hist_max, journal.hist_target, journal.hist_scroll = 300, 120.0, 0.0
+    journal.update(0.05)
+    assert 0 < journal.hist_scroll < journal.hist_target
 
 
 @pytest.mark.parametrize("size", [(960, 600), (3440, 1440), (3140, 1440)])

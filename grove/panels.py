@@ -20,6 +20,14 @@ INK = (17, 33, 32)
 ICONS = {key: f"grove_{key}" for key in SEALS}
 
 
+def ease_scroll(current, target, dt, rate=18.0):
+    """Плавное приближение прокрутки к цели; общий шаг для всех списков Рощи."""
+    delta = target - current
+    if abs(delta) <= 0.35:
+        return target
+    return current + delta * min(1.0, dt * rate)
+
+
 def compact_surface(surf):
     """Окно меньше 1280×800: физические пиксели шрифта мельче, поэтому подписи слегка крупнее."""
     return G.is_canvas(surf) and surf.native.get_width() < 1100
@@ -77,6 +85,18 @@ def draw_seal(surf, key, center, size, angle=0):
     badge = seal_art.badge(ICONS.get(key, "grove_"+key), dest.w, angle)
     if badge:
         target.blit(badge, badge.get_rect(center=dest.center))
+
+
+def draw_art_slice(surf, rect, card):
+    """Узнаваемый фрагмент иллюстрации карты для компактных колонок и списков."""
+    spec = card.d.get("ill")
+    target, dest = pixel_target(surf, rect)
+    img = CF.illustration(spec, dest.size) if spec else None
+    if img is not None:
+        target.blit(img, dest)
+    else:
+        draw_face(surf, rect, card)
+    pygame.draw.rect(surf, (12, 9, 7), rect, 1, border_radius=4)
 
 
 def stamped(image, seals):
@@ -506,6 +526,11 @@ class DeckJournal(Page):
         self.opening_action = None
         self.opening_button = pygame.Rect(0, 0, 0, 0)
         self.summary = None
+        self.hist_scroll = self.hist_target = 0.0
+        self.hist_max = 0
+
+    def update(self, dt):
+        self.hist_scroll = ease_scroll(self.hist_scroll, max(0.0, min(float(self.hist_max), self.hist_target)), dt)
 
     def relayout(self, width, height):
         self.panel_w = max(322, min(400, round(width * 0.25)))
@@ -555,7 +580,7 @@ class DeckJournal(Page):
                  if button == self.opening_button else self.restart)()
         elif ev.type == pygame.MOUSEWHEEL:
             if self.index == self.history_option and self.mouse[0] >= self.history_x:
-                self.history_offset = max(0, min(len(self.history)-(8 if self.opening else 10), self.history_offset-ev.y))
+                self.hist_target = max(0.0, min(float(self.hist_max), self.hist_target - ev.y * 64))
             else:
                 self.select(self.index-ev.y)
 
@@ -597,33 +622,45 @@ class DeckJournal(Page):
         if self.index == self.history_option:
             if self.summary:
                 y = lines(surf, self.summary, x, y+5, tw, 16, GREEN, True)
-            count = 8 if self.opening else 10
-            history = self.history[self.history_offset:self.history_offset+count]
-            for i, item in enumerate(history, self.history_offset+1):
-                y = lines(surf, f"{i}. {item}", x, y+7, tw, 15, PAPER, bottom=655)
-            if not history:
-                y = lines(surf, "Усиления появятся здесь после первых наград.", x, y+7, tw, 16, DIM)
-            if len(self.history) > count:
-                T.text(surf, f"{self.history_offset+1}–{self.history_offset+len(history)} из {len(self.history)} · колесо",
-                       (x,667), 14, DIM)
+            hist_top = max(y + 8, 154)
+            hist_bottom = 570
+            wrapped = []
+            for i, item in enumerate(self.history, 1):
+                wrapped.extend(T.wrap(f"{i}. {item}", 14, tw))
+            self.hist_max = max(0, len(wrapped) * 19 - (hist_bottom - hist_top))
+            self.hist_target = max(0.0, min(float(self.hist_max), self.hist_target))
+            self.hist_scroll = max(0.0, min(float(self.hist_max), self.hist_scroll))
+            view = pygame.Rect(x, hist_top, tw, max(10, hist_bottom - hist_top))
+            if wrapped:
+                previous = surf.get_clip()
+                surf.set_clip(view.clip(previous))
+                ly = view.y - round(self.hist_scroll)
+                for line in wrapped:
+                    if ly + 19 >= view.y and ly <= view.bottom:
+                        T.text(surf, line, (x, ly), 14, PAPER)
+                    ly += 19
+                surf.set_clip(previous)
+                T.scroll_track(surf, view.move(0, 0), self.hist_scroll, self.hist_max)
+            else:
+                T.text(surf, "Усиления появятся здесь после первых наград.", (x, hist_top), 15, DIM)
             build = {}
             if j.run:
                 for c in j.run.deck:
                     for m in j.slots(c):
                         name = SEALS[m["key"]].name
                         build[name] = build.get(name, 0) + 1
-            if build and y < 628:
-                y = max(y + 8, 574)
-                T.text(surf, "Печати и руны колоды", (x, y), 15, GOLD, True)
-                y += 22
+            by = 584
+            if build:
+                T.text(surf, "Печати и руны колоды", (x, by), 15, GOLD, True)
+                by += 20
                 entries = sorted(build.items(), key=lambda item: (-item[1], item[0]))
-                for pos, (name, count) in enumerate(entries[:4]):
-                    if y > 646:
+                for name, count in entries[:3]:
+                    if by > 644:
                         break
-                    T.text(surf, name + (f"  ×{count}" if count > 1 else ""), (x, y), 14, PAPER)
-                    y += 19
-                if len(entries) > 4 and y <= 646:
-                    T.text(surf, f"и ещё {len(entries) - 4} · смотри карты", (x, y), 14, DIM)
+                    T.text(surf, name + (f"  ×{count}" if count > 1 else ""), (x, by), 14, PAPER)
+                    by += 18
+                if len(entries) > 3 and by <= 644:
+                    T.text(surf, f"и ещё {len(entries) - 3} · смотри карты", (x, by), 14, DIM)
         else:
             lines(surf, op.text, x, y+5, tw, 16, PAPER, bottom=691)
         T.text(surf, "Клик или Shift · рассмотреть карту", (50,733), 17, DIM)

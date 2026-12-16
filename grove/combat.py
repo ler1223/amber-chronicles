@@ -141,6 +141,15 @@ class GroveGarden(ExpansionGarden, FaeGarden):
 class GroveBattle(ExpansionBattle, Battle):
     # Эти группы из более длинной кампании встречаются уже на первом этаже вылазки.
     SORTIE_SCALE = ((1.,1.), (.79,.82), (.70,.75))
+    # Большая вылазка бесконечна: каждый следующий бой умножает статы врагов,
+    # чтобы сложность росла без остановки, а любая сборка в итоге проиграла.
+    FREE_GROWTH = (1.055, 1.04)
+
+    @classmethod
+    def free_scale(cls, journey):
+        distance = journey.cycle * len(journey.sortie.route) + journey.stage
+        hp, damage = cls.FREE_GROWTH
+        return hp ** distance, damage ** distance
 
     def _setup(self, u, d, eid=None, hp=None):
         if eid and self.journey.level > 1:
@@ -205,13 +214,16 @@ class GroveBattle(ExpansionBattle, Battle):
 
     def __init__(self, gd, journey):
         self.journey = journey
-        region_index = next(i for i,s in enumerate(SCHOOLS) if s.chapter == journey.chapter)
-        self.encounter_scale = self.SORTIE_SCALE[region_index]
-        if region_index == 2 and journey.sortie.route[journey.stage][0] == "boss":
-            self.encounter_scale = (.64,.62) if journey.legacy else (.58,.50)
-        if journey.cycle:
-            hp, damage = self.encounter_scale
-            self.encounter_scale = hp*(1+.25*journey.cycle), damage*(1+.12*journey.cycle)
+        if journey.level == 4:
+            self.encounter_scale = self.free_scale(journey)
+        else:
+            region_index = next(i for i,s in enumerate(SCHOOLS) if s.chapter == journey.chapter)
+            self.encounter_scale = self.SORTIE_SCALE[region_index]
+            if region_index == 2 and journey.sortie.route[journey.stage][0] == "boss":
+                self.encounter_scale = (.64,.62) if journey.legacy else (.58,.50)
+            if journey.cycle:
+                hp, damage = self.encounter_scale
+                self.encounter_scale = hp*(1+.25*journey.cycle), damage*(1+.12*journey.cycle)
         self.held_light = {}
         self.poise_turn = -1
         self.last_seal = ""

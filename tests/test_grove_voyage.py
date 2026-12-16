@@ -294,21 +294,31 @@ def test_reading_pages_and_drag_across_pages(width, tmp_path):
         v.r.album.append(M.Card("e_moon_arrow", v.r.defs))
     t = Table(GroveGame(j, ED, "oak"), "bag")
     t.relayout(width, 800)
+    assert len(t.grid_cards_all) == len(t.r.album) and t.grid_max > 0
     seen = []
-    pages = t.page_count
-    for p in range(pages):
-        assert t.page == p
+    for _ in range(40):
+        t.relayout(width, 800)
         seen.extend(c.uid for rect, c in t.faces)
-        if p < pages - 1:
-            t.activate("page_next")
-    assert len(seen) == len(t.r.album) and set(seen) == {c.uid for c in t.r.album}
+        if t.grid_scroll >= t.grid_max - 0.5:
+            break
+        t.activate("page_next")
+        for _ in range(4):
+            t.update(0.05)
+    assert set(seen) == {c.uid for c in t.r.album}
     t.activate(("filter", 2))
     t.relayout(width, 800)
-    assert t.page_count > 1
+    assert t.grid_max > 0
+    t.grid_scroll = t.grid_target = 0.0
+    t.relayout(width, 800)
     t.mouse = (t.left_x + t.left_w // 2, 300)
     t.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=-1))
-    assert t.page == 1
-    t.page = 0
+    assert t.grid_target > 0 and t.grid_scroll == 0
+    t.update(0.05)
+    assert 0 < t.grid_scroll <= t.grid_target
+    for _ in range(30):
+        t.update(0.05)
+    assert abs(t.grid_scroll - t.grid_target) < 0.5
+    t.grid_scroll = t.grid_target = 0.0
     t.relayout(width, 800)
     src = t.faces[0][1]
     target = v.r.deck[4]

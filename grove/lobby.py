@@ -5,8 +5,17 @@ import pygame
 from deck.screens.rendering import wide_layout
 from ui import theme as T
 from .panels import (Page, GroveInspector, GREEN, GOLD, PAPER, DIM, button,
-                     draw_face, frame, lines, pixel_target, draw_backdrop, compact_surface)
+                     draw_face, draw_art_slice, frame, lines, pixel_target, draw_backdrop,
+                     compact_surface, ease_scroll)
 from .roster import NAMES
+
+
+def fit_line(text, size, width):
+    if T.font(size).size(text)[0] <= width:
+        return text
+    while text and T.font(size).size(text + "…")[0] > width:
+        text = text[:-1]
+    return text + "…"
 
 
 @lru_cache(maxsize=12)
@@ -122,17 +131,21 @@ class Workshop(Page):
         self.collection = []
         self.deck_rows = []
         self.rects = {}
+        self.scroll = self.scroll_target = 0.0
+        self.max_scroll = 0
         self.relayout(1280, 800)
 
     def update(self, dt):
         self.clock += dt
+        self.scroll = ease_scroll(self.scroll, max(0.0, min(float(self.max_scroll), self.scroll_target)), dt)
+        self.relayout(self.width, 800)
         if self.reading:
             self.hover_card = self.hover_uid = None
             self.hover_age = 0
             return
         found = None
         for rect, key, card in self.collection:
-            if rect.collidepoint(self.mouse):
+            if rect.clip(self.grid_view).collidepoint(self.mouse):
                 found = (card, tuple(m["key"] for m in self.game.journey.slots(card)))
                 break
         uid = found[0].uid if found else None
@@ -167,41 +180,42 @@ class Workshop(Page):
         self.next_rect = pygame.Rect(self.left_right - 38, 16, 38, 32)
         self.page_rect = pygame.Rect(self.left_right - 100, 16, 58, 32)
         gap = 8
-        cols, cw = 1, 160
-        for c in range(8, 0, -1):
-            w = (self.left_w - gap * (c - 1)) // c
-            if w >= 158:
-                cols, cw = c, min(188, w)
-                break
+        cols = max(1, min(8, (self.left_w + gap) // (196 + gap)))
+        cw = min(196, (self.left_w - gap * (cols - 1)) // cols)
         self.cols, self.card_w, self.gap = cols, cw, gap
         self.card_h = round(cw * 1.5)
         self.rows = 2
-        self.count = cols * 2
-        self.grid_h = self.rows * self.card_h + gap
-        self.grid_y = 104 + max(0, (604 - self.grid_h) // 2)
+        self.grid_view = pygame.Rect(self.left_x, 108, self.left_w, 600)
+        pool = self.filters[self.group][1]
+        rows = max(0, (len(pool) + cols - 1) // cols)
+        total_h = rows * self.card_h + max(0, rows - 1) * gap
+        self.max_scroll = max(0, total_h - self.grid_view.h)
+        self.scroll_target = max(0.0, min(float(self.max_scroll), self.scroll_target))
+        self.scroll = max(0.0, min(float(self.max_scroll), self.scroll))
+        offset = round(self.scroll)
         self.rects = {}
         for key, (r, _) in self.controls.items():
             self.rects[key] = r
         self.rects["prev"] = self.prev_rect
         self.rects["next"] = self.next_rect
-        pool = self.filters[self.group][1]
-        pages = max(1, (len(pool) + self.count - 1) // self.count)
-        self.page = max(0, min(self.page, pages - 1))
-        self.page_count = pages
-        start = self.page * self.count
-        visible = pool[start:start + self.count]
         self.collection = []
-        for i, cid in enumerate(visible):
-            row, col = divmod(i, cols)
-            count = min(cols, len(visible) - row * cols)
+        stride = self.card_h + gap
+        first_row = max(0, offset // stride)
+        last_row = min(rows, (offset + self.grid_view.h) // stride + 2)
+        for row in range(first_row, last_row):
+            count = min(cols, len(pool) - row * cols)
+            if count <= 0:
+                continue
             row_w = count * cw + gap * (count - 1)
             row_x = self.left_x + (self.left_w - row_w) // 2
-            r = pygame.Rect(row_x + col * (cw + gap), self.grid_y + row * (self.card_h + gap), cw, self.card_h)
-            self.collection.append((r, ("add", cid), self.cards[cid]))
+            for col in range(count):
+                i = row * cols + col
+                r = pygame.Rect(row_x + col * (cw + gap), self.grid_view.y + row * stride - offset, cw, self.card_h)
+                self.collection.append((r, ("add", pool[i]), self.cards[pool[i]]))
         self.deck_rows = []
         row_h = 38
         for i, cid in enumerate(self.deck[:10]):
-            r = pygame.Rect(self.panel_x + 10, self.panel_y + 46 + i * (row_h + 2), self.panel_w - 20, row_h)
+            r = pygame.Rect(self.panel_x + 10, self.panel_y + 44 + i * (row_h + 2), self.panel_w - 20, row_h)
             self.deck_rows.append((r, ("remove", i), self.cards[cid]))
 
     def pages(self):
@@ -219,11 +233,13 @@ class Workshop(Page):
             return "prev"
         if self.next_rect.collidepoint(pos):
             return "next"
-        return next((key for r, key, _ in self.faces() if r.collidepoint(pos)), None)
+        if self.grid_view.collidepoint(pos):
+            return next((key for r, key, _ in self.collection if r.clip(self.grid_view).collidepoint(pos)), None)
+        return next((key for r, key, _ in self.deck_rows if r.collidepoint(pos)), None)
 
     def inspect(self):
         for r, key, card in self.collection:
-            if r.collidepoint(self.mouse):
+            if r.clip(self.grid_view).collidepoint(self.mouse):
                 self.reading = GroveInspector(self.game, card)
                 self.cancel_pointer()
                 return
@@ -232,10 +248,11 @@ class Workshop(Page):
         self.message = ""
         if isinstance(key, tuple) and key and key[0] == "filter":
             self.group, self.page = key[1], 0
+            self.scroll = self.scroll_target = 0.0
         elif key == "prev":
-            self.page = (self.page - 1) % self.pages()
+            self.scroll_target = max(0.0, self.scroll_target - self.grid_view.h * 0.82)
         elif key == "next":
-            self.page = (self.page + 1) % self.pages()
+            self.scroll_target = min(float(self.max_scroll), self.scroll_target + self.grid_view.h * 0.82)
         elif key == "clear":
             self.deck.clear()
         elif key == "reset":
@@ -271,7 +288,7 @@ class Workshop(Page):
                                pygame.K_RETURN: "done", pygame.K_KP_ENTER: "done"}.get(ev.key))
         elif ev.type == pygame.MOUSEWHEEL:
             self.cancel_pointer()
-            self.activate("next" if ev.y < 0 else "prev")
+            self.scroll_target = max(0.0, min(float(self.max_scroll), self.scroll_target - ev.y * 128))
         elif ev.type == pygame.MOUSEBUTTONDOWN:
             if ev.button == 3:
                 self.inspect()
@@ -297,12 +314,19 @@ class Workshop(Page):
             button(surf, r, label, key == hot or active, size=fs(14 if isinstance(key, tuple) else 15))
         # Заголовок и пагинация
         T.text(surf, self.title + " · " + NAMES[self.game.journey.hero], (self.left_x + 164, 17), fs(24), PAPER, True)
-        button(surf, self.prev_rect, "‹", self.prev_rect.collidepoint(self.mouse), on=self.page > 0, size=fs(18))
-        button(surf, self.next_rect, "›", self.next_rect.collidepoint(self.mouse), on=self.page < self.pages() - 1, size=fs(18))
-        T.text(surf, f"{self.page+1} / {self.pages()}", self.page_rect.center, fs(16), GOLD, True, center=True)
+        button(surf, self.prev_rect, "‹", self.prev_rect.collidepoint(self.mouse),
+               on=self.max_scroll > 0 and self.scroll_target > 0.5, size=fs(18))
+        button(surf, self.next_rect, "›", self.next_rect.collidepoint(self.mouse),
+               on=self.max_scroll > 0 and self.scroll_target < self.max_scroll - 0.5, size=fs(18))
+        T.text(surf, f"Карт {len(self.filters[self.group][1])}", self.page_rect.center, fs(15), GOLD, True, center=True)
+        previous = surf.get_clip()
+        surf.set_clip(self.grid_view.clip(previous))
         for r, key, card in self.collection:
+            vis = r.clip(self.grid_view)
+            if not vis.collidepoint(self.grid_view.center) and not r.colliderect(self.grid_view):
+                continue
             draw_face(surf, r, card)
-            if r.collidepoint(self.mouse) or key == hot:
+            if vis.collidepoint(self.mouse) or key == hot:
                 pygame.draw.rect(surf, GOLD, r.inflate(4, 4), 2, border_radius=5)
             cid = key[1]
             if cid in self.deck:
@@ -311,16 +335,23 @@ class Workshop(Page):
                 pygame.draw.circle(surf, (25, 53, 43), p, 15)
                 pygame.draw.circle(surf, GREEN, p, 15, 2)
                 T.text(surf, str(n), p, 15, PAPER, True, center=True)
+        surf.set_clip(previous)
+        T.scroll_track(surf, self.grid_view, self.scroll, self.max_scroll)
         # Правая колонка колоды
         T.text(surf, f"Колода   ·   {len(self.deck)} / 10", (self.panel_x + 12, self.panel_y + 8), fs(20), GOLD, True)
         for r, key, card in self.deck_rows:
             hovered = r.collidepoint(self.mouse)
             if hovered:
                 pygame.draw.rect(surf, (36, 64, 51), r, border_radius=5)
-            mini = pygame.Rect(r.x + 4, r.y + 1, 24, 36)
-            draw_face(surf, mini, card)
-            marks = self.game.journey.slots(card)
-            T.text(surf, card.name, (r.x + 36, r.y + 10), fs(15), GOLD if hovered else PAPER, True)
+            mini = pygame.Rect(r.x + 3, r.y + 2, 54, 34)
+            draw_art_slice(surf, mini, card)
+            cxy = (r.x + 13, r.y + 12)
+            pygame.draw.circle(surf, (18, 28, 25), cxy, 8)
+            pygame.draw.circle(surf, GOLD, cxy, 8, 1)
+            cost = "X" if card.d.get("x_cost") else str(card.cost)
+            T.text(surf, cost, cxy, 11, PAPER, True, center=True)
+            T.text(surf, fit_line(card.name, fs(15), r.right - (r.x + 65) - 18), (r.x + 65, r.y + 10),
+                   fs(15), GOLD if hovered else PAPER, True)
             T.text(surf, "×", (r.right - 14, r.centery), fs(17), GOLD if hovered else DIM, True, center=True)
         if not self.deck:
             T.text(surf, "Колода пуста — выбери 10 карт слева", (panel.centerx, self.panel_y + 300), 18, DIM, center=True)
@@ -332,7 +363,7 @@ class Workshop(Page):
         done = self.controls["done"][0]
         button(surf, done, "К блистеру · Enter", done.collidepoint(self.mouse), on=len(self.deck) == 10,
                size=fs(17))
-        hint = "Наведи на карту · крупный просмотр     Shift или ПКМ · все теги     Колесо · страницы"
+        hint = "Наведи на карту · крупный просмотр     Shift или ПКМ · все теги     Колесо · прокрутка"
         T.text(surf, hint, (self.left_x + 20, 744), fs(15), PAPER, True, shadow=True)
         if self.hover_card and self.hover_age > 0.22 and not self.reading:
             card, marks = self.hover_card

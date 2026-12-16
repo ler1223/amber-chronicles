@@ -291,7 +291,7 @@ def test_original_save_and_milestone_unlock(tmp_path, phase, unlocked):
 def test_schools_and_free_campaign_through_checkpoints(tmp_path):
     path = tmp_path / "grove.json"
     j = Journey(path, seed=2)
-    for level, seed in enumerate((1, 2, 2, 11), 1):
+    for level, seed in enumerate((1, 2, 2), 1):
         j.seed_override = seed
         assert j.unlocked == level
         j.start(level)
@@ -299,10 +299,7 @@ def test_schools_and_free_campaign_through_checkpoints(tmp_path):
         assert len(route.route) == (6, 8, 10, 15)[level-1]
         school = j.sortie
         assert [c.cid for c in j.run.deck] == list(school.starter)
-        if level == 4:
-            assert set(j.card_pool()) >= set(j.run.hero["rewards"] + j.data["cards"]["neutral"])
-        else:
-            assert set(j.card_pool()) == set(school.cards + school.support + school.neutral)
+        assert set(j.card_pool()) == set(school.cards + school.support + school.neutral)
         for stage in range(len(route.route)):
             b = GroveBattle(ED, j)
             if stage == 0:
@@ -329,10 +326,50 @@ def test_schools_and_free_campaign_through_checkpoints(tmp_path):
         j = Journey(path)
         assert j.phase == "won" and j.cleared == set(range(1, level + 1))
         assert len(j.run.deck) == len(school.starter) + len(route.route)-1
+    # Большая вылазка — бесконечный поход: маршрут из 15 боёв, общий пул карт и рост статов.
+    j.seed_override = 11
+    j.start(4)
+    assert j.unlocked == 4 and len(j.sortie.route) == 15
+    assert set(j.card_pool()) >= set(j.run.hero["rewards"] + j.data["cards"]["neutral"])
+    assert [c.cid for c in j.run.deck] == list(j.sortie.starter)
+    first = GroveBattle(ED, j)
+    assert first.encounter_scale == (1.0, 1.0)
+    assert bot.play_battle(first, turns=65) == "victory"
+    j.complete_battle(first)
+    assert j.run.fight == 1 and j.phase == "reward"
     j.start(1)
     assert set(j.card_pool()) == set(SCHOOLS[0].cards + SCHOOLS[0].support + SCHOOLS[0].neutral)
     j.start(4, school=3)
     assert not j.marks and [c.cid for c in j.run.deck] == list(j.sortie.starter)
+
+
+def test_big_expedition_stats_grow_every_fight_without_limit():
+    j = Journey(None, 11)
+    j.cleared = {1, 2, 3}
+    j.start(4)
+    factors = []
+    for cycle in range(3):
+        for stage in range(len(j.sortie.route)):
+            j.cycle, j.stage = cycle, stage
+            hp, damage = GroveBattle.free_scale(j)
+            factors.append((hp, damage))
+    assert all(hp > prev_hp and dmg > prev_dmg
+               for (prev_hp, prev_dmg), (hp, dmg) in zip(factors, factors[1:]))
+    assert factors[0] == (1.0, 1.0)
+    assert factors[14][0] > 2.0 and factors[14][1] > 1.7
+    assert factors[-1][0] > factors[14][0] * 4.5 and factors[-1][1] > factors[14][1] * 3
+    # Дальше кривая уходит в бесконечность: никакая конечная сборка не переживёт рост статов.
+    j.cycle = 20
+    assert GroveBattle.free_scale(j)[0] > 1000
+    assert GroveBattle.free_scale(j)[1] > 100
+    # Учебные школы не затронуты новой кривой.
+    for level, cleared, expected in ((1, set(), (1.0, 1.0)),
+                                     (2, {1}, (.79, .82)),
+                                     (3, {1, 2}, (.70, .75))):
+        school = Journey(None, 11)
+        school.cleared = cleared
+        school.start(level)
+        assert GroveBattle(ED, school).encounter_scale == expected
 
 
 def test_harvest_and_exact_distance_effects():
