@@ -1030,7 +1030,7 @@ class Table(Page):
             if self.hand:
                 self.start_burn(self.hand)
             else:
-                raise ValueError("Выдели карты (Ctrl+клик) или перетащи карту в жаровню")
+                raise ValueError("Выдели карты (клик по картам) или перетащи карту в жаровню")
         elif key == "group_clear":
             self.clear_hand()
         elif key == "group_add":
@@ -1303,11 +1303,15 @@ class Table(Page):
                 return
             if start is not None and start == end_key:
                 if (isinstance(start, tuple) and start[0] == "card"
-                        and (mask & pygame.KMOD_CTRL) and self.tab == "deck" and not self.seal_key):
+                        and self.tab == "deck" and not self.seal_key):
                     c = next((x for x in self.grid_cards if x.uid == start[1]), None)
                     if c is not None:
-                        self.toggle_hand(c)
-                        self.relayout(self.w, 800)
+                        if mask & pygame.KMOD_CTRL:
+                            self.hand = [x for x in self.hand if x is not c]
+                            self.activate(("card", c.uid))
+                        else:
+                            self.toggle_hand(c)
+                            self.relayout(self.w, 800)
                     return
                 self.activate(start)
         elif ev.type == pygame.MOUSEWHEEL and not self.forced:
@@ -1905,7 +1909,7 @@ class Table(Page):
                     return f"Сжечь выбранные карты ({len(self.hand)}) за {self.v.burn_total(self.hand)} золота · потребуется подтверждение"
                 except ValueError as exc:
                     return str(exc)
-            return "Перетащи карту в жаровню или выдели карты Ctrl+клик, затем нажми «Сжечь»."
+            return "Перетащи карту в жаровню или выдели карты кликом, затем нажми «Сжечь»."
         if active_seal in SEALS:
             hint = f"{seal_kind(active_seal)} «{SEALS[active_seal].name}»: {SEALS[active_seal].text}"
             return hint + "   ·   Клик по совместимой карте ставит, Esc · снять выбор."
@@ -1920,7 +1924,7 @@ class Table(Page):
         if isinstance(hot, tuple) and hot and hot[0] == "seal":
             key = self.s["stock"][hot[1]]
             return f"{seal_kind(key)} «{SEALS[key].name}»: {SEALS[key].text}   ·   Клик — выбрать."
-        return "Колесо мыши плавно листает карты, колоду и запас печатей. Ctrl+клик — выбрать несколько, Esc — снять выбор."
+        return "Колесо мыши плавно листает карты, колоду и запас печатей. Клик — выделить карту, Ctrl+клик — в колоду или сумку, Esc — снять выбор."
 
     def draw_loot(self, surf, hot, fs):
         draft = self.loot_draft

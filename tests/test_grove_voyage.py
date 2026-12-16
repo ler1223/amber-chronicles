@@ -55,9 +55,9 @@ def test_draft_mouse_and_resumption(width, tmp_path):
     j.cleared = {1, 2, 3}
     g = GroveGame(j, ED, "oak")
 
-    def click(rect):
+    def click(rect, mod=0):
         for event in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
-            g.scene.handle(pygame.event.Event(event, pos=rect.center, button=1))
+            g.scene.handle(pygame.event.Event(event, pos=rect.center, button=1, mod=mod))
 
     g.scene.relayout(width, 800)
     click(g.scene.regions[3])
@@ -84,6 +84,8 @@ def test_draft_mouse_and_resumption(width, tmp_path):
     click(g.scene.rects["deck"])
     card = next(c for c in g.run.album if c not in g.run.deck)
     click(g.scene.rects["card", card.uid])
+    assert card in g.scene.hand and card not in g.run.deck
+    click(g.scene.rects["card", card.uid], pygame.KMOD_CTRL)
     assert card in g.run.deck and len(g.run.deck) == 11
     click(g.scene.rects["leave"])
     assert isinstance(g.scene.b, VoyageBattle)
@@ -349,25 +351,25 @@ def test_hand_pages_transfer_undo_and_fire(width, tmp_path):
     def mouse(event, pos, mod=0):
         t.handle(pygame.event.Event(event, button=1, pos=pos, mod=mod))
 
-    def ctrl_click(card):
+    def select_click(card):
         pos = t.rects[("card", card.uid)].center
-        mouse(pygame.MOUSEBUTTONDOWN, pos, pygame.KMOD_CTRL)
-        mouse(pygame.MOUSEBUTTONUP, pos, pygame.KMOD_CTRL)
+        mouse(pygame.MOUSEBUTTONDOWN, pos)
+        mouse(pygame.MOUSEBUTTONUP, pos)
 
-    ctrl_click(cards[0])
-    ctrl_click(cards[1])
+    select_click(cards[0])
+    select_click(cards[1])
     assert t.hand == cards[:2]
-    ctrl_click(cards[1])
+    select_click(cards[1])
     assert t.hand == [cards[0]]
-    ctrl_click(cards[1])
+    select_click(cards[1])
     assert t.hand == cards[:2]
     deck = v.r.deck[:]
     t.activate("group_add")
     assert v.r.deck == deck + cards[:2] and not t.hand
     t.activate("undo")
     assert v.r.deck == deck
-    ctrl_click(cards[0])
-    ctrl_click(cards[1])
+    select_click(cards[0])
+    select_click(cards[1])
     assert t.hand == cards[:2]
     gold = v.r.gold
     total = v.burn_total(cards[:2])
@@ -381,6 +383,32 @@ def test_hand_pages_transfer_undo_and_fire(width, tmp_path):
     saved = Journey(j.path)
     assert saved.run.gold == gold + total
     assert not {c.uid for c in cards[:2]} & {c.uid for c in saved.run.album}
+
+
+def test_plain_click_selects_and_ctrl_click_moves_card_between_deck_and_bag(tmp_path):
+    j, v = draft(path=tmp_path / "swap.json")
+    while v.s["packs"]:
+        v.collect(0, [0])
+    v.launch()
+    extra = next(c for c in v.r.album if c not in v.r.deck)
+    v.change(extra)
+    t = Table(GroveGame(j, ED, "oak"), "deck")
+    t.relayout(1280, 800)
+
+    def click(card, mod=0):
+        pos = t.rects[("card", card.uid)].center
+        for event in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            t.handle(pygame.event.Event(event, button=1, pos=pos, mod=mod))
+
+    deck_card = next(c for c in t.grid_cards if c in t.r.deck)
+    click(deck_card)
+    assert deck_card in t.hand and deck_card in t.r.deck and len(t.r.deck) == 11
+    click(deck_card, pygame.KMOD_CTRL)
+    assert deck_card not in t.r.deck and deck_card not in t.hand and len(t.r.deck) == 10
+    click(deck_card)
+    assert deck_card in t.hand and deck_card not in t.r.deck
+    click(deck_card, pygame.KMOD_CTRL)
+    assert deck_card in t.r.deck and deck_card not in t.hand and len(t.r.deck) == 11
 
 
 def test_reject_entire_hand(tmp_path, monkeypatch):
