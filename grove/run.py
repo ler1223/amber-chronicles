@@ -156,6 +156,7 @@ class Journey:
         self.reward_step = "cards"
         self.camp_pending = None
         self.camp_heal = None
+        self.camp_kettle = None
         self.branches = {}
         self.build_counts = {}
         self.first_clear = False
@@ -188,6 +189,7 @@ class Journey:
             self.reward_step = saved.get("reward_step", "cards")
             self.camp_pending = saved.get("camp_pending")
             self.camp_heal = saved.get("camp_heal")
+            self.camp_kettle = saved.get("camp_kettle")
             self.branches = saved.get("branches", {})
             self.build_counts = saved.get("build_counts", {})
             self.first_clear = saved.get("first_clear", self.phase == "won")
@@ -233,7 +235,7 @@ class Journey:
         self.stage, self.phase = 0, "battle"
         self.run.hp = self.run.max_hp
         self.packet_open = False
-        self.camp_pending = self.camp_heal = None
+        self.camp_pending = self.camp_heal = self.camp_kettle = None
         self.reward_step = "cards"
         self.first_clear = False
         if self.voyage:
@@ -286,7 +288,8 @@ class Journey:
                        legacy=self.legacy, reward_step=self.reward_step, school=self.school, packets=self.packets, packet_open=self.packet_open,
                        level=self.level, cleared=sorted(self.cleared),
                        run=SV.run_to(self.run), marks=self.marks, history=self.history, shown=self.shown,
-                       camp_pending=self.camp_pending, camp_heal=self.camp_heal, branches=self.branches,
+                       camp_pending=self.camp_pending, camp_heal=self.camp_heal, camp_kettle=self.camp_kettle,
+                       branches=self.branches,
                        build_counts=self.build_counts, first_clear=self.first_clear,
                        chips=self.chips, trial_records=self.trial_records,
                        trials_unlocked=self.trials_unlocked)
@@ -330,7 +333,7 @@ class Journey:
         self.packets = self.packet_open = level == 4
         self.level, self.school = level, school if level == 4 else level
         self.legacy, self.reward_step = False, "cards"
-        self.camp_pending = self.camp_heal = None
+        self.camp_pending = self.camp_heal = self.camp_kettle = None
         self.branches = {}
         self.build_counts = {}
         self.first_clear = False
@@ -423,7 +426,7 @@ class Journey:
                 raise ValueError("Этот путь недоступен")
             self.branches[str(self.stage//5)] = branch
             self.build_free_route()
-        self.camp_pending = self.camp_heal = None
+        self.camp_pending = self.camp_heal = self.camp_kettle = None
         self.packet_open = False
         self.stage += 1
         self.phase = "battle"
