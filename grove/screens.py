@@ -46,7 +46,7 @@ def _chain_ring(center, tangent, half_len, half_wid):
 
 
 def _draw_gold_chain(surf, left, right, t, index):
-    """Золотая цепь со светящимся бегущим огоньком: из центра верха одной карты в центр верха другой."""
+    """Золотая цепь из центра верхней части одной карты в центр верхней части другой."""
     span = left.distance_to(right)
     if span < 2:
         return
@@ -95,24 +95,6 @@ def _draw_gold_chain(surf, left, right, t, index):
         pygame.draw.polygon(surf, (223, 155, 43), _chain_ring(center, tangent, half_len, half_wid))
         pygame.draw.polygon(surf, (255, 221, 123), _chain_ring(center, tangent, half_len * .66, half_wid * .50))
         pygame.draw.polygon(surf, (79, 47, 11), _chain_ring(center, tangent, half_len * .43, half_wid * .25))
-
-    # Золотой огонёк с хвостом бежит по цепи от левой карты к правой.
-    fraction = (t * .58 + index * .33) % 1.0
-    for lag, color, radius in (
-        (.065, (95, 58, 14), 10),
-        (.038, (202, 132, 31), 8),
-        (.018, (255, 210, 105), 5),
-        (0.0, (255, 244, 188), 3),
-    ):
-        u = fraction - lag
-        if u >= 0:
-            glow = point(u)
-            pygame.draw.circle(surf, color, (round(glow.x), round(glow.y)), radius)
-    lead = point(fraction)
-    lx, ly = round(lead.x), round(lead.y)
-    for dx, dy in ((0, -8), (0, 8), (-8, 0), (8, 0)):
-        pygame.draw.line(surf, (255, 230, 145), (lx, ly), (lx + dx, ly + dy), 1)
-    pygame.draw.circle(surf, (255, 253, 225), (lx, ly), 2)
 
 
 class GrovePiles(PileScreen):
@@ -269,7 +251,7 @@ class GroveFightScreen(BattleScreen):
                 tilt = sprite.tilt if abs(sprite.tilt[0]) + abs(sprite.tilt[1]) > 0.05 else (0, 0)
                 anchor, = G.card_points(surf, size, (sprite.x, sprite.y + dy), sprite.a + sprite.f,
                                         sprite.s * bump * self.hv.cw / face_width, tilt,
-                                        ((0.0, -0.49),))
+                                        ((0.0, -0.43),))
                 anchors.append(anchor)
             t = self.hv.t
             for index, (left, right) in enumerate(zip(anchors, anchors[1:])):

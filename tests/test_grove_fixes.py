@@ -324,10 +324,12 @@ def test_linked_cards_draw_thread_visuals(tmp_path):
     paint(scene)
     calls = []
     polygons = []
+    circles = []
     canvas = G.Canvas(pygame.Surface((1280, 800)))
     with G.native(canvas), T.use_fonts(CF.title_style(), CF.font):
         original_lines = pygame.draw.lines
         original_polygon = pygame.draw.polygon
+        original_circle = pygame.draw.circle
 
         def capture_lines(surf, color, closed, points, width=1):
             calls.append((tuple(color), len(points), width))
@@ -337,16 +339,24 @@ def test_linked_cards_draw_thread_visuals(tmp_path):
             polygons.append(tuple(color))
             return original_polygon(surf, color, points, width)
 
+        def capture_circle(surf, color, center, radius, width=0):
+            circles.append(tuple(color))
+            return original_circle(surf, color, center, radius, width)
+
         pygame.draw.lines = capture_lines
         pygame.draw.polygon = capture_polygon
+        pygame.draw.circle = capture_circle
         try:
             scene.draw(canvas)
         finally:
             pygame.draw.lines = original_lines
             pygame.draw.polygon = original_polygon
+            pygame.draw.circle = original_circle
     assert ((69, 41, 10), 33, 12) in calls
     assert any(color == (143, 88, 21) and npoints == 33 for color, npoints, _ in calls)
     assert ((231, 170, 49), 33, 3) in calls
     assert polygons.count((223, 155, 43)) >= 18
     assert polygons.count((255, 221, 123)) >= 18
     assert polygons.count((66, 38, 8)) >= 18
+    assert (73, 43, 10) in circles
+    assert not {(95, 58, 14), (202, 132, 31), (255, 210, 105), (255, 253, 225)} & set(circles)
