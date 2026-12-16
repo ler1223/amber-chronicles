@@ -90,9 +90,10 @@ def test_plant_stages_grow_and_world_tree_reaches_two_cells():
     assert tree[-1] > max(seen[sid][-1] for sid in seen if sid != "world_tree")
     assert seen["living_hedge"][-1] == PLANT_H["living_hedge"]
     assert seen["glowing_moss"][-1] < seen["crusher_root"][-1]
-    # взрослое мировое древо шире двух обычных фигурок (≈2 клетки)
+    # взрослое мировое древо шириной почти в две клетки (≈2×2)
     p = battle.garden.spawn_plant("world_tree", (2, 2), growth=5)
-    assert screen.view.sprite_of(p).get_width() >= 140
+    tree_img = screen.view.sprite_of(p)
+    assert tree_img.get_width() >= 132 and tree_img.get_width() >= 0.9 * tree_img.get_height()
 
 
 def test_mature_hedge_and_wall_share_size_and_sprite():

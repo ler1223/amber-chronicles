@@ -245,7 +245,7 @@ def draw_backdrop(surf, chapter, *, camp=False):
     target.blit(wide_backdrop(chapter, target.get_size(), camp), (0, 0))
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=12)
 def wide_backdrop(chapter, size, camp=False):
     image = backdrop(chapter, camp)
     w, h = size
@@ -254,15 +254,18 @@ def wide_backdrop(chapter, size, camp=False):
     return cover.subsurface(pygame.Rect((cover.get_width()-w)//2, (cover.get_height()-h)//2, w, h))
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=12)
 def backdrop(chapter, camp=False):
     if camp:
-        iid = {"swamp": "camp_swamp", "crypt": "camp", "forge": "camp_forge"}[chapter]
+        iid = {"swamp": "camp_swamp", "crypt": "camp", "forge": "camp_forge",
+               "pass": "pass_act_0", "steppe": "steppe_act_0"}[chapter]
     else:
-        iid = {"swamp": "act_0", "crypt": "crypt_act_0", "forge": "forge_act_0"}[chapter]
+        iid = {"swamp": "act_0", "crypt": "crypt_act_0", "forge": "forge_act_0",
+               "pass": "pass_act_0", "steppe": "steppe_act_0"}[chapter]
     img = illustrations.get(iid, "act", (1280, 800), hd=True).copy()
     veil = pygame.Surface(img.get_size(), pygame.SRCALPHA)
-    tone = {"swamp": (9, 24, 20), "crypt": (18, 19, 34), "forge": (26, 19, 17)}[chapter]
+    tone = {"swamp": (9, 24, 20), "crypt": (18, 19, 34), "forge": (26, 19, 17),
+            "pass": (14, 22, 36), "steppe": (26, 22, 32)}[chapter]
     for y in range(800):
         pygame.draw.line(veil, (*tone, min(222, (65 if camp else 102)+y//6)), (0,y), (1279,y))
     img.blit(veil, (0,0))
@@ -959,11 +962,12 @@ class Page:
     def draw_route(self, surf, route):
         x, y = 787, 557
         step = 367 // max(1, len(route)-1)
+        long_route = len(route) > 15
         pygame.draw.line(surf, DIM, (x, y), (x+step*(len(route)-1), y))
         mouse_stage = None
         for i, (kind, name) in enumerate(route):
             point = (x+i*step, y)
-            radius = 8 if kind == "boss" else 6
+            radius = (8 if kind == "boss" else 6) if not long_route else (5 if kind in ("elite", "boss") else 4)
             tone = GOLD if kind == "boss" else (227, 159, 102) if kind == "elite" else GREEN
             pygame.draw.circle(surf, (24, 49, 37), point, radius+1)
             pygame.draw.circle(surf, tone, point, radius, 2 if kind == "battle" else 0)
@@ -1014,12 +1018,15 @@ class Page:
             pygame.draw.line(surf,(88,103,84),(66,573),(416,573))
             T.text(surf,j.sortie.name,(70,589),19,PAPER,True)
             for n,(kind,_) in enumerate(j.sortie.route):
-                gap = 310 // (len(j.sortie.route)-1)
+                gap = 310 // max(1, len(j.sortie.route)-1)
                 px = 82+n*gap
                 if n:
                     pygame.draw.line(surf,(111,127,99),(px-gap+8,641),(px-9,641),2)
                 tone = GOLD if n<=j.stage else (116,135,125)
-                radius = 8 if kind in ("elite","boss") else 6
+                if len(j.sortie.route) > 15:
+                    radius = 5 if kind in ("elite","boss") else 3
+                else:
+                    radius = 8 if kind in ("elite","boss") else 6
                 pygame.draw.circle(surf,tone,(px,641),radius,0 if n<=j.stage else 2)
             T.text(surf,f"Пройдено боёв  {j.stage+1} / {len(j.sortie.route)}",(70,662),15,DIM)
         detail = pygame.Rect(458,203,777 + self.extra_width,493)

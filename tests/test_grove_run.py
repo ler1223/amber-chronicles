@@ -195,9 +195,10 @@ def test_camp_keeps_unspent_activity_and_saves_elite_choice(tmp_path):
     g.scene.b.result = "victory"
     g.battle_over(g.scene.b)
     g.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
-    g.leave_camp("Логово ужаса")
+    branch = g.journey.branch_options()[0]
+    g.leave_camp(branch)
     restored = Journey(j.path)
-    assert restored.stage == 2 and restored.fight()["name"] == "Логово ужаса"
+    assert restored.stage == 2 and restored.fight()["name"] == branch
 
 
 @pytest.mark.parametrize(("phase", "title"), [
@@ -335,10 +336,10 @@ def test_schools_and_free_campaign_through_checkpoints(tmp_path):
         j = Journey(path)
         assert j.phase == "won" and j.cleared == set(range(1, level + 1))
         assert len(j.run.deck) == len(school.starter) + len(route.route)-1
-    # Большая вылазка — бесконечный поход: маршрут из 15 боёв, общий пул карт и рост статов.
-    j.seed_override = 11
+    # Большая вылазка — бесконечный поход: 5 случайных земель по 5 боёв (25), общий пул карт и рост статов.
+    j.seed_override = 3
     j.start(4)
-    assert j.unlocked == 4 and len(j.sortie.route) == 15
+    assert j.unlocked == 4 and len(j.sortie.route) == 25
     assert set(j.card_pool()) >= set(j.run.hero["rewards"] + j.data["cards"]["neutral"])
     assert [c.cid for c in j.run.deck] == list(j.sortie.starter)
     first = GroveBattle(ED, j)

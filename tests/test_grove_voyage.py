@@ -51,7 +51,7 @@ def test_all_packs_and_guarantees(hero, tmp_path):
 
 @pytest.mark.parametrize("width", [1280, 1911])
 def test_draft_mouse_and_resumption(width, tmp_path):
-    j = Journey(tmp_path / "game.json", 11)
+    j = Journey(tmp_path / "game.json", 3)
     j.cleared = {1, 2, 3}
     g = GroveGame(j, ED, "oak")
 
@@ -131,7 +131,7 @@ def test_economy_and_cycles(tmp_path):
     for _ in range(3):
         v.collect(0, [])
     v.launch()
-    for i in range(31):
+    for i in range(51):
         b = VoyageBattle(ED, j)
         b.result = "victory"
         j.complete_battle(b)
@@ -147,8 +147,8 @@ def test_economy_and_cycles(tmp_path):
             v.launch()
         else:
             j.leave_camp()
-    assert j.cycle == 2 and j.record == 6 and v.limit == 5
-    assert v.r.fight == 31 and len(v.s["packs"]) == 31 and v.r.gold > 0
+    assert j.cycle == 2 and j.record == 10 and v.limit == 5
+    assert v.r.fight == 51 and len(v.s["packs"]) == 51 and v.r.gold > 0
     assert len(v.s["active"]) == 3
     v.market()
     gold = v.r.gold

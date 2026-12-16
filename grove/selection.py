@@ -134,8 +134,11 @@ class Selection(Page):
     def trail(self, surf, route):
         x, y = self.mid + 350, 608
         small = getattr(self, "compact", False)
-        if len(route) == 15:
-            groups, step, gap = 3, 11, 20
+        if len(route) >= 20 and len(route) % 5 == 0:
+            groups = len(route) // 5
+            step, gap = (9, 16) if groups > 3 else (11, 20)
+            total = groups * 4 * step + (groups - 1) * gap
+            x = self.mid + 437 - total // 2
             places = []
             cursor = x
             for group in range(groups):
@@ -150,6 +153,7 @@ class Selection(Page):
                 point = places[i]
                 color = GOLD if kind == "boss" else (238, 142, 90) if kind == "elite" else GREEN
                 radius = 7 if kind == "boss" else 5 if kind == "elite" else 4
+                radius = max(3, radius - (1 if groups > 3 else 0))
                 pygame.draw.circle(surf, (20, 36, 30), point, radius + 1)
                 pygame.draw.circle(surf, color, point, radius, 0 if kind != "battle" else 2)
                 if abs(self.mouse[0] - point[0]) <= 8 and abs(self.mouse[1] - point[1]) <= 12:
@@ -157,13 +161,13 @@ class Selection(Page):
             if hovered:
                 i, kind, name = hovered
                 suffix = " · страж" if kind == "boss" else " · элита" if kind == "elite" else ""
-                if name.startswith("Случайная"):
+                if name.startswith("Случайная") or name.startswith("Случайный"):
                     text = f"Земля {i // 5 + 1} · {i % 5 + 1}-й бой{suffix}"
                 else:
                     text = f"Земля {i // 5 + 1} · {name}{suffix}"
             else:
-                text = "3 земли по 5 боёв · 3 стража"
-            T.text(surf, text, (x + 84, 626), 14 if not small else 15, PAPER, center=True)
+                text = f"{groups} земель по 5 боёв · {groups} стражей"
+            T.text(surf, text, (self.mid + 437, 626), 14 if not small else 15, PAPER, center=True)
             return
         step = 208 / max(1, len(route) - 1)
         pygame.draw.line(surf, DIM, (x, y), (x + 208, y))

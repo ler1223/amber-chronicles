@@ -454,7 +454,8 @@ class RewardTable:
         if self.keys and not self.receipt:
             relic = " · Реликвия вместо печати" if "relic" in self.keys else ""
             source = {"swamp": "Отпечаток в смоле", "crypt": "Узел погребальной нити",
-                      "forge": "Клеймо на остывшем металле"}[self.j.chapter]
+                      "forge": "Клеймо на остывшем металле", "pass": "Морозный оттиск на льду",
+                      "steppe": "След на камне под грозой"}[self.j.chapter]
             text = "Какой приём из полевых записей запомнить?" if is_card else source + relic
             if packet:
                 text = "Возьми одну карту из блистера. Перетащи её на карту в колоде для обмена."

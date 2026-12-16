@@ -14,7 +14,7 @@ from .combat import GroveBattle
 from .expansion import choose, cell_name
 from sim.grid import cheb
 from .run import LATE_CARDS, SEALS
-from .trails import PACKET_ANCHORS, FREE_HINTS, SCHOOLS, TRAILS, STARTING_MARKS
+from .trails import LANDS, PACKET_ANCHORS, FREE_HINTS, SCHOOLS, TRAILS, STARTING_MARKS
 from .content import PARTNER_SEALS
 from .panels import (DeckJournal, Page, Option, GroveInspector, GREEN, GOLD, PAPER, DIM,
                      stamped, prepare_inspector, draw_face, draw_seal, frame, lines, card_grid,
@@ -1140,13 +1140,18 @@ class GroveGame:
             action = None if locked else self.draft if level == 4 else partial(self.start,level)
             info = s.lesson
             if level == 4:
-                info = f"Знак героя и три случайных блистера. Собери 10 карт. Каждые 5 боёв — страж. Победи трёх и реши, идти ли дальше. Рекорд вех · {j.record}."
+                info = (f"Знак героя и три случайных блистера. Собери 10 карт. Все {len(LANDS)} земель "
+                        f"в случайном порядке; каждые 5 боёв — страж. Победи пять стражей и реши, идти ли дальше. "
+                        f"Рекорд вех · {j.record}.")
             if level < 4:
                 cid, key = j.start_marks[level-1]
                 info += f" Стартовая печать — «{SEALS[key].name}» на карте «{self.card(cid).name}»."
-            route = s.route if level < 4 else tuple((k, n if k == "boss" else
-                                                    "Случайная элита" if k == "elite" else "Случайная встреча")
-                                                   for k,n in s.route)
+            if level == 4:
+                kinds = ("battle", "battle", "elite", "battle", "boss")
+                labels = {"battle": "Случайная встреча", "elite": "Случайная элита", "boss": "Случайный страж"}
+                route = tuple((k, labels[k]) for _ in range(len(LANDS)) for k in kinds)
+            else:
+                route = s.route
             collection = ()
             if level < 4 and not locked:
                 first = s.starter.index(cid)
@@ -1160,7 +1165,7 @@ class GroveGame:
                                route=route, collection=collection))
         active = j.phase in ("battle", "reward", "draft", "between")
         lead = ("Начало новой вылазки заменит текущую попытку. Пройденные вехи сохранятся." if active else
-                "«Большая вылазка» открыта сразу: три земли, стражи и бесконечные круги. Учебные вылазки — по желанию.")
+                "«Большая вылазка» открыта сразу: пять земель в случайном порядке, стражи и бесконечные круги. Учебные вылазки — по желанию.")
         self.scene = Selection(self, "Карта вылазок · "+NAMES[j.hero], lead, opts, self.home if active else self.heroes)
         self.scene.select(j.unlocked-1)
 

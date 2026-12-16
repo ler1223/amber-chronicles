@@ -12,7 +12,7 @@ from .imprints import RUNES, compatible
 from .faerie_cards import CARDS as FAERIE_CARDS
 from .voyage import Voyage, fresh
 from .roster import campaign, NAMES, SIGILS
-from .trails import ELITE_BRANCHES, TRAILS, SCHOOLS, STARTING_MARKS, FREE, free_encounters
+from .trails import LANDS, TRAILS, SCHOOLS, STARTING_MARKS, FREE, free_plan
 
 
 SAVE = Path(__file__).resolve().parents[1] / "save" / "elf_grove.json"
@@ -162,6 +162,7 @@ class Journey:
         self.first_clear = False
         self.shown = {}
         self.free_route = FREE
+        self.free_blocks = ()
         self.cleared = set()
         self.chips = []
         self.trial_records = {}
@@ -199,6 +200,9 @@ class Journey:
             self.trials_unlocked = bool(saved.get("trials_unlocked", bool(self.chips)))
         self.trails, self.start_marks, self.anchors = campaign(self.hero, self.data)
         if self.level == 4:
+            if self.run is not None and len(self.run.route) != len(LANDS):
+                by_id = {ch.get("id"): ch for ch in self.data["enemies"].get("chapters", [])}
+                self.run.route = [by_id[land.id] for land in LANDS if land.id in by_id]
             self.build_free_route()
         if self.run:
             self.run.hero_name = NAMES[self.hero]
@@ -227,7 +231,7 @@ class Journey:
 
     def continue_cycle(self):
         if self.level != 4 or self.phase != "won" or self.legacy:
-            raise ValueError("Сначала победи трёх стражей")
+            raise ValueError("Сначала пройди круг до конца — всех стражей пяти земель")
         self.cycle += 1
         self.seed += 100003
         self.branches = {}
@@ -244,17 +248,36 @@ class Journey:
         self.save()
 
     def build_free_route(self):
-        encounters = list(free_encounters(self.seed))
+        blocks = free_plan(self.seed)
+        self.free_blocks = blocks
+        encounters = [e for block in blocks for e in block.encounters]
         for region, name in self.branches.items():
-            school = SCHOOLS[int(region)]
-            encounters[int(region)*5+2] = next(
-                (e for e in school.encounters if e[1] == name), ("elite", name, ()))
+            idx = int(region)
+            if not 0 <= idx < len(blocks):
+                continue
+            chosen = next((e for e in blocks[idx].elites if e[1] == name), None)
+            if chosen is not None:
+                encounters[idx * 5 + 2] = chosen
         self.free_route = replace(self.trails[-1], encounters=tuple(encounters))
 
     def branch_options(self):
         if self.level == 4 and self.stage % 5 == 1 and self.phase == "reward":
-            return ELITE_BRANCHES[self.stage//5]
+            blocks = getattr(self, "free_blocks", ())
+            idx = self.stage // 5
+            if idx < len(blocks):
+                return tuple(e[1] for e in blocks[idx].elites)
         return ()
+
+    @property
+    def current_land(self):
+        """Текущая земля «Большой вылазки» (или None вне её)."""
+        if self.level != 4:
+            return None
+        blocks = getattr(self, "free_blocks", ())
+        idx = self.stage // 5
+        if 0 <= idx < len(blocks):
+            return blocks[idx].land
+        return None
 
     @property
     def unlocked(self):
@@ -272,7 +295,8 @@ class Journey:
 
     @property
     def chapter(self):
-        return SCHOOLS[self.stage // 5].chapter if self.level == 4 else self.sortie.chapter
+        land = self.current_land
+        return land.id if land is not None else self.sortie.chapter
 
     @property
     def starting_lesson(self):
@@ -341,7 +365,8 @@ class Journey:
         if level == 4:
             self.build_free_route()
         self.run = M.Run(data=self.data, seed=self.seed, hero=self.hero, starter=starter or self.sortie.starter,
-                         route=[s.chapter for s in SCHOOLS] if level == 4 else [self.sortie.chapter])
+                         route=[block.land.id for block in self.free_blocks] if level == 4
+                         else [self.sortie.chapter])
         self.run.hero_name = NAMES[self.hero]
         self.run.gold = 0
         self.attempt += 1
@@ -536,10 +561,12 @@ class Journey:
         elif self.sortie.route[self.stage][0] == "elite":
             branch = self.branches.get(str(self.stage//5)) if self.level == 4 else None
             if branch:
-                preferred = (("step",), ("plant",), ("spell",),
-                             ("linked",), ("assembly",), ("step",))
-                family = preferred[2*(self.stage//5)+ELITE_BRANCHES[self.stage//5].index(branch)]
-                deal([k for k in options if SEALS[k].tag in family])
+                land = self.current_land
+                names = tuple(e[1] for e in self.free_blocks[self.stage // 5].elites) if land else ()
+                idx = names.index(branch) if branch in names else 0
+                fams = land.seal_families if land else ("plant",)
+                family = fams[idx] if idx < len(fams) else fams[0]
+                deal([k for k in options if SEALS[k].tag == family])
             deal([k for k in options if k in C.NEW_SEALS])
         deal(options, 3-len(picks))
         if self.sortie.route[self.stage][0] != "battle" and self.relic_pool():

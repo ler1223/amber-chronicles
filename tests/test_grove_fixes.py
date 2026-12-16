@@ -75,6 +75,8 @@ def test_income_forecast_for_next_battle():
     j.stage = 3
     assert v.next_income_text() == "+100"
     j.stage = 13
+    assert v.next_income_text() == "+100"
+    j.stage = 23
     assert v.next_income_text() == "+150"
 
 

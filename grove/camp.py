@@ -8,7 +8,7 @@ import pygame
 from deck.screens.rendering import wide_layout
 from ui import theme as T
 from .panels import GOLD, GREEN, PAPER, DIM, frame, lines, pixel_target, compact_surface, button
-from .trails import ENCOUNTER_HINTS, FREE_HINTS
+from .trails import ENCOUNTER_HINTS, FREE_HINTS, LANDS
 from .voyage import Voyage
 
 
@@ -363,8 +363,13 @@ class Camp:
 
         frame(surf, pygame.Rect(24, 21, 400 if j.level == 4 else 390, 85))
         if j.level == 4:
-            progress = f"Круг {j.cycle+1}   ·   Земля {j.stage//5+1} из 3   ·   Бой {j.stage%5+1}/5"
+            land = j.current_land
+            total = len(j.free_blocks) or len(LANDS)
+            progress = (f"Круг {j.cycle+1}   ·   Земля {j.stage//5+1}/{total}"
+                        f"   ·   {land.name if land else ''}   ·   Бой {j.stage%5+1}/5")
             progress_size = 20 if not small else 22
+            while progress_size > 13 and T.font(progress_size, True).size(progress)[0] > 360:
+                progress_size -= 1
         else:
             progress = f"Привал   ·   {j.stage+1} из {len(j.sortie.route)}"
             progress_size = 22 if not small else 24
