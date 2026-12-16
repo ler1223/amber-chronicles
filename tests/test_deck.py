@@ -2014,7 +2014,7 @@ def test_czn_keywords_bleed_counter_powers_unique_retain_per():
     assert hp - foe.hp == 3 and foe.ds["bleed"] == 1
     meet = card(b, "m_meet")                                    # Сила: в начале хода — контратака 2
     finish(b.play(meet, "main", h))
-    assert meet in b.powers and meet not in b.discard
+    assert meet in b.powers and meet in b.exhaust and meet not in b.discard
     finish(b.power_fire("turn"))
     assert h.ds["counter"] == 2
     hp = foe.hp
@@ -2045,7 +2045,8 @@ def test_czn_keywords_bleed_counter_powers_unique_retain_per():
     sac.manual, sac.lvl = True, 0
     n_hand, heat = len(p.hand), p.hero.ds["heat"]
     finish(p.play(sac, "main", p.hero))
-    assert len(p.exhaust) == 1 and p.hero.ds["heat"] == heat - 1 + 2 + 1    # изгнание → Пожиратель пепла: +1 жар
+    assert len(p.exhaust) == 2 and ash in p.exhaust and p.hero.ds["heat"] == heat - 1 + 2 + 1
+    # Пожиратель пепла — Сила: уходит в изгнание, затем жертва тоже изгнана → +1 жар
     text = M.plain(M.phrase(M.Card("m_open", run.defs).d["main"]))
     assert "за каждое кровотечение цели" in text
 

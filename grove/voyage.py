@@ -187,12 +187,43 @@ class Voyage:
             p[k] = p.get(k, 0) + 1
         self.j.save()
 
+    @staticmethod
+    def burn_for_rank(rank):
+        return (3, 5, 7, 10, 14, 20)[max(0, min(5, int(rank)))]
+
     def burn_value(self, c):
         if c not in self.r.album:
             raise ValueError("Карты уже нет в сумке или колоде")
         if c in self.r.deck and len(self.r.deck) <= 10:
             raise ValueError("В колоде должно остаться 10 карт. Сначала добавь карту или замени её.")
-        return (3, 5, 7, 10, 14, 20)[self.rank(c)]
+        return self.burn_for_rank(self.rank(c))
+
+    def opening_refund(self, pack, chosen):
+        """Золото за пропущенные выборы в блистере: по максимуму среди невзятых карт за место."""
+        chosen = set(chosen)
+        free = int(pack.get("take", 0)) - len(chosen)
+        untaken = [item for i, item in enumerate(pack.get("items") or ()) if i not in chosen]
+        if free <= 0 or not untaken:
+            return 0
+        return max(self.burn_for_rank(item.get("rank", 1)) for item in untaken) * free
+
+    def income_bounds(self, stage=None, *, final=None):
+        """Диапазон золота за бой на этапе stage (по умолчанию — следующий бой)."""
+        route = self.j.sortie.route
+        if stage is None:
+            stage = max(0, int(self.j.stage) + 1)
+        last = stage >= len(route) - 1
+        if final is None:
+            final = last
+        if final:
+            return 150, 150
+        kind = route[stage][0] if stage < len(route) else "battle"
+        strong = kind == "battle" and stage % 5 == 3
+        return {"battle": (30, 45) if strong else (20, 30), "elite": (50, 70), "boss": (100, 100)}[kind]
+
+    def next_income_text(self):
+        low, high = self.income_bounds()
+        return f"+{low}" if low == high else f"+{low}–{high}"
 
     def validate_group(self, cards):
         if not cards or len({c.uid for c in cards}) != len(cards) or any(c not in self.r.album for c in cards):
@@ -385,7 +416,7 @@ class Voyage:
                     self.s["seen"].append(item["cid"])
                 if kind == "fate" and chosen:
                     self.s["stock"].append(self.rune())
-        self.r.gold += 5 * (pack["take"] - len(chosen))
+        self.r.gold += self.opening_refund(pack, chosen)
         self.s["packs"].pop(index)
         self.refresh()
         self.j.save()
@@ -439,8 +470,8 @@ class Voyage:
     def reward(self, battle):
         kind = self.j.sortie.route[self.j.stage][0]
         strong = kind == "battle" and self.j.stage % 5 == 3
-        low, high = {"battle": (30, 45) if strong else (20, 30), "elite": (50, 70), "boss": (100, 100)}[kind]
         final = self.j.phase == "won"
+        low, high = self.income_bounds(self.j.stage, final=final)
         income = 150 if final else self.rng.randint(low, high)
         self.s["income"] = income
         self.r.gold += income

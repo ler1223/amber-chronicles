@@ -240,6 +240,11 @@ class Workshop(Page):
                 self.reading = GroveInspector(self.game, card)
                 self.cancel_pointer()
                 return
+        for row, key, card in self.deck_rows:
+            if row.collidepoint(self.mouse):
+                self.reading = GroveInspector(self.game, card)
+                self.cancel_pointer()
+                return
 
     def activate(self, key):
         self.message = ""

@@ -341,11 +341,16 @@ class VoyageBattle(ForestBattle, GroveBattle):
 
     def automatic(self, c):
         if c in self.hand and not self.result and self.depth < 8:
-            target = self.auto_target(c, "main", auto=True)
-            if target is None and not self.is_attack(c, "main"):
-                target = next(iter(self.targets(c, "main", auto=True)), None)
-            if target is not None:
-                yield from self.play(c, "main", target, free=True, auto=True)
+            old_free = self._free_cast
+            self._free_cast = True
+            try:
+                target = self.auto_target(c, "main", auto=True)
+                if target is None and not self.is_attack(c, "main"):
+                    target = next(iter(self.targets(c, "main", auto=True)), None)
+                if target is not None:
+                    yield from self.play(c, "main", target, free=True, auto=True)
+            finally:
+                self._free_cast = old_free
 
     def repeat(self, c, target=None, power=1, exclude=None):
         if self.echoing or self.result or self.depth >= 8 or c.d["main"].get("target") == "copy_hand":

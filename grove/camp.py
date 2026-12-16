@@ -9,6 +9,7 @@ from deck.screens.rendering import wide_layout
 from ui import theme as T
 from .panels import GOLD, GREEN, PAPER, DIM, frame, lines, pixel_target, compact_surface, button
 from .trails import ENCOUNTER_HINTS, FREE_HINTS
+from .voyage import Voyage
 
 
 ART = Path(__file__).resolve().parents[1] / "assets/illustrations/hd/grove_oak_camp.png"
@@ -203,6 +204,6 @@ class Camp:
                bool(self.mouse and self.trials_rect.collidepoint(self.mouse)), size=16 if not small else 17)
         tip = "Tab · предмет     Enter · действие"
         if j.voyage:
-            tip = f"Золото {j.run.gold}   ·   За бой +{j.voyage['income']}   ·   Блистеры {len(j.voyage['packs'])}   ·   Tab · предмет"
+            tip = f"Золото {j.run.gold}   ·   За следующий бой {Voyage(j).next_income_text()}   ·   Блистеры {len(j.voyage['packs'])}   ·   Tab · предмет"
         T.text(surf, tip, (width//2, 778),
                16 if not small else 18, PAPER, center=True, shadow=True)

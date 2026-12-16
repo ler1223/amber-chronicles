@@ -331,11 +331,11 @@ class Opening(BlisterOpeningScreen):
             if kind != "blind" and item["wax"]:
                 label += " · " + RUNES[item["wax"][0]][1]
             T.text(surf, label, (rect.centerx, self.label_y + 6), 15, COLORS[item["rank"] - 1], True, center=True)
-        n = self.pack["take"] - len(self.selected)
+        refund = self.table.v.opening_refund(self.pack, self.selected)
         T.text(
             surf,
             self.msg
-            or f"Выбрано {len(self.selected)} из {self.pack['take']}    ·    За свободные места +{5*n} золота",
+            or f"Выбрано {len(self.selected)} из {self.pack['take']}    ·    За свободные места +{refund} золота",
             (w // 2, self.info_y),
             20,
             GOLD,
@@ -1772,8 +1772,10 @@ class Table(Page):
                     T.text(surf, f"+{len(marks)-3}", (remove.x - 8 - 3 * 19, cy - 8), 11, DIM, center=True)
             name_x = row.x + 85
             name_w = remove.x - name_x - (icon_space + 4 if marks else 2)
-            T.text(surf, fit_text(c.name, 15, max(34, name_w)), (name_x, cy - 10), 15,
+            T.text(surf, fit_text(c.name, 15, max(34, name_w)), (name_x, cy - 15), 15,
                    GOLD if hover_row or c is self.host else PAPER, True)
+            sockets = f"Гнёзда {len(marks)}/{self.v.capacity(c)}"
+            T.text(surf, sockets, (name_x, cy + 2), 11, DIM)
             if remove.clip(self.deck_view).collidepoint(self.mouse):
                 button(surf, remove, "×", True, size=14)
             else:

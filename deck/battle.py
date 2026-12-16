@@ -2759,8 +2759,9 @@ class Battle:
             yield from self.exhaust_card(card)
             self.say(f"Отголосок: «{card.name}» вернётся в начале следующего хода",
                      (190, 220, 255))
-        elif mode == "main" and u.get("power"):               # Сила: действует до конца боя
+        elif mode == "main" and u.get("power"):               # Сила: действует до конца боя, уходит в изгнание
             self.powers.append(card)
+            self.exhaust.append(card)
             if ctx.get("buff_target") is not None:
                 self.ballista_power_targets[card.uid] = ctx["buff_target"]
             self.items.turn_types.append("power")

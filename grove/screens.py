@@ -188,25 +188,51 @@ class GroveFightScreen(BattleScreen):
                                      sprite.s * bump * self.hv.cw / face_width, tilt,
                                      ((-0.36, -0.48), (0.36, -0.48)))
                 edges.append(tuple(sorted(edge, key=lambda point: point.x)))
-            for start, end in zip(edges, edges[1:]):
-                left, right = start[1], end[0]
+            t = self.hv.t
+
+            def arc_point(left, right, fraction, index):
                 span = left.distance_to(right)
-                points = []
-                for i in range(19):
-                    fraction = i / 18
-                    p = left.lerp(right, fraction)
-                    p.y -= sin(pi * fraction) * (12 + min(22, span * .12) +
-                                                  2.5 * sin(self.hv.t * 6 + fraction * 10))
-                    points.append(p)
-                pygame.draw.lines(surf, (32, 71, 65), False, points, 7)
-                pygame.draw.lines(surf, (103, 210, 168), False, points, 3)
-                pygame.draw.aalines(surf, (237, 255, 201), False, points)
-            for edge in edges:
-                pygame.draw.line(surf, (36, 84, 70), *edge, 4)
-                pygame.draw.aaline(surf, (152, 238, 187), *edge)
-                for point in edge:
-                    pygame.draw.circle(surf, (74, 140, 108), point, 5)
-                    pygame.draw.circle(surf, (234, 255, 204), point, 2)
+                lift = 18 + min(28, span * .32)
+                p = left.lerp(right, fraction)
+                wobble = sin(pi * fraction)
+                p.y -= (wobble ** .85) * lift + 2.4 * sin(t * 5.5 + fraction * 9 + index * .7) * wobble
+                return p
+
+            for index, (start, end) in enumerate(zip(edges, edges[1:])):
+                left, right = start[1], end[0]
+                points = [arc_point(left, right, i / 26, index) for i in range(27)]
+                pygame.draw.lines(surf, (17, 50, 43), False, points, 6)
+                pygame.draw.lines(surf, (37, 104, 84), False, points, 4)
+                pygame.draw.lines(surf, (106, 216, 168), False, points, 2)
+                pygame.draw.aalines(surf, (226, 255, 230), False, points)
+
+                # Бегущая искра по нити и тихий блик на середине дуги.
+                fraction = (t * 0.42 + index * 0.27) % 1
+                spark = arc_point(left, right, fraction, index)
+                pygame.draw.circle(surf, (42, 112, 88), spark, 4)
+                pygame.draw.circle(surf, (168, 255, 205), spark, 2)
+                pygame.draw.circle(surf, (255, 255, 235), spark, 1)
+                mid = arc_point(left, right, .5, index)
+                a = .55 + .45 * sin(t * 4.2 + index * 1.9)
+                d = 2.4 + 1.8 * a
+                pygame.draw.polygon(surf, (146, 236, 190), [
+                    (mid.x, mid.y - d), (mid.x + d * .45, mid.y), (mid.x, mid.y + d),
+                    (mid.x - d * .45, mid.y)])
+                pygame.draw.circle(surf, (242, 255, 228), (round(mid.x), round(mid.y)), 1)
+
+            for index, edge in enumerate(edges):
+                pygame.draw.line(surf, (27, 76, 61), *edge, 3)
+                pygame.draw.aaline(surf, (134, 226, 181), *edge)
+                for k, point in enumerate(edge):
+                    pulse = 1 + .16 * sin(t * 5.5 + index * 1.7 + k * 1.3)
+                    r = 3.6 * pulse
+                    pygame.draw.circle(surf, (30, 82, 67), (round(point.x), round(point.y)),
+                                       max(2, round(r + 2.8)))
+                    pygame.draw.polygon(surf, (118, 224, 174), [
+                        (point.x, point.y - r - 1.5), (point.x + r * .6, point.y),
+                        (point.x, point.y + r + 1.5), (point.x - r * .6, point.y)])
+                    pygame.draw.circle(surf, (244, 255, 228), (round(point.x), round(point.y)),
+                                       max(1, round(r * .38)))
         super().draw_ui_top(surf)
         if isinstance(self.b,VoyageBattle) and not (self.inspect or self.help_open or self.ui_hidden):
             for i,key in enumerate(self.b.v.s["active"]):

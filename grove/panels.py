@@ -381,6 +381,11 @@ class GroveInspector(Inspector):
             sections.append(("Развитие", development, (255, 214, 120)))
         if full_text:
             sections.append(("Текст карты", full_text, (236, 228, 212)))
+        if j.voyage and j.run:
+            props = (j.voyage.get("props") or {}).get(str(self.card.uid), {})
+            rank = int(props.get("rank", self.card.rarity) or 0)
+            capacity = (1, 1, 2, 2, 3, 3)[max(0, min(5, rank))] + int(props.get("extra", 0) or 0)
+            card_info.append(("Гнёзда", f"{len(existing)}/{capacity}", (190, 185, 170)))
         if card_info:
             sections.append(("Карта", card_info, (190, 185, 170)))
         if seals and not any(heading == "Печати и руны" for heading, _, _ in sections):
