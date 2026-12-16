@@ -360,3 +360,68 @@ def test_linked_cards_draw_thread_visuals(tmp_path):
     assert polygons.count((66, 38, 8)) >= 18
     assert (73, 43, 10) in circles
     assert not {(95, 58, 14), (202, 132, 31), (255, 210, 105), (255, 253, 225)} & set(circles)
+
+
+def voyage_fight(cids, energy=0):
+    j, v = draft()
+    finish_draft(v)
+    j.phase = "battle"
+    game = GroveGame(j, ED, "oak")
+    game.battle()
+    scene = game.scene
+    b = scene.b
+    cards = [b.run.attach_card(M.Card(cid, b.run.defs)) for cid in cids]
+    b.hand = cards
+    b.energy = energy
+    b.draw_pile = []
+    b.discard = []
+    b.used = []
+    for _ in range(4):
+        paint(scene)
+    for _ in range(40):
+        scene.update(.04)
+        paint(scene)
+    return scene, b, cards
+
+
+def face_lum(face):
+    return sum(pygame.transform.average_color(face)[:3])
+
+
+def test_automatic_free_card_keeps_other_hand_cards_dim():
+    """Бесплатная авто-карта (Последнее слово/Пробуждение/Рефлекс) не делает остальную руку играбельной."""
+    scene, b, cards = voyage_fight(
+        ("e_basic_defense", "e_moon_arrow", "e_thorn_seed", "e_moon_wolf", "e_basic_defense"), energy=0)
+    auto = cards[0]
+    assert all(scene.state_of(c)[:2] == (False, False) for c in b.hand)
+    seen = set()
+    scene.run_job(b.automatic(auto))
+    for _ in range(160):
+        scene.update(.04)
+        paint(scene)
+        seen.update(scene.state_of(c)[:2] for c in b.hand)
+        if scene.job is None and scene.wait <= 0 and not scene.hv._pending:
+            break
+    assert auto not in b.hand
+    assert not b._free_cast and b._free_cast_card is None
+    assert (True, False) not in seen and (True, True) not in seen
+    for c in b.hand:
+        assert not b.can_play(c, "main")
+        assert scene.state_of(c)[:2] == (False, False)
+    card = b.hand[0]
+    drawn = scene.hv._last_face[(card.uid, 1.0)]
+    bright = CF.face(card, True, False, False, None, (), width=scene.face_w(1.0), inverted=True)
+    assert face_lum(drawn) + 20 < face_lum(bright)
+
+
+def test_hand_dims_immediately_after_energy_spent_without_hover():
+    scene, b, cards = voyage_fight(("e_basic_defense",) * 4, energy=1)
+    card = cards[0]
+    assert scene.state_of(card)[:2] == (True, False)
+    bright = scene.hv._last_face[(card.uid, 1.0)]
+    b.energy = 0
+    paint(scene)                                         # один кадр, без наведения и без update
+    assert scene.state_of(card)[:2] == (False, False)
+    dim = scene.hv._last_face[(card.uid, 1.0)]
+    assert dim is not bright
+    assert face_lum(dim) + 20 < face_lum(bright)

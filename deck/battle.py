@@ -161,6 +161,7 @@ class Battle:
         self.echoed = set()                               # Отклик/Цепочка: какие карты уже сработали в этот ход
         self.hand_effect_uid = None
         self._free_cast = False                           # Цепочка: карта играется без стоимости
+        self._free_cast_card = None                       # какая именно карта сейчас играется бесплатно (не вся рука)
         self.chain_drawn = 0                              # Цепная реакция Охотницы: добор за цепочки
         self.queue = []                                   # события для Отклика: (вид, юнит)
         self.guard = []                                   # карты, ждущие в руке ход врага (отклик на события)
@@ -1692,8 +1693,12 @@ class Battle:
         price -= self.items.retained_discount(card, price, consume=consume)
         return self.run_relics.price(card, price, consume)
 
+    def is_free_cast(self, card):
+        """Бесплатный розыгрыш (Цепочка/авто) относится к своей карте, а не ко всей руке."""
+        return bool(self._free_cast) and (self._free_cast_card is None or card is self._free_cast_card)
+
     def can_afford(self, card):
-        if self._free_cast:
+        if self.is_free_cast(card):
             return True
         if card.d.get("x_cost"):
             return self.available_card_resource(card) >= 1
@@ -2099,8 +2104,8 @@ class Battle:
                         continue
                 self.say(f"Цепочка: {c.name}", (170, 255, 170))
                 self.fx("chain", unit=self.hero, uid=c.uid, target=target)
-                old = self._free_cast
-                self._free_cast = True
+                old = self._free_cast, self._free_cast_card
+                self._free_cast, self._free_cast_card = True, c
                 try:
                     yield from self.play(c, "main", target, free=True)
                     yield from self.items.fire("chain", card=c)
@@ -2109,7 +2114,7 @@ class Battle:
                         self.draw(1)
                         self.say("Цепная реакция: карта", (180, 255, 190))
                 finally:
-                    self._free_cast = old
+                    self._free_cast, self._free_cast_card = old
                 if not self.result:
                     yield ("wait", 0.45)                      # пауза между цепочками
                 acted = True
@@ -2126,8 +2131,8 @@ class Battle:
         """Куда сама сыграет карта Цепочки: атака — лучшая цель, шаг — первая доступная клетка."""
         u = c.d["main"]
         t = u["target"]
-        old = self._free_cast
-        self._free_cast = True
+        old = self._free_cast, self._free_cast_card
+        self._free_cast, self._free_cast_card = True, c
         try:
             if t == "self":
                 return self.hero
@@ -2143,7 +2148,7 @@ class Battle:
                 return (tuple(options[:count]) if count > 1 else options[0]) if options else None
             return None
         finally:
-            self._free_cast = old
+            self._free_cast, self._free_cast_card = old
 
     def react(self):
         """Отклик на события (убийство, получил удар, враг вплотную): разобрать очередь."""

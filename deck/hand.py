@@ -75,6 +75,8 @@ class HandView:
         self.mouse = (0, 0)
         self._shadow_cache = {}
         self._last_face = {}     # (uid, zoom) -> последнее готовое лицо (пока новое собирается)
+        self._last_state = {}    # (uid, zoom) -> состояние, которому соответствует это лицо
+        self._shown_key = {}     # (uid, zoom) -> ключ лица, запрошенный в этом кадре
         self._pending = []       # (карта, состояние, zoom, ключ) — новые лица, по одному за кадр
         self._pending_keys = set()
         self.face_epoch = 0
@@ -182,9 +184,14 @@ class HandView:
             return
         card, st, zoom, key = self._pending.pop(0)
         self._pending_keys.discard(key)
+        last_key = (card.uid, zoom)
+        if self._shown_key.get(last_key) != key:         # состояние уже сменилось — это лицо не нужно
+            self.cache.pop(key, None)                    # убрать и возможную заглушку старого лица
+            return
         face = self.face(card, st, zoom)
         self.cache[key] = face
-        self._last_face[(card.uid, zoom)] = face
+        self._last_face[last_key] = face
+        self._last_state[last_key] = st
         if len(self.cache) > 120:
             self.cache.popitem(last=False)
         self.face_epoch += 1
@@ -287,6 +294,8 @@ class HandView:
             zoom = self.zoom if sp.s > 1.15 else 1.0                       # лицо — под размер: в покое или крупно
             key = (title_style(), sp.card.uid, sp.card.tier, sp.card.uses, sp.card.ready, sp.card.insight_misses,
                    sp.card.lvl, sp.card.spirit_rank, getattr(sp.card, "seal", None), st, zoom, sp.card.preview_key())
+            last_key = (sp.card.uid, zoom)
+            self._shown_key[last_key] = key
             face = self.cache.get(key)
             tilted = self.face_tilt is not None and abs(sp.tilt[0]) + abs(sp.tilt[1]) > 0.05
             use_tilt = tilted                              # наклон следует за мышью сразу, без ожидания
@@ -296,8 +305,18 @@ class HandView:
             elif use_tilt:                                                      # объём: слои по наклону
                 face = self.face_tilt(sp.card, st, sp.tilt, zoom)
             elif face is None:
-                prev = self._last_face.get((sp.card.uid, zoom))
-                if prev is not None:                    # новое лицо соберём позже, кадр не ждём
+                prev = self._last_face.get(last_key)
+                prev_st = self._last_state.get(last_key)
+                if prev is not None and (prev_st is None or prev_st[:2] != st[:2]):
+                    # Доступность изменилась (кончилась энергия/ресурс) — показываем верное лицо сразу,
+                    # не оставляя старое светлое до наведения или отложенной сборки.
+                    face = self.face(sp.card, st, zoom)
+                    self.cache[key] = face
+                    self._last_face[last_key] = face
+                    self._last_state[last_key] = st
+                    if len(self.cache) > 120:
+                        self.cache.popitem(last=False)
+                elif prev is not None:                    # новое лицо соберём позже, кадр не ждём
                     face = prev
                     self.cache[key] = face              # ключ состояния уже есть; лицо заменим, когда соберём
                     if key not in self._pending_keys:
@@ -306,12 +325,15 @@ class HandView:
                 else:
                     face = self.face(sp.card, st, zoom)
                     self.cache[key] = face
-                    self._last_face[(sp.card.uid, zoom)] = face
+                    self._last_face[last_key] = face
+                    self._last_state[last_key] = st
                     if len(self.cache) > 120:
                         self.cache.popitem(last=False)
             else:
                 self.cache.move_to_end(key)
-                self._last_face[(sp.card.uid, zoom)] = face
+                if key not in self._pending_keys:
+                    self._last_face[last_key] = face
+                    self._last_state[last_key] = st
             face_width = face.get_width()
             if not back:
                 active = sp.card.uid in (self.hover, self.lifted, self.drag)   # растения качаются только у карты в работе

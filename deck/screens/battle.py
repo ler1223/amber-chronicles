@@ -1786,6 +1786,7 @@ class BattleScreen:
                 continue
             seen.add(id(c))
             for st in ((True, True, False, None, False), (False, True, False, None, False),
+                       (False, False, False, None, False), (False, False, False, None, True),
                        (True, True, False, None, True)):
                 try:
                     CF.face(c, *st, width=self.face_w(), inverted=True)
@@ -2282,6 +2283,13 @@ class BattleScreen:
     def card_face(self, card, st, zoom=1.0):
         return CF.face(card, *st, width=self.face_w(zoom), inverted=True)
 
+    @staticmethod
+    def _card_state_sig(card):
+        return (card.uid, card.uses, card.lvl, card.ready, getattr(card, "seal", None),
+                tuple(card.picks), repr(getattr(card, "alt_up", None)),
+                id(getattr(card, "base", None)), getattr(card, "temporary_rules", None),
+                bool(getattr(card, "manual", False)), getattr(card, "preview_cost", None))
+
     def _refresh_state(self):
         """Пока бой не изменился, карты не пересчитывают цели заново каждый кадр."""
         b = self.b
@@ -2289,11 +2297,30 @@ class BattleScreen:
                        tuple(sorted((k, v) for k, v in u.ds.items()
                                     if isinstance(v, (int, float, bool, str))))) for u in b.c.units)
         hazards = tuple(sorted((p, c.hazard) for p, c in b.c.grid.cells.items() if c.hazard))
-        sig = (b.turn, b.energy, b.played, tuple(c.uid for c in b.hand), units, hazards,
-               b.result is not None,
+        retained = tuple(sorted((uid, v[0], v[1]) for uid, v in
+                                getattr(b, "retained_card_discounts", {}).items() if len(v) == 2))
+        flags = (
+            bool(getattr(b, "_free_cast", False)),
+            getattr(getattr(b, "_free_cast_card", None), "uid", None),
+            getattr(getattr(b, "free_source", None), "uid", None),
+            getattr(getattr(b, "quietus_card", None), "uid", None),
+            bool(getattr(b, "echoing", False)),
+            getattr(getattr(b, "echo_card", None), "uid", None),
+            getattr(b, "seal_first_lock", None),
+            getattr(b, "stance", None),
+            bool(getattr(b, "rhythm_free", False)),
+            tuple(sorted(getattr(b, "lead_discounts", ()))),
+            retained,
+            getattr(b.hero, "hp", 0), getattr(b.hero, "shield", 0),
+            tuple(sorted(getattr(b, "prices", {}).items())),
+            tuple(sorted(getattr(b, "tax", {}).items())),
+            getattr(b, "hand_effect_uid", None),
+        )
+        sig = (b.turn, b.energy, b.played, tuple(self._card_state_sig(c) for c in b.hand),
+               units, hazards, b.result is not None,
                b.hero.ds.get("heat"), b.hero.ds.get("fae"), b.hero.ds.get("momentum"),
                getattr(self.game.run, "gold", 0),
-               self.sel[0].uid if self.sel else None, self.hv.hover)
+               self.sel[0].uid if self.sel else None, flags, self.hv.hover)
         if sig != self._state_sig:
             self._state_sig = sig
             self._state_cache.clear()

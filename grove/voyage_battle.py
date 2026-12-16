@@ -41,6 +41,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
         self.factor = 1
         self.half = set()
         self.echoing = False
+        self.echo_card = None
         self.depth = 0
         self.drawing = False
         self.singleton = len({c.cid for c in j.run.deck}) == len(j.run.deck)
@@ -163,12 +164,11 @@ class VoyageBattle(ForestBattle, GroveBattle):
         return max(0, base)
 
     def can_afford(self, c):
-        if c is self.free_source or self.echoing:
+        if c is self.free_source or c is self.echo_card or self.is_free_cast(c):
             return True
         if (
             "pay" in self.keys(c)
             and "void" not in self.keys(c)
-            and not self._free_cast
             and c is not self.quietus_card
         ):
             return self.hero.hp > 2 * c.cost
@@ -341,8 +341,8 @@ class VoyageBattle(ForestBattle, GroveBattle):
 
     def automatic(self, c):
         if c in self.hand and not self.result and self.depth < 8:
-            old_free = self._free_cast
-            self._free_cast = True
+            old_free = self._free_cast, self._free_cast_card
+            self._free_cast, self._free_cast_card = True, c
             try:
                 target = self.auto_target(c, "main", auto=True)
                 if target is None and not self.is_attack(c, "main"):
@@ -350,7 +350,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
                 if target is not None:
                     yield from self.play(c, "main", target, free=True, auto=True)
             finally:
-                self._free_cast = old_free
+                self._free_cast, self._free_cast_card = old_free
 
     def repeat(self, c, target=None, power=1, exclude=None):
         if self.echoing or self.result or self.depth >= 8 or c.d["main"].get("target") == "copy_hand":
@@ -364,7 +364,9 @@ class VoyageBattle(ForestBattle, GroveBattle):
         self.bonus[echo.uid] = self.bonus[c.uid] + self.v.s["props"].get(str(c.uid), {}).get("damage", 0)
         self.hand.append(echo)
         previous = self.factor
+        old_echo = self.echo_card
         self.echoing, self.factor = True, power
+        self.echo_card = echo
         try:
             targets = self.targets(echo, "main", auto=True)
             if exclude is not None:
@@ -378,6 +380,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
                 yield from super().play(echo, "main", target, free=True, auto=True)
         finally:
             self.echoing, self.factor = False, previous
+            self.echo_card = old_echo
             for pile in (self.hand, self.used, self.discard, self.draw_pile, self.exhaust):
                 if echo in pile:
                     pile.remove(echo)
