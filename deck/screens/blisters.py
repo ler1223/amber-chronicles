@@ -242,6 +242,9 @@ class BlisterOpeningScreen:
         self.collected = []
         self.mouse = (0, 0)
         self.pack_rect = pygame.Rect(0, 0, 280, 390)
+        self.pack_w, self.pack_h, self.pack_y = 280, 394, 198
+        self.card_cw = None
+        self.card_cy = 396
         self.tear = 0.0
         self.direction = 1
         self.grip_x = None
@@ -347,10 +350,10 @@ class BlisterOpeningScreen:
         T.frame(surf, box, 240, corners=False)
         T.text(surf, odds, box.center, 15, T.TEXT, center=True)
         cx = w // 2
-        self.pack_rect = pygame.Rect(cx - 140, 198, 280, 394)
-        cw = 252 if w < 1500 else 280
+        self.pack_rect = pygame.Rect(cx - self.pack_w // 2, self.pack_y, self.pack_w, self.pack_h)
+        cw = self.card_cw or (252 if w < 1500 else 280)
         self.card_rect = pygame.Rect(0, 0, cw, round(cw * CF.FH / CF.FW))
-        self.card_rect.center = (cx, 396)
+        self.card_rect.center = (cx, self.card_cy)
         if self.stage == "closed":
             hot = self.pack_rect.collidepoint(self.mouse)
             draw_blister_pack(surf, self.pack_rect, self.tier, self.game.run, hot=hot,

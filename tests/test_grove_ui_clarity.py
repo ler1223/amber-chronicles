@@ -62,17 +62,16 @@ def test_draft_leave_requires_confirmation_with_basic_deck(tmp_path):
     t.relayout(1280, 800)
     t.change_tab("bag")
     t.relayout(1280, 800)
-    assert t.all_basic()
+    assert t.tab == "deck" and t.all_basic()
     t.activate("leave")
     assert t.confirm_leave and j.phase == "draft"
     assert t.leave_rects
     paint(t)
     t.activate("leave_no")
-    assert not t.confirm_leave and t.tab == "bag"
-    reserve = next(c for c in t.upper if c not in t.r.deck)
+    assert not t.confirm_leave and t.tab == "deck"
+    reserve = next(c for c in t.r.album if c not in t.r.deck)
     t.activate(("card", reserve.uid))
-    t.activate(("card", t.r.deck[0].uid))
-    assert reserve in t.r.deck and not t.all_basic()
+    assert reserve in t.r.deck and len(t.r.deck) == 11 and not t.all_basic()
     t.activate("leave")
     assert j.phase == "battle" and isinstance(g.scene, GroveFightScreen)
 
@@ -84,8 +83,9 @@ def test_wax_marks_compatible_cards_and_feedback(tmp_path):
     t.s["stock"] = ["heavy", "red", "satellite"]
     t.change_tab("wax")
     t.relayout(1280, 800)
-    t.activate(("wax", 0))
-    assert t.picked == "heavy"
+    assert t.tab == "deck"
+    t.activate(("seal", 0))
+    assert t.seal_key == "heavy"
     attacks = [c for c in t.r.album if "damage" in {op["op"] for op in c.d["main"]["do"]}]
     others = [c for c in t.r.album if "damage" not in {op["op"] for op in c.d["main"]["do"]}]
     assert attacks and others
@@ -93,9 +93,12 @@ def test_wax_marks_compatible_cards_and_feedback(tmp_path):
     assert t.seal_state(host, "heavy")[0]
     ok, reason = t.seal_state(others[0], "heavy")
     assert not ok and "не подходит" in reason
-    positions = [i for i, c in enumerate(t.upper) if t.seal_state(c, "heavy")[0]]
-    blocked = [i for i, c in enumerate(t.upper) if not t.seal_state(c, "heavy")[0]]
+    positions = [i for i, c in enumerate(t.grid_cards) if t.seal_state(c, "heavy")[0]]
+    blocked = [i for i, c in enumerate(t.grid_cards) if not t.seal_state(c, "heavy")[0]]
     assert positions and (not blocked or max(positions) < min(blocked))
+    t.activate(("filter", 1))
+    t.relayout(1280, 800)
+    host = next(c for _, c in t.faces if t.seal_state(c, "heavy")[0])
     paint(t)
     t.activate(("card", host.uid))
     assert "heavy" in t.v.keys(host)
@@ -103,8 +106,6 @@ def test_wax_marks_compatible_cards_and_feedback(tmp_path):
     assert t.stamp is not None
     t.update(1.0)
     assert t.stamp is None
-    t.picked = "heavy"
-    t.relayout(1280, 800)
     assert "уже" in t.seal_state(host, "heavy")[1]
 
 
@@ -118,11 +119,11 @@ def test_table_tabs_and_workshop_render_on_compact_and_normal(tmp_path):
     t.s["discoveries"] = ["Шёпот"]
     j.run.fight = 10
     for size in ((1280, 800), (960, 600)):
-        for tab in ("bag", "wax", "hero", "book", "packs", "shop"):
+        for tab in ("deck", "loot", "hero"):
             t.change_tab(tab)
             t.relayout(1280, 800)
-            if tab == "wax":
-                t.picked = "heavy"
+            if tab == "deck":
+                t.seal_key = "heavy"
             paint(t, size)
         t.change_tab("bag")
         t.relayout(1280, 800)
@@ -135,6 +136,48 @@ def test_table_tabs_and_workshop_render_on_compact_and_normal(tmp_path):
     ws.update(0.3)
     assert ws.hover_card is not None
     paint(ws, (960, 600))
+
+
+def test_loot_shop_and_hero_tiles_work(tmp_path):
+    j, g, t = open_draft(tmp_path, "loot.json")
+    g.journey.phase = "reward"
+    g.journey.voyage["packs"].clear()
+    v = t.v
+    v.market()
+    v.r.gold = 300
+    t.change_tab("loot")
+    t.relayout(1280, 800)
+    pack_i = next(i for i, item in enumerate(t.s["shop"]) if isinstance(item, int))
+    before_packs = len(t.s["packs"])
+    t.activate(("shop", pack_i))
+    assert len(t.s["packs"]) == before_packs + 1 and t.s["shop"][pack_i] is None
+    paint(t)
+    seal_i = next(i for i, item in enumerate(t.s["shop"]) if item == "seals")
+    t.activate(("shop", seal_i))
+    assert t.forced and t.s["pending"]
+    paint(t)
+    t.selected.add(t.s["pending"][0]["keys"][0])
+    t.selected.add(t.s["pending"][0]["keys"][1])
+    t.activate("take")
+    assert not t.forced and len(t.s["stock"]) >= 2
+    # Знаки героя: выключить активный и включить другой.
+    t.change_tab("hero")
+    t.s["vault"] = ["fifth", "walk"]
+    t.s["active"] = ["fifth"]
+    t.relayout(1280, 800)
+    paint(t)
+    t.activate(("global", "fifth"))
+    t.activate(("global", "walk"))
+    assert t.s["active"] == ["walk"]
+    # Мастерская: клик по карте и по строке колоды.
+    ws = Workshop(GroveGame(Journey(tmp_path / "ws2.json", 11), ED, "oak"), 0, FREE.starter)
+    ws.relayout(1280, 800)
+    ws.activate(("remove", 0))
+    assert len(ws.deck) == 9
+    candidate = next((r, k, c) for r, k, c in ws.collection if c.cid not in ws.deck)
+    ws.activate(candidate[1])
+    assert candidate[2].cid in ws.deck
+    assert len(ws.deck) == 10
 
 
 @pytest.mark.parametrize("size", [(960, 600), (3440, 1440), (3140, 1440)])

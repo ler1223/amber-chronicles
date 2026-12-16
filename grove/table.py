@@ -1,8 +1,8 @@
-"""Стол похода. Вскрытие на основе штатного BlisterOpeningScreen."""
+"""Стол похода: три рабочих экрана (Колода, Добыча, Герой) и вскрытие блистеров."""
 
 from functools import lru_cache
 from pathlib import Path
-from math import sin
+from math import sin, ceil
 
 import pygame
 from deck import model as M
@@ -18,20 +18,27 @@ from .panels import (
     PAPER,
     DIM,
     pixel_target,
-    card_grid,
     draw_face,
     draw_seal,
     frame,
     lines,
     compact_surface,
     seal_kind,
+    wrap_text,
 )
 from .run import SEALS, fits
-from .voyage import Voyage, TIERS, ART, KINDS, PRICES, SPECS
+from .voyage import Voyage, TIERS, ART, KINDS, PRICES, SPECS, PRICE_REMOVE
 
 COLORS = (PAPER, GREEN, (126, 190, 255), (220, 164, 255), GOLD)
 ROMAN = ("I", "II", "III", "IV", "V")
-TABS = dict(packs="Блистеры", bag="Сумка", wax="Печати", hero="Знаки героя", shop="Торговец", book="Резонансы")
+TABS = dict(deck="Колода", loot="Добыча", hero="Герой")
+ALIASES = {
+    "bag": "deck", "wax": "deck", "seals": "deck",
+    "packs": "loot", "shop": "loot", "cards": "loot",
+    "book": "hero",
+}
+SORTS = ("Сначала сумка", "По энергии", "По редкости", "По печатям")
+FILTERS = ("Все", "В колоде", "В сумке")
 
 
 @lru_cache(maxsize=48)
@@ -75,6 +82,35 @@ def pack_label(surf, r, tier):
     T.text(surf, f"{n} КАРТ", (box.centerx, box.centery), 18, COLORS[tier], True, center=True)
 
 
+def small_panel(surf, rect, fill=(24, 42, 37), border=(96, 114, 98)):
+    pygame.draw.rect(surf, fill, rect, border_radius=7)
+    pygame.draw.rect(surf, border, rect, 1, border_radius=7)
+
+
+def fit_text(text, size, width):
+    """Обрезает строку по ширине многоточием."""
+    if T.font(size).size(text)[0] <= width:
+        return text
+    while text and T.font(size).size(text + "…")[0] > width:
+        text = text[:-1]
+    return text + "…"
+
+
+def wrapped_lines(surf, text, x, y, width, size, color=PAPER, bold=False, bottom=None, max_lines=None):
+    """Рисует перенос строк без служебной подмены «Подробнее — Shift»."""
+    wrapped = [line for p in str(text).splitlines() for line in wrap_text(surf, p, size, width, bold)]
+    limit = len(wrapped) if max_lines is None else min(max_lines, len(wrapped))
+    if bottom is not None:
+        limit = min(limit, max(0, (bottom - y) // (size + 6)))
+    shown = wrapped[:limit]
+    if len(wrapped) > limit and shown:
+        shown[-1] = shown[-1].rstrip(".,") + "…"
+    for line in shown:
+        T.text(surf, line, (x, y), size, color, bold)
+        y += size + 6
+    return y
+
+
 class Opening(BlisterOpeningScreen):
     def __init__(self, table, index):
         self.table, self.slot = table, index
@@ -93,15 +129,31 @@ class Opening(BlisterOpeningScreen):
 
     def relayout(self, w, h):
         self.w = w
-        self.pack_rect = pygame.Rect(w // 2 - 140, 198, 280, 394)
-        self.done_rect = pygame.Rect(w // 2 - 156, 689, 312, 51)
-        self.quick = pygame.Rect(w - 233, 713, 210, 41)
-        step = min(236, (w - 54) // len(self.cards))
+        scale = 1.0 + min(0.32, max(0.0, (w - 1280) / 1900))
+        self.pack_w = round(280 * scale)
+        self.pack_h = round(394 * scale)
+        self.pack_y = 198 if scale <= 1.01 else 150
+        self.card_cw = 252 if w < 1500 else round(min(320, 280 * (scale + 0.1)))
+        self.card_cy = 396
+        n = max(1, len(self.cards))
+        card_w = min(316, max(170, (w - 74 - 14 * (n - 1)) // n))
+        card_h = round(card_w * 1.5)
+        step = card_w + 14
+        total = step * (n - 1) + card_w
+        center_y = 388
+        left = w // 2 - total // 2 + card_w // 2
         self.tiles = []
-        for i, c in enumerate(self.cards):
-            r = pygame.Rect(0, 0, step - 13, round((step - 13) * 1.5))
-            r.center = w // 2 + round((i - (len(self.cards) - 1) / 2) * step), 378
+        for i in range(n):
+            r = pygame.Rect(0, 0, card_w, card_h)
+            r.center = left + i * step, center_y
             self.tiles.append(r)
+        self.fan_bottom = self.tiles[0].bottom if self.tiles else center_y
+        self.label_y = self.fan_bottom + 16
+        self.info_y = max(624, self.label_y + 20)
+        self.hint_y = self.info_y + 26
+        done_y = min(716, max(686, self.hint_y + 12))
+        self.done_rect = pygame.Rect(w // 2 - 156, done_y, 312, 46)
+        self.quick = pygame.Rect(w - 253, 698, 230, 42)
 
     def _seam_light(self, release=0.0):
         rarity = max(c.rarity for c in self.cards)
@@ -158,16 +210,7 @@ class Opening(BlisterOpeningScreen):
             except ValueError as ex:
                 self.msg = str(ex)
                 return
-            self.table.offset = 0
-            if not self.table.s["packs"]:
-                self.table.tab = "bag"
-                self.table.msg = (
-                    "Блистеры открыты. Замени базовые карты: выбери карту сумки и карту колоды — и в путь."
-                )
-            else:
-                self.table.msg = (
-                    "В сумке · " + ", ".join(c.name for c in cards) if cards else "Карты обменены на золото"
-                )
+            self.table.after_pack(cards)
             self.table.relayout(self.w, 800)
             self.game.scene = self.table
         elif isinstance(key, int):
@@ -245,13 +288,13 @@ class Opening(BlisterOpeningScreen):
                 label += f" · Пара {i//2+1}" if i // 2 * 2 + 1 < len(self.cards) else " · Одна"
             if kind != "blind" and item["wax"]:
                 label += " · " + RUNES[item["wax"][0]][1]
-            T.text(surf, label, (r.centerx, r.bottom + 23), 15, COLORS[item["rank"] - 1], True, center=True)
+            T.text(surf, label, (rect.centerx, self.label_y + 6), 15, COLORS[item["rank"] - 1], True, center=True)
         n = self.pack["take"] - len(self.selected)
         T.text(
             surf,
             self.msg
             or f"Выбрано {len(self.selected)} из {self.pack['take']}    ·    За свободные места +{5*n} золота",
-            (w // 2, 624),
+            (w // 2, self.info_y),
             20,
             GOLD,
             center=True,
@@ -259,7 +302,7 @@ class Opening(BlisterOpeningScreen):
         T.text(
             surf,
             "Клик · выбрать    Shift · осмотр    Esc · вернуться к столу",
-            (w // 2, 662),
+            (w // 2, self.hint_y),
             16,
             PAPER,
             center=True,
@@ -287,24 +330,40 @@ class Table(Page):
         self.j = game.journey
         self.v = Voyage(self.j)
         self.s, self.r = self.v.s, self.v.r
-        self.drag = self.origin = None
+        self.tab = ALIASES.get(tab, tab)
+        if self.tab not in TABS:
+            self.tab = "loot"
+        self.drag = self.origin = self.grab = None
         self.undo_stack = []
         self.confirm_burn = self.confirm_leave = self.hovered = None
         self.clock = self.hover_age = self.burst = 0
         self.sort_mode = 0
-        self.large = True
-        self.hand = []
-        self.burn_start = 0
-        self.reading_offsets = (0, 0)
-        self.tab = tab
+        self.filter = 0
+        self.page = self.deck_page = self.seal_page = 0
+        self.pack_sel = 0
         self.offset = self.bottom = 0
         self.msg = ""
         self.selected = set()
-        self.picked = self.host = self.partner = None
+        self.hand = []
+        self.seal_key = None
+        self.host = None
+        self.partner = None
+        self.slot = 0
         self.stamp = None
         self.glow = {}
         self.compact = False
         self.leave_rects = {}
+        self.rects = {}
+        self.controls = {}
+        self.faces = []
+        self.grid_cards = []
+        self.deck_rows = []
+        self.seal_tiles = []
+        self.sign_tiles = []
+        self.shop_cells = []
+        self.burn_start = 0
+        self.pressed_button = None
+        self.mouse = (0, 0)
         self.relayout(1280, 800)
 
     @property
@@ -328,6 +387,8 @@ class Table(Page):
         else:
             self.hover_age += dt
 
+    # --- общие помощники ---
+
     def seal_state(self, c, key):
         """Можно ли поставить эту печать или руну на карту. Возвращает (можно, причина)."""
         if c not in self.r.album:
@@ -345,13 +406,6 @@ class Table(Page):
 
     def all_basic(self):
         return all(c.category == "basic" for c in self.r.deck)
-
-    def wax_key(self):
-        if self.tab != "wax":
-            return None
-        if self.drag and self.drag[0] == "wax":
-            return self.s["stock"][self.drag[1]]
-        return self.picked
 
     def draft_steps(self):
         choosing = bool(self.s["choices"])
@@ -372,743 +426,460 @@ class Table(Page):
     def stamp_seal(self, key, card_uid, seconds=0.75):
         self.stamp = (key, card_uid, self.clock + seconds, self.clock)
 
-    def ordered(self, row):
-        if self.sort_mode == 1:
-            return sorted(row, key=lambda c: (c.cost, c.name))
-        if self.sort_mode == 2:
-            return sorted(row, key=lambda c: (-self.v.rank(c), c.name))
-        if self.sort_mode == 3:
-            return sorted(row, key=lambda c: (-len(self.j.slots(c)), c.name))
-        return row
+    def active_seal(self):
+        if self.tab != "deck":
+            return None
+        if self.drag and self.drag[0] == "seal":
+            return self.s["stock"][self.drag[1]]
+        return self.seal_key
+
+    def ordered(self, cards):
+        deck_uids = {c.uid for c in self.r.deck}
+        album_index = {c.uid: i for i, c in enumerate(self.r.album)}
+        mode = self.sort_mode
+        if mode == 0:
+            return sorted(cards, key=lambda c: (c.uid in deck_uids, album_index.get(c.uid, 0)))
+        if mode == 1:
+            return sorted(cards, key=lambda c: (c.cost, c.name))
+        if mode == 2:
+            return sorted(cards, key=lambda c: (-self.v.rank(c), c.name))
+        return sorted(cards, key=lambda c: (-len(self.j.slots(c)), c.name))
+
+    def grid_order(self):
+        cards = list(self.r.album)
+        deck_uids = {c.uid for c in self.r.deck}
+        if self.filter == 1:
+            cards = [c for c in cards if c.uid in deck_uids]
+        elif self.filter == 2:
+            cards = [c for c in cards if c.uid not in deck_uids]
+        cards = self.ordered(cards)
+        if self.seal_key in SEALS:
+            cards = sorted(cards, key=lambda c: not self.seal_state(c, self.seal_key)[0])
+        return cards
+
+    def deck_order(self):
+        return sorted(self.r.deck, key=lambda c: (c.cost, c.name, c.uid))
 
     def clear_hand(self):
         self.hand.clear()
-        self.picked = None
 
-    def choose_card(self, c):
-        if self.hand and (self.picked in self.r.deck) != (c in self.r.deck):
-            if len(self.hand) > 1:
-                self.move_card(self.picked)
+    def after_pack(self, cards):
+        if not self.s["packs"]:
+            if self.j.phase == "draft":
+                self.tab = "deck"
+                self.msg = "Блистеры открыты. Замени базовые карты: выбери карту в сумке и карту в колоде — и в путь."
             else:
-                self.move_card(self.picked, c)
-            return
-        if c in self.hand:
-            self.hand.remove(c)
+                self.msg = "Блистеры открыты. Новые карты ждут в «Колоде»."
+            self.filter = 0
+            self.page = 0
         else:
-            self.hand.append(c)
-        self.picked = self.hand[-1] if self.hand else None
+            self.msg = "В сумке · " + ", ".join(c.name for c in cards) if cards else "Карты обменены на золото"
+        self.offset = 0
+        self.pack_sel = 0
 
-    def draw_fan(self, surf, cards, x, y, width):
-        visible = cards[-6:]
-        n = len(visible)
-        step = min(width * 0.56, width * 1.95 / max(1, n - 1))
-        tilt = min(13, 28 / max(1, n - 1))
-        for i, c in enumerate(visible):
-            pos = i - (n - 1) / 2
-            rect = pygame.Rect(0, 0, width, round(width * 1.5))
-            rect.center = (round(x + pos * step), round(y + abs(pos) * width * 0.09))
-            target, dest = pixel_target(surf, rect)
-            face = pygame.Surface(dest.size, pygame.SRCALPHA)
-            draw_face(face, face.get_rect(), c, self.v.keys(c))
-            rotated = pygame.transform.rotozoom(face, -pos * tilt, 1)
-            target.blit(rotated, rotated.get_rect(center=dest.center))
-        if n > 1:
-            T.text(surf, f"×{len(cards)}", (x, y + int(width * 0.6)), 19, PAPER, True, center=True, shadow=True)
+    # --- раскладка ---
 
-    def draw_group_confirm(self, surf):
-        x = self.w // 2
-        total = self.v.burn_total(self.hand)
-        wash(surf, pygame.Rect(x - 720, -160, 1440, 1080), (12, 8, 6), 253)
-        self.draw_fan(surf, self.hand, x - 255, 352, 134)
-        T.text(surf, f"Сжечь карты ({len(self.hand)})?", (x - 22, 140), 29, GOLD, True)
-        for i, c in enumerate(self.hand[self.burn_start : self.burn_start + 7]):
-            y = 194 + 30 * i
-            T.text(surf, c.name, (x - 22, y), 18, PAPER, True)
-            T.text(surf, f"+{self.v.burn_value(c)}", (x + 350, y), 18, GOLD, True)
-        if len(self.hand) > 7:
-            T.text(
-                surf,
-                f"Колесо · {self.burn_start+1}–{self.burn_start+7} из {len(self.hand)}",
-                (x - 22, 405),
-                16,
-                GOLD,
-            )
-        T.text(surf, f"Золото   {self.r.gold}  +  {total}  =  {self.r.gold+total}", (x - 22, 434), 21, GREEN, True)
-        count = sum(len(self.j.slots(c)) for c in self.hand)
-        lines(
-            surf,
-            f"Карты исчезнут до конца вылазки. Сгорит печатей — {count}. Связанные печати оставшихся карт вернутся в запас.",
-            x - 22,
-            470,
-            510,
-            15,
-            PAPER,
-        )
-        for key, text in [("burn_no", "Отмена · Esc"), ("burn_yes", f"Сжечь · +{total} зол.")]:
-            button(surf, self.rects[key], text, self.hit(self.mouse) == key)
+    def control(self, key, x, y, w, label, h=32):
+        self.controls[key] = label
+        self.rects[key] = pygame.Rect(x, y, w, h)
 
-    def burn_prompt(self, ev):
-        if ev.type == pygame.MOUSEWHEEL:
-            self.burn_start = max(0, min(self.burn_start - ev.y, len(self.hand) - 7))
-            return
-        if (
-            ev.type == pygame.KEYDOWN
-            and ev.key == pygame.K_ESCAPE
-            or ev.type == pygame.MOUSEBUTTONDOWN
-            and ev.button == 3
-        ):
-            self.confirm_burn = None
+    def relayout(self, width, height):
+        if getattr(self, "last_width", width) != width:
             self.cancel_pointer()
-        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            self.pressed_button = self.hit(ev.pos)
-        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
-            key = self.hit(ev.pos)
-            if key == self.pressed_button and key in ("burn_yes", "burn_no"):
-                self.activate(key)
-            self.cancel_pointer()
-
-    def draw_fire(self, surf, hot):
-        zone = self.rects["burn"]
-        cx, cy = zone.center
-        held = self.card(self.drag[1]) if self.drag else self.picked
-        size = 110 if hot else 91
-        pulse = int(18 * sin(self.clock * 7) + 10 * sin(self.clock * 13))
-        wash(surf, zone.inflate(34, 22), (174, 69, 12), (165 if hot else 80) + pulse)
-        target, dest = pixel_target(surf, pygame.Rect(cx - size // 2, cy - size // 2 - 10, size, size))
-        target.blit(brazier(dest.w), dest)
-        for i in range(10 if hot or self.burst else 4):
-            t = (self.clock * (0.55 + i * 0.04) + i * 0.31) % 1
-            pygame.draw.circle(
-                surf,
-                (255, 200 - 65 * int(t * 2), 72),
-                (round(cx + 18 * sin(i * 7 + 3 * t)), round(cy - 21 - t * 44)),
-                1 + int(t < 0.25),
-            )
-        label = "Сжечь"
-        if held:
-            try:
-                label = f"+{self.v.burn_total(self.hand or [held])} зол."
-            except ValueError:
-                label = "Мин. 10"
-        T.text(surf, label, (cx, cy + 44), 16, GOLD, True, center=True, shadow=True)
-        if self.burst:
-            t = 1 - self.burst / 0.8
-            for i in range(8):
-                x = cx + int(35 * sin(i * 4) * t)
-                y = cy - int(125 * t * (1.9 - t)) + i * 3
-                pygame.draw.circle(surf, GOLD, (x, y), 4)
-                pygame.draw.circle(surf, PAPER, (x - 1, y - 1), 2)
-        if hot:
-            if not held:
-                return "Перетащи карту в жаровню или сначала выбери её. Перед сжиганием появится подтверждение."
-            try:
-                name = f"карты ({len(self.hand)})" if len(self.hand) > 1 else f"«{held.name}»"
-                return (
-                    f"Сжечь {name} за {self.v.burn_total(self.hand or [held])} золота · потребуется подтверждение"
-                )
-            except ValueError as exc:
-                return str(exc)
-
-    def draw_confirm(self, surf):
-        c = self.confirm_burn
-        x = self.w // 2
-        wash(surf, pygame.Rect(-self.w // 2, -380, self.w * 2, 1560), (7, 5, 4), 226)
-        if len(self.hand) > 1:
-            return self.draw_group_confirm(surf)
-        r = pygame.Rect(x - 318, 203, 244, 366)
-        draw_face(surf, r, c, self.v.keys(c))
-        T.text(surf, "Сжечь карту?", (x - 22, 235), 30, GOLD, True)
-        lines(surf, c.name, x - 22, 290, 417, 20, PAPER, True)
-        n = self.v.burn_value(c)
-        T.text(surf, f"Золото   {self.r.gold}  +  {n}  =  {self.r.gold+n}", (x - 22, 334), 22, GREEN, True)
-        marks = [SEALS[m["key"]].name for m in self.j.slots(c)]
-        details = "Карта исчезнет до конца вылазки."
-        if marks:
-            details += (
-                " Вместе с ней сгорит печать «" + marks[0] + "»."
-                if len(marks) == 1
-                else f" Сгорят и печати ({len(marks)})."
-            )
-        if self.j.linked_to(c):
-            details += " Связанные печати других карт вернутся в запас."
-        lines(surf, details, x - 22, 386, 440, 17, PAPER)
-        for key, text in [("burn_no", "Отмена · Esc"), ("burn_yes", f"Сжечь · +{n} зол.")]:
-            button(surf, self.rects[key], text, self.hit(self.mouse) == key)
-
-    def draw_zoom(self, surf, hot):
-        if self.hover_age < 0.23 or self.hovered != hot or self.drag or self.origin or self.reading:
-            return
-        if not isinstance(hot, tuple) or hot[0] != "card":
-            return
-        c = self.card(hot[1])
-        src = self.rects[hot]
-        r = pygame.Rect(0, 0, 244, 366)
-        r.centery = max(315, min(487, src.centery))
-        r.x = src.right + 20 if src.centerx < self.w // 2 else src.left - 264
-        wash(surf, r.inflate(117, 160), (9, 6, 5), 248)
-        draw_face(surf, r, c, self.v.keys(c))
-        rank = self.v.rank(c)
-        name = TIERS[rank - 1] if rank else "Базовая"
-        T.text(
-            surf,
-            f"{name}   ·   Печати {len(self.j.slots(c))}/{self.v.capacity(c)}",
-            (r.centerx, r.bottom + 17),
-            16,
-            GOLD,
-            True,
-            center=True,
-            shadow=True,
-        )
-
-    @property
-    def spread(self):
-        return self.tab == "bag" and self.large and not self.forced
-
-    def layout_spread(self, deck, control):
-        mid = self.w // 2
-        self.reserve_area = pygame.Rect(18, 161, mid - 84, 442)
-        self.deck_area = self.reserve_area.move(mid + 48, 0)
-        self.rects["burn"] = pygame.Rect(mid - 58, 329, 116, 132)
-        self.rects["to_deck"] = pygame.Rect(mid - 58, 209, 116, 89)
-        self.rects["to_bag"] = pygame.Rect(mid - 58, 492, 116, 89)
-        self.bottom = min(self.bottom, max(0, len(deck) - 1) // self.n * self.n)
-        self.spreads = []
-        for side, area, cards, off in (
-            ("upper", self.reserve_area, self.upper, self.offset),
-            ("lower", self.deck_area, deck, self.bottom),
-        ):
-            pages = max(1, (len(cards) + self.n - 1) // self.n)
-            current = off // self.n
-            self.spreads.append((side, area, len(cards), off, pages))
-            # Keep the last page at the same scale as a complete one.
-            size = min(284, (area.w - 16 * (self.n - 1)) // self.n)
-            visible = cards[off : off + self.n]
-            cols = self.n
-            if size < 138:
-                cols = (self.n + 1) // 2
-                size = min(138, (area.w - 16 * (cols - 1)) // cols)
-            for i, c in enumerate(visible):
-                row, col = divmod(i, cols)
-                count = min(cols, len(visible) - row * cols)
-                left = area.centerx - ((size + 16) * count - 16) // 2
-                rect = pygame.Rect(left + col * (size + 16), 0, size, round(size * 1.5))
-                rect.centery = area.centery + (row * 224 - 112 if len(visible) > cols else 0)
-                self.rects["card", c.uid] = rect
-                self.faces.append((rect, c))
-            for suffix, x in (("prev", area.left), ("next", area.right - 116)):
-                self.rects[side + suffix] = pygame.Rect(x, 610, 116, 50)
-            count = min(pages, 7)
-            first = max(0, min(current - count // 2, pages - count))
-            for i in range(count):
-                self.rects[side + "page", first + i] = pygame.Rect(area.centerx - count * 21 + i * 42, 612, 42, 46)
-        control(
-            "sort",
-            mid - 335,
-            673,
-            216,
-            ("Без сортировки", "По энергии", "По редкости", "По печатям")[self.sort_mode],
-        )
-        control("density", mid + 119, 673, 216, "Компактный вид")
-        control("fewer", mid - 111, 673, 42, "−")
-        control("more", mid + 69, 673, 42, "+")
-        self.rects["auto_count"] = pygame.Rect(mid - 67, 673, 134, 40)
-        if self.undo_stack:
-            control("undo", 25, 673, 213, "Отменить · Ctrl+Z")
-        if self.picked:
-            control(
-                "toggle", self.w - 295, 673, 265, "Вернуть в сумку" if self.picked in deck else "Добавить в колоду"
-            )
-
-    def draw_spread(self, surf, hot):
-        held = self.card(self.drag[1]) if self.drag else self.picked
-        page_size = self.s.get("page_size")
-        count_label = f"По {self.n} карт" if page_size else f"Авто · {self.n}"
-        button(surf, self.rects["auto_count"], count_label, hot == "auto_count", size=15 if page_size else 16)
-        for side, area, total, off, pages in self.spreads:
-            bag = side == "upper"
-            title = "Сумка" if bag else "Колода"
-            color = GREEN if not bag else GOLD
-            wash(surf, pygame.Rect(area.x - 36, 113, area.w + 72, 60), (10, 9, 5), 219)
-            T.text(surf, f"{title}   ·   {total}", (area.x + 13, 124), 24, color, True, shadow=True)
-            if total:
-                label = f"Карты {off+1}–{min(off+self.n,total)}    ·    Стр. {1+off//self.n} из {pages}"
-                T.text(surf, label, (area.right - 148, 141), 17, PAPER, True, center=True, shadow=True)
-            else:
-                T.text(surf, "Сумка пуста", (area.centerx, area.centery - 22), 24, GOLD, True, center=True)
-                T.text(
-                    surf,
-                    "Новые карты из блистеров появятся здесь",
-                    (area.centerx, area.centery + 20),
-                    17,
-                    PAPER,
-                    center=True,
-                )
-            wash(surf, pygame.Rect(area.x - 42, 595, area.w + 84, 80), (12, 8, 4), 205)
-            for suffix, label, sign in (("prev", "Назад", -1), ("next", "Далее", 1)):
-                key = side + suffix
-                box = self.rects[key]
-                enabled = 0 <= off // self.n + sign < pages
-                tint = GOLD if enabled else (111, 100, 83)
-                if enabled and hot == key:
-                    wash(surf, box.inflate(16, 6), (160, 94, 34), 195)
-                    tint = PAPER
-                x, y = box.center
-                x += sign * 43
-                pygame.draw.lines(
-                    surf, tint, False, [(x - sign * 8, y - 10), (x + sign * 2, y), (x - sign * 8, y + 10)], 3
-                )
-                T.text(surf, label, (box.centerx - sign * 8, y), 18, tint, True, center=True, shadow=True)
-            for key, box in self.rects.items():
-                if not isinstance(key, tuple) or key[0] != side + "page":
-                    continue
-                active = key[1] == off // self.n
-                if active or hot == key:
-                    wash(surf, box.inflate(10, 8), (146, 86, 32), 220)
-                T.text(
-                    surf,
-                    str(key[1] + 1),
-                    box.center,
-                    22 if active else 18,
-                    GOLD if active else PAPER,
-                    True,
-                    center=True,
-                    shadow=True,
-                )
-                if active:
-                    x, y = box.center
-                    pygame.draw.polygon(surf, GOLD, [(x - 12, y + 17), (x, y + 14), (x + 12, y + 17), (x, y + 20)])
-        for key, label, sign in (("to_deck", "В колоду", 1), ("to_bag", "В сумку", -1)):
-            box = self.rects[key]
-            x, y = box.center
-            valid = held and (held in self.r.deck) == (sign == -1)
-            tint = GREEN if valid else GOLD
-            wash(surf, box.inflate(9, 8), (49, 94, 66) if valid or hot == key else (15, 10, 7), 215)
-            pygame.draw.rect(
-                surf, GREEN if valid or hot == key else (101, 112, 91), box.inflate(2, 2), 2 if valid or hot == key else 1,
-                border_radius=7,
-            )
-            y -= 12
-            pygame.draw.line(surf, tint, (x - 24 * sign, y), (x + 24 * sign, y), 3)
-            pygame.draw.lines(
-                surf, tint, False, [(x + 14 * sign, y - 8), (x + 25 * sign, y), (x + 14 * sign, y + 8)], 3
-            )
-            T.text(surf, label, (x, y + 25), 17, tint, True, center=True, shadow=True)
-        if self.drag:
-            dest = self.destination()
-            if dest and dest[1]:
-                return f"Обменять «{held.name}» и «{dest[1].name}»"
-            if dest:
-                return "Вернуть в сумку" if held in self.r.deck else "Добавить в колоду"
-            return "На карту — обмен. На стрелку — перенос. Колесо листает страницы под курсором."
-        if hot in ("more", "fewer", "auto_count"):
-            return "Число карт на странице: − и + (2–6). Кнопка с числом включает и выключает «Авто»."
-        if hot == "density":
-            return "Компактный вид показывает всю сумку и колоду рядами без страниц."
-        if self.hand:
-            return "Клик по карте меняет выбор. Перетащи веер на другую сторону или в жаровню. Esc · снять выбор."
-        return "Клик по карте сумки и карте колоды меняет их местами. Перетаскивание — на свободное место. Shift · осмотр."
-
-    def moving(self):
-        if not self.origin or not isinstance(self.pressed_button, tuple):
-            return
-        if pygame.Vector2(self.origin).distance_to(self.mouse) < 6:
-            return
-        kind, uid = self.pressed_button
-        if kind in ("card", "hand") and self.tab == "bag" or kind == "wax":
-            self.drag = ("card", uid) if kind == "hand" else self.pressed_button
-            if kind == "wax" or self.card(uid) not in self.hand:
-                self.clear_hand()
+        self.last_width = width
+        self.w = width
+        if self.host is not None and self.host not in self.r.album:
+            self.host = None
+        if self.partner is not None and self.partner not in self.r.album:
             self.partner = None
-            self.msg = ""
-
-    def card(self, uid):
-        return next(c for c in self.r.album if c.uid == uid)
-
-    def destination(self):
-        if not self.drag or self.drag[0] != "card":
-            return None
-        if self.rects["burn"].collidepoint(self.mouse):
-            return None
-        src = self.card(self.drag[1])
-        if self.spread and self.hit(self.mouse) == ("to_bag" if src in self.r.deck else "to_deck"):
-            return src, None
-        area = self.reserve_area if src in self.r.deck else self.deck_area
-        if not area.collidepoint(self.mouse):
-            return None
-        key = self.hit(self.mouse)
-        target = self.card(key[1]) if len(self.hand) < 2 and isinstance(key, tuple) and key[0] == "card" else None
-        return src, target
-
-    def move_card(self, src, dst=None):
-        before = self.r.deck[:]
-        group = list(self.hand) if len(self.hand) > 1 else []
-        if group:
-            src, dst = group[0], None
-        if dst and src in before:
-            src, dst = dst, src
-        if group:
-            self.v.change_many(group)
+        if self.seal_key not in SEALS:
+            self.seal_key = None
+        self.rects = {}
+        self.controls = {}
+        self.faces = []
+        self.grid_cards = []
+        self.deck_rows = []
+        self.seal_tiles = []
+        self.sign_tiles = []
+        self.shop_cells = []
+        self.leave_rects = {
+            "leave_no": pygame.Rect(width // 2 - 336, 472, 276, 52),
+            "leave_yes": pygame.Rect(width // 2 + 42, 472, 306, 52),
+        } if self.confirm_leave else {}
+        if self.confirm_burn:
+            self.rects["burn_no"] = pygame.Rect(width // 2 - 24, 510, 166, 52)
+            self.rects["burn_yes"] = pygame.Rect(width // 2 + 162, 510, 223, 52)
+        if self.forced:
+            keys = self.s["choices"] or self.s["pending"][0]["keys"]
+            n = max(1, len(keys))
+            col_w = min(540, (width - 80 - 18 * (n - 1)) // n)
+            total = col_w * n + 18 * (n - 1)
+            x0 = (width - total) // 2
+            for i, k in enumerate(keys):
+                self.rects[("pick", k)] = pygame.Rect(x0 + i * (col_w + 18), 150, col_w, 498)
+            self.control("take", width // 2 - 170, 662, 340, "Забрать · Enter", 48)
+            return
+        for i, (key, label) in enumerate(TABS.items()):
+            self.control(key, 24 + i * 190, 62, 180, label, 34)
+        self.control(
+            "leave", width - 240, 62, 216,
+            "В бой · Enter" if self.j.phase != "reward" else "К костру · Esc", 38
+        )
+        if self.tab == "deck":
+            self.layout_deck(width)
+        elif self.tab == "loot":
+            self.layout_loot(width)
         else:
-            self.v.change(src, dst)
-        self.undo_stack.append((before, self.offset, self.bottom))
-        self.clear_hand()
-        if src in self.r.deck:
-            self.bottom = self.ordered(self.r.deck).index(src) // self.n * self.n
-        back = dst or (src if src in before else None)
-        if back:
-            reserve = [c for c in self.r.album if c not in self.r.deck]
-            self.offset = self.ordered(reserve).index(back) // self.n * self.n
-        self.msg = (
-            f"«{src.name}» вместо «{dst.name}»" if dst else f"«{src.name}» " + ("в сумке" if back else "в колоде")
-        )
-        self.glow_card(src)
-        self.glow_card(dst)
+            self.layout_hero(width)
 
-        if group:
-            self.msg = f"Перенесено карт — {len(group)} · " + ("в сумку" if back else "в колоду")
-            for c in group:
-                self.glow_card(c)
+    def layout_deck(self, width):
+        self.panel_w = max(290, min(410, round(width * 0.22)))
+        self.panel_x = width - 20 - self.panel_w
+        self.panel_y = 102
+        self.panel_h = 624
+        self.left_x = 24
+        self.left_right = self.panel_x - 14
+        self.left_w = self.left_right - self.left_x
+        # Заголовок и фильтры
+        fx = self.left_x + 182
+        for i, name in enumerate(FILTERS):
+            wbtn = (52, 88, 88)[i]
+            self.control(("filter", i), fx, 104, wbtn, name, 28)
+            fx += wbtn + 5
+        self.control("sort", fx + 4, 104, 152, SORTS[self.sort_mode], 28)
+        # Пагинация сетки
+        self.page_prev_rect = pygame.Rect(self.left_right - 130, 104, 32, 28)
+        self.page_next_rect = pygame.Rect(self.left_right - 32, 104, 32, 28)
+        self.page_label_rect = pygame.Rect(self.left_right - 96, 104, 62, 28)
+        self.rects["page_prev"] = self.page_prev_rect
+        self.rects["page_next"] = self.page_next_rect
+        if self.undo_stack:
+            self.control("undo", self.left_right - 130 - 6 - 140, 104, 140, "Отменить · Ctrl+Z", 28)
+        cards = self.grid_order()
+        self.card_w = 176
+        self.card_h = 264
+        self.gap = 5
+        self.cols = max(1, (self.left_w + self.gap) // (self.card_w + self.gap))
+        self.rows = 2
+        self.per_page = max(1, self.cols * self.rows)
+        pages = max(1, ceil(len(cards) / self.per_page)) if cards else 1
+        self.page = max(0, min(self.page, pages - 1))
+        self.page_count = pages
+        self.grid_top = 138
+        start = self.page * self.per_page
+        visible = cards[start:start + self.per_page]
+        for i, c in enumerate(visible):
+            row, col = divmod(i, self.cols)
+            x = self.left_x + col * (self.card_w + self.gap)
+            y = self.grid_top + row * (self.card_h + self.gap)
+            rect = pygame.Rect(x, y, self.card_w, self.card_h)
+            self.rects[("card", c.uid)] = rect
+            self.faces.append((rect, c))
+        self.grid_cards = visible
+        # Правая панель: колода
+        deck = self.deck_order()
+        self.row_h = 27
+        self.deck_top = 138
+        self.deck_per_page = 14
+        deck_pages = max(1, ceil(len(deck) / self.deck_per_page)) if deck else 1
+        self.deck_page = max(0, min(self.deck_page, deck_pages - 1))
+        self.deck_page_count = deck_pages
+        dstart = self.deck_page * self.deck_per_page
+        dvis = deck[dstart:dstart + self.deck_per_page]
+        for i, c in enumerate(dvis):
+            y = self.deck_top + i * self.row_h
+            row = pygame.Rect(self.panel_x + 10, y, self.panel_w - 20, self.row_h - 2)
+            remove = pygame.Rect(row.right - 22, y + 3, 20, 20)
+            self.rects[("remove", c.uid)] = remove
+            self.rects[("deckrow", c.uid)] = row
+            self.deck_rows.append((row, c, remove))
+        self.deck_pager_y = 530
+        self.deck_prev_rect = pygame.Rect(self.panel_x + 10, self.deck_pager_y, 34, 26)
+        self.deck_next_rect = pygame.Rect(self.panel_x + self.panel_w - 44, self.deck_pager_y, 34, 26)
+        if deck_pages > 1:
+            self.rects["deck_prev"] = self.deck_prev_rect
+            self.rects["deck_next"] = self.deck_next_rect
+        # Нижняя секция правой панели: запас печатей или действия карты
+        self.lower_y = 566
+        self.lower_h = 152
+        lower_x = self.panel_x + 10
+        lower_w = self.panel_w - 20
+        self.lower_rect = pygame.Rect(lower_x, self.lower_y, lower_w, self.lower_h)
+        if self.host:
+            slots = self.j.slots(self.host)
+            self.host_slots = list(enumerate(slots[:6]))
+            row_h = 20 if len(slots) > 4 else 23
+            y = self.lower_y + 30
+            for i, mark in self.host_slots:
+                self.rects[("extract", i)] = pygame.Rect(lower_x + 4, y, lower_w - 8, row_h)
+                y += row_h + 2
+            socket_y = max(y + 2, self.lower_y + self.lower_h - 30)
+            self.rects["socket"] = pygame.Rect(lower_x + 4, min(socket_y, self.lower_y + self.lower_h - 28), lower_w - 8, 26)
+            self.rects["close_host"] = pygame.Rect(lower_x + lower_w - 26, self.lower_y + 4, 22, 22)
+        else:
+            stock = self.s["stock"]
+            self.seal_cols = 4
+            self.seal_per_page = self.seal_cols
+            spages = max(1, ceil(len(stock) / self.seal_per_page)) if stock else 1
+            self.seal_page = max(0, min(self.seal_page, spages - 1))
+            self.seal_page_count = spages
+            tile_gap = 6
+            tw = (lower_w - 8 - tile_gap * (self.seal_cols - 1)) // self.seal_cols
+            sstart = self.seal_page * self.seal_per_page
+            for n, idx in enumerate(range(sstart, min(len(stock), sstart + self.seal_per_page))):
+                r = pygame.Rect(lower_x + 4 + n * (tw + tile_gap), self.lower_y + 28, tw, self.lower_h - 32)
+                self.rects[("seal", idx)] = r
+                self.seal_tiles.append((r, stock[idx], idx))
+            self.seal_prev_rect = pygame.Rect(lower_x + lower_w - 62, self.lower_y + 2, 26, 22)
+            self.seal_next_rect = pygame.Rect(lower_x + lower_w - 30, self.lower_y + 2, 26, 22)
+            if spages > 1:
+                self.rects["seal_prev"] = self.seal_prev_rect
+                self.rects["seal_next"] = self.seal_next_rect
+        # Нижняя строка действий
+        self.action_y = 680
+        self.burn_rect = pygame.Rect(self.left_right - 118, self.action_y, 118, 36)
+        self.rects["burn"] = self.burn_rect
+        if self.hand:
+            bx = self.left_x + 122
+            total = None
+            try:
+                total = self.v.burn_total(self.hand)
+            except ValueError:
+                total = None
+            in_deck = self.hand[0] in self.r.deck
+            if not in_deck:
+                self.rects["group_add"] = pygame.Rect(bx, self.action_y, 154, 34)
+                bx += 160
+            elif len(self.r.deck) - len(self.hand) >= 10:
+                self.rects["group_remove"] = pygame.Rect(bx, self.action_y, 146, 34)
+                bx += 152
+            if total is not None:
+                self.rects["group_burn"] = pygame.Rect(bx, self.action_y, 180, 34)
 
-    def draw_drag(self, surf):
-        if not self.drag:
-            return
-        kind, i = self.drag
-        x, y = self.mouse
-        if kind == "wax":
-            draw_seal(surf, self.s["stock"][i], (x, y - 18), 86)
-            return
-        c = self.card(i)
-        if len(self.hand) > 1:
-            self.draw_fan(surf, self.hand, max(120, min(self.w - 120, x)), y - 86 if y > 160 else y + 86, 72)
-            return
-        # Anchor to the pressed pixel even when the target or page changes.
-        rect = self.grab.move(x - self.origin[0], y - self.origin[1]).inflate(8, 12).move(0, -5)
-        wash(surf, rect.move(5, 9).inflate(52, 54), (7, 4, 3), 235)
-        draw_face(
-            surf,
-            rect,
-            c,
-            self.v.keys(c),
-            opacity=(
-                115
-                if self.hit(self.mouse) in ("burn", "to_deck", "to_bag")
-                else 148 if self.destination() and self.destination()[1] else 240
-            ),
-        )
+    def layout_loot(self, width):
+        draft = self.j.phase == "draft"
+        self.loot_draft = draft
+        self.pack_sel = max(0, min(self.pack_sel, max(0, len(self.s["packs"]) - 1)))
+        if draft:
+            area = pygame.Rect(24, 106, width - 48, 612)
+            self.packs_area = area
+            self.shop_area = None
+        else:
+            left_w = max(300, min(430, round(width * 0.25)))
+            self.packs_area = pygame.Rect(24, 106, left_w, 612)
+            shop_x = self.packs_area.right + 16
+            self.shop_area = pygame.Rect(shop_x, 106, width - 20 - shop_x, 612)
+        area = self.packs_area
+        self.packs = len(self.s["packs"])
+        if self.packs:
+            avail_h = 456 if draft else 430
+            avail_w = area.w - 44
+            pack_h = min(avail_h, round(avail_w / 0.71))
+            pack_w = round(pack_h * 0.71)
+            pack_w = min(pack_w, avail_w)
+            pack_h = round(pack_w / 0.71)
+            self.loot_pack_rect = pygame.Rect(0, 0, pack_w, pack_h)
+            self.loot_pack_rect.midtop = (area.centerx, 156)
+            self.rects[("pack", self.pack_sel)] = self.loot_pack_rect
+            self.pack_prev_rect = pygame.Rect(self.loot_pack_rect.x + 6, self.loot_pack_rect.centery - 20, 40, 48)
+            self.pack_next_rect = pygame.Rect(self.loot_pack_rect.right - 46, self.loot_pack_rect.centery - 20, 40, 48)
+            if self.packs > 1:
+                self.rects["pack_prev"] = self.pack_prev_rect
+                self.rects["pack_next"] = self.pack_next_rect
+        else:
+            self.loot_pack_rect = None
+        if self.shop_area:
+            self.reroll_rect = pygame.Rect(self.shop_area.right - 190, 108, 178, 30)
+            self.rects["reroll"] = self.reroll_rect
+            offers = [(i, item) for i, item in enumerate(self.s["shop"]) if item is not None]
+            area = self.shop_area
+            content = pygame.Rect(area.x + 4, 148, area.w - 8, 548)
+            cols = 4 if area.w >= 760 else 2
+            rows = max(1, ceil(max(1, len(offers)) / cols))
+            gap = 12
+            cw = (content.w - gap * (cols - 1)) // cols
+            ch = (content.h - gap * (rows - 1)) // rows
+            for n, (idx, item) in enumerate(offers):
+                row, col = divmod(n, cols)
+                cell = pygame.Rect(content.x + col * (cw + gap), content.y + row * (ch + gap), cw, ch)
+                self.rects[("shop", idx)] = cell
+                self.shop_cells.append((cell, idx, item))
 
-    def draw_zones(self, surf):
-        dest = self.destination()
-        for area, lower in ((self.reserve_area, False), (self.deck_area, True)):
-            active = bool(dest and not dest[1] and (dest[0] in self.r.deck) != lower)
-            hot = area.collidepoint(self.mouse) and self.picked and (self.picked in self.r.deck) != lower
-            color = GREEN if active or hot else GOLD
-            r = pygame.Rect(area.right - 93, area.y + 16, 80, area.h - 32)
-            wash(surf, pygame.Rect(r.x - 12, r.centery - 48, 104, 96), (17, 11, 6), 214)
-            if active or hot:
-                wash(surf, pygame.Rect(r.x - 18, r.centery - 58, 116, 116), (55, 121, 88), 140)
-            x, y = r.center
-            pygame.draw.line(surf, color, (x - 12, y - 12), (x + 12, y - 12), 3)
-            if lower:
-                pygame.draw.line(surf, color, (x, y - 24), (x, y), 3)
-            T.text(
-                surf, "В колоду" if lower else "В сумку", (x, y + 20), 15, color, True, center=True, shadow=True
-            )
-            if not lower and not self.upper:
-                T.text(surf, "Сюда можно вернуть лишние карты", (area.centerx - 45, y), 19, DIM, center=True)
-        if not self.drag:
-            return
-        if not dest:
-            return "Отпусти на карте другого ряда для обмена или на свободном месте для переноса. Esc · отмена"
-        src, dst = dest
-        if dst:
-            return f"Обменять «{src.name}» и «{dst.name}»"
-        if src in self.r.deck:
-            return (
-                "Вернуть в сумку"
-                if len(self.r.deck) > 10
-                else "В колоде нужно 10 карт. Перенеси на карту в сумке для обмена."
-            )
-        return f"Добавить «{src.name}» в колоду   ·   Карт станет {len(self.r.deck)+1}"
+    def layout_hero(self, width):
+        self.sign_panel_w = max(320, min(520, round(width * 0.27)))
+        self.sign_panel_x = width - 20 - self.sign_panel_w
+        self.sign_panel_y = 102
+        self.sign_panel_h = 624
+        self.sign_left_x = 24
+        self.sign_right = self.sign_panel_x - 14
+        self.sign_left_w = self.sign_right - self.sign_left_x
+        cols = 4 if self.sign_left_w >= 1050 else 3
+        keys = list(self.s["vault"])
+        rows = max(1, ceil(len(keys) / cols)) if keys else 1
+        gap = 10
+        top = 138
+        avail_h = 588
+        row_h = min(210, max(110, (avail_h - gap * (rows - 1)) // rows))
+        total_h = rows * row_h + gap * (rows - 1)
+        y0 = top + max(0, (avail_h - total_h) // 2)
+        tw = (self.sign_left_w - gap * (cols - 1)) // cols
+        for i, key in enumerate(keys):
+            row, col = divmod(i, cols)
+            count = min(cols, len(keys) - row * cols)
+            row_w = count * tw + gap * (count - 1)
+            row_x = self.sign_left_x + (self.sign_left_w - row_w) // 2
+            r = pygame.Rect(row_x + col * (tw + gap), y0 + row * (row_h + gap), tw, row_h)
+            self.rects[("global", key)] = r
+            self.sign_tiles.append((r, key))
+
+    # --- геометрия мыши ---
+
+    def hit(self, pos):
+        return next((k for k, r in self.rects.items() if r.collidepoint(pos)), None)
+
+    def card_at(self, pos):
+        for r, c in self.faces:
+            if r.collidepoint(pos):
+                return c
+        for row, c, _ in self.deck_rows:
+            if row.collidepoint(pos):
+                return c
+        return None
+
+    def inspect(self):
+        c = self.card_at(self.mouse)
+        if c is not None:
+            self.reading = GroveInspector(self.game, c)
+            self.cancel_pointer()
+
+    def drop_zone(self, pos):
+        if self.tab != "deck":
+            return None
+        if self.burn_rect.collidepoint(pos):
+            return ("burn", None)
+        if pygame.Rect(self.panel_x, self.panel_y, self.panel_w, self.panel_h).collidepoint(pos):
+            key = self.hit(pos)
+            if isinstance(key, tuple) and key[0] == "deckrow":
+                return ("deckrow", next((c for row, c, _ in self.deck_rows if c.uid == key[1]), None))
+            return ("deck", None)
+        key = self.hit(pos)
+        if isinstance(key, tuple) and key[0] == "card":
+            return ("card", next((c for r, c in self.faces if c.uid == key[1]), None))
+        if self.left_x <= pos[0] <= self.left_right and self.grid_top <= pos[1] <= 670:
+            return ("grid", None)
+        return None
+
+    # --- действия модели ---
 
     def change_tab(self, tab):
+        tab = ALIASES.get(tab, tab)
+        if tab not in TABS:
+            return
         self.cancel_pointer()
         self.confirm_leave = None
         self.stamp = None
         self.undo_stack.clear()
         self.tab = tab
         self.clear_hand()
-        self.reading_offsets = (0, 0)
-        self.picked = self.host = self.partner = None
-        self.offset = self.bottom = 0
-        self.msg = ""
+        self.seal_key = None
+        self.host = self.partner = None
         self.selected.clear()
-
-    def relayout(self, width, height):
-        if getattr(self, "w", width) != width:
-            self.cancel_pointer()
-        self.w = width
-        self.n = max(10, (width - 64) // 140)
-        if self.tab == "bag":
-            self.n = (
-                max(2, min(6, self.s.get("page_size") or (width // 2 - 68) // 265))
-                if self.large
-                else 2 * ((width - 139) // 79)
-            )
-        self.bottom -= self.bottom % self.n
-        if self.tab in ("bag", "wax"):
-            self.offset -= self.offset % self.n
-        self.rects = {}
-        self.controls = {}
-        self.faces = []
-        self.pieces = []
-        self.leave_rects = {
-            "leave_no": pygame.Rect(width // 2 - 336, 472, 276, 52),
-            "leave_yes": pygame.Rect(width // 2 + 42, 472, 306, 52),
-        } if self.confirm_leave else {}
-
-        def control(key, x, y, w, label, h=40):
-            self.controls[key] = label
-            self.rects[key] = pygame.Rect(x, y, w, h)
-
-        if self.forced:
-            keys = self.s["choices"] or self.s["pending"][0]["keys"]
-            step = min(328, (width - 60) // len(keys))
-            for i, k in enumerate(keys):
-                self.rects["pick", k] = pygame.Rect(
-                    width // 2 - step * len(keys) // 2 + i * step + 6, 172, step - 12, 382
-                )
-            control("take", width // 2 - 138, 642, 276, "Забрать · Enter", 52)
-            return
-        for i, (tab, name) in enumerate(
-            (k, v) for k, v in TABS.items() if not (k == "shop" and self.j.phase == "draft")
-        ):
-            control(tab, 25 + i * 159, 75, 151, name)
-        control(
-            "leave", width - 261, 72, 235, "В бой · Enter" if self.j.phase != "reward" else "К костру · Esc", 46
-        )
-        if self.tab in ("packs", "shop"):
-            stock = self.s["packs"] if self.tab == "packs" else self.s["shop"]
-            self.pieces = stock[self.offset : self.offset + 5]
-            step = min(276, (width - 60) // max(1, len(self.pieces)))
-            for i, item in enumerate(self.pieces):
-                if item is not None:
-                    self.rects["pack", i + self.offset] = pygame.Rect(
-                        width // 2 - step * len(self.pieces) // 2 + i * step + 15, 177, step - 30, 348
-                    )
-            if self.tab == "shop":
-                control("reroll", width // 2 - 134, 625, 268, "Обновить · 15 золота")
-            elif not self.s["packs"]:
-                control("open_bag", width // 2 - 170, 430, 340, "Собрать колоду →", 54)
-            if len(stock) > 5:
-                control("prev", 35, 608, 123, "‹ Назад")
-                control("next", width - 158, 608, 123, "Далее ›")
-        elif self.tab in ("bag", "wax"):
-            deck = self.ordered(self.r.deck) if self.tab == "bag" else self.r.deck
-            reserve = [c for c in self.r.album if c not in deck]
-            if self.tab == "bag":
-                reserve = self.ordered(reserve)
-            self.upper = reserve if self.tab == "bag" else deck + reserve
-            if self.tab == "wax" and self.picked:
-                self.upper = sorted(self.upper, key=lambda c: not self.seal_state(c, self.picked)[0])
-            self.offset = min(self.offset, max(0, len(self.upper) - 1) // self.n * self.n)
-            if self.tab == "bag":
-                self.rects["burn"] = pygame.Rect(width - 124, 340, 112, 119)
-                if len(self.hand) > 1:
-                    self.rects["hand", self.picked.uid] = pygame.Rect(8, 717, 150, 82)
-                if self.confirm_burn:
-                    self.rects["burn_no"] = pygame.Rect(width // 2 - 24, 510, 166, 52)
-                    self.rects["burn_yes"] = pygame.Rect(width // 2 + 162, 510, 223, 52)
-                    if len(self.hand) > 1:
-                        for k in ("burn_no", "burn_yes"):
-                            self.rects[k].y = 554
-                if self.spread:
-                    self.layout_spread(deck, control)
-                    return
-                criterion = ("Без сортировки", "По энергии", "По редкости", "По печатям")[self.sort_mode]
-                control("sort", width // 2 - 222, 119, 218, criterion, 35)
-                control("density", width // 2 + 12, 119, 202, "Крупный вид", 35)
-                self.reserve_area = pygame.Rect(15, 155, width - 30, 229)
-                self.deck_area = pygame.Rect(15, 442, width - 30, 229)
-                if self.undo_stack:
-                    control("undo", 28, 678, 210, "Отменить · Ctrl+Z")
-                for name, row, y in (("upper", self.upper, 121), ("lower", deck, 394)):
-                    if len(row) > self.n:
-                        control(name + "prev", width - 234, y, 96, "‹ Назад", 32)
-                        control(name + "next", width - 130, y, 104, "Далее ›", 32)
-                self.bottom = min(self.bottom, max(0, len(deck) - 1) // self.n * self.n)
-            for y, row, off in [(162, self.upper, self.offset), (449, deck, self.bottom)]:
-                if y == 449 and self.tab == "wax":
-                    break
-                for rect, c in card_grid(
-                    row[off : off + self.n],
-                    pygame.Rect(26, y, width - (149 if self.tab == "bag" else 52), 213),
-                    139,
-                ):
-                    self.rects["card", c.uid] = rect
-                    self.faces.append((rect, c))
-            if self.tab == "wax":
-                stock = self.s["stock"]
-                self.bottom = min(self.bottom, max(0, len(stock) - 1) // self.n * self.n)
-                for i, key in enumerate(stock[self.bottom : self.bottom + self.n]):
-                    self.rects["wax", self.bottom + i] = pygame.Rect(
-                        28 + i * ((width - 56) // self.n), 446, (width - 56) // self.n - 4, 114
-                    )
-                if self.host:
-                    for i, m in enumerate(self.j.slots(self.host)[self.slot : self.slot + 5]):
-                        control(("extract", self.slot + i), 27 + i * 180, 598, 174, SEALS[m["key"]].name)
-                    control("socket", width - 305, 595, 277, f"Гнездо · {self.v.socket_price(self.host)} зол.")
-            elif self.picked:
-                control("toggle", width - 500, 678, 210, "В сумку" if self.picked in deck else "Добавить в колоду")
-                if self.picked not in deck or len(deck) - len(self.hand) >= 10:
-                    control("offer_fire", width - 278, 678, 238, f"Сжечь · +{self.v.burn_total(self.hand)} зол.")
-        elif self.tab == "hero":
-            for i, key in enumerate(self.s["vault"]):
-                self.rects["global", key] = pygame.Rect(
-                    30 + (i % 3) * ((width - 60) // 3), 148 + (i // 3) * 124, (width - 75) // 3, 116
-                )
-
-    slot = 0
-
-    def hit(self, pos):
-        return next((k for k, r in self.rects.items() if r.collidepoint(pos)), None)
-
-    def inspect(self):
-        for r, c in self.faces:
-            if r.collidepoint(self.mouse):
-                self.reading = GroveInspector(self.game, c)
-                self.cancel_pointer()
-                return
-
-    def page_by(self, d):
-        if self.tab == "packs":
-            self.offset = max(0, min(self.offset + d * 5, max(0, len(self.s["packs"]) - 1) // 5 * 5))
-        elif self.tab in ("bag", "wax"):
-            over_reserve = self.mouse[0] < self.w // 2 if self.spread else self.mouse[1] < 402
-            if over_reserve:
-                self.offset = max(0, self.offset + d * self.n)
-            elif self.tab == "wax" and self.mouse[1] > 573 and self.host:
-                self.slot = max(0, min(self.slot + d * 5, max(0, len(self.j.slots(self.host)) - 1) // 5 * 5))
-            else:
-                self.bottom = max(0, self.bottom + d * self.n)
-
-    def handle(self, ev):
-        if self.reading:
-            return super().handle(ev)
-        if hasattr(ev, "pos"):
-            self.mouse = ev.pos
-        self.relayout(self.w, 800)
-        if self.confirm_burn:
-            return self.burn_prompt(ev)
-        if self.confirm_leave:
-            return self.leave_prompt(ev)
-        if ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONUP):
-            self.moving()
-        if self.drag and ev.type == pygame.KEYDOWN and ev.key not in (pygame.K_LEFT, pygame.K_RIGHT):
-            if ev.key == pygame.K_ESCAPE:
-                self.cancel_pointer()
-            return
-        if ev.type == pygame.MOUSEBUTTONDOWN:
-            if ev.button == 1:
-                self.origin = ev.pos
-                self.pressed_button = self.hit(ev.pos)
-                self.grab = self.rects.get(self.pressed_button)
-            elif ev.button == 3:
-                if self.origin:
-                    self.cancel_pointer()
-                else:
-                    self.inspect()
-        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
-            start, drag, dest = self.pressed_button, self.drag, self.destination()
-            end = self.hit(ev.pos)
-            self.cancel_pointer()
-            if drag and drag[0] == "card" and end == "burn":
-                self.picked = self.card(drag[1])
-                if not self.hand:
-                    self.hand = [self.picked]
-                self.activate("burn")
-            elif dest:
-                try:
-                    self.move_card(*dest)
-                except ValueError as exc:
-                    self.msg = str(exc)
-                self.relayout(self.w, 800)
-            elif drag:
-                if drag[0] == "wax" and isinstance(end, tuple) and end[0] == "card":
-                    self.activate(start)
-                    self.activate(end)
-            elif start is not None and start == end:
-                self.activate(end)
-            elif start is None and self.tab == "bag" and self.picked and not self.forced:
-                area = self.reserve_area if self.picked in self.r.deck else self.deck_area
-                if area.collidepoint(ev.pos):
-                    self.activate("toggle")
-        elif ev.type == pygame.MOUSEWHEEL and not self.forced:
-            self.page_by(-ev.y)
-            self.relayout(self.w, 800)
-        elif (
-            ev.type == pygame.KEYDOWN
-            and ev.key == pygame.K_z
-            and getattr(ev, "mod", 0) & pygame.KMOD_CTRL
-            and self.tab == "bag"
-            and self.undo_stack
-        ):
-            self.activate("undo")
-        elif ev.type == pygame.KEYDOWN:
-            if ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
-                self.inspect()
-            elif ev.key == pygame.K_ESCAPE:
-                if self.picked is not None or self.partner:
-                    self.clear_hand()
-                    self.partner = None
-                    self.msg = ""
-                elif not self.forced and self.j.phase == "reward":
-                    self.game.camp()
-                else:
-                    self.game.heroes()
-            elif ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                self.activate("take" if self.forced else "leave")
-            elif self.forced and pygame.K_1 <= ev.key <= pygame.K_5:
-                choices = self.s["choices"] or self.s["pending"][0]["keys"]
-                if ev.key - pygame.K_1 < len(choices):
-                    self.activate(("pick", choices[ev.key - pygame.K_1]))
-            elif not self.forced and ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
-                self.page_by(1 if ev.key == pygame.K_RIGHT else -1)
-
-    def leave_prompt(self, ev):
-        if (ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE
-                or ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3):
-            self.confirm_leave = None
-            self.change_tab("bag")
-            self.msg = "Замени базовые карты: выбери карту в сумке и карту в колоде."
-            return
-        if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-            self.activate("leave_yes")
-            return
-        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            self.pressed_button = next((k for k, r in self.leave_rects.items() if r.collidepoint(ev.pos)), None)
-        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
-            key = next((k for k, r in self.leave_rects.items() if r.collidepoint(ev.pos)), None)
-            if key and key == self.pressed_button:
-                self.activate(key)
-            self.pressed_button = None
-
-    def launch_from_table(self):
-        if self.j.phase == "reward":
-            self.game.camp()
-        else:
-            self.v.launch()
-            self.game.battle()
-
-    def activate(self, key):
         self.msg = ""
-        try:
-            self.do(key)
-        except ValueError as e:
-            self.msg = str(e)
-        self.relayout(self.w, 800)
+        self.page = self.deck_page = self.seal_page = 0
+        self.filter = 0
+        self.reading_offsets = (0, 0)
+        self.slot = 0
+
+    def move_cards(self, add=None, remove=None, swap=None):
+        before = list(self.r.deck)
+        if swap is not None:
+            a, b = swap
+            if a in self.r.deck:
+                a, b = b, a
+            self.v.change(a, b)
+        elif add is not None:
+            self.v.change(add)
+        else:
+            self.v.change(remove)
+        self.undo_stack.append(before)
+        if add is not None:
+            self.glow_card(add)
+            self.msg = f"«{add.name}» в колоде · {len(self.r.deck)}"
+        elif remove is not None:
+            self.glow_card(remove)
+            self.msg = f"«{remove.name}» в сумке · {len(self.r.deck)}"
+        else:
+            a, b = swap
+            self.glow_card(a)
+            self.glow_card(b)
+            self.msg = f"«{a.name}» вместо «{b.name}»"
+
+    def add_to_deck(self, c):
+        self.move_cards(add=c)
+
+    def remove_from_deck(self, c):
+        self.move_cards(remove=c)
+
+    def swap_cards(self, a, b):
+        self.move_cards(swap=(a, b))
+
+    def toggle_hand(self, c):
+        self.msg = ""
+        if self.hand and (self.hand[0] in self.r.deck) != (c in self.r.deck):
+            self.hand.clear()
+        if c in self.hand:
+            self.hand.remove(c)
+        else:
+            self.hand.append(c)
+
+    def start_burn(self, cards):
+        cards = list(cards)
+        self.v.burn_total(cards)
+        self.confirm_burn = cards
+        self.burn_start = 0
+
+    def install_seal(self, card, key=None, partner=None):
+        key = key or self.seal_key
+        if key not in SEALS:
+            return False
+        if key in PAIRS or key == "fusion":
+            if partner is None:
+                ok, reason = self.seal_state(card, key)
+                if not ok:
+                    raise ValueError(reason)
+                self.partner = card
+                self.host = card
+                self.seal_key = key
+                self.msg = (
+                    "Выбери вторую карту"
+                    if key != "fusion"
+                    else "Выбери карту сумки без печатей. Она исчезнет навсегда!"
+                )
+                return True
+            host = partner
+            self.v.install(host, key, card)
+            self.stamp_seal(key, host.uid)
+            if key == "fusion":
+                self.msg = f"Слияние: «{card.name}» поглощена картой «{host.name}»"
+            else:
+                self.msg = f"{seal_kind(key)} установлена · «{SEALS[key].name}» на «{host.name}»"
+            self.partner = None
+            self.seal_key = None
+            self.host = host
+            return True
+        ok, reason = self.seal_state(card, key)
+        if not ok:
+            raise ValueError(reason)
+        self.v.install(card, key)
+        self.stamp_seal(key, card.uid)
+        self.msg = f"{seal_kind(key)} установлена · «{SEALS[key].name}» на «{card.name}»"
+        self.host = card
+        self.seal_key = None
+        self.partner = None
+        return True
 
     def do(self, key):
-        if key in TABS:
+        if key in TABS or (isinstance(key, str) and key in ALIASES):
             self.change_tab(key)
         elif key == "take":
             if self.s["choices"]:
@@ -1132,81 +903,93 @@ class Table(Page):
                 self.launch_from_table()
         elif key == "leave_no":
             self.confirm_leave = None
-            self.change_tab("bag")
+            self.change_tab("deck")
             self.msg = "Замени базовые карты: выбери карту в сумке и карту в колоде."
-        elif key == "open_bag":
-            self.change_tab("bag")
         elif key == "undo":
-            self.r.deck, self.offset, self.bottom = self.undo_stack.pop()
+            self.r.deck, = (self.undo_stack.pop(),)
             self.clear_hand()
             self.j.save()
             self.msg = "Изменение отменено"
-        elif isinstance(key, tuple) and key[0] in ("upperpage", "lowerpage"):
-            if key[0] == "upperpage":
-                self.offset = key[1] * self.n
-            else:
-                self.bottom = key[1] * self.n
-        elif key in ("to_deck", "to_bag"):
-            if not self.picked or (self.picked in self.r.deck) != (key == "to_bag"):
-                raise ValueError("Сначала выбери карту " + ("в сумке" if key == "to_deck" else "в колоде"))
-            self.move_card(self.picked)
-        elif key in ("upperprev", "uppernext", "lowerprev", "lowernext"):
-            d = self.n if key.endswith("next") else -self.n
-            if key.startswith("upper"):
-                self.offset = max(0, self.offset + d)
-            else:
-                self.bottom = max(0, self.bottom + d)
+        elif isinstance(key, tuple) and key[0] == "filter":
+            self.filter = key[1]
+            self.page = 0
+        elif key == "sort":
+            self.sort_mode = (self.sort_mode + 1) % len(SORTS)
+            self.page = 0
+            self.deck_page = 0
+        elif key == "page_prev":
+            self.page = max(0, self.page - 1)
+        elif key == "page_next":
+            self.page = min(getattr(self, "page_count", 1) - 1, self.page + 1)
+        elif key == "deck_prev":
+            self.deck_page = max(0, self.deck_page - 1)
+        elif key == "deck_next":
+            self.deck_page = min(getattr(self, "deck_page_count", 1) - 1, self.deck_page + 1)
+        elif key == "seal_prev":
+            self.seal_page = max(0, self.seal_page - 1)
+        elif key == "seal_next":
+            self.seal_page = min(getattr(self, "seal_page_count", 1) - 1, self.seal_page + 1)
+        elif key == "pack_prev":
+            if self.packs:
+                self.pack_sel = (self.pack_sel - 1) % self.packs
+        elif key == "pack_next":
+            if self.packs:
+                self.pack_sel = (self.pack_sel + 1) % self.packs
         elif key == "reroll":
             self.v.market(True)
-        elif key in ("prev", "next"):
-            self.page_by(1 if key == "next" else -1)
+            self.msg = "Товары обновлены"
+        elif key == "close_host":
+            self.host = None
+            self.partner = None
+            self.slot = 0
         elif key == "socket":
+            if not self.host:
+                raise ValueError("Выбери карту в колоде")
             self.v.socket(self.host)
-        elif key in ("more", "fewer", "auto_count"):
-            if key == "auto_count":
-                self.s.pop("page_size", None)
+            self.glow_card(self.host)
+            self.msg = f"Гнездо куплено · «{self.host.name}»"
+        elif key in ("burn",):
+            if self.hand:
+                self.start_burn(self.hand)
             else:
-                self.s["page_size"] = max(2, min(6, self.n + (1 if key == "more" else -1)))
-            self.j.save()
-        elif key == "sort":
-            self.sort_mode = (self.sort_mode + 1) % 4
-            self.offset = self.bottom = 0
-            self.reading_offsets = (0, 0)
-        elif key == "density":
-            if self.large:
-                self.reading_offsets = (self.offset, self.bottom)
-            else:
-                # Restore the reading position unless the overview changed pages.
-                left, right = self.reading_offsets
-                if left // self.n == self.offset // self.n:
-                    self.offset = left
-                if right // self.n == self.bottom // self.n:
-                    self.bottom = right
-            self.large = not self.large
-            if self.large and self.picked:
-                if self.picked in self.r.deck:
-                    self.bottom = self.ordered(self.r.deck).index(self.picked)
-                else:
-                    self.offset = self.upper.index(self.picked)
-        elif key in ("burn", "offer_fire"):
-            if not self.picked:
-                raise ValueError("Выбери карту или перенеси её в жаровню")
-            self.v.burn_total(self.hand)
-            self.burn_start = 0
-            self.confirm_burn = self.picked
-        elif key == "burn_yes" and self.confirm_burn:
-            c = self.confirm_burn
-            gain = self.v.burn_many(self.hand)
-            label = f"Сожжено карт — {len(self.hand)}" if len(self.hand) > 1 else f"«{c.name}» сгорела"
-            self.confirm_burn = None
+                raise ValueError("Выдели карты (Ctrl+клик) или перетащи карту в жаровню")
+        elif key == "group_clear":
             self.clear_hand()
-            self.msg = f"{label}   ·   +{gain} золота"
+        elif key == "group_add":
+            cards = list(self.hand)
+            before = list(self.r.deck)
+            self.v.change_many(cards)
+            self.undo_stack.append(before)
+            for c in cards:
+                self.glow_card(c)
+            self.msg = f"В колоду · {len(cards)} карт(ы) · колода {len(self.r.deck)}"
+            self.clear_hand()
+        elif key == "group_remove":
+            cards = list(self.hand)
+            before = list(self.r.deck)
+            self.v.change_many(cards)
+            self.undo_stack.append(before)
+            for c in cards:
+                self.glow_card(c)
+            self.msg = f"В сумку · {len(cards)} карт(ы) · колода {len(self.r.deck)}"
+            self.clear_hand()
+        elif key == "group_burn":
+            self.start_burn(self.hand)
+        elif key == "burn_yes" and self.confirm_burn:
+            cards = list(self.confirm_burn)
+            gain = self.v.burn_many(cards)
+            self.confirm_burn = None
+            for c in cards:
+                if self.host is c:
+                    self.host = None
+            self.clear_hand()
+            self.msg = f"Сожжено карт — {len(cards)}   ·   +{gain} золота" if len(cards) > 1 else f"«{cards[0].name}» сгорела   ·   +{gain} золота"
+            if self.hand and any(c in self.hand for c in cards):
+                self.hand = [c for c in self.hand if c not in cards]
             self.undo_stack.clear()
             self.burst = 0.8
         elif key == "burn_no":
             self.confirm_burn = None
-        elif key == "toggle":
-            self.move_card(self.picked)
         elif isinstance(key, tuple):
             kind, i = key
             if kind == "pick":
@@ -1217,62 +1000,290 @@ class Table(Page):
                     if len(self.selected) == n:
                         self.selected.clear()
                     self.selected.add(i)
-            elif kind == "pack":
-                if self.tab == "shop":
-                    self.v.buy(i)
-                    self.msg = "Покупка в разделе «Блистеры»"
+            elif kind == "card":
+                c = next((x for x in self.r.album if x.uid == i), None)
+                if c is None:
+                    return
+                if self.tab != "deck":
+                    return
+                if self.seal_key and self.partner is not None:
+                    self.install_seal(c, self.seal_key, self.partner)
+                    return
+                if self.seal_key:
+                    self.install_seal(c)
+                    return
+                if c in self.r.deck:
+                    self.remove_from_deck(c)
                 else:
-                    self.game.scene = Opening(self, i)
-            elif kind == "global":
-                self.v.toggle(i)
-            elif kind == "extract":
-                key = self.j.slots(self.host)[i]["key"]
-                self.v.extract(self.host, i)
-                self.stamp_seal(key, self.host.uid)
-                self.msg = f"{seal_kind(key)} снята · «{SEALS[key].name}» · −25 золота"
+                    self.add_to_deck(c)
+            elif kind == "deckrow":
+                c = next((x for x in self.r.deck if x.uid == i), None)
+                if c is None:
+                    return
+                if self.seal_key and self.partner is not None:
+                    self.install_seal(c, self.seal_key, self.partner)
+                    return
+                if self.seal_key:
+                    self.install_seal(c)
+                    return
+                self.host = c
                 self.slot = 0
-            elif kind == "wax":
-                self.picked = self.s["stock"][i]
+                self.partner = None
+            elif kind == "remove":
+                c = next((x for x in self.r.deck if x.uid == i), None)
+                if c is None:
+                    return
+                self.remove_from_deck(c)
+            elif kind == "seal":
+                stock = self.s["stock"]
+                if not 0 <= i < len(stock):
+                    return
+                self.seal_key = stock[i]
                 self.partner = None
                 self.host = None
-            elif kind == "hand":
                 self.clear_hand()
-            elif kind == "card":
-                c = next(c for c in self.r.album if c.uid == i)
-                if self.tab == "bag":
-                    self.choose_card(c)
-                elif self.partner:
-                    host = self.partner
-                    key = self.picked
-                    self.v.install(host, key, c)
-                    self.stamp_seal(key, host.uid)
-                    if key == "fusion":
-                        self.msg = f"Слияние: «{c.name}» поглощена картой «{host.name}»"
-                    else:
-                        self.msg = f"{seal_kind(key)} установлена · «{SEALS[key].name}» на «{host.name}»"
-                    self.partner = self.picked = None
-                elif self.picked in PAIRS or self.picked == "fusion":
-                    ok, reason = self.seal_state(c, self.picked)
-                    if not ok:
-                        raise ValueError(reason)
-                    self.partner = self.host = c
-                    self.msg = (
-                        "Выбери вторую карту"
-                        if self.picked != "fusion"
-                        else "Выбери карту сумки без печатей. Она исчезнет навсегда!"
-                    )
-                elif self.picked:
-                    ok, reason = self.seal_state(c, self.picked)
-                    if not ok:
-                        raise ValueError(reason)
-                    key = self.picked
-                    self.v.install(c, key)
-                    self.stamp_seal(key, c.uid)
-                    self.msg = f"{seal_kind(key)} установлена · «{SEALS[key].name}» на «{c.name}»"
-                    self.host, self.slot = c, 0
-                    self.picked = None
+                self.filter = 0
+                self.page = 0
+                self.msg = ""
+            elif kind == "extract":
+                if not self.host:
+                    return
+                slots = self.j.slots(self.host)
+                if not 0 <= i < len(slots):
+                    return
+                seal_key = slots[i]["key"]
+                self.v.extract(self.host, i)
+                self.stamp_seal(seal_key, self.host.uid)
+                self.glow_card(self.host)
+                self.msg = f"{seal_kind(seal_key)} снята · «{SEALS[seal_key].name}» · −{PRICE_REMOVE} золота"
+                self.slot = 0
+            elif kind == "pack":
+                self.game.scene = Opening(self, i)
+            elif kind == "shop":
+                self.v.buy(i)
+                self.msg = "Покупка в разделе «Блистеры»" if self.tab == "loot" else "Покупка"
+            elif kind == "global":
+                self.v.toggle(i)
+
+    def activate(self, key):
+        self.msg = ""
+        try:
+            self.do(key)
+        except ValueError as e:
+            self.msg = str(e)
+        self.relayout(self.w, 800)
+
+    def leave_prompt(self, ev):
+        if (ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE
+                or ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3):
+            self.confirm_leave = None
+            self.change_tab("deck")
+            self.msg = "Замени базовые карты: выбери карту в сумке и карту в колоде."
+            return
+        if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.activate("leave_yes")
+            return
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            self.pressed_button = next((k for k, r in self.leave_rects.items() if r.collidepoint(ev.pos)), None)
+        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+            key = next((k for k, r in self.leave_rects.items() if r.collidepoint(ev.pos)), None)
+            if key and key == self.pressed_button:
+                self.activate(key)
+            self.pressed_button = None
+
+    def burn_prompt(self, ev):
+        if ev.type == pygame.MOUSEWHEEL:
+            self.burn_start = max(0, min(self.burn_start - ev.y, len(self.confirm_burn) - 7))
+            return
+        if (
+            ev.type == pygame.KEYDOWN
+            and ev.key == pygame.K_ESCAPE
+            or ev.type == pygame.MOUSEBUTTONDOWN
+            and ev.button == 3
+        ):
+            self.confirm_burn = None
+            self.cancel_pointer()
+        elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_RETURN:
+            self.activate("burn_yes")
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            self.pressed_button = next((k for k in ("burn_no", "burn_yes") if self.rects.get(k, pygame.Rect(0, 0, 0, 0)).collidepoint(ev.pos)), None)
+        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+            key = next((k for k in ("burn_no", "burn_yes") if self.rects.get(k, pygame.Rect(0, 0, 0, 0)).collidepoint(ev.pos)), None)
+            if key == self.pressed_button:
+                self.activate(key)
+            self.cancel_pointer()
+
+    def launch_from_table(self):
+        if self.j.phase == "reward":
+            self.game.camp()
+        else:
+            self.v.launch()
+            self.game.battle()
+
+    # --- ввод ---
+
+    def moving(self):
+        if not self.origin or not isinstance(self.pressed_button, tuple):
+            return
+        if pygame.Vector2(self.origin).distance_to(self.mouse) < 6:
+            return
+        kind, i = self.pressed_button
+        if kind == "card" and self.tab == "deck":
+            c = next((x for x in self.grid_cards if x.uid == i), None)
+            if c is not None:
+                self.clear_hand()
+                self.drag = ("card", i)
+                self.host = None if self.seal_key is None else self.host
+                self.msg = ""
+        elif kind == "deckrow" and self.tab == "deck":
+            if any(c.uid == i for _, c, _ in self.deck_rows):
+                self.clear_hand()
+                self.drag = ("deckrow", i)
+                self.seal_key = None
+                self.msg = ""
+        elif kind == "seal" and self.tab == "deck":
+            if 0 <= i < len(self.s["stock"]):
+                self.drag = ("seal", i)
+                self.clear_hand()
+                self.seal_key = self.s["stock"][i]
+                self.host = None
+                self.partner = None
+                self.msg = ""
+
+    def drop_cards(self, drag, zone):
+        kind, uid = drag
+        card = next((x for x in self.r.album if x.uid == uid), None)
+        if card is None or zone is None:
+            return
+        zkind, target = zone
+        if zkind == "burn":
+            self.start_burn([card])
+            return
+        if kind == "card":
+            if zkind == "deckrow" and target is not None and card not in self.r.deck:
+                self.swap_cards(card, target)
+            elif zkind in ("deck", "deckrow"):
+                if card not in self.r.deck:
+                    self.add_to_deck(card)
+            elif zkind == "card" and target is not None:
+                if (card in self.r.deck) != (target in self.r.deck):
+                    self.swap_cards(card, target)
+            elif zkind == "grid" and card in self.r.deck:
+                self.remove_from_deck(card)
+        elif kind == "deckrow":
+            if zkind == "card" and target is not None and target not in self.r.deck:
+                self.swap_cards(card, target)
+            elif zkind == "grid":
+                self.remove_from_deck(card)
+        elif kind == "seal":
+            if zkind == "card" and target is not None:
+                self.install_seal(target, self.s["stock"][drag[1]])
+
+    def handle(self, ev):
+        if self.reading:
+            return super().handle(ev)
+        if hasattr(ev, "pos"):
+            self.mouse = ev.pos
+        self.relayout(self.w, 800)
+        if self.confirm_burn:
+            return self.burn_prompt(ev)
+        if self.confirm_leave:
+            return self.leave_prompt(ev)
+        if ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONUP):
+            self.moving()
+        if self.drag and ev.type == pygame.KEYDOWN:
+            if ev.key == pygame.K_ESCAPE:
+                self.cancel_pointer()
+            return
+        if ev.type == pygame.MOUSEBUTTONDOWN:
+            if ev.button == 1:
+                self.origin = ev.pos
+                self.pressed_button = self.hit(ev.pos)
+                self.grab = self.rects.get(self.pressed_button)
+            elif ev.button == 3:
+                if self.origin:
+                    self.cancel_pointer()
                 else:
-                    self.host, self.slot = c, 0
+                    self.inspect()
+        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+            start, drag = self.pressed_button, self.drag
+            end_key = self.hit(ev.pos)
+            mask = getattr(ev, "mod", 0)
+            if not mask and pygame.display.get_init():
+                try:
+                    mask = pygame.key.get_mods()
+                except pygame.error:
+                    mask = 0
+            zone = self.drop_zone(ev.pos) if drag else None
+            self.cancel_pointer()
+            if drag:
+                try:
+                    self.drop_cards(drag, zone)
+                except ValueError as exc:
+                    self.msg = str(exc)
+                self.relayout(self.w, 800)
+                return
+            if start is not None and start == end_key:
+                if (isinstance(start, tuple) and start[0] == "card"
+                        and (mask & pygame.KMOD_CTRL) and self.tab == "deck" and not self.seal_key):
+                    c = next((x for x in self.grid_cards if x.uid == start[1]), None)
+                    if c is not None:
+                        self.toggle_hand(c)
+                        self.relayout(self.w, 800)
+                    return
+                self.activate(start)
+        elif ev.type == pygame.MOUSEWHEEL and not self.forced:
+            if self.tab == "deck":
+                if self.panel_x <= self.mouse[0] <= self.panel_x + self.panel_w and self.mouse[1] >= self.lower_y and not self.host and getattr(self, "seal_page_count", 1) > 1:
+                    self.activate("seal_next" if ev.y < 0 else "seal_prev")
+                elif self.panel_x <= self.mouse[0] <= self.panel_x + self.panel_w and self.mouse[1] < self.lower_y and getattr(self, "deck_page_count", 1) > 1:
+                    self.activate("deck_next" if ev.y < 0 else "deck_prev")
+                else:
+                    self.activate("page_next" if ev.y < 0 else "page_prev")
+            elif self.tab == "loot":
+                if self.packs:
+                    self.activate("pack_next" if ev.y < 0 else "pack_prev")
+        elif (
+            ev.type == pygame.KEYDOWN
+            and ev.key == pygame.K_z
+            and getattr(ev, "mod", 0) & pygame.KMOD_CTRL
+            and self.undo_stack
+            and not self.forced
+        ):
+            self.activate("undo")
+        elif ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
+                self.inspect()
+            elif ev.key == pygame.K_ESCAPE:
+                if self.seal_key is not None or self.partner is not None:
+                    self.seal_key = self.partner = None
+                    self.msg = ""
+                elif self.hand:
+                    self.clear_hand()
+                    self.msg = ""
+                elif self.host is not None:
+                    self.host = None
+                    self.msg = ""
+                elif not self.forced and self.j.phase == "reward":
+                    self.game.camp()
+                elif self.forced:
+                    pass
+                else:
+                    self.game.heroes()
+            elif ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                self.activate("take" if self.forced else "leave")
+            elif self.forced and pygame.K_1 <= ev.key <= pygame.K_5:
+                choices = self.s["choices"] or self.s["pending"][0]["keys"]
+                if ev.key - pygame.K_1 < len(choices):
+                    self.activate(("pick", choices[ev.key - pygame.K_1]))
+            elif not self.forced and ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                d = 1 if ev.key == pygame.K_RIGHT else -1
+                if self.tab == "deck":
+                    self.activate("page_next" if d > 0 else "page_prev")
+                elif self.tab == "loot" and self.packs:
+                    self.activate("pack_next" if d > 0 else "pack_prev")
+
+    # --- отрисовка ---
 
     def draw_stamp(self, surf):
         if not self.stamp or self.clock >= self.stamp[2]:
@@ -1280,12 +1291,18 @@ class Table(Page):
         key, uid, until, start = self.stamp
         rect = self.rects.get(("card", uid))
         if not rect:
+            row = next((r for r, c, _ in self.deck_rows if c.uid == uid), None)
+            rect = row
+        if not rect:
             return
         progress = min(1.0, max(0.0, (self.clock - start) / max(0.01, until - start)))
-        size = round(78 + 26 * progress)
-        wash(surf, rect.inflate(26, 26), GREEN if progress < 0.6 else GOLD, int(200 * (1 - progress * 0.65)))
-        # Печать всплывает над картой и рассеивается.
-        draw_seal(surf, key, rect.center, size, -8)
+        if rect.w > 120:
+            size = round(78 + 26 * progress)
+            center = rect.center
+            wash(surf, rect.inflate(26, 26), GREEN if progress < 0.6 else GOLD, int(200 * (1 - progress * 0.65)))
+            draw_seal(surf, key, center, size, -8)
+        else:
+            draw_seal(surf, key, (rect.x + 32, rect.centery), 24, -8)
 
     def draw_leave_confirm(self, surf):
         w = self.w
@@ -1294,24 +1311,104 @@ class Table(Page):
         lines(
             surf,
             "Блистеры открыты, но ни одна карта не заменила базовую: в колоде всё ещё 10 базовых карт. "
-            "Замени хотя бы одну карту в «Сумке» — или всё равно выйди в бой.",
-            w // 2 - 430,
-            306,
-            860,
-            19,
-            PAPER,
+            "Замени хотя бы одну карту в «Колоде» — или всё равно выйди в бой.",
+            w // 2 - 430, 306, 860, 19, PAPER,
         )
         T.text(
             surf,
             "Базовые карты слабее карт из блистеров: без замены первый бой будет труднее.",
-            (w // 2, 408),
-            17,
-            DIM,
-            center=True,
+            (w // 2, 408), 17, DIM, center=True,
         )
         no, yes = self.leave_rects["leave_no"], self.leave_rects["leave_yes"]
-        button(surf, no, "К сумке · Esc", no.collidepoint(self.mouse), size=17)
+        button(surf, no, "К колоде · Esc", no.collidepoint(self.mouse), size=17)
         button(surf, yes, "Всё равно в бой · Enter", yes.collidepoint(self.mouse), size=17)
+
+    def draw_confirm(self, surf):
+        cards = self.confirm_burn or []
+        if not cards:
+            return
+        w = self.w
+        wash(surf, pygame.Rect(-w // 2, -380, w * 2, 1560), (7, 5, 4), 235)
+        if len(cards) > 1:
+            x = w // 2
+            total = self.v.burn_total(cards)
+            self.draw_fan(surf, cards, x - 260, 352, 128)
+            T.text(surf, f"Сжечь карты ({len(cards)})?", (x - 22, 140), 29, GOLD, True)
+            for i, c in enumerate(cards[self.burn_start:self.burn_start + 7]):
+                y = 194 + 30 * i
+                T.text(surf, c.name, (x - 22, y), 18, PAPER, True)
+                T.text(surf, f"+{self.v.burn_value(c)}", (x + 350, y), 18, GOLD, True)
+            if len(cards) > 7:
+                T.text(surf, f"Колесо · {self.burn_start+1}–{self.burn_start+7} из {len(cards)}",
+                       (x - 22, 405), 16, GOLD)
+            T.text(surf, f"Золото   {self.r.gold}  +  {total}  =  {self.r.gold + total}", (x - 22, 434), 21, GREEN, True)
+            marks = sum(len(self.j.slots(c)) for c in cards)
+            lines(
+                surf,
+                f"Карты исчезнут до конца вылазки. Сгорит печатей — {marks}. Связанные печати оставшихся карт вернутся в запас.",
+                x - 22, 470, 510, 15, PAPER,
+            )
+            for key, text in (("burn_no", "Отмена · Esc"), ("burn_yes", f"Сжечь · +{total} зол.")):
+                button(surf, self.rects[key], text, self.rects[key].collidepoint(self.mouse), size=16)
+            return
+        c = cards[0]
+        r = pygame.Rect(w // 2 - 330, 203, 244, 366)
+        draw_face(surf, r, c, self.v.keys(c))
+        T.text(surf, "Сжечь карту?", (w // 2 - 22, 235), 30, GOLD, True)
+        lines(surf, c.name, w // 2 - 22, 290, 417, 20, PAPER, True)
+        n = self.v.burn_value(c)
+        T.text(surf, f"Золото   {self.r.gold}  +  {n}  =  {self.r.gold + n}", (w // 2 - 22, 334), 22, GREEN, True)
+        marks = [SEALS[m["key"]].name for m in self.j.slots(c)]
+        details = "Карта исчезнет до конца вылазки."
+        if marks:
+            details += (" Вместе с ней сгорит печать «" + marks[0] + "»." if len(marks) == 1
+                        else f" Сгорят и печати ({len(marks)}).")
+        if self.j.linked_to(c):
+            details += " Связанные печати других карт вернутся в запас."
+        lines(surf, details, w // 2 - 22, 386, 440, 17, PAPER)
+        for key, text in (("burn_no", "Отмена · Esc"), ("burn_yes", f"Сжечь · +{n} зол.")):
+            button(surf, self.rects[key], text, self.rects[key].collidepoint(self.mouse), size=16)
+
+    def draw_fan(self, surf, cards, x, y, width):
+        visible = cards[-6:]
+        n = len(visible)
+        step = min(width * 0.56, width * 1.95 / max(1, n - 1)) if n > 1 else 0
+        tilt = min(13, 28 / max(1, n - 1)) if n > 1 else 0
+        for i, c in enumerate(visible):
+            pos = i - (n - 1) / 2
+            rect = pygame.Rect(0, 0, width, round(width * 1.5))
+            rect.center = (round(x + pos * step), round(y + abs(pos) * width * 0.09))
+            target, dest = pixel_target(surf, rect)
+            face = pygame.Surface(dest.size, pygame.SRCALPHA)
+            draw_face(face, face.get_rect(), c, self.v.keys(c))
+            rotated = pygame.transform.rotozoom(face, -pos * tilt, 1)
+            target.blit(rotated, rotated.get_rect(center=dest.center))
+        if n > 1:
+            T.text(surf, f"×{len(cards)}", (x, y + int(width * 0.6)), 17, PAPER, True, center=True, shadow=True)
+
+    def draw_drag(self, surf):
+        if not self.drag:
+            return
+        kind, i = self.drag
+        x, y = self.mouse
+        if kind == "seal":
+            key = self.s["stock"][i]
+            draw_seal(surf, key, (x, y - 18), 84, -8)
+            return
+        c = next((card for card in self.r.album if card.uid == i), None)
+        if c is None:
+            return
+        dest = self.drop_zone(self.mouse)
+        rect = pygame.Rect(0, 0, 86, 129)
+        rect.center = (x, y - 12)
+        if dest and dest[0] == "burn":
+            wash(surf, rect.inflate(30, 30), (255, 160, 60), 190)
+        elif dest and dest[0] in ("card", "deckrow"):
+            wash(surf, rect.inflate(30, 30), GREEN, 160)
+        draw_face(surf, rect, c, self.v.keys(c), opacity=225)
+
+    def draw_hint(self, surf, text, color=PAPER):
+        lines(surf, text, 24, 734, self.w - 48, 16, color)
 
     def draw(self, surf):
         self.compact = compact_surface(surf)
@@ -1322,375 +1419,483 @@ class Table(Page):
         fs = (lambda n: round(n * 1.18)) if self.compact else (lambda n: n)
         draft = self.j.phase == "draft"
         title = "Сборы перед походом" if draft else f"Круг {self.j.cycle+1}   ·   Побед {self.r.fight}"
-        T.text(surf, title + "   /   " + self.r.hero_name, (30, 20), fs(26), PAPER, True)
-        if self.tab in ("bag", "wax") and not self.forced:
-            counters = f"Блистеры {len(self.s['packs'])}    Золото {self.r.gold}"
-        else:
+        T.text(surf, title + "   /   " + self.r.hero_name, (24, 12), fs(24), PAPER, True)
+        if draft:
+            steps = self.draft_steps()
+            current = next((i for i, step in enumerate(steps) if not step[1]), len(steps))
+            x = 24
+            for i, (label, done, extra) in enumerate(steps):
+                text = label + (f" · {extra}" if extra else "") + (" · готово" if done else "")
+                color = GREEN if done else GOLD if i == current else DIM
+                T.text(surf, text, (x, 44), fs(14), color, True)
+                x += T.font(fs(14), True).size(text)[0]
+                if i < len(steps) - 1:
+                    T.text(surf, "→", (x + 8, 44), fs(14), DIM, True)
+                    x += 26
+        if self.tab in ("deck", "hero") or self.forced:
             counters = (
                 f"Колода {len(self.r.deck)}    Сумка {len(self.r.album)-len(self.r.deck)}"
                 f"    Блистеры {len(self.s['packs'])}    Золото {self.r.gold}"
             )
-        cw = T.font(18, True).size(counters)[0]
-        T.text(surf, counters, (w - 30 - cw, 27), 18, GOLD, True)
-        if draft:
-            steps = self.draft_steps()
-            current = next((i for i, step in enumerate(steps) if not step[1]), len(steps))
-            x = 30
-            for i, (label, done, extra) in enumerate(steps):
-                text = label + (f" · {extra}" if extra else "") + (" · готово" if done else "")
-                color = GREEN if done else GOLD if i == current else DIM
-                T.text(surf, text, (x, 53), fs(14), color, True)
-                x += T.font(fs(14), True).size(text)[0]
-                if i < len(steps) - 1:
-                    T.text(surf, "→", (x + 9, 53), fs(14), DIM, True)
-                    x += 28
+        elif not self.loot_draft:
+            counters = (
+                f"Колода {len(self.r.deck)}    Сумка {len(self.r.album)-len(self.r.deck)}"
+                f"    Блистеры {len(self.s['packs'])}    Золото {self.r.gold}"
+            )
+        else:
+            counters = f"Блистеры {len(self.s['packs'])}    Золото {self.r.gold}"
+        cw = T.font(fs(17), True).size(counters)[0] + 28
+        T.text(surf, counters, (w - 24 - cw, 18), fs(17), GOLD, True)
         for key, label in self.controls.items():
+            r = self.rects.get(key)
+            if not r:
+                continue
             enabled = bool(self.selected) if key == "take" else True
-            button(
-                surf,
-                self.rects[key],
-                label,
-                key == hot or key == self.tab,
-                on=enabled,
-                size=fs(15),
-            )
-        hint = ""
+            active = key == self.tab or (isinstance(key, tuple) and key[0] == "filter" and key[1] == self.filter)
+            button(surf, r, label, active or key == hot, on=enabled,
+                   size=fs(13) if isinstance(key, tuple) and key[0] == "filter" else fs(15))
         if self.forced:
-            row = None if self.s["choices"] else self.s["pending"][0]
-            if row and "uid" in row:
-                text = "Адаптация  ·  " + next(c.name for c in self.r.album if c.uid == row["uid"])
-            elif not row:
-                text = "Знак героя   ·   выбери один"
-            else:
-                text = f"Награда   ·   выбери {row['take']}"
-            T.text(surf, text, (w // 2, 112), fs(27), GOLD, True, center=True)
-            keys = self.s["choices"] or row["keys"]
-            for idx, k in enumerate(keys):
-                r = self.rects["pick", k]
-                name, body = GLOBALS[k] if not row else (SEALS[k].name, SEALS[k].text)
-                wash(surf, r.inflate(90, 110), (12, 8, 6), 232)
-                lit = k in self.selected or hot == ("pick", k)
-                if lit:
-                    wash(
-                        surf,
-                        pygame.Rect(r.centerx - 100, r.y - 16, 200, 200),
-                        GREEN if k in self.selected else GOLD,
-                    )
-                draw_seal(surf, k if row else "hero_" + k, (r.centerx, r.y + 82), 136 if lit else 120)
-                if k in self.selected:
-                    pygame.draw.rect(surf, GREEN, r.inflate(4, 4), 3, border_radius=8)
-                number = str(idx + 1)
-                badge = (r.x + 16, r.y + 16)
-                pygame.draw.circle(surf, (22, 43, 36), badge, 14)
-                pygame.draw.circle(surf, GOLD, badge, 14, 1)
-                T.text(surf, number, badge, 15, PAPER, True, center=True)
-                if row:
-                    T.text(surf, seal_kind(k), (r.centerx, r.y + 150), fs(15),
-                           GREEN if k in RUNES else GOLD, center=True)
-                y = lines(surf, name, r.x + 17, r.y + (172 if row else 154), r.w - 34, 20, GOLD, True)
-                lines(surf, body, r.x + 17, y + 11, r.w - 34, 17, PAPER)
-                if k in self.selected:
-                    T.text(surf, "Выбрано", (r.centerx, r.bottom + 8), 17, GREEN, True, center=True)
-            hint = "Клик или 1–5 · выбери награду, затем «Забрать · Enter»"
-            if draft and not row:
-                hint = "Шаг 1 из 3: выбери знак героя. Дальше — три блистера и сборка колоды."
-        elif self.tab in ("packs", "shop"):
-            if not self.pieces:
-                msg = (
-                    "Блистеры открыты. Собери колоду в «Сумке»."
-                    if self.tab == "packs"
-                    else "Всё куплено. Возвращайся после следующего боя."
-                )
-                T.text(surf, msg, (w // 2, 330), fs(25), GOLD, True, center=True)
-            for i, item in enumerate(self.pieces):
-                if item is None:
-                    continue
-                key = ("pack", i + self.offset)
-                rect = self.rects[key]
-                if isinstance(item, str):
-                    draw_seal(surf, "forge" if item == "global" else "relay", rect.center, 168)
-                    name = "Знак героя · 120" if item == "global" else "Печати · 2 из 5 · 60"
-                    if hot == key:
-                        hint = (
-                            "Знак героя: выбери один из трёх. Действует до конца похода."
-                            if item == "global"
-                            else "Две случайные печати на карты из запаса."
-                        )
-                    color = GOLD
-                else:
-                    tier = item if self.tab == "shop" else item["tier"]
-                    draw_blister_pack(surf, rect, ART[tier], self.r, hot == key)
-                    pack_label(surf, rect, tier)
-                    color = COLORS[tier]
-                    name = TIERS[tier]
-                    if self.tab == "shop":
-                        name += " · " + str(PRICES[tier])
-                    else:
-                        T.text(surf, KINDS[item["kind"]][0], (rect.centerx, 585), fs(16), PAPER, center=True)
-                        if hot == key:
-                            hint = KINDS[item["kind"]][1]
-                T.text(surf, name, (rect.centerx, 554), fs(19), color, True, center=True)
-            if not hint:
-                hint = (
-                    "Клик по набору · купить за золото"
-                    if self.tab == "shop"
-                    else "Открой блистер. Выбранные карты попадут в сумку, затем замени базу в «Сумке»."
-                )
-            if self.tab == "packs" and not self.pieces:
-                hint = "Нажми «Собрать колоду →», чтобы заменить базовые карты."
-        elif self.tab in ("bag", "wax"):
-            wax = self.tab == "wax"
-            drag_hint = None if wax else self.draw_spread(surf, hot) if self.spread else self.draw_zones(surf)
-            waxkey = self.wax_key() if wax else None
-            if not self.spread:
-                if wax:
-                    title = f"Печати на картах   ·   {len(self.upper)}"
-                    if len(self.upper) > self.n:
-                        title += f"     {1+self.offset//self.n} / {(len(self.upper)+self.n-1)//self.n}"
-                    T.text(surf, title, (31, 126), fs(18), GOLD, True)
-                    if waxkey in SEALS:
-                        ok_n = sum(1 for c in self.r.album if self.seal_state(c, waxkey)[0])
-                        info = f"{seal_kind(waxkey)} «{SEALS[waxkey].name}»   ·   Подходит карт: {ok_n}"
-                        if not ok_n:
-                            info = f"{seal_kind(waxkey)} «{SEALS[waxkey].name}»   ·   Нет подходящих карт"
-                        T.text(surf, info, (31, 407), fs(17), GREEN if ok_n else GOLD, True)
-                    else:
-                        T.text(surf, f"Печати и руны в запасе   ·   {len(self.s['stock'])}", (31, 407), fs(18), GOLD, True)
-                else:
-                    title = f"Сумка   ·   {len(self.upper)}"
-                    if len(self.upper) > self.n:
-                        title += f"     {1+self.offset//self.n} / {(len(self.upper)+self.n-1)//self.n}"
-                    T.text(surf, title, (31, 126), fs(18), GOLD, True)
-                    if draft:
-                        basics = sum(c.category == "basic" for c in self.r.deck)
-                        subtitle = (
-                            f"Колода   ·   {len(self.r.deck)}       Базовых {basics}   ·   "
-                            f"Новых {len(self.r.deck) - basics}"
-                        )
-                    else:
-                        attacks = sum(c.d.get("type") == "attack" for c in self.r.deck)
-                        moves = sum(c.d["main"].get("target") == "cell_step" for c in self.r.deck)
-                        subtitle = f"Колода   ·   {len(self.r.deck)}       Атаки {attacks}   ·   Шаги {moves}"
-                    if len(self.r.deck) > self.n:
-                        subtitle += f"     {1+self.bottom//self.n} / {(len(self.r.deck)+self.n-1)//self.n}"
-                    T.text(surf, subtitle, (31, 407), fs(18), GOLD, True)
-            for r, c in self.faces:
-                if self.drag and len(self.hand) > 1 and c in self.hand:
-                    draw_face(surf, r, c, self.v.keys(c), opacity=85)
-                    continue
-                if self.drag == ("card", c.uid):
-                    dest = self.destination()
-                    if dest and dest[1]:
-                        other = dest[1]
-                        draw_face(surf, lit_card(surf, r, True), other, self.v.keys(other), opacity=214)
-                    else:
-                        wash(surf, r, (14, 9, 6), 175)
-                    continue
-                selected = c in self.hand or c is self.picked or c is self.host
-                wax_ok = True
-                if wax and waxkey in SEALS:
-                    wax_ok = self.seal_state(c, waxkey)[0]
-                if selected or hot == ("card", c.uid) and (not self.drag or wax or self.destination()):
-                    r = lit_card(surf, r, selected or bool(self.drag))
-                keys = tuple(m["key"] for m in self.j.slots(c))
-                draw_face(surf, r, c, keys)
-                if self.glow.get(c.uid, 0) > self.clock:
-                    pygame.draw.rect(surf, GOLD, r.inflate(8, 8), 3, border_radius=5)
-                if c in self.hand:
-                    p = (r.right - 15, r.top + 16)
-                    pygame.draw.circle(surf, (25, 53, 43), p, 15)
-                    pygame.draw.circle(surf, GREEN, p, 15, 2)
-                    T.text(surf, str(self.hand.index(c) + 1), p, 15, PAPER, True, center=True)
-                if not wax and draft and c in self.upper and c.category != "basic":
-                    badge = pygame.Rect(r.right - 61, r.y + 5, 56, 20)
-                    pygame.draw.rect(surf, (25, 50, 41), badge, border_radius=4)
-                    pygame.draw.rect(surf, GREEN, badge, 1, border_radius=4)
-                    T.text(surf, "Новая", badge.center, 12, GREEN, True, center=True)
-                if wax:
-                    if waxkey in SEALS:
-                        if wax_ok:
-                            pygame.draw.rect(surf, GREEN, r.inflate(4, 4), 2, border_radius=4)
-                        else:
-                            wash(surf, r, (12, 9, 7), 165)
-                    T.text(
-                        surf,
-                        f"{len(keys)} / {self.v.capacity(c)}" + ("   ·   в бою" if c in self.r.deck else ""),
-                        (r.centerx, r.bottom + 11),
-                        fs(14),
-                        GREEN if wax_ok else DIM,
-                        center=True,
-                    )
-            hint = (
-                drag_hint or "На карту — обмен. На свободное место — перенос. Колесо листает ряд. Shift · осмотр."
-            )
-            if not wax and self.picked and not self.spread:
-                hint = "Выбери ещё карты в этом ряду или перетащи выбранные в другой ряд. Esc · снять выбор."
-            if not wax and draft and not self.drag and not self.picked and not self.hand:
-                hint = "Шаг 3: замени базовые карты — выбери карту сумки и карту колоды или перетащи на свободное место."
-            if self.drag and len(self.hand) > 1:
-                count = len(self.hand)
-                new_size = len(self.r.deck) + (-count if self.picked in self.r.deck else count)
-                hint = (
-                    f"Выбрано карт — {count}. Перетащи на другую сторону без обмена. В колоде станет {new_size}."
-                    if new_size >= 10
-                    else "В колоде должно остаться хотя бы 10 карт. Уменьши выбор."
-                )
-            if wax:
-                hover_seal = None
-                for i, k in enumerate(self.s["stock"][self.bottom : self.bottom + self.n]):
-                    key = ("wax", self.bottom + i)
-                    r = self.rects[key]
-                    lit = hot == key or self.picked == k
-                    if lit:
-                        wash(surf, pygame.Rect(r.centerx - 53, r.y - 19, 106, 106), GOLD)
-                    if self.drag != key:
-                        draw_seal(surf, k, (r.centerx, r.y + 33), 76 if lit else 65)
-                    lines(surf, SEALS[k].name, r.x + 6, r.y + 66, r.w - 10, fs(14), GOLD)
-                    T.text(surf, seal_kind(k), (r.x + 6, r.y + 87), fs(12), GREEN if k in RUNES else DIM)
-                    if hot == key:
-                        hover_seal = k
-                active = hover_seal or waxkey
-                if active in SEALS:
-                    hint = f"{seal_kind(active)} «{SEALS[active].name}»: {SEALS[active].text}"
-                    if self.drag:
-                        hovered = hot if isinstance(hot, tuple) and hot[0] == "card" else None
-                        if hovered:
-                            hc = self.card(hovered[1])
-                            ok, reason = self.seal_state(hc, active)
-                            hint = (
-                                f"Установить «{SEALS[active].name}» на «{hc.name}»"
-                                if ok
-                                else f"Не подходит для «{hc.name}»: {reason}"
-                            )
-                        else:
-                            hint = "Отпусти печать на подсвеченной карте. Esc · отмена."
-                    else:
-                        ok_n = sum(1 for c in self.r.album if self.seal_state(c, active)[0])
-                        if not ok_n:
-                            hint = (
-                                f"{seal_kind(active).capitalize()} «{SEALS[active].name}»: нет подходящих карт — "
-                                "выбери другую карту или купи гнездо."
-                            )
-                        hint += "   ·   Клик по совместимой карте ставит, Esc · снять выбор."
-                else:
-                    hint = (
-                        "Выбери печать или руну в запасе, затем совместимую карту — или перетащи печать на карту. "
-                        "Колесо листает ряд."
-                    )
-                if self.host:
-                    T.text(
-                        surf,
-                        f"{self.host.name}  ·  печатей {len(self.j.slots(self.host))}/{self.v.capacity(self.host)}"
-                        "  ·  снятие 25 золота",
-                        (32, 566),
-                        fs(16),
-                        DIM,
-                    )
-                if self.partner:
-                    x = next((r.center for r, c in self.faces if c is self.partner), (w // 2, 388))
-                    pygame.draw.line(surf, GREEN, x, self.mouse, 3)
-        elif self.tab == "hero":
-            active_count, limit = len(self.s["active"]), self.v.limit
-            T.text(surf, "Знаки героя", (31, 121), fs(20), GOLD, True)
-            shown = min(active_count, limit)
-            T.text(surf, f"выбрано {shown} из {limit}", (208, 124), fs(16), GREEN if active_count else PAPER, True)
-            T.text(surf, "слоты", (w - 298, 124), fs(14), DIM)
-            for i in range(5):
-                p = (w - 222 + i * 24, 132)
-                if i < shown:
-                    pygame.draw.circle(surf, GREEN, p, 8)
-                elif i < limit:
-                    pygame.draw.circle(surf, GOLD, p, 8, 2)
-                else:
-                    pygame.draw.circle(surf, (95, 108, 95), p, 8, 1)
-            for k in self.s["vault"]:
-                r = self.rects["global", k]
-                active = k in self.s["active"]
-                fill = (37, 68, 54) if active else (26, 43, 39)
-                border = GREEN if active else (101, 117, 97)
-                if hot == ("global", k):
-                    fill = (49, 86, 66) if active else (35, 57, 49)
-                    border = GOLD
-                pygame.draw.rect(surf, fill, r, border_radius=7)
-                pygame.draw.rect(surf, border, r, 2 if active or hot == ("global", k) else 1, border_radius=7)
-                draw_seal(surf, "hero_" + k, (r.x + 52, r.centery), 74)
-                name, body = GLOBALS[k]
-                T.text(surf, name, (r.x + 100, r.y + 11), fs(19), GREEN if active else GOLD, True)
-                badge = "Активен" if active else "Выключен"
-                bsize = fs(14)
-                bw = T.font(bsize, True).size(badge)[0]
-                T.text(surf, badge, (r.right - 14 - bw, r.y + 15), bsize, GREEN if active else DIM, True)
-                lines(surf, body, r.x + 100, r.y + 42, r.w - 114, fs(16), PAPER)
-            hint = (
-                f"Знаки героя: активны {active_count} из {limit}. Клик по плитке включает или выключает знак. "
-                "Стражи открывают слоты до пяти."
-            )
+            self.draw_forced(surf, hot, fs)
+            self.draw_stamp(surf)
+            if self.reading:
+                self.reading.draw(surf, self.mouse)
+            return
+        hint = ""
+        if self.tab == "deck":
+            hint = self.draw_deck(surf, hot, fs)
+        elif self.tab == "loot":
+            hint = self.draw_loot(surf, hot, fs)
         else:
-            T.text(surf, "Резонансы печатей", (31, 121), fs(20), GOLD, True)
-            gap = 16
-            cw = (w - 60 - gap) // 2
-            ch = 160
-            for i, (pair, (name, body)) in enumerate(RESONANCES.items()):
-                col, row = i % 2, i // 2
-                r = pygame.Rect(30 + col * (cw + gap), 148 + row * (ch + 14), cw, ch)
-                known = name in self.s["discoveries"]
-                pygame.draw.rect(surf, (32, 57, 48) if known else (23, 38, 34), r, border_radius=7)
-                pygame.draw.rect(surf, GREEN if known else (90, 105, 91), r, 2 if known else 1, border_radius=7)
-                draw_seal(surf, pair[0], (r.x + 46, r.y + 62), 62)
-                T.text(surf, "+", (r.x + 86, r.y + 50), 22, GOLD, True, center=True)
-                draw_seal(surf, pair[1], (r.x + 126, r.y + 62), 62)
-                if not known:
-                    wash(surf, pygame.Rect(r.x + 12, r.y + 28, 148, 68), (13, 10, 9), 160)
-                T.text(surf, name if known else "Не открыто", (r.x + 180, r.y + 16), fs(20), GREEN if known else GOLD, True)
-                T.text(surf, " + ".join(RUNES[k][1] for k in pair), (r.x + 180, r.y + 45), fs(16), GOLD)
-                lines(
-                    surf,
-                    body if known else "Поставь обе печати на одну карту — резонанс откроется.",
-                    r.x + 180,
-                    r.y + 76,
-                    r.w - 198,
-                    fs(16),
-                    PAPER,
-                )
-            hint = "Резонанс открывается сам, когда обе печати стоят на одной карте. Найденные резонансы сохраняются."
-        fire_hint = None
-        if self.tab == "bag" and not self.forced:
-            fire_hint = self.draw_fire(surf, hot == "burn")
+            hint = self.draw_hero(surf, hot, fs)
         self.draw_drag(surf)
-        focus = (
-            self.card(hot[1])
-            if isinstance(hot, tuple) and hot[0] == "card"
-            else (None if self.msg else self.picked)
-        )
-        if (
-            self.spread
-            and hot not in ("more", "fewer", "auto_count")
-            and focus
-            and not self.drag
-            and not self.confirm_burn
-            and not fire_hint
-        ):
-            text = " ".join(focus.text("main").split())
-            wash(surf, pygame.Rect(90, 697, w + 90, 125), (10, 8, 6), 235)
-            lines(surf, f"{focus.name}   ·   {text}", 181, 724, w - 210, 19, PAPER, bottom=799)
-        else:
-            lines(
-                surf,
-                fire_hint or self.msg or hint,
-                181,
-                735,
-                w - 210,
-                17,
-                GOLD if self.msg or fire_hint else PAPER,
-            )
-        if len(self.hand) > 1 and not self.drag and not self.confirm_burn and not self.confirm_leave:
-            self.draw_fan(surf, self.hand, 83, 750, 44)
         self.draw_stamp(surf)
+        text = self.msg or hint
+        if text:
+            self.draw_hint(surf, text, GOLD if self.msg else PAPER)
         if self.confirm_burn:
             self.draw_confirm(surf)
         elif self.confirm_leave:
             self.draw_leave_confirm(surf)
-        elif self.tab in ("bag", "wax") and not self.forced and not self.spread:
-            self.draw_zoom(surf, hot)
         if self.reading:
             self.reading.draw(surf, self.mouse)
+
+    def draw_forced(self, surf, hot, fs):
+        row = None if self.s["choices"] else self.s["pending"][0]
+        if row and "uid" in row:
+            text = "Адаптация  ·  " + next(c.name for c in self.r.album if c.uid == row["uid"])
+        elif not row:
+            text = "Знак героя   ·   выбери один"
+        else:
+            text = f"Награда   ·   выбери {row['take']}"
+        T.text(surf, text, (self.w // 2, 98), fs(27), GOLD, True, center=True)
+        keys = self.s["choices"] or row["keys"]
+        for idx, k in enumerate(keys):
+            r = self.rects["pick", k]
+            name, body = GLOBALS[k] if not row else (SEALS[k].name, SEALS[k].text)
+            selected = k in self.selected
+            fill = (31, 58, 47) if selected else (25, 41, 37)
+            border = GREEN if selected else GOLD if hot == ("pick", k) else (105, 121, 102)
+            small_panel(surf, r, fill, border)
+            if hot == ("pick", k) or selected:
+                wash(surf, pygame.Rect(r.centerx - 120, r.y + 18, 240, 220), GREEN if selected else GOLD, 105)
+            icon = min(200, int(min(r.w * 0.5, 196)))
+            draw_seal(surf, k if row else "hero_" + k, (r.centerx, r.y + 168), icon, -6)
+            number = str(idx + 1)
+            badge = (r.x + 24, r.y + 24)
+            pygame.draw.circle(surf, (22, 43, 36), badge, 16)
+            pygame.draw.circle(surf, GOLD, badge, 16, 1)
+            T.text(surf, number, badge, 17, PAPER, True, center=True)
+            if selected:
+                label = "Выбрано"
+                bw = T.font(fs(15), True).size(label)[0]
+                T.text(surf, label, (r.right - 18 - bw, r.y + 20), fs(15), GREEN, True)
+            if row:
+                T.text(surf, seal_kind(k), (r.centerx, r.y + 272), fs(15),
+                       GREEN if k in RUNES else GOLD, center=True)
+                name_y = r.y + 294
+            else:
+                name_y = r.y + 280
+            y = lines(surf, name, r.x + 22, name_y, r.w - 44, fs(23), GOLD, True)
+            wrapped_lines(surf, body, r.x + 22, y + 12, r.w - 44, fs(18), PAPER, bottom=r.bottom - 16)
+        hint = "Клик или 1–5 · выбери награду, затем «Забрать · Enter»"
+        if self.j.phase == "draft" and not row:
+            hint = "Шаг 1 из 3: выбери знак героя. Дальше — три блистера и сборка колоды."
+        T.text(surf, hint, (self.w // 2, 740), fs(16), PAPER, center=True, shadow=True)
+
+    def draw_deck(self, surf, hot, fs):
+        x0 = self.left_x
+        T.text(surf, f"Карты   ·   {len(self.r.album)}", (x0, 107), fs(20), GOLD, True)
+        page_txt = f"{self.page+1} / {self.page_count}"
+        button(surf, self.page_prev_rect, "‹", self.page_prev_rect.collidepoint(self.mouse) and self.page > 0,
+               on=self.page > 0, size=fs(18))
+        T.text(surf, page_txt, self.page_label_rect.center, fs(15), PAPER, True, center=True)
+        button(surf, self.page_next_rect, "›", self.page_next_rect.collidepoint(self.mouse) and self.page < self.page_count - 1,
+               on=self.page < self.page_count - 1, size=fs(18))
+        # Сетка карт
+        active_seal = self.active_seal()
+        if not self.faces:
+            T.text(surf, "Здесь пока нет карт", (self.left_x + self.left_w // 2, 390), 22, DIM, center=True)
+        for r, c in self.faces:
+            if self.drag == ("card", c.uid):
+                wash(surf, r, (14, 9, 6), 170)
+                continue
+            hovered = hot == ("card", c.uid)
+            selected = c in self.hand
+            is_host = c is self.host
+            if (selected or hovered or is_host) and not self.drag:
+                r = lit_card(surf, r, selected)
+            elif self.drag and self.tab == "deck":
+                zone = self.drop_zone(self.mouse)
+                if zone and ((zone[0] == "card" and zone[1] is c) or zone[0] == "deckrow" and zone[1] is c):
+                    wash(surf, r.inflate(20, 22), GREEN if (self.drop_zone(self.mouse) and zone[0] == "card") else GOLD, 180)
+            keys = self.v.keys(c)
+            draw_face(surf, r, c, keys)
+            if self.glow.get(c.uid, 0) > self.clock:
+                pygame.draw.rect(surf, GOLD, r.inflate(8, 8), 3, border_radius=5)
+            if selected:
+                pygame.draw.rect(surf, GREEN, r.inflate(5, 5), 3, border_radius=6)
+            elif is_host:
+                pygame.draw.rect(surf, GREEN, r.inflate(4, 4), 2, border_radius=5)
+            if active_seal in SEALS:
+                ok = self.seal_state(c, active_seal)[0]
+                if ok:
+                    pygame.draw.rect(surf, GREEN, r.inflate(4, 4), 2, border_radius=5)
+                else:
+                    wash(surf, r, (12, 9, 7), 155)
+            elif hovered and not selected:
+                pygame.draw.rect(surf, GOLD, r.inflate(4, 4), 2, border_radius=5)
+            if selected:
+                p = (r.x + 16, r.bottom - 16)
+                pygame.draw.circle(surf, (25, 53, 43), p, 13)
+                pygame.draw.circle(surf, GREEN, p, 13, 2)
+                T.text(surf, str(self.hand.index(c) + 1), p, 14, PAPER, True, center=True)
+            in_deck = c in self.r.deck
+            if in_deck:
+                badge = pygame.Rect(r.right - 80, r.y + 5, 75, 19)
+                pygame.draw.rect(surf, (25, 53, 43), badge, border_radius=4)
+                pygame.draw.rect(surf, GREEN, badge, 1, border_radius=4)
+                T.text(surf, "В колоде", badge.center, 12, GREEN, True, center=True)
+            elif self.j.phase == "draft" and c.category != "basic":
+                badge = pygame.Rect(r.right - 58, r.y + 5, 53, 19)
+                pygame.draw.rect(surf, (25, 50, 41), badge, border_radius=4)
+                pygame.draw.rect(surf, GREEN, badge, 1, border_radius=4)
+                T.text(surf, "Новая", badge.center, 12, GREEN, True, center=True)
+        # Правая панель
+        panel = pygame.Rect(self.panel_x, self.panel_y, self.panel_w, self.panel_h)
+        frame(surf, panel)
+        T.text(surf, f"Колода   ·   {len(self.r.deck)}", (self.panel_x + 12, 109), fs(20), GOLD, True)
+        if len(self.r.deck) > self.deck_per_page:
+            T.text(surf, f"Стр. {self.deck_page+1}/{self.deck_page_count}",
+                   (self.panel_x + self.panel_w - 12, 114), fs(14), DIM, center=True, shadow=False)
+        if not self.deck_rows:
+            T.text(surf, "Колода пуста", (panel.centerx, 300), 19, DIM, center=True)
+        for row, c, remove in self.deck_rows:
+            hover_row = row.collidepoint(self.mouse)
+            if c is self.host:
+                pygame.draw.rect(surf, (38, 68, 54), row, border_radius=5)
+                pygame.draw.rect(surf, GREEN, row, 1, border_radius=5)
+            elif hover_row:
+                pygame.draw.rect(surf, (33, 56, 47), row, border_radius=5)
+            cost = c.cost if not c.d.get("x_cost") else "X"
+            cost_txt = str(cost)
+            cx, cy = row.x + 14, row.centery
+            pygame.draw.circle(surf, (21, 43, 37), (cx, cy), 10)
+            pygame.draw.circle(surf, GOLD, (cx, cy), 10, 1)
+            T.text(surf, cost_txt, (cx, cy), 13, PAPER, True, center=True)
+            marks = self.j.slots(c)
+            icon_space = min(3, len(marks)) * 20 + (6 if len(marks) > 3 else 0)
+            if marks:
+                for n, mark in enumerate(marks[:3]):
+                    draw_seal(surf, mark["key"], (remove.x - 10 - n * 20, cy), 18)
+                if len(marks) > 3:
+                    T.text(surf, f"+{len(marks)-3}", (remove.x - 10 - 3 * 20, cy - 8), 11, DIM, center=True)
+            name_x = row.x + 30
+            name_w = remove.x - name_x - (icon_space + 4 if marks else 2)
+            T.text(surf, fit_text(c.name, 15, max(40, name_w)), (name_x, cy - 10), 15, PAPER if not hover_row else GOLD, True)
+            if remove.collidepoint(self.mouse):
+                button(surf, remove, "×", True, size=14)
+            else:
+                T.text(surf, "×", remove.center, 16, DIM, True, center=True)
+        if len(self.r.deck) > self.deck_per_page:
+            dstart = self.deck_page * self.deck_per_page
+            dend = min(len(self.r.deck), dstart + self.deck_per_page)
+            button(surf, self.deck_prev_rect, "‹", self.deck_prev_rect.collidepoint(self.mouse) and self.deck_page > 0,
+                   on=self.deck_page > 0, size=16)
+            button(surf, self.deck_next_rect, "›", self.deck_next_rect.collidepoint(self.mouse) and self.deck_page < self.deck_page_count - 1,
+                   on=self.deck_page < self.deck_page_count - 1, size=16)
+            T.text(surf, f"{dstart+1}–{dend} из {len(self.r.deck)}", (panel.centerx, self.deck_pager_y + 12),
+                   14, DIM, center=True)
+        # Нижняя секция
+        lr = self.lower_rect
+        pygame.draw.line(surf, (92, 111, 94), (self.panel_x + 10, lr.y - 4), (self.panel_x + self.panel_w - 10, lr.y - 4))
+        if self.host:
+            h = self.host
+            slots = self.j.slots(h)
+            T.text(surf, f"Карта · {fit_text(h.name, fs(17), self.panel_w - 62)}", (lr.x + 4, lr.y + 3), fs(17), GREEN, True)
+            button(surf, self.rects["close_host"], "×", self.rects["close_host"].collidepoint(self.mouse), size=14)
+            if not self.host_slots:
+                T.text(surf, "Печатей нет · свободные гнёзда", (lr.x + 4, lr.y + 40), 14, DIM)
+            for i, mark in self.host_slots:
+                key = mark["key"]
+                r = self.rects[("extract", i)]
+                button(surf, r, f"Снять: {SEALS[key].name} · {PRICE_REMOVE} з.", r.collidepoint(self.mouse), size=13)
+            socket = self.rects["socket"]
+            button(surf, socket, f"Гнездо · {self.v.socket_price(h)} зол.", socket.collidepoint(self.mouse), size=14)
+        else:
+            stock = self.s["stock"]
+            if self.seal_key in SEALS:
+                ok_n = sum(1 for c in self.r.album if self.seal_state(c, self.seal_key)[0])
+                title = f"{seal_kind(self.seal_key)}: «{SEALS[self.seal_key].name}»"
+                T.text(surf, fit_text(title, fs(15), self.panel_w - 120), (lr.x + 4, lr.y + 4), fs(15), GOLD, True)
+                label = f"Подходит: {ok_n}"
+                lw = T.font(14, True).size(label)[0] + 6
+                T.text(surf, label, (lr.right - lw, lr.y + 5), 14, GREEN if ok_n else GOLD, True)
+                if not ok_n:
+                    lines(surf, "Нет подходящих карт — выбери другую или купи гнездо.", lr.x + 4, lr.y + 32, lr.w - 8, 14, PAPER)
+            else:
+                T.text(surf, f"Печати и руны в запасе   ·   {len(stock)}", (lr.x + 4, lr.y + 4), fs(15), GOLD, True)
+            if len(stock) > self.seal_per_page:
+                button(surf, self.seal_prev_rect, "‹", self.seal_prev_rect.collidepoint(self.mouse) and self.seal_page > 0,
+                       on=self.seal_page > 0, size=15)
+                button(surf, self.seal_next_rect, "›", self.seal_next_rect.collidepoint(self.mouse) and self.seal_page < self.seal_page_count - 1,
+                       on=self.seal_page < self.seal_page_count - 1, size=15)
+            if not stock:
+                lines(surf, "Запас пуст. Печати и руны приходят из наград, блистеров и лавки.", lr.x + 4, lr.y + 40, lr.w - 8, 14, DIM)
+            for r, key, idx in self.seal_tiles:
+                selected = key == self.seal_key
+                hovered = hot == ("seal", idx)
+                fill = (40, 72, 57) if selected else (33, 56, 47) if hovered else (26, 42, 38)
+                border = GOLD if selected or hovered else (96, 114, 98)
+                small_panel(surf, r, fill, border)
+                draw_seal(surf, key, (r.centerx, r.y + 26), 44 if r.h < 105 else 48, -8)
+                nm = SEALS[key].name
+                for li, line in enumerate(T.wrap(nm, 11, r.w - 4)[:2]):
+                    T.text(surf, line, (r.centerx, r.y + (r.h - 34) + li * 13), 11, GOLD if selected else PAPER, center=True)
+                T.text(surf, seal_kind(key), (r.centerx, r.bottom - 13), 10, GREEN if key in RUNES else DIM, center=True)
+        # Нижняя строка действий слева
+        action_bar = pygame.Rect(self.left_x, self.action_y, self.left_w, 36)
+        if self.hand:
+            self.draw_fan(surf, self.hand, self.left_x + 34, self.action_y + 19, 34)
+            T.text(surf, f"Выбрано: {len(self.hand)}", (self.left_x + 76, self.action_y + 9), fs(15), GREEN, True)
+        elif self.host:
+            T.text(surf, f"Карта «{fit_text(self.host.name, fs(15), 300)}» — действия в панели справа", (self.left_x, self.action_y + 9),
+                   fs(15), PAPER, True, shadow=True)
+        elif self.j.phase == "draft":
+            basics = sum(c.category == "basic" for c in self.r.deck)
+            T.text(surf, f"Базовых карт в колоде: {basics}   ·   замени их картами из сумки", (self.left_x, self.action_y + 9),
+                   fs(15), GOLD, True, shadow=True)
+        for key in ("group_add", "group_remove", "group_burn"):
+            r = self.rects.get(key)
+            if r:
+                label = {"group_add": f"В колоду ({len(self.hand)})", "group_remove": f"В сумку ({len(self.hand)})",
+                         "group_burn": "Сжечь"}[key]
+                button(surf, r, label, r.collidepoint(self.mouse), size=fs(14))
+        # Жаровня
+        br = self.burn_rect
+        burn_hot = br.collidepoint(self.mouse) or (self.drag and self.drag[0] in ("card", "deckrow")
+                                                  and br.collidepoint(self.mouse))
+        button(surf, br, "Сжечь", burn_hot or bool(self.drag and br.collidepoint(self.mouse)), size=fs(15))
+        # Подсказка
+        active_seal = self.active_seal()
+        hovered_card = self.card_at(self.mouse)
+        if self.drag:
+            zone = self.drop_zone(self.mouse)
+            if self.drag[0] == "seal":
+                key = self.s["stock"][self.drag[1]]
+                if zone and zone[0] == "card" and zone[1] is not None:
+                    ok, reason = self.seal_state(zone[1], key)
+                    return (f"Установить «{SEALS[key].name}» на «{zone[1].name}»" if ok
+                            else f"Не подходит для «{zone[1].name}»: {reason}")
+                return "Отпусти печать на совместимой карте. Esc · отмена."
+            if self.drag[0] == "card":
+                card = next((x for x in self.r.album if x.uid == self.drag[1]), None)
+                if zone and zone[0] == "burn":
+                    try:
+                        return f"Сжечь «{card.name}» за {self.v.burn_total([card])} золота · потребуется подтверждение"
+                    except ValueError as exc:
+                        return str(exc)
+                if zone and zone[0] == "deckrow" and zone[1] is not None:
+                    return f"Обменять «{card.name}» и «{zone[1].name}»"
+                if zone and zone[0] in ("deck", "grid"):
+                    if card in self.r.deck:
+                        return ("Вернуть в сумку" if len(self.r.deck) > 10
+                                else "В колоде нужно минимум 10 карт. Перетащи на карту сумки для обмена.")
+                    return f"Добавить «{card.name}» в колоду"
+                if zone and zone[0] == "card" and zone[1] is not None:
+                    return f"Обменять «{card.name}» и «{zone[1].name}»"
+                return "Отпусти на карте другого ряда для обмена, на панель колоды или в жаровню. Esc · отмена."
+            if self.drag[0] == "deckrow":
+                card = next((x for x in self.r.deck if x.uid == self.drag[1]), None)
+                if zone and zone[0] == "burn":
+                    try:
+                        return f"Сжечь «{card.name}» за {self.v.burn_total([card])} золота · потребуется подтверждение"
+                    except ValueError as exc:
+                        return str(exc)
+                if zone and zone[0] == "card" and zone[1] is not None and zone[1] not in self.r.deck:
+                    return f"Обменять «{card.name}» и «{zone[1].name}»"
+                return "Верни карту в сумку, обменяй на карту сумки или сожги."
+        if self.confirm_burn or self.confirm_leave:
+            return ""
+        if br.collidepoint(self.mouse):
+            if self.hand:
+                try:
+                    return f"Сжечь выбранные карты ({len(self.hand)}) за {self.v.burn_total(self.hand)} золота · потребуется подтверждение"
+                except ValueError as exc:
+                    return str(exc)
+            return "Перетащи карту в жаровню или выдели карты Ctrl+клик, затем нажми «Сжечь»."
+        if active_seal in SEALS:
+            hint = f"{seal_kind(active_seal)} «{SEALS[active_seal].name}»: {SEALS[active_seal].text}"
+            return hint + "   ·   Клик по совместимой карте ставит, Esc · снять выбор."
+        if hovered_card is not None:
+            state = "в колоде" if hovered_card in self.r.deck else "в сумке"
+            marks = len(self.j.slots(hovered_card))
+            return f"«{hovered_card.name}» · {state} · печатей {marks}/{self.v.capacity(hovered_card)} · ПКМ или Shift — осмотр"
+        if isinstance(hot, tuple) and hot and hot[0] == "deckrow":
+            c = next((x for x in self.r.deck if x.uid == hot[1]), None)
+            if c:
+                return f"«{c.name}» · клик — действия карты, × — убрать из колоды, перетаскивание — обмен или возврат"
+        if isinstance(hot, tuple) and hot and hot[0] == "seal":
+            key = self.s["stock"][hot[1]]
+            return f"{seal_kind(key)} «{SEALS[key].name}»: {SEALS[key].text}   ·   Клик — выбрать."
+        return "Колесо мыши листает карты и колоду. Ctrl+клик — выбрать несколько, Esc — снять выбор."
+
+    def draw_loot(self, surf, hot, fs):
+        draft = self.loot_draft
+        hint = ""
+        area = self.packs_area
+        if draft:
+            T.text(surf, f"Твои блистеры   ·   {len(self.s['packs'])}", (area.x, 108), fs(20), GOLD, True)
+        else:
+            frame(surf, pygame.Rect(area.x - 6, 102, area.w + 12, 624))
+            T.text(surf, f"Твои блистеры   ·   {len(self.s['packs'])}", (area.x + 6, 109), fs(20), GOLD, True)
+        if not self.packs:
+            lines(surf, "Блистеров пока нет. Загляни к торговцу или продолжай поход.", area.x + 14, 330, area.w - 28, 18, DIM)
+        else:
+            pack = self.s["packs"][self.pack_sel]
+            r = self.loot_pack_rect
+            draw_blister_pack(surf, r, ART[pack["tier"]], self.r, hot == ("pack", self.pack_sel))
+            pack_label(surf, r, pack["tier"])
+            T.text(surf, f"{TIERS[pack['tier']]}   ·   {KINDS[pack['kind']][0]}", (r.centerx, r.bottom + 18),
+                   19, COLORS[pack["tier"]], True, center=True, shadow=True)
+            T.text(surf, f"Блистер {self.pack_sel+1} из {len(self.s['packs'])}   ·   карт {SPECS[pack['tier']][0]}, выбери {SPECS[pack['tier']][1]}",
+                   (area.centerx, r.bottom + 45), 15, PAPER, center=True, shadow=True)
+            if len(self.s["packs"]) > 1:
+                button(surf, self.pack_prev_rect, "‹", self.pack_prev_rect.collidepoint(self.mouse), size=22)
+                button(surf, self.pack_next_rect, "›", self.pack_next_rect.collidepoint(self.mouse), size=22)
+            if hot == ("pack", self.pack_sel):
+                hint = f"Открыть блистер · {KINDS[pack['kind']][0]}: {KINDS[pack['kind']][1]}"
+            else:
+                hint = "Клик по блистеру — вскрыть. Колесо или стрелки листают блистеры."
+        if draft:
+            return hint if self.packs else "Открой блистеры или собери колоду."
+        shop = self.shop_area
+        frame(surf, pygame.Rect(shop.x - 6, 102, shop.w + 12, 624))
+        T.text(surf, "Торговец", (shop.x + 6, 109), fs(20), GOLD, True)
+        button(surf, self.reroll_rect, "Обновить · 15 зол.", self.reroll_rect.collidepoint(self.mouse), size=fs(14))
+        if not self.shop_cells:
+            lines(surf, "Все товары куплены. Возвращайся после следующего боя или обнови ассортимент.", shop.x + 30, 340, shop.w - 60, 18, DIM)
+        for cell, idx, item in self.shop_cells:
+            hovered = hot == ("shop", idx)
+            small_panel(surf, cell, (34, 54, 46) if hovered else (27, 44, 39), GOLD if hovered else (96, 114, 98))
+            if isinstance(item, str):
+                key = "forge" if item == "global" else "relay"
+                if item == "global":
+                    title, sub, price = "Знак героя", "Выбор одного из трёх", 120
+                else:
+                    title, sub, price = "Две печати", "Выбор двух из пяти", 60
+                group_h = min(300, cell.h - 40)
+                icon = min(150, int(cell.w * 0.55), int(group_h * 0.55))
+                top = cell.y + (cell.h - group_h) // 2
+                draw_seal(surf, key, (cell.centerx, top + icon // 2 + 4), icon, -8)
+                T.text(surf, title, (cell.centerx, top + icon + 22), fs(20), GOLD, True, center=True)
+                T.text(surf, sub, (cell.centerx, top + icon + 50), fs(14), PAPER, center=True)
+                T.text(surf, f"{price} золота", (cell.centerx, top + icon + 76), fs(17), GREEN, True, center=True)
+                if hovered:
+                    hint = ("Случайный знак героя: выбери один из трёх. Действует до конца похода."
+                            if item == "global" else "Две случайные печати на карты из запаса. Выбери две из пяти.")
+            else:
+                tier = item
+                art_h = min(int(cell.h * 0.72), round((cell.w - 28) / 0.71))
+                art_w = round(art_h * 0.71)
+                group_h = art_h + 44
+                top = cell.y + max(10, (cell.h - group_h) // 2)
+                art = pygame.Rect(0, 0, art_w, art_h)
+                art.midtop = (cell.centerx, top)
+                draw_blister_pack(surf, art, ART[tier], self.r, hovered)
+                pack_label(surf, art, tier)
+                T.text(surf, f"{TIERS[tier]}   ·   {PRICES[tier]} зол.", (cell.centerx, art.bottom + 14), fs(18),
+                       COLORS[tier], True, center=True)
+                if hovered:
+                    hint = f"{TIERS[tier]} блистер · {KINDS['plain'][1]} Цена {PRICES[tier]} золота."
+        if not hint:
+            hint = "Клик по товару — купить за золото."
+        return hint
+
+    def draw_hero(self, surf, hot, fs):
+        x0 = self.sign_left_x
+        T.text(surf, "Знаки героя", (x0, 108), fs(20), GOLD, True)
+        active = self.s["active"]
+        limit = self.v.limit
+        shown = min(len(active), limit)
+        T.text(surf, f"выбрано {shown} из {limit}", (x0 + 168, 110), fs(16), GREEN if active else PAPER, True)
+        pips_x = self.sign_right - 150
+        T.text(surf, "слоты", (pips_x - 54, 110), fs(14), DIM)
+        for i in range(5):
+            p = (pips_x + i * 24, 120)
+            if i < shown:
+                pygame.draw.circle(surf, GREEN, p, 8)
+            elif i < limit:
+                pygame.draw.circle(surf, GOLD, p, 8, 2)
+            else:
+                pygame.draw.circle(surf, (95, 108, 95), p, 8, 1)
+        for r, key in self.sign_tiles:
+            on = key in active
+            hovered = hot == ("global", key)
+            fill = (38, 70, 55) if on else (25, 42, 38)
+            border = GREEN if on else (100, 116, 97)
+            if hovered:
+                fill = (50, 88, 67) if on else (34, 56, 48)
+                border = GOLD
+            small_panel(surf, r, fill, border)
+            if on:
+                pygame.draw.rect(surf, GREEN, r, 2, border_radius=7)
+            icon = min(126, max(60, r.h - 34), int(r.w * 0.31))
+            draw_seal(surf, "hero_" + key, (r.x + icon // 2 + 16, r.centery), icon, -6)
+            tx = r.x + icon + 30
+            tw = r.right - tx - 12
+            name, body = GLOBALS[key]
+            T.text(surf, fit_text(name, fs(19), tw), (tx, r.y + 10), fs(19), GREEN if on else GOLD, True)
+            T.text(surf, "Активен" if on else "Выключен", (tx, r.y + 34), fs(14), GREEN if on else DIM, True)
+            wrapped_lines(surf, body, tx, r.y + 56, tw, fs(15), PAPER, bottom=r.bottom - 6)
+        # Панель резонансов
+        panel = pygame.Rect(self.sign_panel_x, self.sign_panel_y, self.sign_panel_w, self.sign_panel_h)
+        frame(surf, panel)
+        T.text(surf, "Резонансы печатей", (panel.x + 12, self.sign_panel_y + 8), fs(20), GOLD, True)
+        rx = panel.x + 12
+        rw = panel.w - 24
+        top = self.sign_panel_y + 42
+        bottom = self.sign_panel_y + self.sign_panel_h - 10
+        n = len(RESONANCES)
+        gap = 6
+        rh = (bottom - top - gap * (n - 1)) // n
+        for i, (pair, (name, body)) in enumerate(RESONANCES.items()):
+            r = pygame.Rect(rx, top + i * (rh + gap), rw, rh)
+            known = name in self.s["discoveries"]
+            small_panel(surf, r, (32, 58, 48) if known else (24, 39, 34), GREEN if known else (86, 101, 87))
+            icon = min(48 if self.sign_panel_w < 400 else 58, rh - 18)
+            draw_seal(surf, pair[0], (r.x + 10 + icon // 2, r.centery), icon, -6)
+            T.text(surf, "+", (r.x + 18 + icon, r.centery), 16, GOLD, True, center=True)
+            draw_seal(surf, pair[1], (r.x + 30 + icon + icon // 2, r.centery), icon, -6)
+            if not known:
+                wash(surf, pygame.Rect(r.x + 6, r.centery - icon // 2 - 4, icon * 2 + 34, icon + 8), (13, 10, 9), 160)
+            tx = r.x + 38 + icon * 2
+            tw = r.right - tx - 8
+            T.text(surf, name if known else "Не открыто", (tx, r.y + 5), fs(16), GREEN if known else GOLD, True)
+            pair_txt = " + ".join(RUNES[k][1] for k in pair)
+            T.text(surf, fit_text(pair_txt, fs(13), tw), (tx, r.y + 26), fs(13), GOLD)
+            wrapped_lines(surf, body if known else "Поставь обе печати на одну карту — резонанс откроется.",
+                          tx, r.y + 45, tw, fs(13), PAPER, bottom=r.bottom - 3)
+        if isinstance(hot, tuple) and hot and hot[0] == "global":
+            key = hot[1]
+            return f"Знак героя «{GLOBALS[key][0]}»: {'активен' if key in active else 'выключен'} · клик переключает. Слотов {limit} из 5."
+        return "Клик по плитке включает или выключает знак героя. Стражи открывают слоты до пяти."

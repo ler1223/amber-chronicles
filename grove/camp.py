@@ -161,8 +161,8 @@ class Camp:
         hints = FREE_HINTS if j.level == 4 else ENCOUNTER_HINTS
         tip = "Выбор пути на выходе" if branches else hints.get(next_name, "Осмотри колоду перед выходом · F1")
         lines(surf, tip, width-685, 59, 640, 15 if not small else 17, PAPER, bottom=105)
-        activities = {"cards": f"Блистеры · {len(j.voyage['packs'])}", "seals": "Печати",
-                      "lantern": "Торговец", "tea": "Знаки героя", "fire": "Сумка и сожжение"} if j.voyage else {}
+        activities = {"cards": f"Добыча · блистеры {len(j.voyage['packs'])}", "seals": "Печати",
+                      "lantern": "Торговец", "tea": "Знаки героя", "fire": "Колода и печати"} if j.voyage else {}
         for i, (key, name, rect) in enumerate(self.objects()):
             hot = self.hit(self.mouse) == key if self.mouse else i == self.focus
             ready = key in j.camp_pending or (key == "road" and not j.camp_pending)

@@ -791,7 +791,7 @@ class GroveGame:
         if (self.camp_theme or self.journey.voyage) and not self.journey.legacy:
             self.journey.open_camp()
             if self.journey.voyage and (self.journey.voyage["pending"] or self.journey.voyage["choices"]):
-                self.table("wax")
+                self.table("deck")
             else:
                 self.scene = Camp(self)
         else:
@@ -848,7 +848,7 @@ class GroveGame:
 
     def camp_activity(self, step):
         if self.journey.voyage:
-            self.table({"cards":"packs","seals":"wax"}.get(step,step))
+            self.table({"cards": "loot", "seals": "deck"}.get(step, step))
             return
         if step in self.journey.camp_pending:
             self.journey.reward_step = step

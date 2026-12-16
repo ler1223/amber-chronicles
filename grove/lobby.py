@@ -4,7 +4,7 @@ from pathlib import Path
 import pygame
 from deck.screens.rendering import wide_layout
 from ui import theme as T
-from .panels import (Page, GroveInspector, GREEN, GOLD, PAPER, DIM, button, card_grid,
+from .panels import (Page, GroveInspector, GREEN, GOLD, PAPER, DIM, button,
                      draw_face, frame, lines, pixel_target, draw_backdrop, compact_surface)
 from .roster import NAMES
 
@@ -98,6 +98,8 @@ class Gallery(Page):
 
 
 class Workshop(Page):
+    """Стартовая колода по схеме LoR: слева крупная сетка, справа колонка выбранной десятки."""
+
     def __init__(self, game, school, starter):
         super().__init__(game, "Стартовая колода", "", [])
         self.school, self.original = school, starter
@@ -112,7 +114,15 @@ class Workshop(Page):
         self.message = ""
         self.hover_card = self.hover_uid = None
         self.hover_age = self.clock = 0
-        self.relayout(1280,800)
+        self.mouse = (0, 0)
+        self.pressed_button = None
+        self.reading = None
+        self.width = 1280
+        self.controls = {}
+        self.collection = []
+        self.deck_rows = []
+        self.rects = {}
+        self.relayout(1280, 800)
 
     def update(self, dt):
         self.clock += dt
@@ -121,7 +131,7 @@ class Workshop(Page):
             self.hover_age = 0
             return
         found = None
-        for rect, key, card in self.faces():
+        for rect, key, card in self.collection:
             if rect.collidepoint(self.mouse):
                 found = (card, tuple(m["key"] for m in self.game.journey.slots(card)))
                 break
@@ -135,65 +145,115 @@ class Workshop(Page):
 
     def relayout(self, width, height):
         self.width = width
-        self.controls = {"back": (pygame.Rect(28,20,150,42),"Назад · Esc"),
-                         "clear": (pygame.Rect(28,506,160,40),"Убрать все"),
-                         "reset": (pygame.Rect(201,506,175,40),"Базовая колода"),
-                         "done": (pygame.Rect(width-270,735,240,48),"К блистеру · Enter"),
-                         "prev": (pygame.Rect(width-297,20,72,42),"‹"),
-                         "next": (pygame.Rect(width-100,20,72,42),"›")}
-        w = (width-56)//5
-        for i,(name,_) in enumerate(self.filters):
-            self.controls[i] = pygame.Rect(28+i*w,78,w-5,38),name
-        self.count = max(1,(width-56)//124)*2
+        right_w = max(310, min(420, round(width * 0.27)))
+        self.panel_x = width - 24 - right_w
+        self.panel_y = 104
+        self.panel_w = right_w
+        self.panel_h = 622
+        self.left_x = 24
+        self.left_right = self.panel_x - 16
+        self.left_w = self.left_right - self.left_x
+        bw = (self.panel_w - 28) // 2
+        self.controls = {
+            "back": (pygame.Rect(self.left_x, 12, 144, 38), "Назад · Esc"),
+            "clear": (pygame.Rect(self.panel_x + 10, self.panel_y + self.panel_h - 98, bw, 32), "Убрать все"),
+            "reset": (pygame.Rect(self.panel_x + 18 + bw, self.panel_y + self.panel_h - 98, bw, 32), "Базовая колода"),
+            "done": (pygame.Rect(self.panel_x + 10, self.panel_y + self.panel_h - 50, self.panel_w - 20, 40), "К блистеру · Enter"),
+        }
+        fw = (self.left_w - 4 * 6) // 5
+        for i, (name, _) in enumerate(self.filters):
+            self.controls[("filter", i)] = (pygame.Rect(self.left_x + i * (fw + 6), 62, fw, 32), name)
+        self.prev_rect = pygame.Rect(self.left_right - 142, 16, 38, 32)
+        self.next_rect = pygame.Rect(self.left_right - 38, 16, 38, 32)
+        self.page_rect = pygame.Rect(self.left_right - 100, 16, 58, 32)
+        gap = 8
+        cols, cw = 1, 160
+        for c in range(8, 0, -1):
+            w = (self.left_w - gap * (c - 1)) // c
+            if w >= 158:
+                cols, cw = c, min(188, w)
+                break
+        self.cols, self.card_w, self.gap = cols, cw, gap
+        self.card_h = round(cw * 1.5)
+        self.rows = 2
+        self.count = cols * 2
+        self.grid_h = self.rows * self.card_h + gap
+        self.grid_y = 104 + max(0, (604 - self.grid_h) // 2)
+        self.rects = {}
+        for key, (r, _) in self.controls.items():
+            self.rects[key] = r
+        self.rects["prev"] = self.prev_rect
+        self.rects["next"] = self.next_rect
+        pool = self.filters[self.group][1]
+        pages = max(1, (len(pool) + self.count - 1) // self.count)
+        self.page = max(0, min(self.page, pages - 1))
+        self.page_count = pages
+        start = self.page * self.count
+        visible = pool[start:start + self.count]
+        self.collection = []
+        for i, cid in enumerate(visible):
+            row, col = divmod(i, cols)
+            count = min(cols, len(visible) - row * cols)
+            row_w = count * cw + gap * (count - 1)
+            row_x = self.left_x + (self.left_w - row_w) // 2
+            r = pygame.Rect(row_x + col * (cw + gap), self.grid_y + row * (self.card_h + gap), cw, self.card_h)
+            self.collection.append((r, ("add", cid), self.cards[cid]))
+        self.deck_rows = []
+        row_h = 38
+        for i, cid in enumerate(self.deck[:10]):
+            r = pygame.Rect(self.panel_x + 10, self.panel_y + 46 + i * (row_h + 2), self.panel_w - 20, row_h)
+            self.deck_rows.append((r, ("remove", i), self.cards[cid]))
 
     def pages(self):
-        return max(1,(len(self.filters[self.group][1])+self.count-1)//self.count)
+        return getattr(self, "page_count", 1)
 
     def faces(self):
-        self.page = min(self.page,self.pages()-1)
-        start = self.page*self.count
-        pool = self.filters[self.group][1][start:start+self.count]
-        for r,k in card_grid(pool,pygame.Rect(28,124,self.width-56,365)):
-            yield r, ("add",k), self.cards[k]
-        for r,i in card_grid(list(range(len(self.deck))),pygame.Rect(28,552,self.width-56,169),110):
-            yield r, ("remove",i), self.cards[self.deck[i]]
+        yield from self.collection
+        yield from self.deck_rows
 
     def hit(self, pos):
-        for key,(r,_) in self.controls.items():
+        for key, (r, _) in self.controls.items():
             if r.collidepoint(pos):
                 return key
-        return next((key for r,key,_ in self.faces() if r.collidepoint(pos)),None)
+        if self.prev_rect.collidepoint(pos):
+            return "prev"
+        if self.next_rect.collidepoint(pos):
+            return "next"
+        return next((key for r, key, _ in self.faces() if r.collidepoint(pos)), None)
 
     def inspect(self):
-        for r,_,card in self.faces():
+        for r, key, card in self.collection:
             if r.collidepoint(self.mouse):
-                self.reading = GroveInspector(self.game,card)
+                self.reading = GroveInspector(self.game, card)
                 self.cancel_pointer()
                 return
 
     def activate(self, key):
         self.message = ""
-        if isinstance(key, int):
-            self.group, self.page = key, 0
-        elif key in ("next","prev"):
-            self.page = (self.page + (1 if key=="next" else -1)) % self.pages()
+        if isinstance(key, tuple) and key and key[0] == "filter":
+            self.group, self.page = key[1], 0
+        elif key == "prev":
+            self.page = (self.page - 1) % self.pages()
+        elif key == "next":
+            self.page = (self.page + 1) % self.pages()
         elif key == "clear":
             self.deck.clear()
         elif key == "reset":
             self.deck = list(self.game.journey.trails[-1].starter)
-        elif key in ("done","back"):
-            if key == "done" and len(self.deck)!=10:
+        elif key in ("done", "back"):
+            if key == "done" and len(self.deck) != 10:
                 self.message = "Нужно ровно 10 карт"
                 return
-            self.game.choose_school(starter=tuple(self.deck) if key=="done" else self.original)
+            self.game.choose_school(starter=tuple(self.deck) if key == "done" else self.original)
             self.game.scene.select(self.school)
-        elif key and key[0]=="remove":
-            self.deck.pop(key[1])
-        elif key and key[0]=="add":
+        elif isinstance(key, tuple) and key and key[0] == "remove":
+            if 0 <= key[1] < len(self.deck):
+                self.deck.pop(key[1])
+        elif isinstance(key, tuple) and key and key[0] == "add":
             cid = key[1]
-            if len(self.deck)>=10:
-                self.message = "Сначала убери карту из нижнего ряда"
-            elif self.deck.count(cid)>=(2 if cid in self.basic else 1):
+            if len(self.deck) >= 10:
+                self.message = "Сначала убери карту из колоды"
+            elif self.deck.count(cid) >= (2 if cid in self.basic else 1):
                 self.message = "Лимит копий этой карты"
             else:
                 self.deck.append(cid)
@@ -201,54 +261,86 @@ class Workshop(Page):
     def handle(self, ev):
         if self.reading:
             return super().handle(ev)
-        if hasattr(ev,"pos"):
+        if hasattr(ev, "pos"):
             self.mouse = ev.pos
-        if ev.type==pygame.KEYDOWN:
-            if ev.key in (pygame.K_LSHIFT,pygame.K_RSHIFT):
+        if ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
                 self.inspect()
             else:
-                self.activate({pygame.K_LEFT:"prev",pygame.K_RIGHT:"next",pygame.K_ESCAPE:"back",
-                               pygame.K_RETURN:"done",pygame.K_KP_ENTER:"done"}.get(ev.key))
-        elif ev.type==pygame.MOUSEWHEEL:
+                self.activate({pygame.K_LEFT: "prev", pygame.K_RIGHT: "next", pygame.K_ESCAPE: "back",
+                               pygame.K_RETURN: "done", pygame.K_KP_ENTER: "done"}.get(ev.key))
+        elif ev.type == pygame.MOUSEWHEEL:
             self.cancel_pointer()
-            self.activate("next" if ev.y<0 else "prev")
-        elif ev.type==pygame.MOUSEBUTTONDOWN:
-            if ev.button==3:
+            self.activate("next" if ev.y < 0 else "prev")
+        elif ev.type == pygame.MOUSEBUTTONDOWN:
+            if ev.button == 3:
                 self.inspect()
-            elif ev.button==1:
+            elif ev.button == 1:
                 self.pressed_button = self.hit(ev.pos)
-        elif ev.type==pygame.MOUSEBUTTONUP and ev.button==1:
-            key,self.pressed_button = self.pressed_button,None
-            if key is not None and key==self.hit(ev.pos):
+        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+            key, self.pressed_button = self.pressed_button, None
+            if key is not None and key == self.hit(ev.pos):
                 self.activate(key)
 
-    def draw(self,surf):
+    def draw(self, surf):
         self.relayout(*wide_layout(surf))
         small = compact_surface(surf)
-        draw_backdrop(surf,self.game.journey.chapter,camp=True)
+        draw_backdrop(surf, self.game.journey.chapter, camp=True)
         hot = self.hit(self.mouse)
-        T.text(surf,self.title+" · "+NAMES[self.game.journey.hero],(200,24),25 if not small else 27,PAPER,True)
-        T.text(surf,f"{self.page+1} / {self.pages()}",(self.width-162,40),19 if not small else 21,GOLD,center=True)
-        frame(surf,pygame.Rect(18,496,self.width-36,232))
-        for key,(r,label) in self.controls.items():
-            button(surf,r,label,key==hot or key==self.group,on=key!="done" or len(self.deck)==10, size=17 if not small else 18)
-        T.text(surf,f"Колода  {len(self.deck)} / 10",(400,512),21 if not small else 23,GOLD,True)
-        T.text(surf,self.message or "Клик сверху добавляет карту, снизу убирает",(610,516),17 if not small else 18,PAPER)
-        for r,key,card in self.faces():
-            draw_face(surf,r,card)
-            if key==hot:
-                pygame.draw.rect(surf,GOLD,r.inflate(4,4),2)
-            if key[0]=="add" and key[1] in self.deck:
-                button(surf,pygame.Rect(r.right-31,r.y+2,29,28),str(self.deck.count(key[1])),True, size=15)
-        T.text(surf,"Наведи на карту · крупный просмотр     Shift или ПКМ · все теги     Колесо · страницы",
-               (150,750),15 if not small else 17,PAPER)
+        fs = (lambda n: round(n * 1.18)) if small else (lambda n: n)
+        panel = pygame.Rect(self.panel_x, self.panel_y, self.panel_w, self.panel_h)
+        frame(surf, panel)
+        for key, (r, label) in self.controls.items():
+            if key == "done":
+                continue
+            active = isinstance(key, tuple) and key[0] == "filter" and key[1] == self.group
+            button(surf, r, label, key == hot or active, size=fs(14 if isinstance(key, tuple) else 15))
+        # Заголовок и пагинация
+        T.text(surf, self.title + " · " + NAMES[self.game.journey.hero], (self.left_x + 164, 17), fs(24), PAPER, True)
+        button(surf, self.prev_rect, "‹", self.prev_rect.collidepoint(self.mouse), on=self.page > 0, size=fs(18))
+        button(surf, self.next_rect, "›", self.next_rect.collidepoint(self.mouse), on=self.page < self.pages() - 1, size=fs(18))
+        T.text(surf, f"{self.page+1} / {self.pages()}", self.page_rect.center, fs(16), GOLD, True, center=True)
+        for r, key, card in self.collection:
+            draw_face(surf, r, card)
+            if r.collidepoint(self.mouse) or key == hot:
+                pygame.draw.rect(surf, GOLD, r.inflate(4, 4), 2, border_radius=5)
+            cid = key[1]
+            if cid in self.deck:
+                n = self.deck.count(cid)
+                p = (r.right - 18, r.y + 18)
+                pygame.draw.circle(surf, (25, 53, 43), p, 15)
+                pygame.draw.circle(surf, GREEN, p, 15, 2)
+                T.text(surf, str(n), p, 15, PAPER, True, center=True)
+        # Правая колонка колоды
+        T.text(surf, f"Колода   ·   {len(self.deck)} / 10", (self.panel_x + 12, self.panel_y + 8), fs(20), GOLD, True)
+        for r, key, card in self.deck_rows:
+            hovered = r.collidepoint(self.mouse)
+            if hovered:
+                pygame.draw.rect(surf, (36, 64, 51), r, border_radius=5)
+            mini = pygame.Rect(r.x + 4, r.y + 1, 24, 36)
+            draw_face(surf, mini, card)
+            marks = self.game.journey.slots(card)
+            T.text(surf, card.name, (r.x + 36, r.y + 10), fs(15), GOLD if hovered else PAPER, True)
+            T.text(surf, "×", (r.right - 14, r.centery), fs(17), GOLD if hovered else DIM, True, center=True)
+        if not self.deck:
+            T.text(surf, "Колода пуста — выбери 10 карт слева", (panel.centerx, self.panel_y + 300), 18, DIM, center=True)
+        if self.message:
+            T.text(surf, self.message, (panel.centerx, self.panel_y + self.panel_h - 122), fs(14), GOLD, True, center=True)
+        else:
+            T.text(surf, "Клик: слева добавить, в колоде убрать", (panel.centerx, self.panel_y + self.panel_h - 122),
+                   fs(13), DIM, center=True)
+        done = self.controls["done"][0]
+        button(surf, done, "К блистеру · Enter", done.collidepoint(self.mouse), on=len(self.deck) == 10,
+               size=fs(17))
+        hint = "Наведи на карту · крупный просмотр     Shift или ПКМ · все теги     Колесо · страницы"
+        T.text(surf, hint, (self.left_x + 20, 744), fs(15), PAPER, True, shadow=True)
         if self.hover_card and self.hover_age > 0.22 and not self.reading:
             card, marks = self.hover_card
             rect = pygame.Rect(0, 0, 244, 366)
-            rect.y = 136
-            rect.x = 22 if self.mouse[0] >= self.width // 2 else self.width - 266
+            rect.y = 128
+            rect.x = self.left_x + 6 if self.mouse[0] >= self.left_x + self.left_w // 2 else self.left_right - 258
             frame(surf, pygame.Rect(rect.x - 8, rect.y - 8, rect.w + 16, rect.h + 38))
             draw_face(surf, rect, card, marks)
             T.text(surf, card.name, (rect.centerx, rect.bottom + 10), 16, GOLD, True, center=True, shadow=True)
         if self.reading:
-            self.reading.draw(surf,self.mouse)
+            self.reading.draw(surf, self.mouse)

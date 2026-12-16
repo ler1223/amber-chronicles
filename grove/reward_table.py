@@ -13,6 +13,14 @@ from .roster import NAMES
 from .trails import ENCOUNTER_HINTS, FREE_HINTS, LESSON_TIPS, SCHOOLS
 
 
+def fit_text(text, size, width):
+    if T.font(size).size(text)[0] <= width:
+        return text
+    while text and T.font(size).size(text + "…")[0] > width:
+        text = text[:-1]
+    return text + "…"
+
+
 class RewardTable:
     SKIP = pygame.Rect(1080, 29, 158, 41)
     ACTION = pygame.Rect(950, 668, 274, 48)
@@ -38,13 +46,38 @@ class RewardTable:
         self.deck = list(self.j.run.deck)
         self.extra_width = 0
         self.leaving = False
+        self.option_rects = []
+        self.relayout(1280, 800)
 
     def relayout(self, width, height):
         self.extra_width = width - 1280
-        self.SKIP = type(self).SKIP.move(self.extra_width-104, 0).inflate(208, 0)
-        self.ACTION = type(self).ACTION.move(self.extra_width, 0)
-        self.GRID = type(self).GRID.copy()
-        self.GRID.w += self.extra_width
+        self.width = width
+        self.SKIP = pygame.Rect(width - 30 - 300, 24, 300, 44)
+        self.right_w = max(360, min(470, round(width * 0.25)))
+        self.right_x = width - 24 - self.right_w
+        self.right_y = 132
+        self.right_h = 600
+        self.deck_panel = pygame.Rect(24, 132, self.right_x - 16 - 24, 600)
+        self.GRID = pygame.Rect(self.deck_panel.x + 12, self.deck_panel.y + 48,
+                                self.deck_panel.w - 24, self.deck_panel.h - 58)
+        self.ACTION = pygame.Rect(self.right_x + 12, self.right_y + self.right_h - 46, self.right_w - 24, 42)
+        self.grid_top = self.right_y + 32
+        self.cell_gap = 8
+        self.cell_w = (self.right_w - 12 - self.cell_gap) // 2
+        self.cell_h = 224
+        self.card_w = min(134, self.cell_w - 24, int((self.cell_h - 22) / 1.5))
+        self.grid_bottom = self.grid_top + 2 * self.cell_h + self.cell_gap
+        self.desc_rect = pygame.Rect(self.right_x + 12, self.grid_bottom + 5, self.right_w - 24,
+                                     self.ACTION.top - self.grid_bottom - 10)
+        self.option_rects = []
+        for i in range(len(self.keys)):
+            row, col = divmod(i, 2)
+            self.option_rects.append(pygame.Rect(
+                self.right_x + 8 + col * (self.cell_w + self.cell_gap),
+                self.grid_top + row * (self.cell_h + self.cell_gap),
+                self.cell_w, self.cell_h,
+            ))
+        self.slot_row_y = self.desc_rect.y + 2
 
     def activities(self):
         return (("cards", "Блистер" if self.j.packets else "Полевой дневник", pygame.Rect(38, 92, 176, 33)),
@@ -75,11 +108,10 @@ class RewardTable:
         self.rebind_source = None
 
     def layout(self):
-        width = (1204 + self.extra_width - 12*(len(self.keys)-1)) // max(1, len(self.keys))
-        return [(pygame.Rect(38+i*(width+12), 134, width, 112), i) for i in range(len(self.keys))]
+        return [(rect, i) for i, rect in enumerate(self.option_rects)]
 
     def cards(self):
-        return card_grid(self.deck, self.GRID)
+        return card_grid(self.deck, self.GRID, max_width=220)
 
     def offer_under_mouse(self):
         if self.armed:
@@ -177,7 +209,12 @@ class RewardTable:
                 self.keyboard_card = targets[0]
 
     def slot_rect(self, i):
-        return pygame.Rect(950 + self.extra_width, 555+44*i, 274, 40)
+        slots = self.j.replaceable_slots(self.host, self.key) if self.host else [i]
+        n = max(1, len(slots))
+        idx = slots.index(i) if i in slots else 0
+        gap = 6
+        w = min(220, (self.right_w - 24 - gap * (n - 1)) // n)
+        return pygame.Rect(self.right_x + 12 + idx * (w + gap), self.slot_row_y, w, 30)
 
     def preview_marks(self, card):
         marks = [m["key"] for m in self.j.slots(card)]
@@ -308,7 +345,8 @@ class RewardTable:
             elif self.step == "replace" and self.j.is_seal_offer(self.key) and any(
                     self.slot_rect(i).collidepoint(start) and self.slot_rect(i).collidepoint(ev.pos)
                     for i in self.j.replaceable_slots(self.host, self.key)):
-                self.slot = (ev.pos[1]-555)//44
+                self.slot = next(i for i in self.j.replaceable_slots(self.host, self.key)
+                                 if self.slot_rect(i).collidepoint(ev.pos))
             elif self.ACTION.collidepoint(start) and self.ACTION.collidepoint(ev.pos):
                 self.confirm()
             elif self.step == "rebind" and offer == self.index and self.offer_index(ev.pos) == offer:
@@ -352,10 +390,19 @@ class RewardTable:
             start, end, remaining = self.returning
             self.returning = (start, end, remaining-dt) if remaining > dt else None
 
+    def _fit_lines(self, surf, text, x, y, width, size, color, bottom, bold=False):
+        wrapped = [line for p in str(text).splitlines() for line in wrap_text(surf, p, size, width, bold)]
+        limit = max(0, (bottom - y) // (size + 5))
+        if len(wrapped) > limit and limit:
+            wrapped = wrapped[:limit]
+            wrapped[-1] = wrapped[-1].rstrip(".,") + "…"
+        for n, line in enumerate(wrapped[:limit]):
+            T.text(surf, line, (x, y + n * (size + 5)), size, color, bold)
+        return y + min(len(wrapped), limit) * (size + 5)
+
     def draw(self, surf):
         self.relayout(*wide_layout(surf))
         draw_backdrop(surf, self.j.chapter, camp=True)
-        extra = self.extra_width
         is_card = self.j.reward_step == "cards"
         T.text(surf, f"{self.j.sortie.name}   /   Бой {self.j.stage+1} из {len(self.j.sortie.route)}",
                (38, 17), 16, GOLD, True)
@@ -380,13 +427,13 @@ class RewardTable:
         upcoming = self.j.sortie.route[self.j.stage+1][1]
         branches = self.j.branch_options()
         route = "Развилка · " + " / ".join(branches) if branches else "Далее · " + upcoming
-        route_width = self.SKIP.left - 531
+        route_width = max(120, self.SKIP.left - 531)
         y = lines(surf, route, 515, 23, route_width, 17, PAPER)
         hints = FREE_HINTS if self.j.level == 4 else ENCOUNTER_HINTS
         lines(surf, "Выбери угрозу и трофей у выхода." if branches else hints.get(upcoming, tip),
-              515, y+1, route_width, 15, DIM, bottom=91)
+              515, y + 1, route_width, 15, DIM, bottom=91)
         if self.receipt:
-            lines(surf, self.receipt[0], 510, 100, 430+extra, 15, GOLD, True)
+            lines(surf, self.receipt[0], 510, 100, 430 + self.extra_width, 15, GOLD, True)
         exit_label = "Уйти без оставшихся наград" if self.leaving else "Дальше по тропе · End"
         if self.game.camp_theme:
             exit_label = "К костру · End"
@@ -401,59 +448,24 @@ class RewardTable:
             text = "Какой приём из полевых записей запомнить?" if is_card else source + relic
             if packet:
                 text = "Возьми одну карту из блистера. Перетащи её на карту в колоде для обмена."
-            lines(surf, text, 420, 99, 790+extra, 16, DIM)
+            lines(surf, text, 420, 98, 790 + self.extra_width, 15, DIM)
+        # Панель колоды слева
+        frame(surf, self.deck_panel)
+        T.text(surf, f"Твоя колода  ·  {len(self.deck)}", (self.deck_panel.x + 18, self.deck_panel.y + 8),
+               22, PAPER, True)
         if not self.keys:
-            frame(surf, pygame.Rect(30, 251, 1210+extra, 473))
-            T.text(surf, "Колода у костра", (48, 265), 20, PAPER, True)
-            text = "На этом привале все возможности использованы." if not pending else "Для этого оттиска в колоде пока нет подходящих карт."
-            T.text(surf, text, (270, 266), 17, DIM)
-            for rect, card in self.cards():
-                draw_face(surf, rect, card, tuple(m["key"] for m in self.j.slots(card)))
-                if rect.collidepoint(self.mouse) or card is self.keyboard_card:
-                    pygame.draw.rect(surf, GOLD, rect.inflate(4,4), 2)
+            T.text(surf, "На этом привале все возможности использованы." if not pending
+                   else "Для этого оттиска в колоде пока нет подходящих карт.",
+                   (self.deck_panel.x + 350, self.deck_panel.y + 13), 16, DIM)
+        for rect, card in self.cards():
+            draw_face(surf, rect, card, tuple(m["key"] for m in self.j.slots(card)))
+            if rect.collidepoint(self.mouse) or card is self.keyboard_card:
+                pygame.draw.rect(surf, GOLD, rect.inflate(4, 4), 2, border_radius=5)
+        if not self.keys:
             if self.reading:
                 self.reading.draw(surf, self.mouse)
+            T.text(surf, "Клик или Shift · рассмотреть карту", (48, 746), 15, DIM)
             return
-        for rect, i in self.layout():
-            op, key = self.options[i], self.keys[i]
-            active = i == self.index and self.armed
-            T.frame(surf, rect, 246, accent=GOLD if active else (89, 117, 101),
-                    fill=(28, 44, 41), corners=False, radius=5)
-            if self.j.is_seal_offer(key):
-                draw_seal(surf, key, (rect.x+46, rect.centery), 73, -10)
-            elif op.card:
-                face = pygame.Rect(rect.x+8, rect.y+5, 68, 102)
-                if packet and self.reveal < .48:
-                    t = min(1, max(0, (self.reveal-i*.065)/.26))
-                    face.y += round(5*(1-t)**3)
-                    if t == 0:
-                        face = None
-                if face:
-                    draw_face(surf, face, op.card)
-            x = rect.x + (85 if is_card else 91 if op.card or self.j.is_seal_offer(key) else 16)
-            label = op.label
-            if is_card:
-                family = "Нейтральная" if key in self.j.data["cards"]["neutral"] else NAMES[self.j.hero]
-                resource = "Жар" if self.j.hero == "pyro" else "Энергия"
-                label = f"{family}   ·   {resource} {op.card.cost}"
-            T.text(surf, label, (x, rect.y+13), 14, GREEN)
-            end = lines(surf, op.title, x, rect.y+35, rect.right-x-9, 18, PAPER, True)
-            excerpt = wrap_text(surf, op.text, 14, rect.right-x-18)
-            count = max(0, (rect.bottom-6-end)//18)
-            for n, line in enumerate(excerpt[:count]):
-                if n == count-1 and len(excerpt) > count:
-                    line = line.rstrip(".,") + "…"
-                T.text(surf, line, (x, end+n*18), 14, DIM)
-            if active:
-                pygame.draw.line(surf, GOLD, (rect.x+9,rect.bottom-4),(rect.right-9,rect.bottom-4),3)
-
-        frame(surf, pygame.Rect(30, 251, 897+extra, 473))
-        frame(surf, pygame.Rect(936+extra, 251, 303, 473))
-        T.text(surf, f"Твоя колода  ·  {len(self.deck)}", (49, 258), 24, PAPER, True)
-        targets = self.targets()
-        hint = "Выбери награду · своя карта открывает осмотр"
-        if self.armed:
-            hint = "Положи карту на замену или добавь в колоду" if is_card else "Перенеси печать на подсвеченную карту"
         if self.step == "partner":
             hint = f"Выбери партнёра для «{self.host.name}»"
         elif self.step == "replace" and self.last_step(self.host):
@@ -462,7 +474,12 @@ class RewardTable:
             hint = f"Перепривяжи «{self.rebind_source.name}»"
         elif self.key == "relic":
             hint = "Реликвия действует на весь забег"
-        T.text(surf, hint, (346, 265), 17, GREEN)
+        elif self.armed:
+            hint = "Положи карту на замену или добавь в колоду" if is_card else "Перенеси печать на подсвеченную карту"
+        else:
+            hint = "Выбери награду · своя карта открывает осмотр"
+        T.text(surf, hint, (self.deck_panel.x + 280, self.deck_panel.y + 12), 17, GREEN)
+        targets = self.targets()
         hover = self.target_at(self.mouse) or self.keyboard_card
         card_rects = dict((card.uid, rect) for rect, card in self.cards())
         anchor = self.rebind_source if self.step == "rebind" else self.host if self.step == "partner" else None
@@ -470,61 +487,90 @@ class RewardTable:
             points = [card_rects.get(anchor.uid), card_rects.get(hover.uid)]
             if all(points):
                 source, dest = points
-                y = min(source.top, dest.top)-5
+                y = min(source.top, dest.top) - 5
                 pygame.draw.lines(surf, GREEN, False,
                                   (source.midtop, (source.centerx, y), (dest.centerx, y), dest.midtop), 3)
         for rect, card in self.cards():
             marks = tuple(m["key"] for m in self.j.slots(card))
             draw_face(surf, rect, card, marks)
             if self.armed and card not in targets and self.key != "relic" and card is not self.host and card is not anchor:
-                T.frame(surf, rect, 78, accent=(69,78,73), corners=False, radius=4, fill=(9, 21, 21))
+                T.frame(surf, rect, 78, accent=(69, 78, 73), corners=False, radius=4, fill=(9, 21, 21))
             elif card is hover or card is self.host:
-                pygame.draw.rect(surf, GOLD, rect.inflate(5,5), 3, border_radius=5)
+                pygame.draw.rect(surf, GOLD, rect.inflate(5, 5), 3, border_radius=5)
             elif self.armed and (self.j.is_seal_offer(self.key) or self.step == "rebind"):
-                pygame.draw.rect(surf, GREEN, rect.inflate(3,3), 2, border_radius=5)
+                pygame.draw.rect(surf, GREEN, rect.inflate(3, 3), 2, border_radius=5)
+        # Правая колонка: выбор награды
+        frame(surf, pygame.Rect(self.right_x, self.right_y, self.right_w, self.right_h))
+        T.text(surf, f"Награда   ·   выбери   ·   {self.index+1} из {len(self.keys)}",
+               (self.right_x + 12, self.right_y + 7), 16, GOLD, True)
+        for rect, i in self.layout():
+            op, key = self.options[i], self.keys[i]
+            active = i == self.index and self.armed
+            hovered = rect.collidepoint(self.mouse) or i == self.index
+            border = GOLD if active else (GREEN if hovered else (94, 112, 98))
+            fill = (40, 68, 55) if active else (32, 55, 46) if hovered else (24, 40, 36)
+            pygame.draw.rect(surf, fill, rect, border_radius=7)
+            pygame.draw.rect(surf, border, rect, 2 if active or hovered else 1, border_radius=7)
+            if self.j.is_seal_offer(key):
+                draw_seal(surf, key, (rect.centerx, rect.y + rect.h // 2 - 12), min(112, rect.w - 34), -10)
+                T.text(surf, fit_text(op.title, 14, rect.w - 12), (rect.centerx, rect.bottom - 22), 14,
+                       GREEN if hovered else PAPER, True, center=True)
+            elif op.card:
+                face = pygame.Rect(0, 0, self.card_w, round(self.card_w * 1.5))
+                face.midtop = (rect.centerx, rect.y + 5)
+                if packet and self.reveal < .48:
+                    t = min(1, max(0, (self.reveal - i * .065) / .26))
+                    face.y += round(5 * (1 - t) ** 3)
+                    if t == 0:
+                        face = None
+                if face:
+                    draw_face(surf, face, op.card)
+                T.text(surf, fit_text(op.title, 13, rect.w - 10), (rect.centerx, rect.bottom - 19), 13,
+                       GREEN if hovered else PAPER, True, center=True)
+            else:
+                T.text(surf, fit_text(op.title, 17, rect.w - 16), (rect.centerx, rect.centery - 14), 17,
+                       GOLD, True, center=True)
+                T.text(surf, fit_text(op.label, 13, rect.w - 16), (rect.centerx, rect.centery + 10), 13,
+                       PAPER, center=True)
+            if active:
+                pygame.draw.line(surf, GOLD, (rect.x + 10, rect.bottom - 4), (rect.right - 10, rect.bottom - 4), 3)
         op = self.options[self.index]
         subject = self.host if self.step != "choose" else hover
-        if is_card:
-            card = subject or self.offer_under_mouse().card
-            caption = "Карта награды"
-            if subject:
+        desc = self.desc_rect
+        if subject:
+            caption = "Карта в твоей колоде"
+            if is_card:
                 caption = "В твоей колоде"
                 if self.armed and self.step != "rebind" and subject in targets:
                     caption = f"Вместо неё · {op.card.name}"
-            lines(surf, caption, 950+extra, 263, 274, 15, GREEN, True)
-            marks = tuple(m["key"] for m in self.j.slots(card))
-            draw_face(surf, pygame.Rect(989+extra, 307, 194, 291), card, marks)
-        elif subject and self.j.is_seal_offer(self.key) and self.step != "partner":
-            caption = "После наложения" if subject in targets else "В твоей колоде"
-            T.text(surf, caption, (1087+extra, 274), 17, GREEN, True, center=True)
-            draw_face(surf, pygame.Rect(1017+extra, 286, 140, 210), subject, self.preview_marks(subject))
-        else:
-            y = lines(surf, op.title, 952+extra, 267, 269, 22, GOLD, True)
-            lines(surf, op.text, 952+extra, y+7, 267, 16, PAPER, bottom=493)
-            pygame.draw.line(surf, (104,127,107), (951+extra,494),(1223+extra,494))
-        if subject:
-            y = lines(surf, self.j.card_label(subject), 952+extra, 605 if is_card else 504, 267, 17, GREEN, True)
+            elif self.j.is_seal_offer(self.key) and self.step != "partner":
+                caption = "После наложения" if subject in targets else "В твоей колоде"
+            T.text(surf, caption, (desc.x, desc.y), 15, GREEN, True)
+            marks = self.game.seal_label(subject)
+            if self.j.is_seal_offer(self.key) and self.step == "choose" and subject not in targets:
+                info = self.incompatible(subject)
+            else:
+                info = marks or ("Свободное гнездо" if self.j.is_seal_offer(self.key) else "Без печати")
+                if self.armed and self.j.is_seal_offer(self.key) and subject in targets and self.j.adds_slot(subject):
+                    info += " · Получит вторую печать"
+                elif self.armed and self.j.is_seal_offer(self.key) and subject in targets and marks:
+                    info = "Под замену: " + info
+                elif self.step == "replace":
+                    info = "Уйдёт вместе с картой: " + info
+            self._fit_lines(surf, info, desc.x, desc.y + 22, desc.w, 14, PAPER, desc.bottom)
             if self.step == "replace" and self.j.is_seal_offer(self.key):
-                for i, mark in enumerate(self.j.slots(subject)):
+                for i in self.j.replaceable_slots(subject, self.key):
                     rect = self.slot_rect(i)
                     allowed = i in self.j.replaceable_slots(subject, self.key)
-                    title = ("✓ " if i == self.slot else "") + SEALS[mark["key"]].name
-                    draw_button(surf, rect, title, i==self.slot, on=allowed, size=15)
-            else:
-                marks = self.game.seal_label(subject)
-                info = marks or ("Свободное гнездо" if self.j.is_seal_offer(self.key) else "Без печати")
-                if self.step == "replace":
-                    info = "Уйдёт вместе с картой: "+info
-                elif self.j.is_seal_offer(self.key) and self.step == "choose":
-                    if subject not in targets:
-                        info = self.incompatible(subject)
-                    elif self.j.adds_slot(subject):
-                        info += " · Получит вторую печать"
-                    elif marks:
-                        info = "Под замену: "+info
-                lines(surf, info, 952+extra, y+5, 269, 15, DIM, bottom=self.ACTION.top)
+                    title = ("✓ " if i == self.slot else "") + SEALS[self.j.slots(subject)[i]["key"]].name
+                    draw_button(surf, rect, title, i == self.slot, on=allowed, size=13)
         elif self.j.is_seal_offer(self.key):
-            lines(surf, f"Подходящие карты   {len(targets)} / {len(self.deck)}", 952+extra, 508, 269, 17, GREEN, True)
+            T.text(surf, f"Подходящие карты   {len(targets)} / {len(self.deck)}", (desc.x, desc.y), 15, GREEN, True)
+            self._fit_lines(surf, op.text, desc.x, desc.y + 22, desc.w, 14, PAPER, desc.bottom)
+        elif is_card:
+            self._fit_lines(surf, op.text, desc.x, desc.y + 4, desc.w, 14, PAPER, desc.bottom)
+        else:
+            self._fit_lines(surf, op.text, desc.x, desc.y + 2, desc.w, 14, PAPER, desc.bottom)
         button = "Добавить в колоду" if is_card else "Взять реликвию" if self.key == "relic" else "Выбрать карту"
         if not self.armed:
             button = "Выбрать награду"
@@ -534,12 +580,12 @@ class RewardTable:
             button = "Выбрать партнёра"
         elif self.keyboard_card:
             button = "Наложить печать" if self.j.is_seal_offer(self.key) else "Обменять карту"
-        draw_button(surf, self.ACTION, button, self.ACTION.collidepoint(self.mouse), size=18)
-        T.text(surf, "1–4 · награда     Tab · карта     Enter · выбор     Shift · осмотр", (270, 746), 15, DIM)
+        draw_button(surf, self.ACTION, button, self.ACTION.collidepoint(self.mouse), size=17)
+        T.text(surf, "1–4 · награда     Tab · карта     Enter · выбор     Shift · осмотр", (self.deck_panel.x + 20, 746), 15, DIM)
         ghost = self.mouse if self.dragging else None
         if self.returning and ghost is None:
             start, end, remaining = self.returning
-            ghost = start.lerp(end, 1-remaining/.20)
+            ghost = start.lerp(end, 1 - remaining / .20)
         if ghost is not None and self.j.is_seal_offer(self.key):
             draw_seal(surf, self.key, ghost, 74, -12)
         elif ghost is not None and op.card:

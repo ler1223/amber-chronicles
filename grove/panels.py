@@ -508,14 +508,17 @@ class DeckJournal(Page):
         self.summary = None
 
     def relayout(self, width, height):
-        if width - 1280 != self.extra_width:
+        self.panel_w = max(322, min(400, round(width * 0.25)))
+        self.history_x = width - 20 - self.panel_w
+        self.left_end = self.history_x - 14
+        if width - 1280 != self.extra_width or getattr(self, "faces_width", None) != self.left_end:
             cards = [i for i, op in enumerate(self.options) if op.card]
-            self.faces = card_grid(cards, pygame.Rect(50, 140, width-444, 488))
+            self.faces = card_grid(cards, pygame.Rect(50, 140, self.left_end - 70, 488))
+            self.faces_width = self.left_end
         super().relayout(width, height)
-        self.history_x = width - 362
         self.CLOSE = type(self).CLOSE.move(self.extra_width, 0)
         self.restart_rect = pygame.Rect(width-454, 720, 210, 45)
-        self.opening_button = pygame.Rect(self.history_x+20, 200, 282, 44)
+        self.opening_button = pygame.Rect(self.history_x+20, 196, self.panel_w-40, 40)
 
     def handle(self, ev):
         if self.reading:
@@ -566,8 +569,8 @@ class DeckJournal(Page):
             T.text(surf, f"Карт в колоде · {len(self.faces)}", (650,58), 19,GREEN,True)
         if self.lead:
             T.text(surf, self.lead, (40,91), 15, PAPER)
-        frame(surf, pygame.Rect(31,111,873+self.extra_width,595))
-        frame(surf, pygame.Rect(self.history_x,111,322,595))
+        frame(surf, pygame.Rect(31, 111, self.left_end - 31, 595))
+        frame(surf, pygame.Rect(self.history_x, 111, self.panel_w, 595))
         op = self.current()
         for rect, i in self.faces:
             card = self.options[i].card
@@ -577,25 +580,29 @@ class DeckJournal(Page):
         for rect, i in self.extras:
             button(surf,rect,self.options[i].title,i==self.index,size=16)
         x = self.history_x + 20
+        tw = self.panel_w - 40
         y = 134
         if op.card:
             marks = tuple(m["key"] for m in j.slots(op.card))
-            draw_face(surf, pygame.Rect(x+25,135,232,348), op.card, marks)
-            y = 497
+            pw = min(260, self.panel_w - 44)
+            ph = round(pw * 1.5)
+            px = self.history_x + (self.panel_w - pw) // 2
+            draw_face(surf, pygame.Rect(px, 133, pw, ph), op.card, marks)
+            y = 133 + ph + 12
         if self.index == self.history_option and self.opening:
-            lines(surf, self.opening, x, y, 282, 20, GOLD, True)
+            y = lines(surf, self.opening, x, y, tw, 20, GOLD, True)
             button(surf, self.opening_button, getattr(self, "opening_label", "К новой вылазке"), self.opening_button.collidepoint(self.mouse))
             y = 265
-        y = lines(surf, op.title, x, y, 283, 20, GOLD, True)
+        y = lines(surf, op.title, x, y, tw, 20, GOLD, True)
         if self.index == self.history_option:
             if self.summary:
-                y = lines(surf, self.summary, x, y+5, 283, 16, GREEN, True)
+                y = lines(surf, self.summary, x, y+5, tw, 16, GREEN, True)
             count = 8 if self.opening else 10
             history = self.history[self.history_offset:self.history_offset+count]
             for i, item in enumerate(history, self.history_offset+1):
-                y = lines(surf, f"{i}. {item}", x, y+7, 283, 15, PAPER, bottom=655)
+                y = lines(surf, f"{i}. {item}", x, y+7, tw, 15, PAPER, bottom=655)
             if not history:
-                y = lines(surf, "Усиления появятся здесь после первых наград.", x, y+7, 283, 16, DIM)
+                y = lines(surf, "Усиления появятся здесь после первых наград.", x, y+7, tw, 16, DIM)
             if len(self.history) > count:
                 T.text(surf, f"{self.history_offset+1}–{self.history_offset+len(history)} из {len(self.history)} · колесо",
                        (x,667), 14, DIM)
@@ -618,7 +625,7 @@ class DeckJournal(Page):
                 if len(entries) > 4 and y <= 646:
                     T.text(surf, f"и ещё {len(entries) - 4} · смотри карты", (x, y), 14, DIM)
         else:
-            lines(surf, op.text, x, y+5, 283, 16, PAPER, bottom=691)
+            lines(surf, op.text, x, y+5, tw, 16, PAPER, bottom=691)
         T.text(surf, "Клик или Shift · рассмотреть карту", (50,733), 17, DIM)
         button(surf,self.CLOSE,self.close_text,self.CLOSE.collidepoint(self.mouse),size=16)
         if self.restart:

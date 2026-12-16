@@ -81,12 +81,10 @@ def test_draft_mouse_and_resumption(width, tmp_path):
     g = GroveGame(Journey(j.path), ED, "oak")
     g.resume()
     g.scene.relayout(width, 800)
-    click(g.scene.rects["bag"])
-    card = g.scene.upper[0]
-    old = g.run.deck[0]
+    click(g.scene.rects["deck"])
+    card = next(c for c in g.run.album if c not in g.run.deck)
     click(g.scene.rects["card", card.uid])
-    click(g.scene.rects["card", old.uid])
-    assert card in g.run.deck and old in g.run.album and old not in g.run.deck
+    assert card in g.run.deck and len(g.run.deck) == 11
     click(g.scene.rects["leave"])
     assert isinstance(g.scene.b, VoyageBattle)
     assert bot.play_battle(g.scene.b, turns=65) == "victory"
@@ -196,44 +194,57 @@ def test_drag_deck_and_undo(width, tmp_path):
     t = Table(GroveGame(j, ED, "oak"), "bag")
     t.relayout(width, 800)
 
-    def at(c):
-        return t.rects["card", c.uid].center
-
     def mouse(event, pos):
         t.handle(pygame.event.Event(event, pos=pos, button=1))
 
-    def drop(c, pos, cancel=False):
-        mouse(pygame.MOUSEBUTTONDOWN, at(c))
+    def drop_card(uid, pos, cancel=False):
+        start = t.rects[("card", uid)].center
+        mouse(pygame.MOUSEBUTTONDOWN, start)
         mouse(pygame.MOUSEMOTION, pos)
-        assert t.drag == ("card", c.uid)
+        assert t.drag == ("card", uid)
         if cancel:
             t.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
         mouse(pygame.MOUSEBUTTONUP, pos)
         assert not t.drag
 
     old = t.r.deck[:]
-    c = t.upper[0]
-    t.activate("lowernext")
-    assert t.bottom == t.n and t.offset == 0
-    drop(c, at(old[3]), True)
-    drop(c, (0, 0))
+    c = next(x for x in t.r.album if x not in t.r.deck)
+    t.activate(("filter", 2))
+    t.relayout(width, 800)
+    assert ("card", c.uid) in t.rects
+    target = old[3]
+    row = t.rects[("deckrow", target.uid)].center
+    drop_card(c.uid, row, cancel=True)
     assert t.r.deck == old
-    drop(c, at(old[3]))
+    drop_card(c.uid, (2, 2))
+    assert t.r.deck == old
+    drop_card(c.uid, row)
     assert t.r.deck == old[:3] + [c] + old[4:]
-    drop(c, at(old[3]))
-    assert t.r.deck == old
-    t.activate(("lowerpage", 0))
-    back = t.rects["to_bag"].center
-    drop(old[1], back)
-    assert t.r.deck == old and "10" in t.msg
-    drop(c, t.rects["to_deck"].center)
-    assert t.r.deck == old + [c] and len(Journey(j.path).run.deck) == 11
-    drop(c, back)
-    assert t.r.deck == old
     t.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_z, mod=pygame.KMOD_CTRL))
-    assert t.r.deck == old + [c]
+    assert t.r.deck == old
+    # Перетаскивание карты на свободную часть панели колоды добавляет её.
+    drop_card(c.uid, (t.panel_x + 4, t.panel_y + 3))
+    assert t.r.deck == old + [c] and len(Journey(j.path).run.deck) == 11
+    t.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_z, mod=pygame.KMOD_CTRL))
+    assert t.r.deck == old
+    # Перетаскивание строки колоды на карту сумки меняет их местами.
+    start = t.rects[("deckrow", target.uid)].center
+    dest = t.rects[("card", c.uid)].center
+    mouse(pygame.MOUSEBUTTONDOWN, start)
+    mouse(pygame.MOUSEMOTION, dest)
+    assert t.drag == ("deckrow", target.uid)
+    mouse(pygame.MOUSEBUTTONUP, dest)
+    assert t.r.deck == old[:3] + [c] + old[4:]
+    # Минимум колоды: кнопка × не даёт убрать карту из десяти.
+    t.activate(("remove", t.r.deck[1].uid))
+    assert len(t.r.deck) == 10 and "10" in t.msg
+    # Сортировка и фильтры не меняют состав колоды.
+    t.activate("sort")
+    t.activate(("filter", 1))
+    t.relayout(width, 800)
+    assert t.r.deck == old[:3] + [c] + old[4:]
     v.launch()
-    assert len(Journey(j.path).run.deck) == 11
+    assert len(Journey(j.path).run.deck) == 10
 
 
 @pytest.mark.parametrize("width", [1280, 1911])
@@ -246,33 +257,33 @@ def test_fire_drag_and_save(width, tmp_path):
     v.change(v.r.album[-1])
     t.relayout(width, 800)
 
-    def click(a, b=None):
-        t.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=t.rects[a].center))
-        t.handle(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=t.rects[b or a].center))
+    def mouse(event, pos):
+        t.handle(pygame.event.Event(event, pos=pos, button=1))
 
-    assert t.spread and len(t.faces) == 2 * t.n
-    assert all(rect.width >= 245 for rect, card in t.faces)
-    click("density")
-    assert len(t.faces) == len(v.r.album)
-    initial = v.r.deck[:]
-    click("sort")
-    click("density")
-    assert v.r.deck == initial
-    c = v.r.deck[2]
-    click(("lowerpage", t.ordered(t.r.deck).index(c) // t.n))
-    click(("card", c.uid), "burn")
-    assert t.confirm_burn is c and v.r.gold == 0 and c in v.r.deck
+    def drag_row_to_burn(card):
+        start = t.rects[("deckrow", card.uid)].center
+        end = t.burn_rect.center
+        mouse(pygame.MOUSEBUTTONDOWN, start)
+        mouse(pygame.MOUSEMOTION, end)
+        assert t.drag == ("deckrow", card.uid)
+        mouse(pygame.MOUSEBUTTONUP, end)
+
+    c = max(v.r.deck, key=lambda card: v.burn_value(card))
+    value = v.burn_value(c)
+    assert len(v.r.deck) == 11
+    drag_row_to_burn(c)
+    assert t.confirm_burn == [c] and v.r.gold == 0 and c in v.r.deck
     t.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
     assert t.confirm_burn is None and v.r.gold == 0
-    click(("card", c.uid), "burn")
-    click("burn_yes")
-    assert len(v.r.deck) == 10 and c not in v.r.album and v.r.gold == 3
+    drag_row_to_burn(c)
+    t.activate("burn_yes")
+    assert len(v.r.deck) == 10 and c not in v.r.album and v.r.gold == value
     with pytest.raises(ValueError):
         v.burn(c)
     with pytest.raises(ValueError):
         v.burn(v.r.deck[0])
     other = Journey(j.path)
-    assert other.run.gold == 3 and c.uid not in [o.uid for o in other.run.album]
+    assert other.run.gold == value and c.uid not in [o.uid for o in other.run.album]
     assert len(other.run.deck) == 10
 
 
@@ -283,28 +294,32 @@ def test_reading_pages_and_drag_across_pages(width, tmp_path):
         v.r.album.append(M.Card("e_moon_arrow", v.r.defs))
     t = Table(GroveGame(j, ED, "oak"), "bag")
     t.relayout(width, 800)
-    t.mouse = t.reserve_area.center
-    wheel = pygame.event.Event(pygame.MOUSEWHEEL, y=-1)
     seen = []
-    for off in range(0, len(t.upper), t.n):
-        assert (t.offset, t.bottom) == (off, 0)
-        assert ("upperpage", off // t.n) in t.rects
-        seen.extend(c.uid for rect, c in t.faces if t.reserve_area.contains(rect))
-        t.handle(wheel)
-    assert seen == [c.uid for c in t.upper]
-    assert t.offset == off
-    t.activate("density")
-    t.activate("density")
-    assert t.offset == off
-    src = t.upper[off]
-    pos = t.rects["card", src.uid].center
-    t.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=pos))
-    t.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=t.deck_area.center))
-    t.handle(wheel)
-    assert t.bottom == t.n and t.offset == off
-    target = t.rects["card", v.r.deck[t.n].uid].center
-    t.handle(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=target))
-    assert v.r.deck[t.n] is src
+    pages = t.page_count
+    for p in range(pages):
+        assert t.page == p
+        seen.extend(c.uid for rect, c in t.faces)
+        if p < pages - 1:
+            t.activate("page_next")
+    assert len(seen) == len(t.r.album) and set(seen) == {c.uid for c in t.r.album}
+    t.activate(("filter", 2))
+    t.relayout(width, 800)
+    assert t.page_count > 1
+    t.mouse = (t.left_x + t.left_w // 2, 300)
+    t.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=-1))
+    assert t.page == 1
+    t.page = 0
+    t.relayout(width, 800)
+    src = t.faces[0][1]
+    target = v.r.deck[4]
+    start = t.rects[("card", src.uid)].center
+    dest = t.rects[("deckrow", target.uid)].center
+    t.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=start))
+    t.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=dest))
+    assert t.drag == ("card", src.uid)
+    t.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=1))
+    t.handle(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=dest))
+    assert v.r.deck[4] is src
 
 
 @pytest.mark.parametrize("width", [1280, 1911])
@@ -314,53 +329,41 @@ def test_hand_pages_transfer_undo_and_fire(width, tmp_path):
     v.r.album.extend(cards)
     t = Table(GroveGame(j, ED, "oak"), "bag")
     t.relayout(width, 800)
+    t.activate(("filter", 2))
+    t.relayout(width, 800)
+    assert len(t.faces) == 9
 
-    def mouse(event, pos):
-        t.handle(pygame.event.Event(event, button=1, pos=pos))
+    def mouse(event, pos, mod=0):
+        t.handle(pygame.event.Event(event, button=1, pos=pos, mod=mod))
 
-    def click(key):
-        p = t.rects[key].center
-        mouse(pygame.MOUSEBUTTONDOWN, p)
-        mouse(pygame.MOUSEBUTTONUP, p)
+    def ctrl_click(card):
+        pos = t.rects[("card", card.uid)].center
+        mouse(pygame.MOUSEBUTTONDOWN, pos, pygame.KMOD_CTRL)
+        mouse(pygame.MOUSEBUTTONUP, pos, pygame.KMOD_CTRL)
 
-    def drag(src, dst):
-        mouse(pygame.MOUSEBUTTONDOWN, t.rects[src].center)
-        pos = t.rects[dst].center
-        mouse(pygame.MOUSEMOTION, pos)
-        mouse(pygame.MOUSEBUTTONUP, pos)
-
-    auto = t.n
-    for _ in range(5):
-        click("more")
-    assert t.n == 6 and Journey(j.path).voyage["page_size"] == 6
-    assert len(t.faces) == 12
-    for rect, c in t.faces:
-        assert (t.reserve_area if c in cards else t.deck_area).contains(rect)
-        assert t.hit(rect.center) == ("card", c.uid)
-    click("auto_count")
-    assert t.n == auto
-    click("fewer")
-    assert t.n == 2
-    for i in [0, 1, 1, 1]:
-        click(("card", cards[i].uid))
-    click("uppernext")
-    click(("card", cards[2].uid))
-    assert t.hand == cards[:3]
+    ctrl_click(cards[0])
+    ctrl_click(cards[1])
+    assert t.hand == cards[:2]
+    ctrl_click(cards[1])
+    assert t.hand == [cards[0]]
+    ctrl_click(cards[1])
+    assert t.hand == cards[:2]
     deck = v.r.deck[:]
-    drag(("hand", t.picked.uid), ("card", deck[0].uid))
-    assert v.r.deck == deck + cards[:3] and not t.hand
-    click("undo")
+    t.activate("group_add")
+    assert v.r.deck == deck + cards[:2] and not t.hand
+    t.activate("undo")
     assert v.r.deck == deck
-    click("upperprev")
-    click(("card", cards[0].uid))
-    click(("card", cards[1].uid))
+    ctrl_click(cards[0])
+    ctrl_click(cards[1])
+    assert t.hand == cards[:2]
     gold = v.r.gold
     total = v.burn_total(cards[:2])
-    drag(("card", cards[0].uid), "burn")
-    click("burn_no")
-    assert t.hand == cards[:2] and v.r.gold == gold
-    click("burn")
-    click("burn_yes")
+    t.activate("group_burn")
+    assert t.confirm_burn == cards[:2]
+    t.activate("burn_no")
+    assert t.confirm_burn is None and t.hand == cards[:2] and v.r.gold == gold
+    t.activate("group_burn")
+    t.activate("burn_yes")
     assert not t.hand and not t.undo_stack
     saved = Journey(j.path)
     assert saved.run.gold == gold + total
