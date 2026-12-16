@@ -5,7 +5,7 @@ from math import cos, pi, sin
 
 import pygame
 
-from deck import cardface as CF, gfx as G, model as M
+from deck import cardface as CF, elf_ui as ELF, gfx as G, model as M
 from deck.piles import PileScreen
 from deck.screens.battle import BattleScreen
 from deck.screens.rendering import INTENT_COL, full_card_text, dim
@@ -119,6 +119,9 @@ class GrovePiles(PileScreen):
 
 class GroveFightScreen(BattleScreen):
     draw_pile_label = "добор"
+    show_journal = False
+    energy_orb_size = 168
+
     def __init__(self, game, battle):
         self.enemy_numbers = {}
         self.roster_offset = 0
@@ -133,12 +136,12 @@ class GroveFightScreen(BattleScreen):
         return self.tilted_face(card, st, None, zoom)
 
     def card_face_key(self, card):
-        return (id(card.d), seal_marks(self.game.journey, card, battle=self.b))
+        return (id(card.d), tuple(m["key"] for m in self.game.journey.slots(card)))
 
     def tilted_face(self, card, st, tilt, zoom=1.0):
         base = CF.face(card, *st, tilt=tilt, width=self.face_w(zoom), inverted=True)
         marks = self.game.journey.slots(card)
-        return stamped(base, seal_marks(self.game.journey, card, marks, self.b)) if marks else base
+        return stamped(base, tuple(m["key"] for m in marks)) if marks else base
 
     def _show_seals_for_card(self, card):
         entries = seal_entries(self.game.journey, card=card, battle=self.b)
@@ -358,7 +361,7 @@ class GroveFightScreen(BattleScreen):
             elif self.b.garden and j.school == 3 and self.b.garden.blueprint_recipes:
                 instruction = "Открой Добор или Сброс и найди части чертежа. Собери их вместе в руке."
             wrapped = T.wrap(instruction, 14, 274)
-            panel = pygame.Rect(18, 152, 288, 32+len(wrapped)*16)
+            panel = pygame.Rect(276, 12, 288, 32+len(wrapped)*16)
             T.frame(surf, panel, 226, accent=GREEN, fill=(19, 35, 30))
             y = panel.y+5
             T.text(surf, lesson.theme + " · H", (panel.x+7, y), 15, GOLD, True)
@@ -388,7 +391,6 @@ class GroveFightScreen(BattleScreen):
             ("Автоцель", "На свободном поле подсветится цель быстрого броска."),
             ("ПКМ", "Повернуть карту. Доступно и во время переноса."),
             ("Shift", "Рассмотреть карту, теги и печати."),
-            ("F1 · L", "Дневник вылазки · журнал боя."),
             ("Space · Esc", "Конец хода · закрыть окно или снять прицел."),
             ("H или ?", "Боевые подсказки. В бою также можно открыть Добор и Сброс."),
             *lesson,
@@ -397,24 +399,41 @@ class GroveFightScreen(BattleScreen):
     def open_pile(self, key):
         self.game.scene = GrovePiles(self.game, self, key)
 
+    def side_height(self):
+        base = 124 + (10 if self.b.garden is not None else 0)
+        if self.b.garden is None:
+            return base
+        return base + ELF.garden_height(self.b.garden) - 14
+
+    def draw_side_extra(self, surf, r):
+        if self.b.garden is None:
+            self.garden_rows = []
+            return
+        base = 134
+        pygame.draw.line(surf, (86, 75, 58), (r.x + 14, r.y + base - 4),
+                         (r.right - 14, r.y + base - 4), 1)
+        _, self.garden_rows = ELF.draw_garden(
+            surf, self.skin, self.b.garden, r.x, r.bottom, self.mouse, self.hover_cell,
+            embedded=True, width=r.w)
+
+    def draw_mechanic(self, surf, x, y):
+        if self.b.garden is not None:      # счётчик фей уже в общей панели героя
+            return None
+        return super().draw_mechanic(surf, x, y)
+
+    def draw_hand_energy(self, surf):
+        if not self.elf_energy:
+            super().draw_hand_energy(surf)
+            return
+        b, sk = self.b, self.skin
+        x, y = 104, T.SCREEN_H - 160
+        ELF.draw_energy(surf, sk, x, y, b.energy, b.max_energy,
+                        fraction=self.shown_energy, t=self.hv.t, size=self.energy_orb_size)
+
     def draw_top(self, surf):
-        j, sk = self.game.journey, self.skin
-        if getattr(j, "trial_id", None):
-            title = j.trial_name + " · испытание"
-            status = f"Испытание · ход {self.b.turn}"
-        else:
-            kind, title = j.sortie.route[j.stage]
-            if kind in ("elite", "boss"):
-                title += " · " + ("элита" if kind == "elite" else "страж")
-            status = f"Школа {j.level} · бой {j.stage + 1}/{len(j.sortie.route)} · ход {self.b.turn}"
-            if j.level == 4:
-                status = f"Круг {j.cycle+1} · Земля {j.stage//5+1} · бой {j.stage%5+1}/5 · ход {self.b.turn}"
-        width = max(sk.size(title, 21, True)[0], sk.size(status, 15)[0]) + 36
-        rect = pygame.Rect(278, 10, width, 68)
-        sk.panel(surf, rect, 228, accent=True)
-        sk.text(surf, title, (rect.x + 18, rect.y + 7), 21, sk.p["title"], title=True)
-        sk.text(surf, status, (rect.x + 18, rect.y + 36), 15, sk.p["dim"])
-        self.bag.bar(surf, j.run, (rect.x + 6, rect.bottom + 8), self.mouse, battle=self.b)
+        j = self.game.journey
+        self.bag.bar(surf, j.run, (278, 12), self.mouse, battle=self.b)
+        sk = self.skin
         hr = self.help_rect
         hot = hr.collidepoint(self.mouse) or self.help_open
         sk.badge(surf, hr.center, 15, "", sk.p["accent"] if hot else sk.p["dim"])
@@ -430,7 +449,7 @@ class GroveFightScreen(BattleScreen):
 
     def roster(self):
         foes = self.b.foes()
-        top = 202 if self.log_open else 62
+        top = 62
         visible = max(1, (self.hand_area.top-top-40)//48)
         self.roster_offset = min(self.roster_offset, max(0,len(foes)-visible))
         shown = foes[self.roster_offset:self.roster_offset+visible]
@@ -1078,12 +1097,8 @@ class GroveGame:
 
     def seal_label(self, card):
         labels = []
-        battle = getattr(getattr(self, "scene", None), "b", None)
         for mark in self.journey.slots(card):
             name = SEALS[mark["key"]].name
-            n = self.journey.seal_stacks(card, mark["key"], battle)
-            if n:
-                name += f" ×{n}"
             if mark.get("partner"):
                 partner = self.journey.card_by_uid(mark["partner"])
                 if partner:

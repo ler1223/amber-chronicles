@@ -1937,8 +1937,7 @@ class Table(Page):
             icon_space = min(3, len(marks)) * 19 + (5 if len(marks) > 3 else 0)
             if marks:
                 for n, mark in enumerate(marks[:3]):
-                    draw_seal(surf, mark["key"], (remove.x - 8 - n * 19, cy), 17,
-                              count=self.j.seal_stacks(c, mark["key"]))
+                    draw_seal(surf, mark["key"], (remove.x - 8 - n * 19, cy), 17)
                 if len(marks) > 3:
                     T.text(surf, f"+{len(marks)-3}", (remove.x - 8 - 3 * 19, cy - 8), 11, DIM, center=True)
             name_x = row.x + 85
@@ -1967,8 +1966,7 @@ class Table(Page):
                 hot_info = info_rect.collidepoint(self.mouse)
                 if hot_info:
                     pygame.draw.rect(surf, (37, 66, 53), info_rect, border_radius=4)
-                count = self.j.seal_stacks(self.host, key) if self.host is not None else 0
-                draw_seal(surf, key, (info_rect.x + 10, info_rect.centery), 16, -8, count=count)
+                draw_seal(surf, key, (info_rect.x + 10, info_rect.centery), 16, -8)
                 T.text(surf, fit_text(SEALS[key].name, 12, info_rect.w - 24),
                        (info_rect.x + 24, info_rect.y + 4), 12, GOLD if hot_info else PAPER, True)
                 button(surf, btn_rect, f"Снять · {PRICE_REMOVE}з", btn_rect.collidepoint(self.mouse), size=11)

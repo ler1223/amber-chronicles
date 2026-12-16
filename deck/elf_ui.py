@@ -121,23 +121,23 @@ def _reservoir(sk, art, aperture, size, fraction, t):
     return out
 
 
-def draw_energy(surf, sk, x, y, value, maximum, *, fraction=None, t=0.0):
+def draw_energy(surf, sk, x, y, value, maximum, *, fraction=None, t=0.0, size=84):
     art, aperture = sk.art("orb"), sk.art("orb_mask")
     label = f"{value} / {maximum}"
     if art is None or aperture is None:
-        sk.orb(surf, (x, y), 36, value, maximum)
+        sk.orb(surf, (x, y), max(4, round(size * 36 / 84)), value, maximum)
         return
     native, scale, point = SK.ctx(surf)
-    size = max(4, round(84 * scale))
+    pixel_size = max(4, round(size * scale))
     fraction = energy_fraction(value, maximum) if fraction is None else fraction
-    img = _reservoir(sk, art, aperture, size, fraction, t)
+    img = _reservoir(sk, art, aperture, pixel_size, fraction, t)
     native.blit(img, img.get_rect(center=point((x, y))))
-    sk.text(surf, label, (x, y + 52), 15, sk.p["text"], title=True, center=True)
+    label_y = y + 52 + max(0, (size - 84) // 2)
+    sk.text(surf, label, (x, label_y), 15, sk.p["text"], title=True, center=True)
 
 
-def draw_garden(surf, sk, garden, x, bottom, mouse, hovered_cell):
+def garden_parts(garden):
     plants = sorted((u for u in garden.plants if u.alive), key=lambda u: plant_progress(garden, u)[1])
-    # Панель растёт вверх от верхней границы руки.
     shown = plants[:3]
     notes = []
     if not shown:
@@ -149,14 +149,26 @@ def draw_garden(surf, sk, garden, x, bottom, mouse, hovered_cell):
         [f"Прививки {sum(map(len, garden.attachments.values()))}"] if garden.attachments else [])
     if active:
         notes.append(" · ".join(active))
-    height = 95 + 23 * len(shown) + 15 * len(notes)
-    panel = pygame.Rect(x, bottom - height, 240, height)
-    left, right = panel.left + 25, panel.right - 25
+    return shown, notes
+
+
+def garden_height(garden):
+    shown, notes = garden_parts(garden)
+    return 95 + 23 * len(shown) + 15 * len(notes)
+
+
+def draw_garden(surf, sk, garden, x, bottom, mouse, hovered_cell, *, embedded=False, width=240):
+    # Панель растёт вверх от верхней границы руки; embedded рисует блок внутри панели героя.
+    shown, notes = garden_parts(garden)
+    height = 95 + 23 * len(shown) + 15 * len(notes) - (12 if embedded else 0)
+    panel = pygame.Rect(x, bottom - height, width, height)
+    left, right = panel.left + (14 if embedded else 25), panel.right - (14 if embedded else 25)
     cap = garden.b.fae_cap()
-    pitch = min(19, (right-left)/cap)
+    pitch = min(19 if not embedded else 21, (right-left)/cap)
     fae = garden.fae()
     charged = fae >= FAE_THRESHOLD
-    sk.panel(surf, panel, 239, accent=True)
+    if not embedded:
+        sk.panel(surf, panel, 239, accent=True)
     sk.text(surf, "Феи", (left, panel.y + 13), 17, sk.p["title"], title=True)
     sk.text(surf, f"{fae} / {cap}", (right, panel.y + 13), 17,
             GOLD if charged else sk.p["text"], right=True, title=True)

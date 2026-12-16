@@ -177,7 +177,9 @@ def draw_art_slice(surf, rect, card):
 
 
 def stamped(image, seals):
-    return _stamped(image, tuple(_seal_pair(item) for item in seals))
+    # На лицах карт в руке и колоде — только значки печатей; число стаков
+    # остаётся в осмотре по Shift (GroveInspector / SealInspector).
+    return _stamped(image, tuple(_seal_pair(item)[0] for item in seals))
 
 
 @lru_cache(maxsize=128)
@@ -185,14 +187,12 @@ def _stamped(image, seals):
     out = image.copy()
     w, h = image.get_size()
     step = min(.28,.65/max(1,len(seals)-1))
-    for i, (key, count) in enumerate(seals):
+    for i, key in enumerate(seals):
         bs = max(5, round(w * min(.29, step * 1.35)))
         badge = seal_art.badge(ICONS[key], bs, -14 + 28 * (i % 2))
         if badge:
             center = (round(w * (.81 - step * i)), round(h * .39))
             out.blit(badge, badge.get_rect(center=center))
-            if count:
-                _draw_count_bubble(out, center, bs, count)
     return out
 
 
@@ -202,7 +202,7 @@ def draw_face(surf, rect, card, marks=(), *, opacity=255, journey=None, battle=N
     if abs(face.get_width() - dest.w) > 1:
         face = pygame.transform.smoothscale(face, dest.size)
     if marks:
-        face = stamped(face, seal_marks(journey, card, marks, battle))
+        face = stamped(face, marks)
     if opacity < 255:
         face = face.copy()
         face.set_alpha(opacity)

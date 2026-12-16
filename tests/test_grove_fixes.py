@@ -7,7 +7,7 @@ import pygame
 from deck import cardface as CF, gfx as G, model as M
 from deck.battle import finish
 from grove.panels import (GroveInspector, SealInspector, prepare_inspector,
-                          seal_effect_notes, seal_entries, seal_kind, seal_marks)
+                          draw_seal, seal_effect_notes, seal_entries, seal_kind, seal_marks, stamped)
 from grove.run import Journey, SEALS
 from grove.screens import GroveGame, GrovePiles
 from grove.table import Table
@@ -475,11 +475,11 @@ def test_veteran_devour_and_memory_stacks_count_in_preview_and_notes():
     assert j.seal_stacks(card, "veteran") == 3 and j.seal_stacks(card, "devour") == 2
     assert b.damage_preview(card, "main")[0] == base + 7
     assert seal_marks(j, card)[:2] == (("veteran", 3), ("devour", 2))
-    assert scene.card_face_key(card)[1] == (
-        ("veteran", 3), ("devour", 2), ("memory", 0), ("prism", 0))
+    assert scene.card_face_key(card)[1] == ("veteran", "devour", "memory", "prism")
     old_key = scene.card_face_key(card)
     v.s["props"][str(card.uid)]["stacks"]["veteran"] = 4
-    assert scene.card_face_key(card) != old_key
+    assert scene.card_face_key(card) == old_key      # счётчик стаков — только в осмотре по Shift
+    assert j.seal_stacks(card, "veteran") == 4
     v.s["props"][str(card.uid)]["stacks"]["veteran"] = 3
 
     # Убийство картой даёт стак Пожирателя (+2 к урону навсегда).
@@ -607,3 +607,90 @@ def test_battle_shift_opens_description_and_t_switches_to_seals():
     fight.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
                                     pos=fight.inspect.seals_rect.center))
     assert isinstance(fight.seal_inspect, SealInspector) and fight.inspect is None
+
+
+def test_face_seals_hide_counts_while_shift_inspectors_keep_them():
+    ready_pygame()
+    j, v = draft()
+    finish_draft(v)
+    card = M.Card("e_moon_arrow", j.run.defs)
+    j.run.album.insert(0, card)
+    j.run.deck.append(card)
+    j.marks[card.uid] = [{"key": "veteran", "partner": None}, {"key": "devour", "partner": None}]
+    v.s["props"][str(card.uid)] = {"damage": 6, "stacks": {"veteran": 3, "devour": 2}}
+    v.refresh()
+    img = pygame.Surface((120, 180), pygame.SRCALPHA)
+    img.fill((20, 30, 25))
+    with_counts = stamped(img, [("veteran", 3), ("devour", 2)])
+    without_counts = stamped(img, ["veteran", "devour"])
+    assert pygame.image.tobytes(with_counts, "RGBA") == pygame.image.tobytes(without_counts, "RGBA")
+    plain = pygame.Surface((40, 40), pygame.SRCALPHA)
+    draw_seal(plain, "veteran", (20, 20), 32)
+    marked = pygame.Surface((40, 40), pygame.SRCALPHA)
+    draw_seal(marked, "veteran", (20, 20), 32, count=3)
+    assert pygame.image.tobytes(plain, "RGBA") != pygame.image.tobytes(marked, "RGBA")
+
+    game = GroveGame(j, ED, "oak")
+    label = game.seal_label(card)
+    assert SEALS["veteran"].name in label and "×" not in label and "3" not in label
+
+    class FakeGame:
+        journey = j
+
+    sections = GroveInspector(FakeGame(), card, pinned=True)._sections()
+    titles = [title for heading, items, _ in sections if heading == "Печати"
+              for title, _, _ in items]
+    assert f"{SEALS['veteran'].name} ×3" in titles
+    assert f"{SEALS['devour'].name} ×2" in titles
+    assert seal_marks(j, card) == (("veteran", 3), ("devour", 2))
+    assert SealInspector(FakeGame(), seal_entries(j, card=card), card=card).entries
+
+
+def test_battle_hud_merges_fae_grows_orb_and_hides_stage_and_journal(monkeypatch):
+    ready_pygame()
+    from deck import elf_ui as ELF
+    scene, b, _cards = voyage_fight(("e_moon_arrow",), energy=3)
+    b.hero.ds["fae"] = 6
+    assert scene.show_journal is False
+    assert scene.side_height() == 134 + ELF.garden_height(b.garden) - 14
+    assert scene.side_height() > 134
+    assert not scene.ui_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_l))
+    assert scene.log_open is False
+    assert not scene.ui_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                                  pos=scene.log_rect.center))
+    assert scene.log_open is False
+
+    garden_calls = []
+    original_garden = ELF.draw_garden
+
+    def spy_garden(surf, sk, garden, x, bottom, mouse, hovered, **kwargs):
+        garden_calls.append(kwargs)
+        return original_garden(surf, sk, garden, x, bottom, mouse, hovered, **kwargs)
+
+    texts = []
+    original_text = scene.skin.text
+
+    def spy_text(surf, text, *args, **kwargs):
+        texts.append(str(text))
+        return original_text(surf, text, *args, **kwargs)
+
+    monkeypatch.setattr(ELF, "draw_garden", spy_garden)
+    monkeypatch.setattr(scene.skin, "text", spy_text)
+    paint(scene)
+    assert garden_calls and all(call.get("embedded") for call in garden_calls)
+    assert garden_calls[0].get("width") == 248
+    assert not any("Журнал" in text for text in texts)
+    assert not any("Комариная топь" in text or "Круг 1" in text for text in texts)
+    assert any("Феи" in text for text in texts)
+
+    energy_sizes = []
+    original_energy = ELF.draw_energy
+
+    def spy_energy(surf, sk, x, y, value, maximum, **kwargs):
+        energy_sizes.append(kwargs.get("size"))
+        return original_energy(surf, sk, x, y, value, maximum, **kwargs)
+
+    monkeypatch.setattr(ELF, "draw_energy", spy_energy)
+    with T.use_fonts(CF.title_style(), CF.font):
+        scene.draw_hand_energy(pygame.Surface((1280, 800), pygame.SRCALPHA))
+    assert energy_sizes == [168]

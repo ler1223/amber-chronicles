@@ -34,6 +34,7 @@ class BattleScreen:
 
     PLANT_BLOOM_TIME = .62
     draw_pile_label = "колода"
+    show_journal = True
 
     def __init__(self, game, battle):
         self.game = game
@@ -2072,7 +2073,8 @@ class BattleScreen:
             self._panel_cache["all"] = img
         src = img[1]
         w = src.get_width()
-        for area in (pygame.Rect(0, 0, w, 150), pygame.Rect(w - 280, 0, 280, 330),
+        for area in (pygame.Rect(0, 0, w, max(150, 24 + self.side_height())),
+                     pygame.Rect(w - 280, 0, 280, 330),
                      pygame.Rect(w // 2 - 390, 76, 780, 120)):
             area = area.clip(src.get_rect())
             surf.native.blit(src, area.topleft, area=area)
@@ -2168,13 +2170,20 @@ class BattleScreen:
             out.insert(0, (f"s_stance_{self.b.stance}", color, "", name))
         return out
 
+    def side_height(self):
+        """Высота панели героя; подклассы могут добавить сюда блок питомцев/стихий."""
+        return 124 + (10 if self.b.garden is not None else 0)
+
+    def draw_side_extra(self, surf, r):
+        """Дополнительный блок внутри панели героя (например, счётчик фей)."""
+
     def draw_side(self, surf):
         """Панель героя: портрет, имя, здоровье, состояния значками; журнал — свёрнут (L)."""
         b = self.b
         sk = self.skin
         h = b.hero
         edge_space = 10 if b.garden is not None else 0
-        r = pygame.Rect(14, 10, 248, 124 + edge_space)
+        r = pygame.Rect(14, 10, 248, self.side_height())
         sk.panel(surf, r, 236, accent=True)
         pc = (r.x + (44 if edge_space else 40), r.y + 42)
         portrait_skin = HM.skin("priest") if getattr(h, "art_sprite", None) == "volkhv" else sk
@@ -2219,6 +2228,9 @@ class BattleScreen:
             sk.badge(surf, (x, y), 13, icon, col, n)
             self._state_tips.append((pygame.Rect(x - 15, y - 15, 30, 30), word, n))
             x += 30
+        self.draw_side_extra(surf, r)
+        if not self.show_journal:
+            return
         lr = self.log_rect
         log_panel = lr.inflate(20, 16)
         if self.log_open:
@@ -2804,7 +2816,7 @@ class BattleScreen:
             if self.help_open and ev.key == pygame.K_ESCAPE:
                 self.help_open = False
                 return True
-            if ev.key == pygame.K_l:
+            if self.show_journal and ev.key == pygame.K_l:
                 self.log_open = not self.log_open
                 return True
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
@@ -2814,7 +2826,7 @@ class BattleScreen:
             if self.help_rect.collidepoint(ev.pos):
                 self.help_open = True
                 return True
-            if self.log_rect.collidepoint(ev.pos):
+            if self.show_journal and self.log_rect.collidepoint(ev.pos):
                 self.log_open = not self.log_open
                 return True
         return False
