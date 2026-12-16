@@ -218,6 +218,17 @@ class Battle:
     def living_heroes(self):
         return [self.hero] if self.hero.alive else []
 
+    def living_beasts(self):
+        garden = getattr(self, "garden", None)
+        if garden is None:
+            return []
+        return [u for u in garden.beasts.values()
+                if u.alive and getattr(u, "team", None) == PLAYER]
+
+    def enemy_victims(self):
+        """Все живые цели отряда на поле: герои и звери."""
+        return [*self.living_heroes(), *self.living_beasts()]
+
     def card_actor(self, card):
         return self.hero
 
@@ -225,7 +236,10 @@ class Battle:
         return self.hero if self.garden is not None else None
 
     def enemy_target(self, enemy):
-        return self.hero
+        targets = self.enemy_victims()
+        if not targets:
+            return None
+        return min(targets, key=lambda u: (cheb(enemy.cell, u.cell), u.hp))
 
     def battle_start_mods(self):
         """Постоянные правила предметов на весь бой: энергия, сила врагов, плата HP, «Тина» в колоду."""
@@ -896,13 +910,13 @@ class Battle:
         if tgt.ds["thorns"] and src.alive and cheb(src.cell, tgt.cell) <= 1 and kind == "melee":
             self.hurt(src, tgt.ds["thorns"], tgt, "thorns")
         ed = tgt.edef or {}
-        if src is self.hero and kind == "melee" and cheb(src.cell, tgt.cell) <= 1:
+        if src is not None and getattr(src, "team", None) == PLAYER and kind == "melee" and cheb(src.cell, tgt.cell) <= 1:
             if ed.get("spikes") and src.alive:                         # колючий: бьёшь вплотную — ранишься
                 self.say(f"{tgt.name}: колючки — {ed['spikes']}", (230, 200, 140))
                 self.hurt(src, ed["spikes"], tgt, "thorns")
             if ed.get("retaliate") and tgt.alive and not getattr(tgt, "retaliated", 0) == self.turn:
                 tgt.retaliated = self.turn                             # отвечает на удар вплотную (раз за ход)
-                self.queue.append(("retaliate", tgt))
+                self.queue.append(("retaliate", (tgt, src)))
 
     def hurt(self, u, v, src=None, kind="melee"):
         """Урон с поглощением защитой (горение и яд защиту не учитывают)."""
@@ -978,7 +992,7 @@ class Battle:
                 self.say(f"Зеркальный панцирь: {src.name} получает {back}", (200, 240, 210))
                 self.hurt(src, back, u, "reflect")
         rises = bool(getattr(u, "undying", None) and not getattr(u, "risen", False) and not u.ds.get("burn"))
-        if u.hp <= 0 and u.team == ENEMY and (src is self.hero or src in self._ballistas) and not rises:
+        if u.hp <= 0 and u.team == ENEMY and src is not None and getattr(src, "team", None) == PLAYER and not rises:
             self.queue.append(("kill", u))
         self.c.emit("damage", unit=u, amount=v, absorbed=absorbed,
                     kind={"burn": "dot", "poison": "dot", "bleed": "dot"}.get(
@@ -1304,9 +1318,9 @@ class Battle:
         for u in self.foes():
             if self.board_relics.delayed.get(u) != self.turn - 1:
                 self.choose_intent(u)
-        for hero in self.living_heroes():
-            hero.shield = hero.shield // 2 if hero.ds.get("fort") else 0
-            hero.ds["fort"] = 0
+        for unit in self.enemy_victims():
+            unit.shield = unit.shield // 2 if unit.ds.get("fort") else 0
+            unit.ds["fort"] = 0
         self.collide_k = 1
         self.discard += self.used                            # остатки Used (отклики врага) — в сброс
         self.used = []
@@ -1340,6 +1354,10 @@ class Battle:
                 return
             hx += hero.ds["hex"]
             hero.ds["hex"] = 0
+        for beast in self.living_beasts():
+            yield from self.tick_start(beast)
+            if self.result:
+                return
         if hx:
             self.say(f"Сглаз: на {hx} карт меньше", (200, 160, 255))
         self.hand_relics.before_draw(PRIEST_HAND if self.idols is not None else HAND_MAX)
@@ -2128,9 +2146,10 @@ class Battle:
                 yield from self.counter_strike(src)
                 continue
             if kind == "retaliate":
-                if src.alive and self.hero.alive and cheb(src.cell, self.hero.cell) <= 1:
-                    self.say(f"{src.name} отвечает ударом", (255, 170, 140))
-                    yield from self.strike(src, self.hero, src.edef["retaliate"])
+                foe, who = src if isinstance(src, tuple) else (src, self.hero)
+                if foe.alive and who is not None and who.alive and cheb(foe.cell, who.cell) <= 1:
+                    self.say(f"{foe.name} отвечает ударом", (255, 170, 140))
+                    yield from self.strike(foe, who, foe.edef["retaliate"])
                 continue
             if kind == "create":
                 yield from self.items.fire("create", card=src)
@@ -3670,6 +3689,8 @@ class Battle:
                 return
         for hero in self.living_heroes():
             self.tick_end(hero)
+        for beast in self.living_beasts():
+            self.tick_end(beast)
         if self.idols is not None:                            # статуи играют свои свитки, призванные — ход
             yield from self.idols.end_of_turn()
             if self.result:
@@ -3993,8 +4014,8 @@ class Battle:
                 and self.los(u.cell, p)]
 
     def take_firing_spot(self, u, rng_):
-        """Перебежка стрелка: туда, откуда герой в зоне и на виду, не ближе keep_range."""
-        h = self.hero
+        """Перебежка стрелка: туда, откуда цель в зоне и на виду, не ближе keep_range."""
+        h = self.enemy_target(u) or self.hero
         keep = u.edef.get("keep_range", 0)
         ok = lambda p: cheb(p, h.cell) <= rng_ and self.los(p, h.cell)   # noqa: E731
         if ok(u.cell) and cheb(u.cell, h.cell) >= keep:
@@ -4016,30 +4037,32 @@ class Battle:
 
     def act(self, u):
         it = u.intent or {}
-        h = self.hero
+        hero = self.hero
+        target = self.enemy_target(u) or hero
+        h = target
         k = it.get("kind")
         if u.ds.get("veil") and k != "veil":                 # туман рассеивается, когда враг действует
             u.ds["veil"] = 0
             self._icons(u)
         if k in ADVANCE and not u.edef.get("keep_range") and not u.ds["root"] and cheb(u.cell, h.cell) > 1 \
-                and not (self.idols is not None and h.ds.get("navfog")):     # ближний — наступает в любой ход
+                and not (self.idols is not None and hero.ds.get("navfog")):     # ближний — наступает в любой ход
             path = self.enemy_move_to(u, lambda p: cheb(p, h.cell) <= 1, lambda p: cheb(p, h.cell))
             yield from self.walk(u, path)
             if not u.alive or self.result:
                 return
-        if self.idols is not None and h.ds.get("navfog") and k in ("melee", "shot", "pull", "charge", "aim") \
-                and cheb(u.cell, h.cell) > 1:                # Велес: туман Нави — потерял Волхва
+        if self.idols is not None and hero.ds.get("navfog") and k in ("melee", "shot", "pull", "charge", "aim") \
+                and cheb(u.cell, hero.cell) > 1:                # Велес: туман Нави — потерял Волхва
             self.say(f"{u.name} потерял Волхва в тумане", (170, 210, 170))
             yield WAIT
             return
         if k == "melee":
-            blocker = self.garden.blocker_for(u) if self.garden is not None else None
+            blocker = self.garden.blocker_for(u) if self.garden is not None and h is hero else None
             if blocker is not None:                          # сад загораживает героя — враг рубит его
                 self.say(f"{u.name} рубит {blocker.name}", (220, 190, 150))
                 yield from self.strike(u, blocker, it.get("dmg", 1))
                 yield WAIT
                 return
-            st = self.desecrate_target(u)
+            st = self.desecrate_target(u) if h is hero else None
             if st is not None:                               # глушить статую Волхва — вместо удара
                 path = self.enemy_move_to(u, lambda p: cheb(p, st.cell) <= 1, lambda p: cheb(p, st.cell))
                 yield from self.walk(u, path)
@@ -4071,7 +4094,7 @@ class Battle:
                 self.say(f"{u.name}: {it['name']} {self.hit_value(u, h, dmg)}", (255, 160, 140))
                 hp = h.hp
                 yield from self.strike(u, h, dmg)
-                if u.edef.get("steal") and h.hp < hp and self.draw_pile:      # крадёт карту до своей смерти
+                if u.edef.get("steal") and h is hero and h.hp < hp and self.draw_pile:      # крадёт карту до своей смерти
                     c = self.draw_pile.pop()
                     u.stolen = getattr(u, "stolen", []) + [c]
                     self.say(f"{u.name} утащил «{c.name}» — убейте, чтобы вернуть", (255, 200, 140))
@@ -4094,7 +4117,7 @@ class Battle:
             elif self.in_fire_zone(u, it, h.cell):
                 dmg = it["dmg"] * u.ds["aim"]
                 u.ds["aim"] = 1
-                rod = self.rod(h)
+                rod = self.rod(hero) if h is hero else None
                 if rod is not None:                          # Перун: выстрел ушёл в статую-громоотвод
                     self.say(f"{u.name}: {it['name']} — ушёл в громоотвод", (190, 220, 255))
                     self.c.emit("attack", src=u, dst=rod, kind="ranged", tag=None)
@@ -4108,7 +4131,7 @@ class Battle:
         elif k == "zone":
             self.say(f"{u.name}: {it['name']}", (255, 160, 140))
             cells = self.zone_hit_cells(it)
-            if it.get("shape") == "cell" and it.get("vfx") == "aimed_shot" and h.cell in cells:
+            if it.get("shape") == "cell" and it.get("vfx") == "aimed_shot" and hero.cell in cells:
                 decoy = self.board_relics.take_decoy(u, it)
                 if decoy is not None:
                     self.say(f"{u.name}: выстрел ушёл в двойника", (190, 220, 255))
@@ -4121,14 +4144,14 @@ class Battle:
             for ballista in self.ballistas:
                 if ballista.cell in cells:
                     yield from self.strike(u, ballista, it["dmg"], kind="zone")
-            victims = [hero for hero in self.living_heroes() if hero.cell in cells]
+            victims = [v for v in self.enemy_victims() if v.cell in cells]
             if victims:
-                for hero in victims:
-                    if hero.alive:
-                        yield from self.strike(u, hero, it["dmg"], kind="zone")
-                        yield from self.apply(u, it.get("add", []), hero)
-            elif h.alive:
-                self.say(f"{h.name}: ушли из зоны", (180, 230, 180))
+                for victim in victims:
+                    if victim.alive:
+                        yield from self.strike(u, victim, it["dmg"], kind="zone")
+                        yield from self.apply(u, it.get("add", []), victim)
+            elif hero.alive:
+                self.say(f"{hero.name}: ушли из зоны", (180, 230, 180))
             if it.get("hazard"):                             # лужи яда, расплав, масло, туман, тернии
                 for p in cells:
                     self.set_surface(p, it["hazard"])
@@ -4158,24 +4181,26 @@ class Battle:
         elif k == "charge":                                 # рывок по отмеченной линии
             cells = it.get("cells", [])
             self.zone_fx = (list(cells), 0.6)
-            path, hit = [], False
+            path, hit = [], None
             for p in cells:
-                if p == h.cell:
-                    hit = True
+                victim = next((v for v in self.enemy_victims() if v.alive and v.cell == p), None)
+                if victim is not None:
+                    hit = victim
                     break
                 if not self.free(p, exclude=u):
                     break
                 path.append(p)
             if not u.ds["root"]:                                # корни не дают даже рвануть по линии
                 yield from self.walk(u, path)
-            if hit and u.alive and cheb(u.cell, h.cell) <= 1 and not self.result:
-                self.say(f"{u.name}: {it['name']} {self.hit_value(u, h, it['dmg'])}", (255, 160, 140))
-                yield from self.strike(u, h, it["dmg"])
+            if hit is not None and u.alive and hit.alive and cheb(u.cell, hit.cell) <= 1 and not self.result:
+                self.say(f"{u.name}: {it['name']} {self.hit_value(u, hit, it['dmg'])}", (255, 160, 140))
+                yield from self.strike(u, hit, it["dmg"])
                 if it.get("push"):
-                    yield from self.push(u, h, it["push"])
+                    yield from self.push(u, hit, it["push"])
             else:
                 self.say(f"{u.name}: {it['name']} — мимо", (180, 220, 255))
         elif k == "pull":                                   # утягивание: дальность и линия обзора
+            h = self.enemy_target(u) or hero
             if self.in_fire_zone(u, it, h.cell):
                 self.say(f"{u.name}: {it['name']}", (255, 160, 140))
                 yield from self.strike(u, h, it["dmg"], kind="shot")
@@ -4205,12 +4230,12 @@ class Battle:
         elif k == "hex":
             if self.vfx(u, it.get("vfx"), it["name"]):
                 yield IMPACT
-            h.ds["hex"] += it.get("n", 1)
-            if it.get("weak") and cheb(u.cell, h.cell) <= it.get("r", 3):
-                h.ds["weak"] += it["weak"]
-            self.fx("status", unit=h, el="hex")
+            hero.ds["hex"] += it.get("n", 1)
+            if it.get("weak") and cheb(u.cell, hero.cell) <= it.get("r", 3):
+                hero.ds["weak"] += it["weak"]
+            self.fx("status", unit=hero, el="hex")
             self.say(f"{u.name}: {it['name']} — на следующий ход меньше карт", (200, 160, 255))
-            self._icons(h)
+            self._icons(hero)
         elif k == "drown":                                  # утащить карты из колоды до конца боя
             gone = []
             for _ in range(it.get("n", 1)):
@@ -4224,12 +4249,13 @@ class Battle:
             if self.vfx(u, it.get("vfx"), it["name"]):
                 yield IMPACT
             self.fx("roar", unit=u, r=it.get("r", 3))
-            for hero in self.living_heroes():
-                if cheb(u.cell, hero.cell) <= it.get("r", 3):
-                    hero.ds["weak"] += it.get("weak", 1)
+            for victim in self.enemy_victims():
+                if cheb(u.cell, victim.cell) <= it.get("r", 3):
+                    victim.ds["weak"] += it.get("weak", 1)
                     self.say(f"{u.name}: {it['name']} — слабость {it.get('weak', 1)}", (255, 180, 140))
-                self._icons(hero)
+                self._icons(victim)
         keep = u.edef.get("keep_range", 0)
+        h = self.enemy_target(u) or hero
         if keep and k not in ("melee", "shot", "aim", "pull", "charge") and u.alive and cheb(u.cell, h.cell) < keep and not self.result:
             path = self.enemy_move_to(u, lambda p: cheb(p, h.cell) >= keep, lambda p: -cheb(p, h.cell))
             yield from self.walk(u, path)

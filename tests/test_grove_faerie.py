@@ -122,6 +122,20 @@ def test_rebirth():
     assert not b.garden.plants
 
 
+def test_grove_companions_have_attacks_and_move_to_enemies():
+    b = fight()
+    foe = b.foes()[0]
+    bug = b.garden.companion("hopper", "Кузнечик", 14)
+    magpie = b.garden.companion("magpie", "Сорока", 11)
+    assert bug.dmg > 0 and magpie.dmg > 0
+    spot = next(p for p in b.c.grid.in_radius(foe.cell, 1)
+                if p != foe.cell and b.free(p))
+    b.c._place(bug, spot, 0)
+    hp = foe.hp
+    finish(b.garden.end_turn())
+    assert foe.hp < hp
+
+
 def test_snare():
     b = fight()
     p = b.token(UNIVERSAL)

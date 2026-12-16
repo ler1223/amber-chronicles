@@ -100,9 +100,6 @@ class ForestGarden(GroveGarden):
                 if len(plants) > 1 and p in self.growing():
                     yield from super().grow_plant(p, len(plants) - 1)
         yield from super().end_turn()
-        bug = self.beasts.get("hopper")
-        if bug and bug.alive:
-            yield from self.b.command(bug)
         for u in list(self.beasts.values()):
             if getattr(u, "fleeting", False):
                 self.beasts.pop(u.beast, None)
@@ -110,6 +107,8 @@ class ForestGarden(GroveGarden):
 
     def companion(self, kind, name, hp):
         b = self.b
+        fae = self.fae()
+        dmg = (4 + fae) if kind == "hopper" else (2 + fae // 3)
         u = self.beasts.get(kind)
         if not u:
             cell = self.free_near(b.hero.cell)
@@ -122,18 +121,20 @@ class ForestGarden(GroveGarden):
                 role="summon",
                 hp=hp,
                 move_time=0.5,
-                attack=dict(damage=0, range=1, cooldown=1.0),
+                attack=dict(damage=dmg, range=1, cooldown=1.0),
             )
             u = b.c._spawn(b.hero.team, "forest_" + kind, proto, cell)
             b._setup(u, dict(name=name, hp=hp))
             u.summon = True
             u.beast = kind
             u.cargo = None
-            u.summon_fae = self.fae()
+            u.summon_fae = fae
             u.thr = 6
+            u.dmg = dmg
             self.beasts[kind] = u
             b.c.emit("summon", unit=u, owner=b.hero)
         u.hp = u.max_hp = hp
+        u.dmg = dmg
         b.fx("elf_effect", unit=u, look="summon")
         return u
 
@@ -314,26 +315,9 @@ class ForestBattle:
         g = self.garden
         if not u.alive:
             return
-        if u.beast == "bear" and foe is None:
-            self.gain_shield(self.hero, u.block_n)
-            return
-        if u.beast == "magpie":
-            if foe is None:
-                self.magpie()
-            return
-        if foe is None:
-            foe = g.nearest_foe(u.cell)
-        if foe and foe.alive:
-            n = 4 + g.fae() if u.beast == "hopper" else getattr(u, "dmg", 0)
-            if n:
-                self.flare("f_hopper" if u.beast == "hopper" else "f_chase", foe.cell, u.cell)
-                for _ in range(1 + int(getattr(u, "double", False))):
-                    if foe.alive:
-                        yield from self.strike(u, foe, n + bonus + g.damage_bonus(), kind="melee", anim=False)
-                if u.beast == "boar" and foe.alive:
-                    yield from self.push(u, foe, u.push_n)
-        if u.beast == "hopper" and u.cargo:
-            self.give(self.replica(u.cargo))
+        if u.beast == "magpie" and foe is None:
+            self.magpie()
+        yield from g.beast_action(u, foe, bonus)
 
     def forest_start(self):
         if self.journey.hero != "elf":
@@ -448,6 +432,8 @@ class ForestBattle:
             yield from self.garden.grow_all_plants()
         elif k == "beasts":
             for u in list(self.garden.beasts.values()):
+                if self.result:
+                    break
                 yield from self.command(u)
         elif k == "age":
             self.advance()
@@ -648,7 +634,7 @@ class ForestBattle:
                 if not tgt.alive:
                     break
                 self.flare(key, tgt.cell, u.cell)
-                yield from self.strike(h, tgt, 5 + f, "spell", anim=False)
+                yield from self.strike(u, tgt, 5 + f, "spell", anim=False)
         elif key == "f_palm":
             self.gain_fae(3 + 2 * self.ages[c.uid])
             if self.ages[c.uid] >= 2:

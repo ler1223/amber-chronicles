@@ -355,7 +355,6 @@ class GroveInspector(Inspector):
             sections.append(("Теги карты", tag_items, (159, 205, 235)))
 
         base = Inspector.panels(self)
-        fixed = {"Редкость", "Полное описание", "При сохранении", "Простое — бесплатно", "Рост карты"}
         keywords, development, full_text, card_info = [], [], [], []
         aliases = {"Феи": "Фея"}
         tags_set = set(tag_labels)
@@ -363,11 +362,13 @@ class GroveInspector(Inspector):
             if title.startswith("Печать:"):
                 seals.append((title, body, col))
                 continue
+            if title == "Рост карты":
+                continue
             if title == "Редкость":
                 card_info.append((title, body, col))
             elif title == "Полное описание":
                 full_text.append((title, body, col))
-            elif title in fixed or title.startswith("Слияние · ранг") or title.startswith("Дар: "):
+            elif title == "Простое — бесплатно":
                 development.append((title, body, col))
             else:
                 key_title = aliases.get(title, title)
@@ -395,29 +396,25 @@ class GroveInspector(Inspector):
         return super().panel_h(text)
 
     def columns(self):
-        columns, current, y = [], [], 26
-        limit = T.SCREEN_H - 26
-        gap = 4
+        columns, current, y = [], [], 28
+        limit = T.SCREEN_H - 20
+        gap = 8
         for heading, items, color in self._sections():
             if not items:
                 continue
-            heights = [self.panel_h(text) + gap for _, text, _ in items]
-            total = 22 + sum(heights)
-            if current and y + total > limit and total <= limit - 26:
+            heights = [self.panel_h(text) for _, text, _ in items]
+            if current and y + 22 + gap + heights[0] > limit:
                 columns.append(current)
-                current, y = [], 26
-            if current and y + 22 + heights[0] > limit:
-                columns.append(current)
-                current, y = [], 26
+                current, y = [], 28
             current.append((heading, None, color))
-            y += 22
+            y += 22 + gap
             for item, h in zip(items, heights):
                 if current and y + h > limit and len(current) > 1:
                     columns.append(current)
                     current = [(heading, None, color)]
-                    y = 26 + 22
+                    y = 28 + 22 + gap
                 current.append(item)
-                y += h
+                y += h + gap
         if current:
             columns.append(current)
         return columns

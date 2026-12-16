@@ -104,3 +104,45 @@ def test_roots_buff_beasts():
     hp = b.garden.beasts["bear"].hp
     play(b, roots, h)
     assert b.garden.beasts["bear"].hp == hp + 2
+
+
+def test_every_beast_has_an_attack():
+    for kind in ("wolf", "owl", "snake", "deer", "bear", "boar"):
+        b, h, foe, card = battle("e_bear_guard")
+        beast = b.garden.summon_beast(kind)
+        assert beast is not None and getattr(beast, "dmg", 0) > 0, kind
+
+
+def test_bear_moves_attacks_and_shields_at_end_of_turn():
+    b, h, foe, card = battle("e_bear_guard")
+    play(b, card, h)
+    bear = b.garden.beasts["bear"]
+    put(h, (0, 0))
+    put(foe, (4, 2))
+    put(bear, (2, 2))
+    foe.hp = foe.max_hp = 99
+    finish(b.garden.end_turn())
+    assert bear.cell == (3, 2)
+    assert foe.hp < 99
+    assert h.shield >= 4
+
+
+def test_enemies_target_beasts_and_zone_damages_them():
+    b, h, foe, card = battle("e_bear_guard")
+    play(b, card, h)
+    bear = b.garden.beasts["bear"]
+    put(h, (0, 4))
+    put(foe, (4, 4))
+    put(bear, (3, 4))
+    foe.hp = foe.max_hp = 99
+    assert b.enemy_target(foe) is bear
+    hp = bear.hp
+    foe.intent = {"kind": "melee", "name": "Удар", "dmg": 7}
+    finish(b.act(foe))
+    assert bear.hp == hp - 7
+
+    bear.hp = bear.max_hp
+    hp = bear.hp
+    foe.intent = {"kind": "zone", "name": "Взмах", "dmg": 4, "cells": [bear.cell]}
+    finish(b.act(foe))
+    assert bear.hp == hp - 4

@@ -236,41 +236,12 @@ class FaeGarden:
             if wall.wall_turns <= 0:
                 wall.alive = False
                 self.walls.remove(wall)
-        wolf = self.beasts.get("wolf")
-        if wolf is not None and wolf.alive:
-            foes = b.foes()
-            if foes:
-                target = min(foes, key=lambda f: (cheb(f.cell, wolf.cell), f.hp))
-                b.say(f"Лунный волк бьёт {target.name}", (190, 210, 255))
-                yield from b.elf_cast(wolf, "e_claw", wolf.name, target=target)
-                yield from b.strike(wolf, target, wolf.dmg + self.damage_bonus(), kind="melee", anim=False)
-                if wolf.double and target.alive:
-                    yield from b.elf_cast(wolf, "e_claw", wolf.name, target=target)
-                    yield from b.strike(wolf, target, wolf.dmg + self.damage_bonus(), kind="melee", anim=False)
-        bear = self.beasts.get("bear")
-        if bear is not None and bear.alive:
-            block = int(getattr(bear, "block_n", 4))
-            b.gain_shield(b.hero, block)
-            b.fx("elf_effect", unit=bear, target=b.hero, look="shield")
-            b.say(f"Медведь-хранитель даёт {block} защиты", (190, 220, 170))
-        boar = self.beasts.get("boar")
-        if boar is not None and boar.alive:
-            foes = b.foes()
-            if foes:
-                target = min(foes, key=lambda f: (cheb(f.cell, boar.cell), f.hp))
-                if cheb(boar.cell, target.cell) <= 1:
-                    b.say(f"Вепрь-таран бьёт {target.name}", (220, 180, 140))
-                    yield from b.elf_cast(boar, "e_slam", boar.name, target=target)
-                    yield from b.strike(boar, target, boar.dmg + self.damage_bonus(), kind="melee", anim=False)
-                    yield from b.push(boar, target, getattr(boar, "push_n", 1))
-                else:
-                    dx = (target.cell[0] > boar.cell[0]) - (target.cell[0] < boar.cell[0])
-                    dy = (target.cell[1] > boar.cell[1]) - (target.cell[1] < boar.cell[1])
-                    nxt = (boar.cell[0] + dx, boar.cell[1] + dy)
-                    if b.free(nxt, exclude=boar):
-                        b.c._place(boar, nxt, 0.2)
-                        yield ("wait", 0.0)
-                        b._enter(boar, nxt)
+        for beast in list(self.beasts.values()):
+            if not beast.alive:
+                continue
+            yield from self.beast_action(beast)
+            if b.result:
+                return
         for grafts in self.attachments.values():
             for att in grafts:
                 att["growth"] += 1
@@ -709,6 +680,65 @@ class FaeGarden:
 
     # ---------- звери ----------
 
+    def beast_damage(self, u, bonus=0):
+        return int(getattr(u, "dmg", 0)) + int(bonus) + self.damage_bonus()
+
+    def beast_target(self, u, foe=None):
+        if foe is not None and getattr(foe, "alive", False):
+            return foe
+        foes = self.b.foes()
+        return min(foes, key=lambda f: (cheb(u.cell, f.cell), f.hp)) if foes else None
+
+    def beast_move(self, u, target):
+        """Шаг зверя к цели как обычного юнита: до 3 клеток, вплотную — стоп."""
+        if not u.alive or target is None or not target.alive or u.ds.get("root"):
+            return
+        if cheb(u.cell, target.cell) <= 1:
+            return
+        speed = max(1, int(getattr(u, "speed", 3)))
+        reach = self.b.paths(u, speed)
+        spots = [p for p in reach if p != u.cell and cheb(p, target.cell) <= 1]
+        if spots:
+            dest = min(spots, key=lambda p: (len(reach[p]), cheb(p, target.cell)))
+        else:
+            dest = min((p for p in reach if p != u.cell),
+                       key=lambda p: (cheb(p, target.cell), len(reach[p])), default=u.cell)
+        if dest != u.cell:
+            yield from self.b.walk(u, reach[dest])
+
+    def beast_action(self, u, foe=None, bonus=0):
+        """Ход зверя как обычного союзного юнита: движение к цели, удар вплотную и особый эффект."""
+        b = self.b
+        if not u.alive or b.result:
+            return
+        if u.ds.get("stun"):
+            u.ds["stun"] = False
+            b._icons(u)
+            b.say(f"{u.name} оглушён и пропускает ход", (255, 230, 140))
+            return
+        if u.beast == "bear":
+            block = int(getattr(u, "block_n", 4))
+            b.gain_shield(b.hero, block)
+            b.fx("elf_effect", unit=u, target=b.hero, look="shield")
+            b.say(f"Медведь-хранитель даёт {block} защиты", (190, 220, 170))
+        target = self.beast_target(u, foe)
+        if target is not None:
+            yield from self.beast_move(u, target)
+            if u.alive and target.alive and not b.result and cheb(u.cell, target.cell) <= 1:
+                n = self.beast_damage(u, bonus)
+                if n > 0:
+                    b.say(f"{u.name} бьёт {target.name}", (220, 190, 150))
+                    key = "e_slam" if u.beast in ("bear", "boar") else "e_claw"
+                    yield from b.elf_cast(u, key, u.name, target=target)
+                    for _ in range(1 + int(getattr(u, "double", False))):
+                        if not target.alive or not u.alive or b.result:
+                            break
+                        yield from b.strike(u, target, n, kind="melee", anim=False)
+                    if u.beast == "boar" and target.alive and u.alive and not b.result:
+                        yield from b.push(u, target, int(getattr(u, "push_n", 1)))
+        if u.alive and u.beast == "hopper" and getattr(u, "cargo", None) and hasattr(self, "replica") and not b.result:
+            b.give(self.replica(u.cargo))
+
     def summon_beast(self, kind, bonus=0, extra=None, *, empowered=False, thr=None):
         b = self.b
         if kind == "random":
@@ -722,13 +752,17 @@ class FaeGarden:
         if kind == "wolf":
             stats = {"hp": 8 + bonus, "dmg": 4 + fae + bonus, "double": fae >= thr}
         elif kind == "owl":
-            stats = {"hp": 4 + bonus, "draw_n": 1, "block_n": 0, "energy_n": 0}
+            stats = {"hp": 4 + bonus, "dmg": 2 + fae // 3 + bonus,
+                     "draw_n": 1, "block_n": 0, "energy_n": 0}
         elif kind == "snake":
-            stats = {"hp": 8 + fae + bonus, "poison": 2, "root": 1, "root_all": fae >= thr}
+            stats = {"hp": 8 + fae + bonus, "dmg": 3 + fae // 2 + bonus,
+                     "poison": 2, "root": 1, "root_all": fae >= thr}
         elif kind == "deer":
-            stats = {"hp": 6 + fae + bonus, "step_n": 2 if fae >= thr else 1}
+            stats = {"hp": 6 + fae + bonus, "dmg": 3 + fae // 3 + bonus,
+                     "step_n": 2 if fae >= thr else 1}
         elif kind == "bear":
-            stats = {"hp": 14 + fae // 2 + bonus, "block_n": 4 + fae // 3}
+            stats = {"hp": 14 + fae // 2 + bonus, "dmg": 4 + fae // 3 + bonus,
+                     "block_n": 4 + fae // 3}
         elif kind == "boar":
             stats = {"hp": 10 + fae // 2 + bonus, "dmg": 4 + fae // 2 + bonus, "push_n": 1}
         if b.has_mod("beast_rite"):
@@ -773,7 +807,8 @@ class FaeGarden:
         if cell is None:
             return None
         proto = {"name": spec["name"], "label": spec["name"][:2], "color": spec["color"], "role": "summon",
-                 "hp": stats["hp"], "move_time": 0.5, "attack": {"damage": 0, "range": 1, "cooldown": 1.0}}
+                 "hp": stats["hp"], "move_time": 0.5,
+                 "attack": {"damage": stats.get("dmg", 0), "range": 1, "cooldown": 1.0}}
         u = b.c._spawn(PLAYER, spec["sprite"], proto, cell)
         b._setup(u, {"name": spec["name"], "hp": stats["hp"]})
         u.summon = True

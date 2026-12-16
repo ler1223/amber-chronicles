@@ -258,6 +258,37 @@ def test_inspector_separates_sections_and_explains_every_tag(tmp_path):
             ins.draw(canvas, (900, 500))
 
 
+def test_inspector_layout_fits_and_hides_growth(tmp_path):
+    pygame.font.init()
+    if not pygame.display.get_init():
+        pygame.display.init()
+    if not pygame.display.get_surface():
+        pygame.display.set_mode((16, 16))
+    j = Journey(tmp_path / "inspect-layout.json", 11)
+    j.cleared = {1, 2, 3}
+    j.start(4, draft=True)
+
+    class FakeGame:
+        journey = j
+
+    for cid in ("e_basic_defense", "charge"):
+        card = M.Card(cid, j.run.defs)
+        j.marks[card.uid] = [{"key": "light", "partner": None}]
+        ins = GroveInspector(FakeGame(), card, pinned=True)
+        sections = ins._sections()
+        titles = [title for _, items, _ in sections for title, _, _ in items]
+        assert "Рост карты" not in titles
+        development = [items for heading, items, _ in sections if heading == "Развитие"]
+        if development:
+            assert [title for title, _, _ in development[0]] == ["Простое — бесплатно"]
+        with T.use_fonts(CF.title_style(), CF.font):
+            for column in ins.columns():
+                y = 28
+                for _, text, _ in column:
+                    y += (22 if text is None else ins.panel_h(text)) + 8
+                assert y - 8 <= T.SCREEN_H - 20
+
+
 def test_elite_mechanics_banner_is_raised_above_field():
     pygame.font.init()
     if not pygame.display.get_init():
