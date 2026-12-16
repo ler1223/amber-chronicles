@@ -7,7 +7,7 @@ from deck import bot, gfx as G, model as M, save as SV
 from deck.battle import finish
 from sim.grid import cheb
 from grove.combat import GroveBattle
-from grove.panels import DeckJournal, GroveInspector, prepare_inspector
+from grove.panels import DeckJournal, GroveInspector, SealInspector, prepare_inspector
 from grove.run import Journey, LATE_CARDS, ROUTE, SEALS, fits
 from grove.trails import SCHOOLS
 from grove.screens import GroveGame, Page
@@ -421,6 +421,13 @@ def test_shift_seals_in_reward_battle_piles_and_journal(monkeypatch):
     selected = g.scene.keyboard_card
     assert selected is not first
     g.scene.handle(keydown(pygame.K_LSHIFT))
+    assert isinstance(g.scene.reading, GroveInspector)
+    assert g.scene.reading.marks() == ("seed",) and not j.slots(selected)
+    g.scene.handle(keydown(pygame.K_t))
+    assert isinstance(g.scene.reading, SealInspector)
+    assert [key for key, _ in g.scene.reading.entries] == ["seed"]
+    g.scene.handle(keydown(pygame.K_t))
+    assert isinstance(g.scene.reading, GroveInspector)
     assert g.scene.reading.marks() == ("seed",) and not j.slots(selected)
     g.scene.handle(keydown(pygame.K_ESCAPE))
     g.scene.confirm()
@@ -449,6 +456,12 @@ def test_shift_seals_in_reward_battle_piles_and_journal(monkeypatch):
     journal = g.journal(lambda: None)
     journal.select(next(i for i, op in enumerate(journal.options) if op.card is seed))
     journal.inspect()
+    assert journal.reading.marks() == ("bond", "harvest")
+    journal.handle(keydown(pygame.K_t))
+    assert isinstance(journal.reading, SealInspector)
+    assert [key for key, _ in journal.reading.entries] == ["bond", "harvest"]
+    journal.handle(keydown(pygame.K_t))
+    assert isinstance(journal.reading, GroveInspector)
     assert journal.reading.marks() == ("bond", "harvest")
 
 

@@ -241,8 +241,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
         if tgt.alive and getattr(c, "stage", 0) >= 2:
             tgt.ds["root"] = max(1, tgt.ds["root"])
         if not tgt.alive and "devour" in k and c.uid in self.by_id:
-            p = self.v.prop(c)
-            p["damage"] = p.get("damage", 0) + 2
+            self.v.add_seal_bonus(c, "devour", 2)
         if tgt.alive:
             tgt.shield += saved
             if "spark" in k:

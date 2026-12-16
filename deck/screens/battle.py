@@ -2299,6 +2299,15 @@ class BattleScreen:
         hazards = tuple(sorted((p, c.hazard) for p, c in b.c.grid.cells.items() if c.hazard))
         retained = tuple(sorted((uid, v[0], v[1]) for uid, v in
                                 getattr(b, "retained_card_discounts", {}).items() if len(v) == 2))
+        voyage_props = {}
+        voyage = getattr(b, "v", None)
+        if voyage is not None:
+            voyage_props = getattr(getattr(voyage, "s", None), "props", None) or {}
+        battle_dyn = tuple(sorted(
+            (str(uid), int(p.get("damage", 0) or 0), int(p.get("memory", 0) or 0),
+             tuple(sorted((p.get("stacks") or {}).items())))
+            for uid, p in voyage_props.items()
+        ))
         flags = (
             bool(getattr(b, "_free_cast", False)),
             getattr(getattr(b, "_free_cast_card", None), "uid", None),
@@ -2315,6 +2324,16 @@ class BattleScreen:
             tuple(sorted(getattr(b, "prices", {}).items())),
             tuple(sorted(getattr(b, "tax", {}).items())),
             getattr(b, "hand_effect_uid", None),
+            tuple(sorted(getattr(b, "bonus", {}).items())),
+            tuple(sorted(getattr(b, "stack", {}).items())),
+            tuple(sorted(getattr(b, "kept", {}).items())),
+            tuple(sorted(getattr(b, "ages", {}).items())),
+            tuple(sorted(getattr(b, "held_light", {}).items())),
+            tuple(sorted(getattr(b, "temper", {}).items())),
+            getattr(b, "walked", 0), bool(getattr(b, "blood", False)),
+            tuple(sorted(getattr(b, "half", ()))),
+            int(b.garden.ring_attack(b.hero.cell)) if getattr(b, "garden", None) is not None else 0,
+            battle_dyn,
         )
         sig = (b.turn, b.energy, b.played, tuple(self._card_state_sig(c) for c in b.hand),
                units, hazards, b.result is not None,

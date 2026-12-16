@@ -6,7 +6,8 @@ import pygame
 
 from deck import cardface as CF, gfx as G, model as M
 from deck.battle import finish
-from grove.panels import GroveInspector, SealInspector, seal_kind
+from grove.panels import (GroveInspector, SealInspector, prepare_inspector,
+                          seal_effect_notes, seal_entries, seal_kind, seal_marks)
 from grove.run import Journey, SEALS
 from grove.screens import GroveGame, GrovePiles
 from grove.table import Table
@@ -220,7 +221,7 @@ def test_inspector_and_deck_show_socket_count():
     assert f"Гнёзда {expected}" in calls
 
 
-def test_shift_in_table_deck_column_shows_seals():
+def test_shift_in_table_deck_column_shows_card_then_t_shows_seals():
     j, v = draft()
     finish_draft(v)
     card = j.run.deck[0]
@@ -231,19 +232,22 @@ def test_shift_in_table_deck_column_shows_seals():
     row = next(r for r, c, _ in table.deck_rows if c is card)
     table.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=row.center))
     table.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LSHIFT))
-    assert isinstance(table.seal_reading, SealInspector)
-    entries = table.seal_reading.entries
-    assert [key for key, _ in entries] == ["care", "red"]
-    assert table.seal_reading.card is card
-    table.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_t))
-    assert table.seal_reading is None and isinstance(table.reading, GroveInspector)
+    # Shift сначала открывает обычное описание карты, а не список печатей.
+    assert isinstance(table.reading, GroveInspector) and table.seal_reading is None
     headings = [h for h, _, _ in table.reading._sections()]
     assert "Печати" in headings
     section = next(items for h, items, _ in table.reading._sections() if h == "Печати")
     titles = {title for title, _, _ in section}
     assert {SEALS["care"].name, SEALS["red"].name} <= titles
+    # T открывает крупные карточки печатей.
     table.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_t))
     assert isinstance(table.seal_reading, SealInspector) and table.reading is None
+    entries = table.seal_reading.entries
+    assert [key for key, _ in entries] == ["care", "red"]
+    assert table.seal_reading.card is card
+    # Повторный T возвращает к описанию карты.
+    table.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_t))
+    assert table.seal_reading is None and isinstance(table.reading, GroveInspector)
 
 
 def test_workshop_shift_in_deck_column_opens_inspector():
@@ -281,6 +285,11 @@ def test_battle_pile_shift_uses_grove_inspector():
     assert isinstance(piles.reading, GroveInspector)
     assert piles.reading.marks() == ("care",)
     assert "Печати" in [h for h, _, _ in piles.reading._sections()]
+    piles.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_t))
+    assert isinstance(piles.reading, SealInspector)
+    assert [key for key, _ in piles.reading.entries] == ["care"]
+    piles.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_t))
+    assert isinstance(piles.reading, GroveInspector)
 
 
 def test_elite_reward_uses_unified_seal_label():
@@ -425,3 +434,176 @@ def test_hand_dims_immediately_after_energy_spent_without_hover():
     dim = scene.hv._last_face[(card.uid, 1.0)]
     assert dim is not bright
     assert face_lum(dim) + 20 < face_lum(bright)
+
+
+def test_veteran_devour_and_memory_stacks_count_in_preview_and_notes():
+    ready_pygame()
+    j, v = draft()
+    finish_draft(v)
+    card = M.Card("e_moon_arrow", j.run.defs)
+    j.run.album.insert(0, card)
+    j.run.deck.append(card)
+    partner = next(c for c in j.run.deck if c is not card)
+    j.marks[card.uid] = [
+        {"key": "veteran", "partner": None},
+        {"key": "devour", "partner": None},
+        {"key": "memory", "partner": None},
+        {"key": "prism", "partner": partner.uid},
+    ]
+    v.refresh()
+    j.phase = "battle"
+    game = GroveGame(j, ED, "oak")
+    game.battle()
+    scene = game.scene
+    b = scene.b
+    b.hand = [card]
+    b.energy = 9
+    b.hero.ds["fae"] = 0
+    foe = b.foes()[0]
+    for other in b.foes()[1:]:
+        other.hp = 0
+    foe.hp = foe.max_hp = 100
+    foe.shield = 0
+    hc = b.hero.cell
+    foe.cell = next(p for p in b.c.grid.cells
+                    if b.free(p) and max(abs(p[0] - hc[0]), abs(p[1] - hc[1])) == 1)
+    foe.edef = dict(foe.edef or {}, armor=0, cap=None, share=False, spikes=0, retaliate=0)
+    assert j.seal_stacks(card, "veteran") == 0 and j.seal_stacks(card, "devour") == 0
+    base = b.damage_preview(card, "main")[0]
+
+    v.s["props"][str(card.uid)].update({"damage": 7, "stacks": {"veteran": 3, "devour": 2}})
+    assert j.seal_stacks(card, "veteran") == 3 and j.seal_stacks(card, "devour") == 2
+    assert b.damage_preview(card, "main")[0] == base + 7
+    assert seal_marks(j, card)[:2] == (("veteran", 3), ("devour", 2))
+    assert scene.card_face_key(card)[1] == (
+        ("veteran", 3), ("devour", 2), ("memory", 0), ("prism", 0))
+    old_key = scene.card_face_key(card)
+    v.s["props"][str(card.uid)]["stacks"]["veteran"] = 4
+    assert scene.card_face_key(card) != old_key
+    v.s["props"][str(card.uid)]["stacks"]["veteran"] = 3
+
+    # Убийство картой даёт стак Пожирателя (+2 к урону навсегда).
+    foe.hp = 1
+    finish(b.play(card, "main", foe))
+    assert not foe.alive
+    assert v.s["props"][str(card.uid)]["damage"] == 9
+    assert j.seal_stacks(card, "devour") == 3
+    # Награда после боя: Ветеран +1 за бой с розыгрышем, Память сохраняет четверть бонуса.
+    class FinishedBattle:
+        played_ids = {card.uid}
+        bonus = {card.uid: 8}
+
+    v.reward(FinishedBattle())
+    props = v.s["props"][str(card.uid)]
+    assert props["damage"] == 12
+    assert props["stacks"] == {"veteran": 4, "devour": 3}
+    assert props["memory"] == 2
+    assert j.seal_stacks(card, "veteran") == 4
+    notes = seal_effect_notes(j, card, "veteran")
+    assert any("Стаки: 4" in line and "+4 урона" in line for line in notes)
+    notes = seal_effect_notes(j, card, "memory")
+    assert "Сохранено: +2 урона." in notes
+
+
+def test_fae_threshold_and_linked_hand_preview():
+    from tests.test_grove_expansion import battle as grove_battle, add as add_grove_card
+    _, b = grove_battle(4)
+    arrow = add_grove_card(b, "e_moon_arrow")
+    b.hero.ds["fae"] = 5
+    assert b.damage_preview(arrow, "main") == [11]      # порог 6 ещё не достигнут
+    b.hero.ds["fae"] = 6
+    assert b.damage_preview(arrow, "main") == [21]      # 6 базово + 3 феи × 3 урона
+    roar = add_grove_card(b, "e_fae_roar")
+    b.hero.ds["fae"] = 5
+    assert b.damage_preview(roar, "main") == [18]       # урон внутри aoe_radius тоже виден
+    b.hero.ds["fae"] = 6
+    assert b.damage_preview(roar, "main") == [38]       # 8 + 6×2 + 6 фей × 3
+
+    # Условие linked_hand не должно считать саму разыгрываемую карту в руке.
+    thread = M.Card("e_ariadne_thread", b.run.defs)
+    b.hero.ds["fae"] = 0
+    b.hand = [thread]
+    assert b.damage_preview(thread, "main") == [5]
+    partner = M.Card("e_twin_stars", b.run.defs)
+    b.hand = [thread, partner]
+    assert b.damage_preview(thread, "main") == [9]
+
+
+def test_prism_and_granted_tags_are_described_in_grove_inspector():
+    j, v = draft()
+    finish_draft(v)
+    card = M.Card("e_moon_arrow", j.run.defs)
+    j.run.album.insert(0, card)
+    j.run.deck.append(card)
+    partner = next(c for c in j.run.deck if c is not card and any(
+        t not in M.RULE_TAGS and t not in ("unique", "unactivatable") for t in c.tag_ids))
+    j.marks[card.uid] = [{"key": "red", "partner": None}, {"key": "prism", "partner": partner.uid}]
+    j.marks[partner.uid] = [{"key": "care", "partner": None}]
+    v.refresh()
+    copied = list(dict.fromkeys(
+        M.tag_label(t) for t in partner.tag_ids
+        if t not in M.RULE_TAGS and t not in ("unique", "unactivatable")))
+    assert copied and set(copied) <= set(card.tags)
+    red_notes = seal_effect_notes(j, card, "red")
+    assert any("Даёт теги: Связь" in line for line in red_notes)
+    prism_notes = seal_effect_notes(j, card, "prism", partner=partner)
+    assert any("Партнёр — " + j.card_label(partner) in line for line in prism_notes)
+    assert any("Копирует теги партнёра: " + ", ".join(copied) in line for line in prism_notes)
+    assert j.linked_to(partner) == [card]
+
+    class FakeGame:
+        journey = j
+
+    sections = GroveInspector(FakeGame(), card, pinned=True)._sections()
+    seals_section = next(items for heading, items, _ in sections if heading == "Печати")
+    seal_body = {title: body for title, body, _ in seals_section}
+    assert any("Копирует теги партнёра" in body for body in seal_body.values())
+    assert any("Даёт теги: Связь" in body for body in seal_body.values())
+    tags_section = next(items for heading, items, _ in sections if heading == "Теги карты")
+    assert set(copied) <= {title for title, _, _ in tags_section}
+    partner_sections = GroveInspector(FakeGame(), partner, pinned=True)._sections()
+    linked = next(items for heading, items, _ in partner_sections if heading == "Связи и резонансы")
+    assert ("Связанная карта", j.card_label(card)) in {(title, body) for title, body, _ in linked}
+    seal = SealInspector(FakeGame(), seal_entries(j, card=partner), card=partner)
+    assert j.card_label(card) in seal.links
+
+
+def test_battle_shift_opens_description_and_t_switches_to_seals():
+    ready_pygame()
+    j, v = draft()
+    finish_draft(v)
+    card = M.Card("e_moon_arrow", j.run.defs)
+    j.run.album.insert(0, card)
+    j.run.deck.append(card)
+    j.marks[card.uid] = [{"key": "veteran", "partner": None}, {"key": "devour", "partner": None}]
+    v.s["props"][str(card.uid)] = {"damage": 7, "stacks": {"veteran": 3, "devour": 2}}
+    v.refresh()
+    j.phase = "battle"
+    game = GroveGame(j, ED, "oak")
+    game.battle()
+    fight = game.scene
+    fight.b.hand = [card]
+    fight.hv.hit = lambda pos: card.uid
+    fight.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LSHIFT))
+    prepare_inspector(fight, "inspect")
+    assert isinstance(fight.inspect, GroveInspector) and fight.seal_inspect is None
+    sections = fight.inspect._sections()
+    seal_body = {title: body for heading, items, _ in sections if heading == "Печати"
+                 for title, body, _ in items}
+    assert any("Стаки: 3" in body and "+3 урона" in body for body in seal_body.values())
+    assert any("Стаки: 2" in body and "+4 урона" in body for body in seal_body.values())
+
+    fight.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_t))
+    assert isinstance(fight.seal_inspect, SealInspector) and fight.inspect is None
+    assert [key for key, _ in fight.seal_inspect.entries] == ["veteran", "devour"]
+    assert fight.seal_inspect.card is card
+    paint(fight)
+    assert fight.seal_inspect.tags_rect is not None
+    fight.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                    pos=fight.seal_inspect.tags_rect.center))
+    assert isinstance(fight.inspect, GroveInspector) and fight.seal_inspect is None
+    paint(fight)
+    assert fight.inspect.seals_rect is not None
+    fight.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                    pos=fight.inspect.seals_rect.center))
+    assert isinstance(fight.seal_inspect, SealInspector) and fight.inspect is None

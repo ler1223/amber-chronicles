@@ -327,7 +327,7 @@ class Workshop(Page):
             vis = r.clip(self.grid_view)
             if not vis.collidepoint(self.grid_view.center) and not r.colliderect(self.grid_view):
                 continue
-            draw_face(surf, r, card)
+            draw_face(surf, r, card, journey=self.game.journey)
             if vis.collidepoint(self.mouse) or key == hot:
                 pygame.draw.rect(surf, GOLD, r.inflate(4, 4), 2, border_radius=5)
             cid = key[1]
@@ -373,7 +373,7 @@ class Workshop(Page):
             rect.y = 128
             rect.x = self.left_x + 6 if self.mouse[0] >= self.left_x + self.left_w // 2 else self.left_right - 258
             frame(surf, pygame.Rect(rect.x - 8, rect.y - 8, rect.w + 16, rect.h + 38))
-            draw_face(surf, rect, card, marks)
+            draw_face(surf, rect, card, marks, journey=self.game.journey)
             T.text(surf, card.name, (rect.centerx, rect.bottom + 10), 16, GOLD, True, center=True, shadow=True)
         if self.reading:
             self.reading.draw(surf, self.mouse)

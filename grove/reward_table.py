@@ -233,15 +233,25 @@ class RewardTable:
             self.cancel_pointer()
             return
         if self.reading:
+            r = self.reading
+            toggle = getattr(r, "toggle_target", None)
+            if toggle is not None:
+                new = toggle(ev)
+                if new is not None:
+                    new.mouse = self.mouse
+                    self.reading = new
+                    return
             if ev.type == pygame.KEYDOWN:
                 if ev.key in (pygame.K_ESCAPE, pygame.K_LSHIFT, pygame.K_RSHIFT):
                     self.reading = None
                 elif ev.key == pygame.K_BACKSPACE:
-                    self.reading.back()
+                    r.back()
             elif ev.type == pygame.MOUSEWHEEL:
-                self.reading.wheel(ev.y)
+                r.wheel(ev.y)
             elif ev.type == pygame.MOUSEBUTTONDOWN:
-                if not self.reading.click(ev.pos, ev.button) and not self.reading.contains(ev.pos):
+                if ev.button == 3 and isinstance(r, SealInspector):
+                    self.reading = None
+                elif not r.click(ev.pos, ev.button) and not r.contains(ev.pos):
                     self.reading = None
             return
         if self.j.camp_pending is not None:
@@ -458,7 +468,7 @@ class RewardTable:
                    else "Для этого оттиска в колоде пока нет подходящих карт.",
                    (self.deck_panel.x + 350, self.deck_panel.y + 13), 16, DIM)
         for rect, card in self.cards():
-            draw_face(surf, rect, card, tuple(m["key"] for m in self.j.slots(card)))
+            draw_face(surf, rect, card, self.j.slots(card), journey=self.j)
             if rect.collidepoint(self.mouse) or card is self.keyboard_card:
                 pygame.draw.rect(surf, GOLD, rect.inflate(4, 4), 2, border_radius=5)
         if not self.keys:
@@ -492,7 +502,7 @@ class RewardTable:
                                   (source.midtop, (source.centerx, y), (dest.centerx, y), dest.midtop), 3)
         for rect, card in self.cards():
             marks = tuple(m["key"] for m in self.j.slots(card))
-            draw_face(surf, rect, card, marks)
+            draw_face(surf, rect, card, marks, journey=self.j)
             if self.armed and card not in targets and self.key != "relic" and card is not self.host and card is not anchor:
                 T.frame(surf, rect, 78, accent=(69, 78, 73), corners=False, radius=4, fill=(9, 21, 21))
             elif card is hover or card is self.host:

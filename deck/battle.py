@@ -2915,14 +2915,28 @@ class Battle:
         ctx = {"ranged": u.get("ranged", False), "tag": u.get("tag"),
                "card": card if mode == "main" else None, "before": self.played,
                "temper": 0, "emp": 0,
-               "x": self.available_card_resource(card) if card.d.get("x_cost") and mode == "main" else 0}
+               "x": self.available_card_resource(card) if card.d.get("x_cost") and mode == "main" else 0,
+               "fae_before": h.ds.get("fae", 0),
+               "hand_before": len(self.hand) - (1 if card in self.hand and mode == "main" else 0),
+               "had_lead": card.uid in self.lead_discounts}
         if mode == "main":
             ctx["temper"] = self.temper.get(card.uid, 0)
             ctx["emp"] = self.card_damage_buff(h, card)
         emp, mom, focus, dbl = ctx["emp"], (ds["momentum"] if self.mech == "momentum" else 0), \
             bool(ds["focus"]), bool(self.double_next and mode == "main")
+        fae_spent, fae_rates = self.fae_empower_spec(card, u) if mode == "main" else (0, {})
+        ring_attack = 0
+        if mode == "main" and card.d.get("type") == "attack" and self.garden is not None:
+            ring_attack = self.garden.ring_attack(h.cell)
+        first_light = mode == "main" and card.seal == "first_light" and self.played == 0
+        ops = u.get("do", [])
+        if not any(op.get("op") in ("damage", "body_slam") for op in ops):
+            nested = [child for op in ops if op.get("do") for child in op["do"]
+                      if child.get("op") in ("damage", "body_slam")]
+            if nested:
+                ops = nested
         out = []
-        for op in u.get("do", []):
+        for op in ops:
             kind = op.get("op")
             if kind not in ("damage", "body_slam"):
                 continue
@@ -2935,6 +2949,7 @@ class Battle:
                 n += ctx["temper"] + emp
                 n += op.get("x", 0) * ctx.get("x", 0)
                 emp = 0
+            n += ring_attack
             if mom:
                 n += mom * op.get("mom_k", 1)
                 mom = 0
@@ -2947,14 +2962,18 @@ class Battle:
                 for c in u.get("if", []):
                     if c["when"].get("k") == "resonance":
                         continue
-                    if self.met(c["when"], None, ctx["before"]):
+                    if self.met(c["when"], None, ctx["before"], ctx):
                         n = (n + c.get("plus", 0)) * c.get("mult", 1)
+                if fae_rates.get("damage"):
+                    n += fae_spent * fae_rates["damage"]
                 n += self.items.card_bonus(card, "damage")
                 if self.variant == "ash" and "area" in card.tag_ids:
                     n += 2
                 pct = self.card_damage_pct(card if mode == "main" else None)
                 if pct:
                     n = n * (100 + pct) // 100
+            if first_light:
+                n += 3
             n += ds["strength"]
             if ds["weak"]:
                 n = int(n * 0.75)

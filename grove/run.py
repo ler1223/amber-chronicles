@@ -436,6 +436,46 @@ class Journey:
     def slots(self, card):
         return self.marks.get(card.uid, [])
 
+    def card_by_uid(self, uid):
+        run = self.run
+        if run is None:
+            return None
+        for pool in (getattr(run, "album", ()), getattr(run, "deck", ())):
+            found = next((c for c in pool if c.uid == uid), None)
+            if found is not None:
+                return found
+        return None
+
+    def prop_data(self, card):
+        voyage = self.voyage or {}
+        return (voyage.get("props") or {}).get(str(card.uid), {}) or {}
+
+    def seal_stacks(self, card, key, battle=None):
+        """Сколько стаков у печати на карте: постоянные (Ветеран/Пожиратель) или боевые."""
+        if card is None:
+            return 0
+        if key in ("veteran", "devour"):
+            props = self.prop_data(card)
+            n = int((props.get("stacks") or {}).get(key, 0) or 0)
+            if n:
+                return n
+            legacy = int(props.get("damage", 0) or 0)
+            keys = {m.get("key") for m in self.slots(card)}
+            if legacy and key in keys and (keys & {"veteran", "devour", "memory"}) <= {key}:
+                return legacy if key == "veteran" else legacy // 2
+            return 0
+        if battle is None:
+            return 0
+        if key == "catalyst":
+            return int((getattr(battle, "stack", None) or {}).get(card.uid, 0) or 0)
+        if key == "sprouting":
+            return min(3, int((getattr(battle, "ages", None) or {}).get(card.uid, 0) or 0))
+        if key == "eternal":
+            return int((getattr(battle, "kept", None) or {}).get(card.uid, 0) or 0)
+        if key == "charge":
+            return int((getattr(battle, "held_light", None) or {}).get(card.uid, 0) or 0)
+        return 0
+
     def replaceable_slots(self, card, key):
         marks = self.slots(card)
         needs_silence = ("quietus" not in card.tag_ids and
@@ -636,6 +676,8 @@ class Journey:
             self.stage += 1
             self.phase = "battle"
             self.capture_boss_chip()
+        if self.voyage:
+            Voyage(self).refresh()
         self.save()
 
     def card_label(self, card):

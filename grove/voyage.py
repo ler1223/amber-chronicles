@@ -93,6 +93,17 @@ class Voyage:
     def prop(self, c):
         return self.s["props"].setdefault(str(c.uid), {})
 
+    def add_seal_bonus(self, c, key, damage):
+        """Добавить постоянный бонус урона печати и её стак (Ветеран/Пожиратель)."""
+        p = self.prop(c)
+        damage = int(damage)
+        p["damage"] = int(p.get("damage", 0) or 0) + damage
+        if key in ("veteran", "devour"):
+            stacks = p.setdefault("stacks", {})
+            stacks[key] = int(stacks.get(key, 0) or 0) + 1
+        elif key == "memory":
+            p["memory"] = int(p.get("memory", 0) or 0) + damage
+
     def rank(self, c):
         return self.prop(c).get("rank", c.rarity)
 
@@ -490,9 +501,11 @@ class Voyage:
         for c in self.r.deck:
             p, keys = self.prop(c), self.keys(c)
             if "veteran" in keys and c.uid in getattr(battle, "played_ids", ()):
-                p["damage"] = p.get("damage", 0) + 1
+                self.add_seal_bonus(c, "veteran", 1)
             if "memory" in keys:
-                p["damage"] = p.get("damage", 0) + getattr(battle, "bonus", {}).get(c.uid, 0) // 4
+                gain = getattr(battle, "bonus", {}).get(c.uid, 0) // 4
+                if gain:
+                    self.add_seal_bonus(c, "memory", gain)
             if "adapt" in keys and kind == "boss":
                 opts = [
                     k

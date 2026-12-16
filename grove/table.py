@@ -324,7 +324,7 @@ class Opening(BlisterOpeningScreen):
                         PAPER,
                     )
             else:
-                draw_face(surf, r, c, item["wax"])
+                draw_face(surf, r, c, item["wax"], journey=self.table.j)
             label = ROMAN[item["rank"] - 1]
             if i in self.selected:
                 label = "В сумку  ·  " + label if not item["wax"] and kind != "pair" else label
@@ -877,14 +877,10 @@ class Table(Page):
                             return
         c = self.card_at(self.mouse)
         if c is not None:
-            entries = seal_entries(self.j, card=c)
-            if entries:
-                self.reading = None
-                self.seal_reading = SealInspector(
-                    self.game, entries, title="ПЕЧАТИ", subtitle=c.name, card=c, back_tags=True)
-            else:
-                self.seal_reading = None
-                self.reading = GroveInspector(self.game, c)
+            # Shift по карте сначала открывает обычное описание (теги, текст, ключевые слова);
+            # крупные карточки печатей открываются по T (или кнопке внизу).
+            self.seal_reading = None
+            self.reading = GroveInspector(self.game, c)
             self.cancel_pointer()
 
     def _pick_stock_seal(self, key):
@@ -1405,6 +1401,12 @@ class Table(Page):
                     and isinstance(self.reading, GroveInspector)
                     and self._show_seals_for(self.reading.card)):
                 return
+            seals_rect = getattr(self.reading, "seals_rect", None)
+            if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and seals_rect
+                    and seals_rect.collidepoint(ev.pos)
+                    and isinstance(self.reading, GroveInspector)
+                    and self._show_seals_for(self.reading.card)):
+                return
             return super().handle(ev)
         if hasattr(ev, "pos"):
             self.mouse = ev.pos
@@ -1611,7 +1613,7 @@ class Table(Page):
             return
         c = cards[0]
         r = pygame.Rect(w // 2 - 330, 203, 244, 366)
-        draw_face(surf, r, c, self.v.keys(c))
+        draw_face(surf, r, c, self.j.slots(c), journey=self.j)
         T.text(surf, "Сжечь карту?", (w // 2 - 22, 235), 30, GOLD, True)
         lines(surf, c.name, w // 2 - 22, 290, 417, 20, PAPER, True)
         n = self.v.burn_value(c)
@@ -1638,7 +1640,7 @@ class Table(Page):
             rect.center = (round(x + pos * step), round(y + abs(pos) * width * 0.09))
             target, dest = pixel_target(surf, rect)
             face = pygame.Surface(dest.size, pygame.SRCALPHA)
-            draw_face(face, face.get_rect(), c, self.v.keys(c))
+            draw_face(face, face.get_rect(), c, self.j.slots(c), journey=self.j)
             rotated = pygame.transform.rotozoom(face, -pos * tilt, 1)
             target.blit(rotated, rotated.get_rect(center=dest.center))
         if n > 1:
@@ -1663,7 +1665,7 @@ class Table(Page):
             wash(surf, rect.inflate(30, 30), (255, 160, 60), 190)
         elif dest and dest[0] in ("card", "deckrow"):
             wash(surf, rect.inflate(30, 30), GREEN, 160)
-        draw_face(surf, rect, c, self.v.keys(c), opacity=225)
+        draw_face(surf, rect, c, self.j.slots(c), opacity=225, journey=self.j)
 
     def draw_hint(self, surf, text, color=PAPER):
         lines(surf, text, 24, 734, self.w - 48, 16, color)
@@ -1871,8 +1873,8 @@ class Table(Page):
                 zone = self.drop_zone(self.mouse)
                 if zone and ((zone[0] == "card" and zone[1] is c) or zone[0] == "deckrow" and zone[1] is c):
                     wash(surf, r.inflate(20, 22), GREEN if (zone and zone[0] == "card") else GOLD, 180)
-            keys = self.v.keys(c)
-            draw_face(surf, r, c, keys)
+            keys = self.j.slots(c)
+            draw_face(surf, r, c, keys, journey=self.j)
             if self.glow.get(c.uid, 0) > self.clock:
                 pygame.draw.rect(surf, GOLD, r.inflate(8, 8), 3, border_radius=5)
             if selected:
@@ -1935,7 +1937,8 @@ class Table(Page):
             icon_space = min(3, len(marks)) * 19 + (5 if len(marks) > 3 else 0)
             if marks:
                 for n, mark in enumerate(marks[:3]):
-                    draw_seal(surf, mark["key"], (remove.x - 8 - n * 19, cy), 17)
+                    draw_seal(surf, mark["key"], (remove.x - 8 - n * 19, cy), 17,
+                              count=self.j.seal_stacks(c, mark["key"]))
                 if len(marks) > 3:
                     T.text(surf, f"+{len(marks)-3}", (remove.x - 8 - 3 * 19, cy - 8), 11, DIM, center=True)
             name_x = row.x + 85
@@ -1964,7 +1967,8 @@ class Table(Page):
                 hot_info = info_rect.collidepoint(self.mouse)
                 if hot_info:
                     pygame.draw.rect(surf, (37, 66, 53), info_rect, border_radius=4)
-                draw_seal(surf, key, (info_rect.x + 10, info_rect.centery), 16, -8)
+                count = self.j.seal_stacks(self.host, key) if self.host is not None else 0
+                draw_seal(surf, key, (info_rect.x + 10, info_rect.centery), 16, -8, count=count)
                 T.text(surf, fit_text(SEALS[key].name, 12, info_rect.w - 24),
                        (info_rect.x + 24, info_rect.y + 4), 12, GOLD if hot_info else PAPER, True)
                 button(surf, btn_rect, f"Снять · {PRICE_REMOVE}з", btn_rect.collidepoint(self.mouse), size=11)

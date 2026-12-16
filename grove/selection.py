@@ -244,6 +244,6 @@ class Selection(Page):
         T.text(surf, "Стартовая колода    ·    Клик или Shift для осмотра", (mid-530,108), 20, GOLD, True)
         button(surf, self.close, "Закрыть · Esc", hot == "close")
         for r, (card, marks) in self.collection_faces(self.current()):
-            draw_face(surf, r, card, marks)
+            draw_face(surf, r, card, marks, journey=self.game.journey)
         if self.reading:
             self.reading.draw(surf, self.mouse)

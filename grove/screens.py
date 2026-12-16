@@ -17,7 +17,8 @@ from .run import LATE_CARDS, SEALS
 from .trails import PACKET_ANCHORS, FREE_HINTS, SCHOOLS, TRAILS, STARTING_MARKS
 from .content import PARTNER_SEALS
 from .panels import (DeckJournal, Page, Option, GroveInspector, GREEN, GOLD, PAPER, DIM,
-                     stamped, prepare_inspector, draw_face, draw_seal, frame, lines, card_grid)
+                     stamped, prepare_inspector, draw_face, draw_seal, frame, lines, card_grid,
+                     SealInspector, seal_entries, seal_marks)
 from .reward_table import RewardTable
 from .camp import Camp
 from .selection import Selection
@@ -98,8 +99,13 @@ def _draw_gold_chain(surf, left, right, t, index):
 
 
 class GrovePiles(PileScreen):
+    def handle(self, ev):
+        prepare_inspector(self, "reading")
+        super().handle(ev)
+
     def draw_card(self, surf, rect, card, hot=False):
-        draw_face(surf, rect, card, tuple(m["key"] for m in self.game.journey.slots(card)))
+        draw_face(surf, rect, card, tuple(m["key"] for m in self.game.journey.slots(card)),
+                  journey=self.game.journey, battle=getattr(self, "b", None))
 
     def _tabs(self):
         super()._tabs()
@@ -120,14 +126,34 @@ class GroveFightScreen(BattleScreen):
         self.proc_cues = []
         super().__init__(game, battle)
         self.hv.face_tilt = self.tilted_face
+        self.hv.face_key = self.card_face_key
+        self.seal_inspect = None
 
     def card_face(self, card, st, zoom=1.0):
         return self.tilted_face(card, st, None, zoom)
 
+    def card_face_key(self, card):
+        return (id(card.d), seal_marks(self.game.journey, card, battle=self.b))
+
     def tilted_face(self, card, st, tilt, zoom=1.0):
         base = CF.face(card, *st, tilt=tilt, width=self.face_w(zoom), inverted=True)
         marks = self.game.journey.slots(card)
-        return stamped(base, tuple(m["key"] for m in marks)) if marks else base
+        return stamped(base, seal_marks(self.game.journey, card, marks, self.b)) if marks else base
+
+    def _show_seals_for_card(self, card):
+        entries = seal_entries(self.game.journey, card=card, battle=self.b)
+        if not entries:
+            return False
+        self.inspect = None
+        self.seal_inspect = SealInspector(
+            self.game, entries, title="ПЕЧАТИ", subtitle=card.name, card=card, back_tags=True)
+        self.seal_inspect.mouse = self.mouse
+        return True
+
+    def _show_card_inspect(self, card):
+        self.seal_inspect = None
+        self.inspect = GroveInspector(self.game, card, state=self.state_of(card), pinned=True)
+        self.inspect.mouse = self.mouse
 
     def draw_intro(self, surf):
         trial_id = getattr(self.game.journey, "trial_id", None)
@@ -286,6 +312,9 @@ class GroveFightScreen(BattleScreen):
 
     def update(self, dt):
         self.proc_cues = [(event, left-dt) for event, left in self.proc_cues if left > dt]
+        if (self.seal_inspect is not None and self.seal_inspect.card is not None
+                and self.seal_inspect.card not in self.b.hand):
+            self.seal_inspect = None
         super().update(dt)
 
     def deck_fx(self, event):
@@ -336,13 +365,15 @@ class GroveFightScreen(BattleScreen):
             for line in wrapped:
                 y += 16
                 T.text(surf, line, (panel.x+7,y), 14,PAPER)
+        if self.seal_inspect is not None:
+            self.seal_inspect.draw(surf)
 
     def journal_hint_visible(self):
         j = self.game.journey
         return (not getattr(j, "trial_id", None) and j.stage == 0
                 and (not j.legacy or j.attempt == 1) and self.b.turn == 1
                 and not (self.sel or self.busy or self.help_open or self.ui_hidden)
-                and self.shown_t is not None and not self.inspect)
+                and self.shown_t is not None and not self.inspect and self.seal_inspect is None)
 
     def help_rows(self):
         j = self.game.journey
@@ -435,6 +466,39 @@ class GroveFightScreen(BattleScreen):
             hints.zone(cells, (255, 164, 92), 50, 250, 2.8)
 
     def handle(self, ev):
+        if self.seal_inspect is not None:
+            if hasattr(ev, "pos"):
+                self.mouse = ev.pos
+                self.seal_inspect.mouse = ev.pos
+            if ev.type == pygame.KEYDOWN:
+                if ev.key == pygame.K_ESCAPE:
+                    self.seal_inspect = None
+                elif ev.key == pygame.K_t and self.seal_inspect.card is not None:
+                    card = self.seal_inspect.card
+                    self._show_card_inspect(card)
+                elif ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
+                    pass
+                return
+            if ev.type == pygame.MOUSEBUTTONDOWN:
+                if ev.button == 1:
+                    picked = self.seal_inspect.pick(ev.pos)
+                    if picked == "tags" and self.seal_inspect.card is not None:
+                        self._show_card_inspect(self.seal_inspect.card)
+                    elif not self.seal_inspect.contains(ev.pos):
+                        self.seal_inspect = None
+                elif ev.button == 3:
+                    self.seal_inspect = None
+                return
+            if ev.type == pygame.MOUSEWHEEL:
+                self.seal_inspect.wheel(ev.y)
+            return
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_t and self.inspect is not None:
+            if self._show_seals_for_card(self.inspect.card):
+                return
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.inspect is not None:
+            rect = getattr(self.inspect, "seals_rect", None)
+            if rect is not None and rect.collidepoint(ev.pos) and self._show_seals_for_card(self.inspect.card):
+                return
         if (ev.type == pygame.MOUSEBUTTONUP and ev.button == 1 and self.drag and self.sel
                 and self.b.garden and self.b.garden.beasts.get("hopper") and not self.busy):
             from .expansion import is_part
@@ -717,7 +781,7 @@ class GroveFightScreen(BattleScreen):
                 pygame.draw.rect(surf, (17, 14, 12), rect.inflate(6, 6), border_radius=11)
                 pygame.draw.rect(surf, (104, 86, 61), rect.inflate(2, 2), border_radius=9)
             marks = tuple(m["key"] for m in self.game.journey.slots(card))
-            draw_face(surf, rect, card, marks)
+            draw_face(surf, rect, card, marks, journey=self.game.journey)
             suffix = self._relic_label_suffix(label, card)
             if suffix:
                 chip_w = min(base.w - 8, T.font(12, True).size(suffix)[0] + 18)
@@ -1014,10 +1078,14 @@ class GroveGame:
 
     def seal_label(self, card):
         labels = []
+        battle = getattr(getattr(self, "scene", None), "b", None)
         for mark in self.journey.slots(card):
             name = SEALS[mark["key"]].name
+            n = self.journey.seal_stacks(card, mark["key"], battle)
+            if n:
+                name += f" ×{n}"
             if mark.get("partner"):
-                partner = next((c for c in self.run.deck if c.uid == mark["partner"]), None)
+                partner = self.journey.card_by_uid(mark["partner"])
                 if partner:
                     name += " → " + self.journey.card_label(partner)
             labels.append(name)

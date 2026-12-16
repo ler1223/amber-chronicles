@@ -69,6 +69,7 @@ class HandView:
         self.face = None         # функция: (карта, состояние) -> Surface лица
         self.flipped = set()     # uid карт, повёрнутых простым применением вверх (ПКМ)
         self.face_tilt = None    # функция: (карта, состояние, наклон) -> лицо с объёмом
+        self.face_key = None     # функция: (карта) -> доп. ключ лица (например, стаки печатей Рощи)
         self.glow = None         # функция: (карта, состояние) -> светиться ли (условие выполнено, как в CZN)
         self.lead_glow = None    # функция: (карта, состояние) -> зелёное свечение (сработало «Наведение»)
         self.back = None         # рубашка героя — у карты, только что взятой из колоды
@@ -292,8 +293,10 @@ class HandView:
                 continue
             st = state_of(sp.card)
             zoom = self.zoom if sp.s > 1.15 else 1.0                       # лицо — под размер: в покое или крупно
+            extra = self.face_key(sp.card) if self.face_key is not None else None
             key = (title_style(), sp.card.uid, sp.card.tier, sp.card.uses, sp.card.ready, sp.card.insight_misses,
-                   sp.card.lvl, sp.card.spirit_rank, getattr(sp.card, "seal", None), st, zoom, sp.card.preview_key())
+                   sp.card.lvl, sp.card.spirit_rank, getattr(sp.card, "seal", None), st, zoom, sp.card.preview_key(),
+                   extra)
             last_key = (sp.card.uid, zoom)
             self._shown_key[last_key] = key
             face = self.cache.get(key)

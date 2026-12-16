@@ -10,7 +10,7 @@ from deck.screens.rendering import Inspector, dim, wide_layout
 from ui import illustrations, theme as T
 from .run import SEALS
 from .roster import SIGILS
-from .imprints import RESONANCES
+from .imprints import RESONANCES, TAGS
 
 GREEN = (165, 221, 193)
 PAPER = (244, 237, 211)
@@ -42,19 +42,6 @@ def pixel_target(surf, rect):
     return (surf.native, surf.rect(rect)) if G.is_canvas(surf) else (surf, rect)
 
 
-def draw_face(surf, rect, card, marks=(), *, opacity=255):
-    target, dest = pixel_target(surf, rect)
-    face = CF.face(card, width=dest.w)
-    if abs(face.get_width() - dest.w) > 1:
-        face = pygame.transform.smoothscale(face, dest.size)
-    if marks:
-        face = stamped(face, marks)
-    if opacity < 255:
-        face = face.copy()
-        face.set_alpha(opacity)
-    target.blit(face, face.get_rect(center=dest.center))
-
-
 def card_grid(cards, area, max_width=158):
     """Вся колода помещается в область, последняя строка выравнивается по центру."""
     if not cards:
@@ -78,13 +65,103 @@ def card_grid(cards, area, max_width=158):
     return result
 
 
-def draw_seal(surf, key, center, size, angle=0):
+def draw_seal(surf, key, center, size, angle=0, count=0):
     rect = pygame.Rect(0, 0, size, size)
     rect.center = center
     target, dest = pixel_target(surf, rect)
     badge = seal_art.badge(ICONS.get(key, "grove_"+key), dest.w, angle)
     if badge:
         target.blit(badge, badge.get_rect(center=dest.center))
+        if count:
+            _draw_count_bubble(target, dest.center, dest.w, count)
+
+
+def _count_bubble_text(count):
+    return f"×{int(count)}"
+
+
+def _draw_count_bubble(target, center, size, count):
+    """Маленький тёмный жетон с числом стаков поверх иконки печати."""
+    count = int(count)
+    if count <= 0:
+        return
+    img = CF.font(max(9, round(size * .34)), True).render(_count_bubble_text(count), True, (255, 243, 205))
+    pad_x, pad_y = max(3, round(size * .10)), max(1, round(size * .05))
+    rect = pygame.Rect(0, 0, img.get_width() + pad_x * 2, img.get_height() + pad_y * 2)
+    rect.center = (round(center[0] + size * .30), round(center[1] + size * .30))
+    rect.clamp_ip(target.get_rect())
+    pygame.draw.rect(target, (15, 10, 7), rect.inflate(3, 3), border_radius=rect.h // 2 + 1)
+    pygame.draw.rect(target, (225, 177, 86), rect.inflate(3, 3), 1, border_radius=rect.h // 2 + 1)
+    target.blit(img, img.get_rect(center=rect.center))
+
+
+def _seal_pair(item):
+    if isinstance(item, (tuple, list)):
+        key = item[0]
+        count = int(item[1]) if len(item) > 1 and item[1] else 0
+    elif isinstance(item, dict):
+        key, count = item.get("key"), 0
+    else:
+        key, count = item, 0
+    return key, count
+
+
+def seal_marks(journey, card, marks=None, battle=None):
+    """Пары (ключ печати, стаки) для штампов и лиц карт."""
+    if marks is None:
+        marks = [m.get("key") for m in journey.slots(card)] if journey is not None and card is not None else ()
+    out = []
+    for item in marks:
+        if isinstance(item, (tuple, list)):
+            key, count = _seal_pair(item)
+        else:
+            key = item.get("key") if isinstance(item, dict) else item
+            count = journey.seal_stacks(card, key, battle) if journey is not None and card is not None else 0
+        out.append((key, int(count or 0)))
+    return tuple(out)
+
+
+def seal_effect_notes(journey, card, key, *, mark=None, partner=None, battle=None):
+    """Текущие эффекты печати: стаки, партнёр, выданные/скопированные теги."""
+    notes = []
+    if partner is None and mark is not None and journey is not None:
+        partner = journey.card_by_uid(mark.get("partner"))
+    if partner is not None:
+        label = journey.card_label(partner) if journey is not None else partner.name
+        notes.append("Партнёр — " + label + ".")
+    if journey is not None and card is not None:
+        n = journey.seal_stacks(card, key, battle)
+        if n:
+            if key == "veteran":
+                notes.append(f"Стаки: {n} · +{n} урона до конца похода.")
+            elif key == "devour":
+                notes.append(f"Стаки: {n} · +{2 * n} урона до конца похода.")
+            elif key == "catalyst":
+                notes.append(f"Стаки: {n} · +{25 * n}% урона и защиты.")
+            elif key == "sprouting":
+                notes.append(f"Рост: {n}/3 · +{25 * n}% урона и защиты.")
+            elif key == "eternal":
+                notes.append(f"Ходов в руке: {n} · +{20 * n}% урона и защиты.")
+            elif key == "charge":
+                notes.append(f"Зарядов: {n} · +{n} урона к следующему розыгрышу.")
+        if key == "memory":
+            saved = int(journey.prop_data(card).get("memory", 0) or 0)
+            if saved:
+                notes.append(f"Сохранено: +{saved} урона.")
+    granted = [M.tag_label(t) for t in TAGS.get(key, ())]
+    if granted:
+        notes.append("Даёт теги: " + ", ".join(dict.fromkeys(granted)) + ".")
+    if key == "prism" and partner is not None:
+        copied = [M.tag_label(t) for t in partner.tag_ids
+                  if t not in M.RULE_TAGS and t not in ("unique", "unactivatable")]
+        copied = list(dict.fromkeys(copied))
+        if copied:
+            notes.append("Копирует теги партнёра: " + ", ".join(copied) + ".")
+    return notes
+
+
+def scene_battle(game):
+    return getattr(getattr(game, "scene", None), "b", None)
 
 
 def draw_art_slice(surf, rect, card):
@@ -100,19 +177,36 @@ def draw_art_slice(surf, rect, card):
 
 
 def stamped(image, seals):
-    return _stamped(image, tuple(seals))
+    return _stamped(image, tuple(_seal_pair(item) for item in seals))
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=128)
 def _stamped(image, seals):
     out = image.copy()
     w, h = image.get_size()
     step = min(.28,.65/max(1,len(seals)-1))
-    for i, key in enumerate(seals):
-        badge = seal_art.badge(ICONS[key], max(5,round(w*min(.29,step*1.35))), -14 + 28*(i%2))
+    for i, (key, count) in enumerate(seals):
+        bs = max(5, round(w * min(.29, step * 1.35)))
+        badge = seal_art.badge(ICONS[key], bs, -14 + 28 * (i % 2))
         if badge:
-            out.blit(badge, badge.get_rect(center=(round(w*(.81-step*i)), round(h*.39))))
+            center = (round(w * (.81 - step * i)), round(h * .39))
+            out.blit(badge, badge.get_rect(center=center))
+            if count:
+                _draw_count_bubble(out, center, bs, count)
     return out
+
+
+def draw_face(surf, rect, card, marks=(), *, opacity=255, journey=None, battle=None):
+    target, dest = pixel_target(surf, rect)
+    face = CF.face(card, width=dest.w)
+    if abs(face.get_width() - dest.w) > 1:
+        face = pygame.transform.smoothscale(face, dest.size)
+    if marks:
+        face = stamped(face, seal_marks(journey, card, marks, battle))
+    if opacity < 255:
+        face = face.copy()
+        face.set_alpha(opacity)
+    target.blit(face, face.get_rect(center=dest.center))
 
 
 def wrap_text(surf, text, size, width, bold=False):
@@ -313,8 +407,32 @@ class GroveInspector(Inspector):
     def lookup(self, word, style="k"):
         return grove_lookup(word, style)
 
+    def toggle_target(self, ev):
+        """T или кнопка «Печати · T»: перейти от описания карты к крупным печатям."""
+        hit_key = ev.type == pygame.KEYDOWN and ev.key == pygame.K_t
+        rect = getattr(self, "seals_rect", None)
+        hit_click = (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1
+                     and rect is not None and rect.collidepoint(ev.pos))
+        if not (hit_key or hit_click):
+            return None
+        journey = getattr(self.game, "journey", None)
+        entries = seal_entries(journey, card=self.card, battle=scene_battle(self.game))
+        shown = list(self.marks())
+        if shown and [key for key, _ in entries] != shown:
+            partners = ({m.get("key"): journey.card_by_uid(m.get("partner"))
+                         for m in journey.slots(self.card)} if journey is not None else {})
+            entries = [(key, partners.get(key)) for key in shown if key in SEALS]
+        if not entries:
+            return None
+        reader = SealInspector(self.game, entries, title="ПЕЧАТИ", subtitle=self.card.name,
+                               card=self.card, back_tags=True)
+        reader.source_preview = tuple(shown)
+        reader.mouse = self.mouse
+        return reader
+
     def _sections(self):
         j = self.game.journey
+        battle = scene_battle(self.game)
         marks = self.marks()
         existing = j.slots(self.card)
         sections = []
@@ -327,11 +445,12 @@ class GroveInspector(Inspector):
             tag = M.tag_label(seal.tag) if seal.tag not in ("", "any") else ""
             text = ("Печать · " + tag + ". " if tag else "Печать. ") + seal.text
             mark = next((m for m in existing if m["key"] == key), None)
-            if mark and mark["partner"]:
-                partner = next((c for c in j.run.album if c.uid == mark["partner"]), None) if j.run else None
-                if partner:
-                    text += "\nПартнёр — " + j.card_label(partner) + "."
-            seals.append((seal.name, text, GOLD))
+            n = j.seal_stacks(self.card, key, battle)
+            notes = seal_effect_notes(j, self.card, key, mark=mark, battle=battle)
+            if notes:
+                text += "\n" + "\n".join(notes)
+            title = seal.name + (f" ×{n}" if n else "")
+            seals.append((title, text, GOLD))
         if seals:
             sections.append(("Печати", seals, (238, 204, 144)))
 
@@ -438,13 +557,22 @@ class GroveInspector(Inspector):
     def draw(self, surf, mouse):
         super().draw(surf, mouse)
         r = self.card_rect
-        step = min(.28,.65/max(1,len(self.marks())-1))
-        for i, key in enumerate(self.marks()):
+        marks = self.marks()
+        battle = scene_battle(self.game)
+        step = min(.28,.65/max(1,len(marks)-1))
+        for i, key in enumerate(marks):
+            count = self.game.journey.seal_stacks(self.card, key, battle)
             draw_seal(surf, key, (r.x+round(r.w*(.81-step*i)), r.y+round(r.h*.39)),
-                      max(5,round(r.w*min(.26,step*1.3))), -14+28*(i%2))
+                      max(5,round(r.w*min(.26,step*1.3))), -14+28*(i%2), count=count)
+        self.seals_rect = None
+        if marks:
+            W = wide_layout(surf)[0] if G.is_canvas(surf) else T.SCREEN_W
+            self.seals_rect = pygame.Rect(W - 286, T.SCREEN_H - 47, 286, 34)
+            button(surf, self.seals_rect, "Печати · T",
+                   bool(mouse and self.seals_rect.collidepoint(mouse)), size=15)
 
 
-def seal_entries(journey, card=None, keys=None):
+def seal_entries(journey, card=None, keys=None, battle=None):
     """Печати карты (с партнёрами) или список ключей запаса — для крупного чтения."""
     entries = []
     if card is not None:
@@ -473,6 +601,12 @@ class SealInspector:
         self.highlight = highlight
         self.on_pick = on_pick
         self.back_tags = back_tags
+        self.battle = scene_battle(game)
+        self.links = []
+        if card is not None:
+            journey = getattr(game, "journey", None)
+            if journey is not None:
+                self.links = [journey.card_label(c) for c in journey.linked_to(card)]
         self.mouse = None
         self.rects = []
         self.card_rect = pygame.Rect(0, 0, 0, 0)
@@ -496,6 +630,26 @@ class SealInspector:
                 or any(rect.collidepoint(pos) for rect, _ in self.rects)
                 or (self.tags_rect is not None and self.tags_rect.collidepoint(pos)))
 
+    def toggle_target(self, ev):
+        """T или кнопка «Теги и описание карты · T»: вернуться к описанию карты."""
+        if self.card is None:
+            return None
+        hit_key = ev.type == pygame.KEYDOWN and ev.key == pygame.K_t
+        hit_click = (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1
+                     and self.tags_rect is not None and self.tags_rect.collidepoint(ev.pos))
+        if not (hit_key or hit_click):
+            return None
+        reader = GroveInspector(self.game, self.card, pinned=True,
+                                preview=getattr(self, "source_preview", ()))
+        reader.mouse = self.mouse
+        return reader
+
+    def back(self):
+        return False
+
+    def click(self, pos, button=1):
+        return False
+
     def draw(self, surf):
         W, H = wide_layout(surf)[0], T.SCREEN_H
         dim(surf, 225)
@@ -508,11 +662,13 @@ class SealInspector:
             pygame.draw.rect(surf, (11, 9, 7), r.inflate(10, 10), border_radius=16)
             CF.blit_card(surf, r, self.card, True, True, False)
             keys = [key for key, _ in self.entries]
+            journey = getattr(self.game, "journey", None)
             if keys:
                 step = min(.28, .65 / max(1, len(keys) - 1))
                 for i, key in enumerate(keys):
+                    count = journey.seal_stacks(self.card, key, self.battle) if journey is not None else 0
                     draw_seal(surf, key, (r.x + round(r.w * (.81 - step * i)), r.y + round(r.h * .39)),
-                              max(5, round(r.w * min(.26, step * 1.3))), -14 + 28 * (i % 2))
+                              max(5, round(r.w * min(.26, step * 1.3))), -14 + 28 * (i % 2), count=count)
             self.card_rect = r
             area = pygame.Rect(r.right + 20, top, W - r.right - 44, H - 58)
         else:
@@ -526,6 +682,11 @@ class SealInspector:
                 y += 19
             y += 6
         else:
+            y += 4
+        if self.links:
+            for line in wrap_text(surf, "Связана с: " + ", ".join(self.links), 15, area.w)[:2]:
+                T.text(surf, line, (area.x, y), 15, DIM)
+                y += 19
             y += 4
         if not self.entries:
             T.text(surf, "Печатей нет", (area.centerx, area.y + area.h // 2 - 16), 26, DIM, True, center=True)
@@ -582,11 +743,15 @@ class SealInspector:
         pad = 15
         while True:
             measured = []
+            journey = getattr(self.game, "journey", None)
             for key, partner in self.entries:
                 seal = SEALS[key]
-                body = seal.text + (("\nПартнёр — " + partner.name + ".") if partner is not None else "")
+                count = journey.seal_stacks(self.card, key, self.battle) if journey is not None and self.card is not None else 0
+                title_name = seal.name + (f" ×{count}" if count else "")
+                notes = seal_effect_notes(journey, self.card, key, partner=partner, battle=self.battle)
+                body = seal.text + (("\n" + "\n".join(notes)) if notes else "")
                 title_w = max(50, cell_w - pad * 2 - icon - 13)
-                title_lines = self._wrap_lines(surf, seal.name, title_size, title_w, bold=True)[:2]
+                title_lines = self._wrap_lines(surf, title_name, title_size, title_w, bold=True)[:2]
                 body_lines = self._wrap_lines(surf, body, body_size, cell_w - pad * 2)
                 header_h = max(icon, len(title_lines) * (title_size + 4) + 17 + 4)
                 needed = pad + header_h + 9 + len(body_lines) * (body_size + 5) + pad
@@ -630,7 +795,10 @@ class SealInspector:
         cy = rect.y + pad + icon // 2
         pygame.draw.circle(surf, (12, 19, 16), (cx, cy), icon // 2 + 5)
         pygame.draw.circle(surf, accent, (cx, cy), icon // 2 + 5, 1)
-        draw_seal(surf, key, (cx, cy), icon, -8)
+        journey = getattr(self.game, "journey", None)
+        count = (journey.seal_stacks(self.card, key, self.battle)
+                 if journey is not None and self.card is not None else 0)
+        draw_seal(surf, key, (cx, cy), icon, -8, count=count)
         seal = SEALS[key]
         tag = M.tag_label(seal.tag) if seal.tag not in ("", "any") else ""
         label = "Печать" + (f" · {tag}" if tag else "")
@@ -722,6 +890,15 @@ class Page:
             self.mouse = ev.pos
         if self.reading:
             r = self.reading
+            if hasattr(ev, "pos"):
+                r.mouse = ev.pos
+            toggle = getattr(r, "toggle_target", None)
+            if toggle is not None:
+                new = toggle(ev)
+                if new is not None:
+                    new.mouse = self.mouse
+                    self.reading = new
+                    return
             if ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_ESCAPE:
                     self.reading = None
@@ -729,8 +906,11 @@ class Page:
                     r.back()
             elif ev.type == pygame.MOUSEWHEEL:
                 r.wheel(ev.y)
-            elif ev.type == pygame.MOUSEBUTTONDOWN and not r.click(ev.pos, ev.button) and not r.contains(ev.pos):
-                self.reading = None
+            elif ev.type == pygame.MOUSEBUTTONDOWN:
+                if ev.button == 3 and isinstance(r, SealInspector):
+                    self.reading = None
+                elif not r.click(ev.pos, ev.button) and not r.contains(ev.pos):
+                    self.reading = None
             return
         if ev.type == pygame.KEYDOWN:
             if ev.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
@@ -855,7 +1035,7 @@ class Page:
             T.text(surf, op.title, (480,216), 28, PAPER, True)
             lines(surf, op.text, 481, 252, 717, 16, PAPER)
             for rect, (card, marks) in self.collection_faces(op):
-                draw_face(surf, rect, card, marks)
+                draw_face(surf, rect, card, marks, journey=getattr(self.game, "journey", None))
                 if rect.collidepoint(self.mouse):
                     pygame.draw.rect(surf, GOLD, rect.inflate(4,4), 2)
             button(surf, self.CONFIRM, op.button, self.CONFIRM.collidepoint(self.mouse),
@@ -869,7 +1049,7 @@ class Page:
         x,y,w = 774, 260, 419
         if op.card:
             keys = op.preview or tuple(m["key"] for m in j.slots(op.card))
-            draw_face(surf, pygame.Rect(487,244,249,374), op.card, keys)
+            draw_face(surf, pygame.Rect(487,244,249,374), op.card, keys, journey=j)
             T.text(surf, "Shift · рассмотреть карту", (611,650), 15, GREEN, center=True)
             subtitle = op.card.name if op.card.name != op.title else op.label
             if subtitle:
@@ -999,7 +1179,7 @@ class DeckJournal(Page):
         op = self.current()
         for rect, i in self.faces:
             card = self.options[i].card
-            draw_face(surf, rect, card, tuple(m["key"] for m in j.slots(card)))
+            draw_face(surf, rect, card, j.slots(card), journey=j)
             if i == self.index:
                 pygame.draw.rect(surf,GOLD,rect.inflate(5,5),3,border_radius=5)
         for rect, i in self.extras:
@@ -1012,7 +1192,7 @@ class DeckJournal(Page):
             pw = min(260, self.panel_w - 44)
             ph = round(pw * 1.5)
             px = self.history_x + (self.panel_w - pw) // 2
-            draw_face(surf, pygame.Rect(px, 133, pw, ph), op.card, marks)
+            draw_face(surf, pygame.Rect(px, 133, pw, ph), op.card, marks, journey=j)
             y = 133 + ph + 12
         if self.index == self.history_option and self.opening:
             y = lines(surf, self.opening, x, y, tw, 20, GOLD, True)

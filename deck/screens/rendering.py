@@ -384,6 +384,13 @@ def reading_event(screen, ev, card_under):
         return True
     if r is None:
         return False
+    toggle = getattr(r, "toggle_target", None)
+    if toggle is not None:
+        new = toggle(ev)
+        if new is not None:
+            new.mouse = getattr(screen, "mouse", None)
+            screen.reading = new
+            return True
     if ev.type == pygame.MOUSEWHEEL:
         r.wheel(ev.y)
     elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_BACKSPACE:
