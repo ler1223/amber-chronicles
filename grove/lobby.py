@@ -5,7 +5,7 @@ import pygame
 from deck.screens.rendering import wide_layout
 from ui import theme as T
 from .panels import (Page, GroveInspector, GREEN, GOLD, PAPER, DIM, button, card_grid,
-                     draw_face, frame, lines, pixel_target, draw_backdrop)
+                     draw_face, frame, lines, pixel_target, draw_backdrop, compact_surface)
 from .roster import NAMES
 
 
@@ -61,32 +61,40 @@ class Gallery(Page):
 
     def draw(self, surf):
         self.relayout(*wide_layout(surf))
+        small = compact_surface(surf)
         draw_backdrop(surf, "swamp", camp=True)
-        T.text(surf, self.title, (self.mid,55), 42, PAPER, True, center=True, shadow=True)
-        T.text(surf, "Выбери героя вылазки", (self.mid,103), 21, GOLD, center=True)
+        T.text(surf, self.title, (self.mid, 51 if small else 55), 42, PAPER, True, center=True, shadow=True)
+        T.text(surf, "Три школы → Большая вылазка   ·   выбери героя", (self.mid, 100), 21 if not small else 22, GOLD, center=True)
         hot = self.hit(self.mouse)
         for i, (hero, tile) in enumerate(zip(self.options, self.tiles)):
             j = self.game.profiles[hero]
             r = tile.move(0, -9 if self.index == i else -4 if hot == i else 0)
             frame(surf, r)
-            art = pygame.Rect(r.x+5,r.y+5,r.w-10,294)
-            target, dest = pixel_target(surf,art)
-            target.blit(portrait(hero,dest.size),dest)
+            art = pygame.Rect(r.x + 5, r.y + 5, r.w - 10, 278)
+            target, dest = pixel_target(surf, art)
+            target.blit(portrait(hero, dest.size), dest)
             if self.index == i or hot == i:
-                pygame.draw.rect(surf, GOLD if self.index==i else GREEN,r,2,6)
-            T.text(surf,NAMES[hero],(r.centerx,r.y+325),25,GOLD if self.index==i else PAPER,True,center=True)
-            progress = f"Школы {len(j.cleared & {1,2,3})}/3   ·   Рекорд вех {j.record}"
-            if j.phase in ("battle","reward","draft","between"):
-                progress = f"В пути   ·   Побед {j.run.fight}"
-            T.text(surf,progress,(r.centerx,r.y+365),16,GREEN,center=True)
+                pygame.draw.rect(surf, GOLD if self.index == i else GREEN, r, 2, 6)
+            T.text(surf, NAMES[hero], (r.centerx, r.y + 304), 25, GOLD if self.index == i else PAPER, True, center=True)
+            cleared = len(j.cleared & {1, 2, 3})
+            in_run = j.phase in ("battle", "reward", "draft", "between")
+            progress = f"В пути   ·   Побед {j.run.fight}" if in_run else f"Школы {cleared}/3 → Большая вылазка"
+            T.text(surf, progress, (r.centerx, r.y + 340), 16 if not small else 17, GREEN if in_run else PAPER, True, center=True)
+            if not in_run:
+                if cleared >= 3:
+                    nxt = "Открыта Большая вылазка" + (f"   ·   рекорд {j.record}" if j.record else "")
+                else:
+                    nxt = "Дальше: " + j.trails[cleared].name
+                T.text(surf, nxt, (r.centerx, r.y + 365), 14 if not small else 15, GOLD if cleared >= 3 else DIM, center=True)
         j = self.game.profiles[self.options[self.index]]
-        rect = pygame.Rect(self.tiles[0].x,558,self.tiles[-1].right-self.tiles[0].x,161)
-        frame(surf,rect)
-        T.text(surf,"   ·   ".join(s.theme for s in j.schools),(rect.x+22,580),21,GOLD,True)
+        rect = pygame.Rect(self.tiles[0].x, 558, self.tiles[-1].right - self.tiles[0].x, 161)
+        frame(surf, rect)
+        T.text(surf, "Школы: " + "   ·   ".join(s.theme for s in j.schools), (rect.x + 22, 580), 21 if not small else 22, GOLD, True)
         hero = j.data["heroes"]["heroes"][j.hero]
-        lines(surf,hero.get("rule") or hero["about"],rect.x+22,623,rect.w-300,17,PAPER)
-        button(surf,self.CONFIRM,"К герою · Enter",hot=="confirm",size=19)
-        T.text(surf,"1–4   ·   Выбор героя      У каждого героя своё сохранение",(self.mid,759),16,DIM,center=True)
+        lines(surf, hero.get("rule") or hero["about"], rect.x + 22, 623, rect.w - 300, 17 if not small else 18, PAPER)
+        button(surf, self.CONFIRM, "К герою · Enter", hot == "confirm", size=19 if not small else 21)
+        T.text(surf, "1–4   ·   выбор героя   ·   у каждого героя свои школы и сохранение",
+               (self.mid, 759), 16 if not small else 18, DIM, center=True)
 
 
 class Workshop(Page):
@@ -102,7 +110,28 @@ class Workshop(Page):
         self.filters.append(("Нейтральные", j.data["cards"]["neutral"]))
         self.group = self.page = 0
         self.message = ""
+        self.hover_card = self.hover_uid = None
+        self.hover_age = self.clock = 0
         self.relayout(1280,800)
+
+    def update(self, dt):
+        self.clock += dt
+        if self.reading:
+            self.hover_card = self.hover_uid = None
+            self.hover_age = 0
+            return
+        found = None
+        for rect, key, card in self.faces():
+            if rect.collidepoint(self.mouse):
+                found = (card, tuple(m["key"] for m in self.game.journey.slots(card)))
+                break
+        uid = found[0].uid if found else None
+        if uid != self.hover_uid:
+            self.hover_uid, self.hover_age = uid, 0
+            self.hover_card = found
+        elif found:
+            self.hover_card = found
+            self.hover_age += dt
 
     def relayout(self, width, height):
         self.width = width
@@ -195,22 +224,31 @@ class Workshop(Page):
 
     def draw(self,surf):
         self.relayout(*wide_layout(surf))
+        small = compact_surface(surf)
         draw_backdrop(surf,self.game.journey.chapter,camp=True)
         hot = self.hit(self.mouse)
-        T.text(surf,self.title+" · "+NAMES[self.game.journey.hero],(200,24),25,PAPER,True)
-        T.text(surf,f"{self.page+1} / {self.pages()}",(self.width-162,40),19,GOLD,center=True)
+        T.text(surf,self.title+" · "+NAMES[self.game.journey.hero],(200,24),25 if not small else 27,PAPER,True)
+        T.text(surf,f"{self.page+1} / {self.pages()}",(self.width-162,40),19 if not small else 21,GOLD,center=True)
         frame(surf,pygame.Rect(18,496,self.width-36,232))
         for key,(r,label) in self.controls.items():
-            button(surf,r,label,key==hot or key==self.group,on=key!="done" or len(self.deck)==10)
-        T.text(surf,f"Колода  {len(self.deck)} / 10",(400,512),21,GOLD,True)
-        T.text(surf,self.message or "Клик сверху добавляет карту, снизу убирает",(610,516),17,PAPER)
+            button(surf,r,label,key==hot or key==self.group,on=key!="done" or len(self.deck)==10, size=17 if not small else 18)
+        T.text(surf,f"Колода  {len(self.deck)} / 10",(400,512),21 if not small else 23,GOLD,True)
+        T.text(surf,self.message or "Клик сверху добавляет карту, снизу убирает",(610,516),17 if not small else 18,PAPER)
         for r,key,card in self.faces():
             draw_face(surf,r,card)
             if key==hot:
                 pygame.draw.rect(surf,GOLD,r.inflate(4,4),2)
             if key[0]=="add" and key[1] in self.deck:
-                button(surf,pygame.Rect(r.right-31,r.y+2,29,28),str(self.deck.count(key[1])),True)
-        T.text(surf,"Shift или ПКМ · осмотр     Колесо · страницы     Базовые карты до 2 копий, остальные по 1",
-               (178,750),15,PAPER)
+                button(surf,pygame.Rect(r.right-31,r.y+2,29,28),str(self.deck.count(key[1])),True, size=15)
+        T.text(surf,"Наведи на карту · крупный просмотр     Shift или ПКМ · все теги     Колесо · страницы",
+               (150,750),15 if not small else 17,PAPER)
+        if self.hover_card and self.hover_age > 0.22 and not self.reading:
+            card, marks = self.hover_card
+            rect = pygame.Rect(0, 0, 244, 366)
+            rect.y = 136
+            rect.x = 22 if self.mouse[0] >= self.width // 2 else self.width - 266
+            frame(surf, pygame.Rect(rect.x - 8, rect.y - 8, rect.w + 16, rect.h + 38))
+            draw_face(surf, rect, card, marks)
+            T.text(surf, card.name, (rect.centerx, rect.bottom + 10), 16, GOLD, True, center=True, shadow=True)
         if self.reading:
             self.reading.draw(surf,self.mouse)

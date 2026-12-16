@@ -71,7 +71,7 @@ class Voyage:
         if self.j.phase == "draft":
             for _ in range(3):
                 self.give_pack()
-        self.j.history.append("Печать героя · " + GLOBALS[key][0])
+        self.j.history.append("Знак героя · " + GLOBALS[key][0])
         self.j.save()
 
     @property

@@ -121,8 +121,8 @@ def free_encounters(seed):
     return tuple(encounters)
 
 
-FREE = Lesson("Большая вылазка", "swamp", "Свободный поход",
-              "После победы загляни в дневник за блистером. У костра меняй карты в колоде. Фонарь открывает лавку.",
+FREE = Lesson("Большая вылазка", "swamp", "Большая вылазка",
+              "Три земли по пять боёв. Открой три блистера, замени базовые карты и выйди на тропу: каждые пять боёв — страж.",
               BASE + ("n_czn_soul_riff", "n_czn_precision", "n_czn_rally", "n_czn_pierce", "sweep"),
               ("e_basic_move", "e_basic_attack", "n_czn_precision", "n_czn_rally", "e_basic_defense"),
               (), (), free_encounters(0))

@@ -8,7 +8,7 @@ import pygame
 from deck.screens.rendering import wide_layout
 from ui import theme as T
 from .panels import (Page, GOLD, PAPER, GREEN, DIM, button, card_grid, draw_face,
-                     frame, lines, pixel_target)
+                     frame, lines, pixel_target, compact_surface)
 
 LANDMARKS = ((194, 210, 345, 312), (550, 176, 333, 330),
              (926, 171, 365, 354), (1324, 170, 345, 358))
@@ -55,7 +55,7 @@ class Selection(Page):
         return [(r.union(self.caption(i)), i) for i, r in enumerate(self.regions)]
 
     def caption(self, i):
-        r = pygame.Rect(0, 0, 252, 42 if self.packets else 62)
+        r = pygame.Rect(0, 0, 252, 42 if self.packets else 64)
         r.center = self.regions[i].centerx, 564 if self.packets else 506
         r.x = max(6, min(r.x, self.width-r.w-6))
         return r
@@ -125,27 +125,61 @@ class Selection(Page):
         self.time += dt
 
     def trail(self, surf, route):
-        x, y = self.mid+350, 608
-        step = 208 / (len(route)-1)
-        pygame.draw.line(surf, DIM, (x, y), (x+208, y))
+        x, y = self.mid + 350, 608
+        small = getattr(self, "compact", False)
+        if len(route) == 15:
+            groups, step, gap = 3, 11, 20
+            places = []
+            cursor = x
+            for group in range(groups):
+                for n in range(5):
+                    places.append((round(cursor + n * step), y))
+                cursor += 4 * step + gap
+            for group in range(groups):
+                start, end = group * 5, group * 5 + 5
+                pygame.draw.line(surf, DIM, (places[start][0], y), (places[end - 1][0], y), 1)
+            hovered = None
+            for i, (kind, name) in enumerate(route):
+                point = places[i]
+                color = GOLD if kind == "boss" else (238, 142, 90) if kind == "elite" else GREEN
+                radius = 7 if kind == "boss" else 5 if kind == "elite" else 4
+                pygame.draw.circle(surf, (20, 36, 30), point, radius + 1)
+                pygame.draw.circle(surf, color, point, radius, 0 if kind != "battle" else 2)
+                if abs(self.mouse[0] - point[0]) <= 8 and abs(self.mouse[1] - point[1]) <= 12:
+                    hovered = (i, kind, name)
+            if hovered:
+                i, kind, name = hovered
+                suffix = " · страж" if kind == "boss" else " · элита" if kind == "elite" else ""
+                if name.startswith("Случайная"):
+                    text = f"Земля {i // 5 + 1} · {i % 5 + 1}-й бой{suffix}"
+                else:
+                    text = f"Земля {i // 5 + 1} · {name}{suffix}"
+            else:
+                text = "3 земли по 5 боёв · 3 стража"
+            T.text(surf, text, (x + 84, 626), 14 if not small else 15, PAPER, center=True)
+            return
+        step = 208 / max(1, len(route) - 1)
+        pygame.draw.line(surf, DIM, (x, y), (x + 208, y))
         for i, (kind, name) in enumerate(route):
-            point = (round(x+i*step), y)
-            color = GOLD if kind == "boss" else (238,142,90) if kind == "elite" else GREEN
+            point = (round(x + i * step), y)
+            color = GOLD if kind == "boss" else (238, 142, 90) if kind == "elite" else GREEN
             pygame.draw.circle(surf, color, point, 6 if kind == "boss" else 4)
-            if abs(self.mouse[0]-point[0]) < step/2 and abs(self.mouse[1]-y) < 14:
-                text = f"{i+1} · {name}"
-                T.text(surf, text, (self.mid+437,630), 14, PAPER, center=True)
+            if abs(self.mouse[0] - point[0]) < step / 2 and abs(self.mouse[1] - y) < 14:
+                text = f"{i + 1} · {name}"
+                T.text(surf, text, (self.mid + 437, 630), 14 if not small else 15, PAPER, center=True)
 
     def draw(self, surf):
+        self.compact = compact_surface(surf)
         self.relayout(*wide_layout(surf))
         target, dest = pixel_target(surf, self.scene_rect)
         target.blit(background(self.packets, dest.size), dest)
         hot = self.hit(self.mouse)
         mid = self.mid
+        small = self.compact
         if self.preview:
             self.draw_preview(surf, hot)
             return
-        T.text(surf, self.title, (mid, 43), 34, PAPER, True, center=True, shadow=True)
+        T.text(surf, self.title, (mid, 43), 34 if not small else 36, PAPER, True, center=True, shadow=True)
         if hot == "trinket" or self.trinket_until > self.time:
             message = "Развернуть свиток" if self.packets else "Рассмотреть замок"
             if self.trinket_until > self.time:
@@ -154,14 +188,16 @@ class Selection(Page):
             frame(surf, pygame.Rect(mid-344, 78, 688, 42))
             T.text(surf, message, (mid,99), 16, PAPER, center=True)
         if self.edit_deck:
-            button(surf, self.editor, "Собрать колоду · E", hot == "edit")
+            button(surf, self.editor, "Собрать колоду · E", hot == "edit", size=17 if not small else 18)
         if self.back:
             label = "Герои · Esc" if self.back == self.game.heroes else "Назад · Esc"
-            button(surf, self.BACK, label, hot == "back")
+            button(surf, self.BACK, label, hot == "back", size=17 if not small else 18)
         for i, option in enumerate(self.options):
             r = self.caption(i)
             active = i == self.index
             tone = GOLD if active else GREEN if hot == i else DIM
+            if not self.packets:
+                r.height = max(r.height, 64)
             if active or hot == i:
                 x = self.regions[i].centerx
                 y = self.regions[i].top - 15 + round(4*sin(self.time*4))
@@ -171,27 +207,28 @@ class Selection(Page):
             T.frame(surf, r, 238, accent=tone, fill=(51,47,30) if active else (18,28,30),
                     corners=False, radius=5)
             name = option.title.split(" · ")[0]
-            T.text(surf, name, (r.centerx,r.y+20), 19, tone if active else PAPER, True, center=True)
+            T.text(surf, name, (r.centerx, r.y + (15 if self.packets else 9)), 21 if small else 19,
+                   tone if active else PAPER, True, center=True)
             if not self.packets:
                 state = option.label.split(" · ")[-1]
-                T.text(surf, f"{len(option.route)} боёв   ·   {state}" if i < 3 else f"Бесконечная · {state}", (r.centerx,r.y+44), 15,
+                T.text(surf, f"{len(option.route)} боёв   ·   {state}", (r.centerx, r.y + 40), 17 if small else 15,
                        GREEN if option.action else DIM, center=True)
         op = self.current()
         box = pygame.Rect(mid-585, 603 if self.packets else 570, 1170, 0)
         box.height = 758-box.y
         frame(surf, box)
         left = box.x+22
-        T.text(surf, op.title if self.packets else op.label, (left,box.y+13), 23, GOLD, True)
-        lines(surf, op.text, left, box.y+50, 870, 17, PAPER)
-        lines(surf, self.lead, left, 707, 880, 15, GREEN)
+        T.text(surf, op.title if self.packets else op.label, (left,box.y+13), 23 if not small else 25, GOLD, True)
+        lines(surf, op.text, left, box.y+50, 870, 17 if not small else 18, PAPER)
+        lines(surf, self.lead, left, 707, 880, 15 if not small else 17, GREEN)
         if op.route:
             self.trail(surf, op.route)
-        button(surf, self.CONFIRM, op.button, hot == "confirm", on=bool(op.action), size=19)
+        button(surf, self.CONFIRM, op.button, hot == "confirm", on=bool(op.action), size=19 if not small else 21)
         if op.collection:
-            button(surf, self.deck_button, "Стартовая колода · D", hot == "deck", size=16)
+            button(surf, self.deck_button, "Стартовая колода · D", hot == "deck", size=16 if not small else 18)
         hint = "Выбери блистер" if self.packets else "Выбери место на карте"
         T.text(surf, hint + "   ·   ← →  выбор   ·   Enter  подтвердить",
-               (mid,778), 16, PAPER, center=True, shadow=True)
+               (mid,778), 16 if not small else 18, PAPER, center=True, shadow=True)
 
     def draw_preview(self, surf, hot):
         mid = self.mid

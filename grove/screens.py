@@ -242,9 +242,9 @@ class GroveFightScreen(BattleScreen):
         kind, title = j.sortie.route[j.stage]
         if kind in ("elite", "boss"):
             title += " · " + ("элита" if kind == "elite" else "страж")
-        status = f"Веха {j.level} · бой {j.stage + 1}/{len(j.sortie.route)} · ход {self.b.turn}"
+        status = f"Школа {j.level} · бой {j.stage + 1}/{len(j.sortie.route)} · ход {self.b.turn}"
         if j.level == 4:
-            status = f"Веха {j.cycle*3+j.stage//5+1} · бой {j.stage%5+1}/5 · ход {self.b.turn}"
+            status = f"Круг {j.cycle+1} · Земля {j.stage//5+1} · бой {j.stage%5+1}/5 · ход {self.b.turn}"
         width = max(sk.size(title, 21, True)[0], sk.size(status, 15)[0]) + 36
         rect = pygame.Rect(278, 10, width, 68)
         sk.panel(surf, rect, 228, accent=True)
@@ -692,8 +692,9 @@ class GroveGame:
                 f"Бой {j.stage+1}/{len(j.sortie.route)} · {j.sortie.route[j.stage][1]}. Бой начнётся заново.")
             if j.phase in ("draft","between"):
                 detail = "Продолжить сборы. Блистеры и выбранные карты сохранены."
+            mode = "Большая вылазка" if j.level == 4 else f"Школа {j.level}"
             op = Option(j.sortie.name, detail,
-                        self.resume, label=f"Веха {j.level}", art=self.route_art(j.sortie), button="Продолжить")
+                        self.resume, label=mode, art=self.route_art(j.sortie), button="Продолжить")
             routes = Option("Выбрать другую вылазку", "Можно посмотреть доступные вылазки. Новая попытка начнётся после выбора старта.",
                             self.expeditions, label="Карта вылазок", button="Карта вылазок")
             self.page("Возвращение в рощу", NAMES[j.hero]+" · Твоя вылазка сохранена.", [op, routes, Option("Сменить героя", "У каждого героя свой путь.", self.heroes)], self.heroes)
@@ -711,7 +712,7 @@ class GroveGame:
             action = None if locked else self.draft if level == 4 else partial(self.start,level)
             info = s.lesson
             if level == 4:
-                info = f"Печать героя и три случайных блистера. Собери 10 карт. Каждые 5 боёв — страж. Победи трёх и реши, идти ли дальше. Рекорд вех · {j.record}."
+                info = f"Знак героя и три случайных блистера. Собери 10 карт. Каждые 5 боёв — страж. Победи трёх и реши, идти ли дальше. Рекорд вех · {j.record}."
             if level < 4:
                 cid, key = j.start_marks[level-1]
                 info += f" Стартовая печать — «{SEALS[key].name}» на карте «{self.card(cid).name}»."
@@ -727,11 +728,11 @@ class GroveGame:
             if locked:
                 info = f"Победи стража вылазки «{j.trails[level-2].name}», чтобы открыть эту землю."
             opts.append(Option(f"{s.name} · {len(s.route)} боёв",info,action,label=f"{s.theme} · {state}",art=self.route_art(s),
-                               button="Веха закрыта" if locked else "Начать драфт" if level == 4 else "Начать вылазку",
+                               button="Закрыто" if locked else "Начать поход" if level == 4 else "Начать вылазку",
                                route=route, collection=collection))
         active = j.phase in ("battle", "reward", "draft", "between")
         lead = ("Начало новой вылазки заменит текущую попытку. Пройденные вехи сохранятся." if active else
-                "Три учебные вылазки открывают бесконечный поход. У каждого героя свой прогресс.")
+                "Три учебные вылазки открывают «Большую вылазку». У каждого героя свой прогресс.")
         self.scene = Selection(self, "Карта вылазок · "+NAMES[j.hero], lead, opts, self.home if active else self.heroes)
         self.scene.select(j.unlocked-1)
 
@@ -814,7 +815,7 @@ class GroveGame:
         j = self.journey
         detail = f"{j.sortie.name} · Побед {j.run.fight}/{len(j.sortie.route)} · Карт в колоде {len(j.run.deck)} · Печатей {sum(map(len,j.marks.values()))}"
         if j.level == 4:
-            detail = f"{NAMES[j.hero]} · Круг {j.cycle+1} · Вех пройдено {j.run.fight//5} · Побед {j.run.fight} · Рекорд вех {j.record}"
+            detail = f"{NAMES[j.hero]} · Круг {j.cycle+1} · Стражей {j.run.fight//5} · Побед {j.run.fight} · Рекорд {j.record}"
         scene = self.journal(self.expeditions)
         scene.title = "Страж повержен" if won else "Роща погасла"
         scene.lead = detail

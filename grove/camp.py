@@ -7,7 +7,7 @@ import pygame
 
 from deck.screens.rendering import wide_layout
 from ui import theme as T
-from .panels import GOLD, GREEN, PAPER, frame, lines, pixel_target
+from .panels import GOLD, GREEN, PAPER, DIM, frame, lines, pixel_target, compact_surface
 from .trails import ENCOUNTER_HINTS, FREE_HINTS
 
 
@@ -136,6 +136,7 @@ class Camp:
 
     def draw(self, surf):
         width, height = wide_layout(surf)
+        small = compact_surface(surf)
         if width != self.width:
             self.relayout(width, height)
         target, dest = pixel_target(surf, self.background)
@@ -144,35 +145,43 @@ class Camp:
         branches = j.branch_options()
         next_name = j.sortie.route[j.stage+1][1]
         title = " / ".join(branches) if branches else next_name
-        frame(surf, pygame.Rect(24, 21, 390, 85))
-        progress = f"Веха {j.cycle*3+j.stage//5+1}   ·   Бой {j.stage%5+1}/5" if j.level == 4 else f"Привал   ·   {j.stage+1} из {len(j.sortie.route)}"
-        T.text(surf, progress, (42, 30), 24, PAPER, True)
+        frame(surf, pygame.Rect(24, 21, 400 if j.level == 4 else 390, 85))
+        if j.level == 4:
+            progress = f"Круг {j.cycle+1}   ·   Земля {j.stage//5+1} из 3   ·   Бой {j.stage%5+1}/5"
+            progress_size = 20 if not small else 22
+        else:
+            progress = f"Привал   ·   {j.stage+1} из {len(j.sortie.route)}"
+            progress_size = 22 if not small else 24
+        T.text(surf, progress, (42, 30), progress_size, PAPER, True)
         before = j.camp_heal[0] if j.camp_heal else j.run.hp
         hp = f"{before} → {j.run.hp}" if before != j.run.hp else str(j.run.hp)
-        T.text(surf, f"{hp} / {j.run.max_hp} HP    ·    Карт {len(j.run.deck)}", (42, 69), 17, GREEN)
+        T.text(surf, f"{hp} / {j.run.max_hp} HP    ·    Карт {len(j.run.deck)}", (42, 69), 17 if not small else 19, GREEN)
         frame(surf, pygame.Rect(width-704, 21, 680, 85))
-        T.text(surf, "Далее · "+title, (width-685, 31), 20, GOLD, True)
+        T.text(surf, "Далее · "+title, (width-685, 31), 20 if not small else 22, GOLD, True)
         hints = FREE_HINTS if j.level == 4 else ENCOUNTER_HINTS
         tip = "Выбор пути на выходе" if branches else hints.get(next_name, "Осмотри колоду перед выходом · F1")
-        lines(surf, tip, width-685, 59, 640, 15, PAPER, bottom=105)
+        lines(surf, tip, width-685, 59, 640, 15 if not small else 17, PAPER, bottom=105)
+        activities = {"cards": f"Блистеры · {len(j.voyage['packs'])}", "seals": "Печати",
+                      "lantern": "Торговец", "tea": "Знаки героя", "fire": "Сумка и сожжение"} if j.voyage else {}
         for i, (key, name, rect) in enumerate(self.objects()):
             hot = self.hit(self.mouse) == key if self.mouse else i == self.focus
             ready = key in j.camp_pending or (key == "road" and not j.camp_pending)
-            activities = {"cards":f"Блистеры · {len(j.voyage['packs'])}", "seals":"Печати",
-                          "lantern":"Торговец","tea":"Печати героя","fire":"Сумка и сожжение"} if j.voyage else {}
             ready = ready or key in activities
             if ready or hot:
                 x, y = rect.centerx, rect.y - 7
-                pygame.draw.polygon(surf, GOLD, [(x-6,y-8),(x+6,y-8),(x,y)])
-                if hot or (ready and self.time < 4):
-                    label = {"cards":"Изучить приём", "seals":"Взять трофей", "road":"В путь"}.get(key,name) if ready else name
-                    if key in activities:
-                        label = activities[key]
-                    elif ready and key == "cards" and j.packets:
-                        label = "Карты блистера" if j.packet_open else "Выбрать блистер"
-                    x = max(124, min(width-124, x))
-                    label_y = y-27 if y > 141 else rect.bottom+23
-                    T.text(surf, label, (x, label_y), 18, PAPER, True, center=True, shadow=True)
+                radius = 7 if hot else 5
+                pygame.draw.polygon(surf, GOLD if hot else (196, 168, 108),
+                                    [(x-radius-1, y-radius-2), (x+radius+1, y-radius-2), (x, y+2)])
+                label = {"cards": "Изучить приём", "seals": "Взять трофей", "road": "В путь"}.get(key, name) if ready else name
+                if key in activities:
+                    label = activities[key]
+                elif ready and key == "cards" and j.packets:
+                    label = "Карты блистера" if j.packet_open else "Выбрать блистер"
+                x = max(124, min(width - 124, x))
+                label_y = y - 27 if y > 141 else rect.bottom + 23
+                size = (19 if small else 18) if hot else (16 if small else 15)
+                color = PAPER if hot else (236, 228, 202)
+                T.text(surf, label, (x, label_y), size, color, True, center=True, shadow=True)
             if self.effect == key and self.age < 1.4 and key in ("fire", "lights", "tea"):
                 for n in range(16):
                     t = self.age - n*.035
@@ -183,9 +192,9 @@ class Camp:
                         pygame.draw.rect(surf, color, (x,y,4,4))
         if self.message:
             frame(surf, pygame.Rect(width//2-368, 138, 736, 48))
-            T.text(surf, self.message, (width//2,162), 17, PAPER, center=True)
+            T.text(surf, self.message, (width//2,162), 17 if not small else 19, PAPER, center=True)
         tip = "Tab · предмет     Enter · действие"
         if j.voyage:
             tip = f"Золото {j.run.gold}   ·   За бой +{j.voyage['income']}   ·   Блистеры {len(j.voyage['packs'])}   ·   Tab · предмет"
         T.text(surf, tip, (width//2, 778),
-               16, PAPER, center=True, shadow=True)
+               16 if not small else 18, PAPER, center=True, shadow=True)

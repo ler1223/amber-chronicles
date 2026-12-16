@@ -20,6 +20,15 @@ INK = (17, 33, 32)
 ICONS = {key: f"grove_{key}" for key in SEALS}
 
 
+def compact_surface(surf):
+    """Окно меньше 1280×800: физические пиксели шрифта мельче, поэтому подписи слегка крупнее."""
+    return G.is_canvas(surf) and surf.native.get_width() < 1100
+
+
+def seal_kind(key):
+    return "Руна" if key in RUNES else "Печать"
+
+
 def pixel_target(surf, rect):
     """Геометрия указателя остаётся логической, иллюстрация рисуется сразу в пикселях окна."""
     return (surf.native, surf.rect(rect)) if G.is_canvas(surf) else (surf, rect)
@@ -189,7 +198,7 @@ class GroveInspector(Inspector):
         existing = j.slots(self.card)
         for key in self.marks():
             seal = SEALS[key]
-            text = seal.text if key in RUNES else f"Печать · {M.tag_label(seal.tag)}. {seal.text}"
+            text = f"Руна. {seal.text}" if key in RUNES else f"Печать · {M.tag_label(seal.tag)}. {seal.text}"
             mark = next((m for m in existing if m["key"] == key), None)
             if mark and mark["partner"]:
                 partner = next((c for c in j.run.album if c.uid == mark["partner"]), None)
@@ -380,7 +389,8 @@ class Page:
         draw_backdrop(surf, j.chapter)
         T.text(surf, "ЛУННАЯ РОЩА", (54, 28), 18, GOLD, True)
         if j.run:
-            T.text(surf, f"Веха {j.level}    ·    {j.sortie.name}    ·    {j.run.hp}/{j.run.max_hp} HP",
+            mode = "Большая вылазка" if j.level == 4 else f"Школа {j.level}"
+            T.text(surf, f"{mode}    ·    {j.sortie.name}    ·    {j.run.hp}/{j.run.max_hp} HP",
                    (670, 30), 17, PAPER, True)
         T.text(surf, self.title, (52, 65), 43, PAPER, True, shadow=True)
         lines(surf, self.lead, 55, 137, 1170, 18, PAPER)
@@ -585,10 +595,28 @@ class DeckJournal(Page):
             for i, item in enumerate(history, self.history_offset+1):
                 y = lines(surf, f"{i}. {item}", x, y+7, 283, 15, PAPER, bottom=655)
             if not history:
-                lines(surf, "В этой попытке наград ещё не было.", x, y+7, 283, 16, DIM)
+                y = lines(surf, "Усиления появятся здесь после первых наград.", x, y+7, 283, 16, DIM)
             if len(self.history) > count:
                 T.text(surf, f"{self.history_offset+1}–{self.history_offset+len(history)} из {len(self.history)} · колесо",
                        (x,667), 14, DIM)
+            build = {}
+            if j.run:
+                for c in j.run.deck:
+                    for m in j.slots(c):
+                        name = SEALS[m["key"]].name
+                        build[name] = build.get(name, 0) + 1
+            if build and y < 628:
+                y = max(y + 8, 574)
+                T.text(surf, "Печати и руны колоды", (x, y), 15, GOLD, True)
+                y += 22
+                entries = sorted(build.items(), key=lambda item: (-item[1], item[0]))
+                for pos, (name, count) in enumerate(entries[:4]):
+                    if y > 646:
+                        break
+                    T.text(surf, name + (f"  ×{count}" if count > 1 else ""), (x, y), 14, PAPER)
+                    y += 19
+                if len(entries) > 4 and y <= 646:
+                    T.text(surf, f"и ещё {len(entries) - 4} · смотри карты", (x, y), 14, DIM)
         else:
             lines(surf, op.text, x, y+5, 283, 16, PAPER, bottom=691)
         T.text(surf, "Клик или Shift · рассмотреть карту", (50,733), 17, DIM)
