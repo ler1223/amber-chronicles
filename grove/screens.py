@@ -27,6 +27,7 @@ from .roster import NAMES
 from .trials import (TRIAL_BOSSES, TRIAL_ORDER, TrialJourney, chip_cards, evaluate_trial,
                      medal_text as trial_medal_text,
                      record_text as trial_record_text, update_trial_record)
+from .victory import VictoryScreen, battle_summary
 from .lobby import Gallery, Workshop
 from .run import Journey
 
@@ -1098,7 +1099,17 @@ class GroveGame:
         if getattr(self.journey, "trial_id", None):
             self.finish_trial(battle)
             return
+        won = battle.result == "victory"
         self.journey.complete_battle(battle)
+        if won:
+            summary = battle_summary(battle, self.journey)
+            self.scene = VictoryScreen(self, summary, self._after_victory)
+        elif self.journey.phase == "reward":
+            self.camp()
+        else:
+            self.result()
+
+    def _after_victory(self):
         if self.journey.phase == "reward":
             self.camp()
         else:

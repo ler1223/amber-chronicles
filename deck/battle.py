@@ -136,6 +136,8 @@ class Battle:
         self.retained_card_discounts = {}
         self.lead_discounts = set()
         self.result = None
+        self.battle_stats = {"damage": 0, "taken": 0, "blocked": 0,
+                             "healed": 0, "played": 0, "kills": 0}
         self.log = []
         self.seal_echo_done = set()       # uid карт, уже вернувшихся через «Отголосок»
         self.seal_clone_done = set()      # uid карт, уже скопированных «Двойником»
@@ -395,6 +397,7 @@ class Battle:
         before = self.hero.hp
         self.hero.hp = min(self.hero.max_hp, self.hero.hp + total)
         healed = self.hero.hp - before
+        self.battle_stats["healed"] += max(0, healed)
         if pct and total > healed:
             self.gain_shield(self.hero, total - healed)
         self.c.emit("heal", unit=self.hero, amount=total)
@@ -968,7 +971,16 @@ class Battle:
         cap = (u.edef or {}).get("cap")
         if cap and kind not in ("burn", "poison", "hp_cost", "bleed"):    # рой / чешуя: от удара — не больше cap
             v = min(v, cap)
+        hp_before = max(0, u.hp)
         u.hp -= v
+        hp_loss = max(0, hp_before - max(0, u.hp))
+        if hp_loss:
+            if u.team == ENEMY:
+                self.battle_stats["damage"] += hp_loss
+            elif u is self.hero:
+                self.battle_stats["taken"] += hp_loss
+        if u is self.hero and absorbed:
+            self.battle_stats["blocked"] += absorbed
         if u is self.hero and u.hp > 0 and u.hp * 2 < u.max_hp and not self.items.hp_low_fired:
             self.items.hp_low_fired = True
             self.queue.append(("hp_low", None))
@@ -1108,6 +1120,8 @@ class Battle:
             self.say(f"{u.name} выбыла из боя", (230, 160, 130))
             return
         self.say(f"{u.name} повержен", (200, 230, 160))
+        if u.team == ENEMY:
+            self.battle_stats["kills"] += 1
         if u is self.prey and self.foes():                               # Метка добычи: дальше, +энергия, +карта
             self.energy += 1
             self.draw(1)
@@ -2467,6 +2481,7 @@ class Battle:
         board = self.board_relics
         board.begin_play(card, mode)
         self.hand.remove(card)
+        self.battle_stats["played"] += 1
         seal_first = False
         seal_sacrificed = False
         if mode == "main" and card.seal == "sacrifice" and not free and self.hand:
@@ -2817,6 +2832,7 @@ class Battle:
         if ch is not None and target.tgt not in ch:
             return
         self.hand.remove(card)
+        self.battle_stats["played"] += 1
         self.hand_relics.lost_lead(card)
         self.lead_discounts.clear()
         self.hand_relics.played.add(card.uid)

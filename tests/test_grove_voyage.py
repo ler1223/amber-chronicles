@@ -89,6 +89,9 @@ def test_draft_mouse_and_resumption(width, tmp_path):
     assert isinstance(g.scene.b, VoyageBattle)
     assert bot.play_battle(g.scene.b, turns=65) == "victory"
     g.battle_over(g.scene.b)
+    from grove.victory import VictoryScreen
+    assert isinstance(g.scene, VictoryScreen)
+    g.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     assert 20 <= g.run.gold <= 30
     g.camp_activity("cards")
     assert len(g.scene.s["packs"]) == 1

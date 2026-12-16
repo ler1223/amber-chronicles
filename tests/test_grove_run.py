@@ -11,6 +11,7 @@ from grove.panels import DeckJournal, GroveInspector, prepare_inspector
 from grove.run import Journey, LATE_CARDS, ROUTE, SEALS, fits
 from grove.trails import SCHOOLS
 from grove.screens import GroveGame, Page
+from grove.victory import VictoryScreen
 from grove.reward_table import RewardTable
 from grove.table import Table
 from tests.test_expedition import ED
@@ -98,6 +99,8 @@ def test_loss_and_reward_interface(tmp_path):
     b = g.scene.b
     assert bot.play_battle(b) == "victory"
     g.battle_over(b)
+    assert isinstance(g.scene, VictoryScreen)
+    g.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     assert isinstance(g.scene, RewardTable)
     rect, _ = g.scene.layout()[1]
     g.scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=rect.center))
@@ -129,6 +132,8 @@ def test_static_camp_objects_and_reload(tmp_path, width):
     battle = game.scene.b
     battle.result = "victory"
     game.battle_over(battle)
+    assert isinstance(game.scene, VictoryScreen)
+    game.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     camp = game.scene
     camp.relayout(width, 800)
     original = [(key, rect.copy()) for key, _, rect in camp.objects()]
@@ -171,6 +176,8 @@ def test_camp_keeps_unspent_activity_and_saves_elite_choice(tmp_path):
     b.hero.hp = 34
     b.result = "victory"
     g.battle_over(b)
+    assert isinstance(g.scene, VictoryScreen)
+    g.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     g.camp_activity("seals")
     key = next(k for k in g.scene.keys if k != "relic")
     host = j.hosts(key)[0]
@@ -187,6 +194,7 @@ def test_camp_keeps_unspent_activity_and_saves_elite_choice(tmp_path):
     g.leave_camp()
     g.scene.b.result = "victory"
     g.battle_over(g.scene.b)
+    g.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     g.leave_camp("Логово ужаса")
     restored = Journey(j.path)
     assert restored.stage == 2 and restored.fight()["name"] == "Логово ужаса"
@@ -635,12 +643,16 @@ def test_table_objects_and_packet_checkpoint(tmp_path, width):
     assert not j.marks and j.school == 3
     game.scene.b.result = "victory"
     game.battle_over(game.scene.b)
+    assert isinstance(game.scene, VictoryScreen)
+    game.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     game.camp_activity("cards")
     assert j.offers()[0] == "e_moon_scythe"
     game.take("skip")
     game.leave_camp()
     game.scene.b.result = "victory"
     game.battle_over(game.scene.b)
+    assert isinstance(game.scene, VictoryScreen)
+    game.scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     game.camp_activity("cards")
     choose(1)
     assert j.school == 2 and len(set(j.offers()[:-1]) & set(SCHOOLS[1].cards)) == 2
