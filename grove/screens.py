@@ -24,6 +24,9 @@ from .table import Table
 from .imprints import GLOBALS
 from .voyage_battle import VoyageBattle
 from .roster import NAMES
+from .trials import (TRIAL_BOSSES, TRIAL_ORDER, TrialJourney, chip_cards, evaluate_trial,
+                     medal_text as trial_medal_text,
+                     record_text as trial_record_text, update_trial_record)
 from .lobby import Gallery, Workshop
 from .run import Journey
 
@@ -60,6 +63,24 @@ class GroveFightScreen(BattleScreen):
         marks = self.game.journey.slots(card)
         return stamped(base, tuple(m["key"] for m in marks)) if marks else base
 
+    def draw_intro(self, surf):
+        trial_id = getattr(self.game.journey, "trial_id", None)
+        if not trial_id:
+            return super().draw_intro(surf)
+        sk = self.skin
+        surf.native.fill((8, 7, 6))
+        b = self.b
+        k = min(1.0, self.intro_t / 0.4)
+        col = tuple(int(c * k) for c in sk.p["title"])
+        sk.text(surf, b.fight["name"], (self.W // 2, self.H // 2 - 18), 40, col, center=True, title=True)
+        subtitle = "Испытание · " + TRIAL_BOSSES[trial_id]["tag"]
+        sk.text(surf, subtitle, (self.W // 2, self.H // 2 + 26), 17,
+                tuple(int(c * k) for c in sk.p["dim"]), center=True)
+        for i in range(3):
+            a = 0.5 + 0.5 * sin(self.intro_t * 5 - i * 0.9)
+            pygame.draw.circle(surf, tuple(int(c * a * k) for c in sk.p["accent"]),
+                               (self.W // 2 - 16 + i * 16, self.H // 2 + 62), 3)
+
     def draw_mechanics(self, surf):
         """Плашка правил элиты/босса в верхней полосе, чтобы не закрывать поле боя."""
         lines = self.mechanics_lines()
@@ -68,8 +89,11 @@ class GroveFightScreen(BattleScreen):
         sk = self.skin
         b = self.b
         last = getattr(self.game.run, "last_floor", False)
-        tag = (" · босс главы" if last else " · страж лестницы") if b.fight.get("boss") else \
-            " · элита" if b.fight.get("elite") else ""
+        if getattr(self.game.journey, "trial_id", None):
+            tag = " · испытание"
+        else:
+            tag = (" · босс главы" if last else " · страж лестницы") if b.fight.get("boss") else \
+                " · элита" if b.fight.get("elite") else ""
         title = f"{b.fight['name']}{tag}"
         title_w = min(max(sk.size(title, 21, True)[0], 200) + 36, self.W - 640)
         left_bound = 278 + title_w + 14
@@ -257,14 +281,19 @@ class GroveFightScreen(BattleScreen):
 
     def journal_hint_visible(self):
         j = self.game.journey
-        return (j.stage == 0 and (not j.legacy or j.attempt == 1) and self.b.turn == 1
+        return (not getattr(j, "trial_id", None) and j.stage == 0
+                and (not j.legacy or j.attempt == 1) and self.b.turn == 1
                 and not (self.sel or self.busy or self.help_open or self.ui_hidden)
                 and self.shown_t is not None and not self.inspect)
 
     def help_rows(self):
         j = self.game.journey
-        school = j.starting_lesson
-        lesson = [(school.theme if i == 0 else "", line) for i, line in enumerate(T.wrap(school.lesson, 14, 488))]
+        if getattr(j, "trial_id", None):
+            lesson = [("Испытание", "Бой идёт только колодой чипа: HP на максимуме, реликвии и предметы не работают.")]
+        else:
+            school = j.starting_lesson
+            lesson = [(school.theme if i == 0 else "", line)
+                      for i, line in enumerate(T.wrap(school.lesson, 14, 488))]
         return [
             ("Карта", "Перенеси на цель или щёлкни карту, затем цель."),
             ("Автоцель", "На свободном поле подсветится цель быстрого броска."),
@@ -281,12 +310,16 @@ class GroveFightScreen(BattleScreen):
 
     def draw_top(self, surf):
         j, sk = self.game.journey, self.skin
-        kind, title = j.sortie.route[j.stage]
-        if kind in ("elite", "boss"):
-            title += " · " + ("элита" if kind == "elite" else "страж")
-        status = f"Школа {j.level} · бой {j.stage + 1}/{len(j.sortie.route)} · ход {self.b.turn}"
-        if j.level == 4:
-            status = f"Круг {j.cycle+1} · Земля {j.stage//5+1} · бой {j.stage%5+1}/5 · ход {self.b.turn}"
+        if getattr(j, "trial_id", None):
+            title = j.trial_name + " · испытание"
+            status = f"Испытание · ход {self.b.turn}"
+        else:
+            kind, title = j.sortie.route[j.stage]
+            if kind in ("elite", "boss"):
+                title += " · " + ("элита" if kind == "elite" else "страж")
+            status = f"Школа {j.level} · бой {j.stage + 1}/{len(j.sortie.route)} · ход {self.b.turn}"
+            if j.level == 4:
+                status = f"Круг {j.cycle+1} · Земля {j.stage//5+1} · бой {j.stage%5+1}/5 · ход {self.b.turn}"
         width = max(sk.size(title, 21, True)[0], sk.size(status, 15)[0]) + 36
         rect = pygame.Rect(278, 10, width, 68)
         sk.panel(surf, rect, 228, accent=True)
@@ -859,6 +892,10 @@ class GroveGame:
         self.base_path = journey.path
         self.sync_ground = False
         self.scene = None
+        self._trial_real = None
+        self._trial_chip_id = None
+        self._trial_boss_id = None
+        self._trials_back = None
         self.home()
 
     @property
@@ -945,7 +982,9 @@ class GroveGame:
                         self.resume, label=mode, art=self.route_art(j.sortie), button="Продолжить")
             routes = Option("Выбрать другую вылазку", "Можно посмотреть доступные вылазки. Новая попытка начнётся после выбора старта.",
                             self.expeditions, label="Карта вылазок", button="Карта вылазок")
-            self.page("Возвращение в рощу", NAMES[j.hero]+" · Твоя вылазка сохранена.", [op, routes, Option("Сменить героя", "У каждого героя свой путь.", self.heroes)], self.heroes)
+            trials = Option("Стражи · Испытания", "Сохранённые чипы сборок и три боя-проверки.",
+                            partial(self.open_trials, self.home), label="Испытания", button="К стражам")
+            self.page("Возвращение в рощу", NAMES[j.hero]+" · Твоя вылазка сохранена.", [op, routes, trials, Option("Сменить героя", "У каждого героя свой путь.", self.heroes)], self.heroes)
 
     @staticmethod
     def route_art(sortie):
@@ -1046,17 +1085,142 @@ class GroveGame:
             self.rewards()
 
     def battle(self):
-        battle_type = VoyageBattle if self.journey.voyage else GroveBattle
-        self.scene = GroveFightScreen(self, battle_type(self.gd, self.journey))
+        j = self.journey
+        if not getattr(j, "trial_id", None) and j.phase == "battle":
+            if j.capture_boss_chip() is not None:
+                j.save()
+        battle_type = VoyageBattle if j.voyage else GroveBattle
+        self.scene = GroveFightScreen(self, battle_type(self.gd, j))
         if self.scene.b.run_relics.owned:
             self.scene.run_job(self.scene.b.run_relics.opening())
 
     def battle_over(self, battle):
+        if getattr(self.journey, "trial_id", None):
+            self.finish_trial(battle)
+            return
         self.journey.complete_battle(battle)
         if self.journey.phase == "reward":
             self.camp()
         else:
             self.result()
+
+    def open_trials(self, back=None):
+        if back is not None:
+            self._trials_back = back
+        elif not callable(getattr(self, "_trials_back", None)):
+            self._trials_back = self.home
+        self.trials()
+
+    def _leave_trials(self):
+        back = getattr(self, "_trials_back", None)
+        if callable(back):
+            back()
+        else:
+            self.home()
+
+    def trials(self):
+        j = self.journey
+        if not getattr(j, "trials_unlocked", False):
+            self.page("Стражи · Испытания",
+                      "Испытания откроются после первой встречи с боссом: перед боем автоматически сохранится чип сборки.",
+                      [Option("Понятно", "Вернуться к вылазке.", self._leave_trials, button="Назад")],
+                      self._leave_trials)
+            return
+        opts = []
+        for bid in TRIAL_ORDER:
+            meta = TRIAL_BOSSES[bid]
+            rec = (j.trial_records or {}).get(bid)
+            medal = trial_medal_text(bid, rec)
+            record = trial_record_text(bid, rec)
+            if medal:
+                record += f" · Медаль: {medal}"
+            text = meta["about"] + "\n\n" + record
+            opts.append(Option(meta["title"], text, partial(self.trial_chips, bid),
+                               label=meta["tag"], button="Выбрать чип"))
+        self.page("Стражи · Испытания",
+                  "Чипы сборок сохраняются перед каждым боссом. Выбери чип и стража: бой идёт только колодой, HP — на максимуме, награды в забег не идут.",
+                  opts, self._leave_trials)
+
+    def trial_chips(self, boss_id):
+        j = self.journey
+        meta = TRIAL_BOSSES[boss_id]
+        chips = list(j.chips or [])
+        if not chips:
+            self.page(f"Стражи · {meta['title']}",
+                      "Пока нет сохранённых чипов. Дойди до босса — игра сама сохранит сборку перед боем.",
+                      [Option("К стражам", "Выбрать другого стража.", self.trials, button="Назад")],
+                      self.trials)
+            return
+        opts = []
+        defs = j.data["cards"]["cards"]
+        gods = j.data["gods"]["gods"]
+        for chip in chips:
+            marks = sum(len(v) for v in (chip.get("marks") or {}).values())
+            hero = NAMES.get(chip.get("hero"), chip.get("hero", ""))
+            parts = [f"Карт: {len(chip.get('deck', ()))} · Печатей и рун: {marks} · {hero}"]
+            if chip.get("voyage") and chip["voyage"].get("active"):
+                parts.append("Знаки героя: " + ", ".join(chip["voyage"]["active"]))
+            parts.append("В испытании: HP на максимуме, без реликвий и предметов.")
+            opts.append(Option(chip.get("label", "Чип сборки"), "\n".join(parts),
+                               partial(self.start_trial, chip.get("id"), boss_id),
+                               label=meta["title"], button="В испытание",
+                               collection=chip_cards(chip, defs, gods)))
+        rec = (j.trial_records or {}).get(boss_id)
+        medal = trial_medal_text(boss_id, rec)
+        record = trial_record_text(boss_id, rec)
+        if medal:
+            record += f" · Медаль: {medal}"
+        self.page(f"Стражи · {meta['title']}",
+                  meta["about"] + f"\n\nЛучший результат: {record}",
+                  opts, self.trials)
+
+    def start_trial(self, chip_id, boss_id):
+        real = self._trial_real or self.journey
+        chip = next((c for c in (real.chips or []) if c.get("id") == chip_id), None)
+        if chip is None or boss_id not in TRIAL_BOSSES:
+            self.journey = real
+            self.trials()
+            return
+        trial = TrialJourney(real, chip, boss_id)
+        self._trial_real = real
+        self._trial_chip_id = chip_id
+        self._trial_boss_id = boss_id
+        self.journey = trial
+        self.battle()
+
+    def finish_trial(self, battle):
+        trial = self.journey
+        real = self._trial_real or trial
+        boss_id = getattr(trial, "trial_id", None) or self._trial_boss_id
+        chip_id = getattr(trial, "trial_chip_id", None) or self._trial_chip_id
+        result = evaluate_trial(boss_id, battle)
+        self.journey = real
+        self._trial_real = None
+        real.trial_records = dict(getattr(real, "trial_records", {}) or {})
+        rec, fresh_best = update_trial_record(real.trial_records, boss_id, result)
+        real.trials_unlocked = True
+        real.save()
+        self.trial_result(boss_id, chip_id, result, rec, fresh_best)
+
+    def trial_result(self, boss_id, chip_id, result, rec, fresh_best):
+        meta = TRIAL_BOSSES[boss_id]
+        won = result["victory"]
+        parts = []
+        if boss_id == "endless":
+            parts.append(f"Урон: {result['damage']}")
+        parts.append(f"Ходов: {result['turns']}")
+        if fresh_best:
+            parts.append("Новый рекорд!")
+        medal = trial_medal_text(boss_id, rec)
+        parts.append(("Медаль: " + medal + " · " if medal else "") + trial_record_text(boss_id, rec))
+        title = ("Испытание пройдено" if won else "Испытание провалено") + f" · {meta['title']}"
+        opts = [
+            Option("Повторить", "Тот же чип, тот же страж.",
+                   partial(self.start_trial, chip_id, boss_id), button="Ещё раз"),
+            Option("К стражам", "Выбрать другой чип или другого стража.", self.trials, button="К стражам"),
+            Option("Вернуться", "Вернуться к вылазке.", self._leave_trials, button="Назад"),
+        ]
+        self.page(title, " · ".join(parts), opts, self.trials)
 
     def result(self):
         won = self.journey.phase == "won"

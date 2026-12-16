@@ -162,6 +162,9 @@ class Journey:
         self.shown = {}
         self.free_route = FREE
         self.cleared = set()
+        self.chips = []
+        self.trial_records = {}
+        self.trials_unlocked = False
         if self.path and self.path.exists():
             saved = json.loads(self.path.read_text(encoding="utf-8"))
             if saved["version"] not in (1, 2, 3):
@@ -189,6 +192,9 @@ class Journey:
             self.build_counts = saved.get("build_counts", {})
             self.first_clear = saved.get("first_clear", self.phase == "won")
             self.shown = saved.get("shown", {})
+            self.chips = saved.get("chips") or []
+            self.trial_records = saved.get("trial_records") or {}
+            self.trials_unlocked = bool(saved.get("trials_unlocked", bool(self.chips)))
         self.trails, self.start_marks, self.anchors = campaign(self.hero, self.data)
         if self.level == 4:
             self.build_free_route()
@@ -281,7 +287,9 @@ class Journey:
                        level=self.level, cleared=sorted(self.cleared),
                        run=SV.run_to(self.run), marks=self.marks, history=self.history, shown=self.shown,
                        camp_pending=self.camp_pending, camp_heal=self.camp_heal, branches=self.branches,
-                       build_counts=self.build_counts, first_clear=self.first_clear)
+                       build_counts=self.build_counts, first_clear=self.first_clear,
+                       chips=self.chips, trial_records=self.trial_records,
+                       trials_unlocked=self.trials_unlocked)
         if self.voyage:
             payload["voyage"] = self.voyage
             payload["run"]["album"] = [SV.card_to(c) for c in self.run.album]
@@ -290,6 +298,20 @@ class Journey:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.path)
+
+    def capture_boss_chip(self):
+        """Сохранить чип сборки перед боем с боссом (только колода, без реликвий)."""
+        if getattr(self, "trial_id", None) or self.phase != "battle":
+            return None
+        from .trials import CHIP_SLOTS, build_chip
+        chip = build_chip(self)
+        if chip is None:
+            return None
+        self.chips = [c for c in self.chips if c.get("id") != chip["id"]]
+        self.chips.append(chip)
+        self.chips = self.chips[-CHIP_SLOTS:]
+        self.trials_unlocked = True
+        return chip
 
     def start(self, level=1, school=1, starter=None, *, draft=False):
         if not self.level_available(level):
@@ -405,6 +427,7 @@ class Journey:
         self.packet_open = False
         self.stage += 1
         self.phase = "battle"
+        self.capture_boss_chip()
         self.save()
 
     def slots(self, card):
@@ -609,6 +632,7 @@ class Journey:
             self.packet_open = False
             self.stage += 1
             self.phase = "battle"
+            self.capture_boss_chip()
         self.save()
 
     def card_label(self, card):

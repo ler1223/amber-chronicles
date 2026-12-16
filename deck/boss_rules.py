@@ -77,6 +77,34 @@ RULES = {
         "setup": "_forge_setup", "on_player_end": "_forge_end", "on_card_played": "_forge_card",
         "on_death": "_forge_death", "state": "_forge_state",
     },
+    # Испытания Рощи: три стража проверяют разные оси сборки.
+    "trial_clock": {
+        "name": "Песочные часы",
+        "text": "Каждая сыгранная карта и конец хода тратят песчинки. Когда песчинки кончатся — "
+                "«Бой часов»: 12 урона и сброс до 8. Во второй фазе максимум 10, конец хода тратит 2, "
+                "а «Бой часов» наносит 14 урона.",
+        "short": "карта −1, конец хода −1; 0 — Бой часов",
+        "setup": "_clock_setup", "on_phase": "_clock_phase",
+        "on_card_played": "_clock_card", "on_player_end": "_clock_end", "state": "_clock_state",
+    },
+    "trial_heart": {
+        "name": "Якоря",
+        "text": "Пока живы корни-якоря, Сердце получает лишь четверть урона. Уничтожь все корни — "
+                "Сердце оглушается и получает полный урон до начала следующего хода, затем корни "
+                "отрастают снова.",
+        "short": "корни-якоря прикрывают Сердце; сбей все — откроется окно",
+        "setup": "_heart_setup", "before_damage": "_heart_damage",
+        "on_player_turn": "_heart_turn", "on_other_death": "_heart_root_death",
+        "on_death": "_heart_death", "state": "_heart_state",
+    },
+    "trial_endless": {
+        "name": "Вечность",
+        "text": "Испытание длится 12 ходов. Страж не падает от одного удара, а его удары постепенно "
+                "крепнут. Результат — урон, нанесённый Стражу.",
+        "short": "12 ходов; счёт — нанесённый урон",
+        "setup": "_endless_setup", "before_damage": "_endless_damage",
+        "on_player_end": "_endless_end", "state": "_endless_state",
+    },
 }
 
 
@@ -165,6 +193,12 @@ def on_death(b, u, src=None):
         rule = rule_for(owner) if owner is not None else None
     if rule and (fn := rule.get("on_death")):
         globals()[fn](b, u, src)
+    for boss in list(b.foes()):
+        if boss is u:
+            continue
+        other = rule_for(boss)
+        if other and (fn := other.get("on_other_death")):
+            globals()[fn](b, boss, u, src)
     refresh(b)
 
 
@@ -485,3 +519,145 @@ def _forge_death(b, u, src):
 
 def _forge_state(b, u):
     return f"клеймо {b.hero.ds.get('brand', 0)}/3"
+
+
+# ---------- Испытания Рощи: Часовой ----------
+
+def _clock_setup(b, u):
+    u.clock_max = 15
+    b.boss_rule_data["clock"] = 15
+
+
+def _clock_phase(b, u, phase):
+    if u.phase >= 1:
+        u.clock_max = 10
+        b.boss_rule_data["clock"] = min(int(b.boss_rule_data.get("clock", 10)), 10)
+        b.say("Часовой переводит стрелки: песочные часы идут быстрее", (255, 190, 120))
+
+
+def _clock_bell(b, u):
+    b.say("Бой часов!", (255, 120, 100))
+    b.fx("react", unit=u, what="flare")
+    b.hurt(b.hero, 14 if u.phase >= 1 else 12, u, "spell")
+
+
+def _clock_tick(b, u, n=1):
+    if not u.alive:
+        return
+    clock = int(b.boss_rule_data.get("clock", getattr(u, "clock_max", 15))) - int(n)
+    if clock <= 0:
+        _clock_bell(b, u)
+        clock = 8
+    b.boss_rule_data["clock"] = clock
+
+
+def _clock_card(b, u, card, mode):
+    _clock_tick(b, u, 1)
+
+
+def _clock_end(b, u):
+    _clock_tick(b, u, 2 if u.phase >= 1 else 1)
+
+
+def _clock_state(b, u):
+    return f"песчинок {max(0, int(b.boss_rule_data.get('clock', 0)))}/{getattr(u, 'clock_max', 15)}"
+
+
+# ---------- Испытания Рощи: Сердце с якорями ----------
+
+def _heart_roots(b):
+    return [x for x in b.foes() if getattr(x, "eid", None) == "trial_root"]
+
+
+def _heart_spawn_roots(b, u, n=3):
+    edef = b.edefs.get("trial_root") if getattr(b, "edefs", None) else None
+    if not edef:
+        return
+    spots = [p for p in free_near(b, u.cell, 3) if cheb(p, b.hero.cell) >= 2]
+    if len(spots) < n:
+        spots += [p for p in free_near(b, u.cell, 4)
+                  if cheb(p, b.hero.cell) >= 2 and p not in spots]
+    for p in spots[:n]:
+        spawn(b, dict(edef), p, "trial_root")
+
+
+def _heart_setup(b, u):
+    b.boss_rule_data["heart_open"] = False
+    _heart_spawn_roots(b, u, 3)
+
+
+def _heart_damage(b, u, v, src, kind):
+    if kind in ("hp_cost", "redirect"):
+        return v
+    if _heart_roots(b):
+        if b.boss_rule_data.get("heart_msg") != b.turn:
+            b.boss_rule_data["heart_msg"] = b.turn
+            b.say("Корни-якоря принимают удар: Сердце получает лишь четверть", (190, 230, 160))
+        return max(1, int(v * 0.25))
+    return v
+
+
+def _heart_root_death(b, u, dead, src=None):
+    if getattr(dead, "eid", None) != "trial_root" or not u.alive:
+        return
+    if _heart_roots(b):
+        return
+    b.boss_rule_data["heart_open"] = True
+    if not getattr(u, "ds", {}).get("stun"):
+        u.ds["stun"] = True
+        b.say("Все корни пали — Сердце открыто и оглушено!", (200, 240, 170))
+        b.fx("status", unit=u, el="stun")
+
+
+def _heart_turn(b, u):
+    if not u.alive:
+        return
+    if not _heart_roots(b) and b.boss_rule_data.get("heart_open"):
+        b.boss_rule_data["heart_open"] = False
+        _heart_spawn_roots(b, u, 3)
+        b.say("Корни снова смыкаются вокруг Сердца", (190, 230, 160))
+
+
+def _heart_death(b, u, src=None):
+    for root in list(_heart_roots(b)):
+        root.hp = 0
+        root.alive = False
+        b.c.emit("death", unit=root, expire=False, rises=False)
+
+
+def _heart_state(b, u):
+    roots = _heart_roots(b)
+    if roots:
+        return f"корней {len(roots)}/3 · урон −75%"
+    return "корни пали — окно открыто"
+
+
+# ---------- Испытания Рощи: Бесконечный страж ----------
+
+def _endless_setup(b, u):
+    b.boss_rule_data["endless_limit"] = 12
+    b.boss_rule_data["endless_done"] = False
+
+
+def _endless_damage(b, u, v, src, kind):
+    return v
+
+
+def _endless_end(b, u):
+    if not u.alive or b.boss_rule_data.get("endless_done"):
+        return
+    limit = int(b.boss_rule_data.get("endless_limit", 12))
+    if b.turn >= limit:
+        b.boss_rule_data["endless_done"] = True
+        b.say("Двенадцать ходов пройдено — испытание завершено", (200, 240, 170))
+        b.result = "victory"
+    elif b.turn % 2 == 0:
+        u.ds["strength"] += 1
+        b.say("Бесконечный страж крепнет: +1 силы", (255, 190, 140))
+        b._icons(u)
+
+
+def _endless_state(b, u):
+    limit = int(b.boss_rule_data.get("endless_limit", 12))
+    damage = max(0, u.max_hp - u.hp)
+    return f"урон {damage} · ход {min(b.turn, limit)}/{limit}"

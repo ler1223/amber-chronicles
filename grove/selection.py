@@ -45,6 +45,7 @@ class Selection(Page):
                                round(rw*w/1774), round(rh*h/887))
         self.regions = [place(*obj) for obj in (PACKS if self.packets else LANDMARKS)]
         self.trinket = place(*(SCROLL if self.packets else CASTLE))
+        self.trials_button = pygame.Rect(width - 252, 76 if self.edit_deck else 24, 230, 44)
         self.CONFIRM = pygame.Rect(self.mid+342, 645, 222, 54)
         self.deck_button = pygame.Rect(self.mid+342, 708, 222, 38)
         self.BACK = pygame.Rect(22, 24, 136, 40)
@@ -73,6 +74,8 @@ class Selection(Page):
                          if r.collidepoint(pos)), None)
         if self.edit_deck and self.editor.collidepoint(pos):
             return "edit"
+        if self.trials_button.collidepoint(pos):
+            return "trials"
         if self.back and self.BACK.collidepoint(pos):
             return "back"
         if self.current().collection and self.deck_button.collidepoint(pos):
@@ -90,7 +93,9 @@ class Selection(Page):
             self.mouse = ev.pos
         if ev.type == pygame.KEYDOWN:
             self.cancel_pointer()
-            if ev.key == pygame.K_e and self.edit_deck and not self.preview:
+            if ev.key == pygame.K_t and not self.preview:
+                self.game.open_trials(back=lambda: setattr(self.game, "scene", self))
+            elif ev.key == pygame.K_e and self.edit_deck and not self.preview:
                 self.edit_deck(self.index)
             elif ev.key == pygame.K_d and self.current().collection:
                 self.preview = not self.preview
@@ -112,6 +117,8 @@ class Selection(Page):
                 self.trinket_until = self.time + 3
             elif key == "edit":
                 self.edit_deck(self.index)
+            elif key == "trials":
+                self.game.open_trials(back=lambda: setattr(self.game, "scene", self))
             elif key == "confirm":
                 self.confirm()
             elif key == "back":
@@ -189,6 +196,7 @@ class Selection(Page):
             T.text(surf, message, (mid,99), 16, PAPER, center=True)
         if self.edit_deck:
             button(surf, self.editor, "Собрать колоду · E", hot == "edit", size=17 if not small else 18)
+        button(surf, self.trials_button, "Стражи · T", hot == "trials", size=17 if not small else 18)
         if self.back:
             label = "Герои · Esc" if self.back == self.game.heroes else "Назад · Esc"
             button(surf, self.BACK, label, hot == "back", size=17 if not small else 18)

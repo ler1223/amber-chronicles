@@ -7,7 +7,7 @@ import pygame
 
 from deck.screens.rendering import wide_layout
 from ui import theme as T
-from .panels import GOLD, GREEN, PAPER, DIM, frame, lines, pixel_target, compact_surface
+from .panels import GOLD, GREEN, PAPER, DIM, frame, lines, pixel_target, compact_surface, button
 from .trails import ENCOUNTER_HINTS, FREE_HINTS
 
 
@@ -64,6 +64,7 @@ class Camp:
                                     round(rw * sx), round(rh * sy)))
             for key, name, (x, y, rw, rh) in objects
         ]
+        self.trials_rect = pygame.Rect(24, height - 96, 190, 38)
 
     def objects(self):
         return self.regions
@@ -108,13 +109,18 @@ class Camp:
                     self.focus = i
                     break
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            self.pressed = self.hit(ev.pos)
+            self.pressed = "trials" if self.trials_rect.collidepoint(ev.pos) else self.hit(ev.pos)
         elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
             start, self.pressed = self.pressed, None
-            if start and start == self.hit(ev.pos):
+            if start == "trials" and self.trials_rect.collidepoint(ev.pos):
+                self.game.open_trials(back=lambda: setattr(self.game, "scene", self))
+            elif start and start == self.hit(ev.pos):
                 self.activate(start)
         elif ev.type == pygame.KEYDOWN:
             keys = [key for key, _, _ in self.objects()]
+            if ev.key == pygame.K_t:
+                self.game.open_trials(back=lambda: setattr(self.game, "scene", self))
+                return
             if ev.key == pygame.K_ESCAPE:
                 self.cancel_pointer()
                 self.message = ""
@@ -193,6 +199,8 @@ class Camp:
         if self.message:
             frame(surf, pygame.Rect(width//2-368, 138, 736, 48))
             T.text(surf, self.message, (width//2,162), 17 if not small else 19, PAPER, center=True)
+        button(surf, self.trials_rect, "Стражи · T",
+               bool(self.mouse and self.trials_rect.collidepoint(self.mouse)), size=16 if not small else 17)
         tip = "Tab · предмет     Enter · действие"
         if j.voyage:
             tip = f"Золото {j.run.gold}   ·   За бой +{j.voyage['income']}   ·   Блистеры {len(j.voyage['packs'])}   ·   Tab · предмет"
