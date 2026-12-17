@@ -223,5 +223,9 @@ class VictoryScreen:
 
         hot = self.CONTINUE.collidepoint(self.mouse)
         self._draw_button(surf, hot, fs)
-        T.text(surf, "Enter / Space / клик — дальше", (cx, 716), fs(14), DIM, False,
+        hint = "Enter / Space / клик — дальше"
+        if hasattr(self, "survived"):
+            turns, extra = self.survived
+            hint = f"Волны · Продержался {turns} ходов   ·   За риск +{10 * extra} золота"
+        T.text(surf, hint, (cx, 716), fs(16) if hasattr(self, "survived") else fs(14), DIM, False,
                center=True, shadow=True)

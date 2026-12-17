@@ -68,7 +68,10 @@ class Voyage:
         self.s["vault"].append(key)
         if len(self.s["active"]) < self.limit:
             self.s["active"].append(key)
-        if self.j.phase == "draft":
+        if self.j.phase == "draft" and self.s.get("wild"):
+            from .wild_route import opening_packs
+            opening_packs(self)
+        elif self.j.phase == "draft":
             for _ in range(3):
                 self.give_pack()
         self.j.history.append("Знак героя · " + GLOBALS[key][0])
@@ -344,6 +347,11 @@ class Voyage:
         elif kind == "mix":
             pool = [k for k in pool if self.can_fuse(M.Card(k, self.r.defs))]
         tags = {t for c in self.r.deck for t in c.tag_ids}
+        planned = None
+        if self.s.get("wild"):
+            from .wild_route import SPECIAL, offer
+            if kind not in SPECIAL:
+                planned = offer(self, pack, pool, n, minimum)
         items = []
         for i in range(n):
             floor = minimum[i] if i < len(minimum) else 1
@@ -376,10 +384,12 @@ class Voyage:
             choices = subset or pool
             group = [k for k in choices if self.r.defs[k].get("rarity") == desired]
             cid = self.rng.choice(group or choices)
+            if planned:
+                cid = planned[i]
             pool.remove(cid)
             card = M.Card(cid, self.r.defs)
             rank = max(floor, card.rarity, 1)
-            if rank < 5 and self.rng.random() < (0.005, 0.01, 0.025, 0.05, 0.1)[tier]:
+            if not self.s.get("wild") and rank < 5 and self.rng.random() < (0.005, 0.01, 0.025, 0.05, 0.1)[tier]:
                 rank = 5
             wax = []
             if kind in ("wax", "mirror", "blind") or rank == 5:
@@ -484,11 +494,23 @@ class Voyage:
         final = self.j.phase == "won"
         low, high = self.income_bounds(self.j.stage, final=final)
         income = 150 if final else self.rng.randint(low, high)
+        if self.s.get("wild"):
+            from .wild_route import wave_bonus
+            extra = wave_bonus(battle)
+            income += extra * 10
+            if extra:
+                self.j.history.append(f"Волны · дополнительных ходов {extra} · +{extra * 10} золота")
         self.s["income"] = income
         self.r.gold += income
-        self.give_pack(
-            4 if final else 3 if kind == "boss" else 2 if kind == "elite" else max(int(strong), self.roll())
-        )
+        tier = 4 if final else 3 if kind == "boss" else 2 if kind == "elite" else max(int(strong), self.roll())
+        if self.s.get("wild") and self.j.stage < 10:
+            chapter = self.j.stage // 5
+            tier = max(tier, chapter, 4 if kind == "boss" and chapter else 0)
+            if getattr(battle, "duration", 0):
+                tier = max(tier, min(4, 1 + chapter + extra // 2 + int(extra == 3)))
+            self.give_pack(tier, kind="plain" if kind != "battle" or extra == 3 else None)
+        else:
+            self.give_pack(tier)
         if kind != "battle":
             pool = [k for k in self.pool() if RUNES[k][0] >= (4 if final else 3 if kind == "boss" else 2)]
             choices = self.rng.sample(pool, 3)
@@ -496,7 +518,7 @@ class Voyage:
             if native and not final:
                 choices[-1] = self.rng.choice(native)
             self.s["pending"].append(dict(keys=choices, take=1))
-        if final:
+        if final or (self.s.get("wild") and kind == "boss" and self.j.stage in (4, 9)):
             self.global_offer()
         for c in self.r.deck:
             p, keys = self.prop(c), self.keys(c)

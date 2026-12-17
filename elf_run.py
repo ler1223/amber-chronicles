@@ -11,7 +11,8 @@ from sim import expedition
 from sim.data import GameData
 from ui import audio, settings, theme as T
 from grove.run import Journey, SAVE
-from grove.screens import GroveFightScreen, GroveGame, GREEN, PAPER
+from grove.screens import GroveFightScreen, GREEN, PAPER
+from grove.elf_game import ElfGame as GroveGame
 
 
 def journal_button(scene):

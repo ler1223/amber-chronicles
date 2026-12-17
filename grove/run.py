@@ -173,6 +173,9 @@ class Journey:
                 raise ValueError("Неизвестная версия сохранения Рощи")
             self.seed, self.attempt = saved["seed"], saved["attempt"]
             self.stage, self.phase = saved["stage"], saved["phase"]
+            if (saved.get("voyage") or {}).get("wild") and saved["run"]["hero"] == "elf":
+                from .wild_cards import CARDS
+                saved["run"].setdefault("defs", {}).update(CARDS)
             self.run = SV.run_from(self.data, saved["run"])
             self.hero = self.run.hero_id
             self.cycle = saved.get("cycle", 0)
@@ -227,7 +230,11 @@ class Journey:
             if self.voyage:
                 ids.extend(FAERIE_CARDS)
             ids.extend((*C.GARDEN_CARDS, *C.WEAVE_CARDS, *C.FORGE_CARDS, *C.FREE_CARDS))
-        return [k for k in dict.fromkeys(ids) if self.data["cards"]["cards"][k].get("category") != "token"]
+        pool = [k for k in dict.fromkeys(ids) if self.data["cards"]["cards"][k].get("category") != "token"]
+        if self.voyage and self.voyage.get("wild"):
+            from .wild_cards import CARDS
+            pool.extend(CARDS)
+        return pool
 
     def continue_cycle(self):
         if self.level != 4 or self.phase != "won" or self.legacy:
@@ -249,6 +256,9 @@ class Journey:
 
     def build_free_route(self):
         blocks = free_plan(self.seed)
+        if self.voyage and self.voyage.get("wild"):
+            by_land = {block.land.id: block for block in blocks}
+            blocks = tuple(by_land[land.id] for land in LANDS)
         self.free_blocks = blocks
         encounters = [e for block in blocks for e in block.encounters]
         for region, name in self.branches.items():
@@ -334,13 +344,18 @@ class Journey:
         chip = build_chip(self)
         if chip is None:
             return None
+        previous = next((c for c in self.chips if c.get("id") == chip["id"]), {})
         self.chips = [c for c in self.chips if c.get("id") != chip["id"]]
+        if self.hero == "elf":
+            chip.update({k: previous[k] for k in ("title", "pinned", "records") if k in previous})
+            while len(self.chips) >= CHIP_SLOTS:
+                self.chips.remove(next((c for c in self.chips if not c.get("pinned")), self.chips[0]))
         self.chips.append(chip)
         self.chips = self.chips[-CHIP_SLOTS:]
         self.trials_unlocked = True
         return chip
 
-    def start(self, level=1, school=1, starter=None, *, draft=False):
+    def start(self, level=1, school=1, starter=None, *, draft=False, wild=False):
         if not self.level_available(level):
             raise ValueError("Эта веха ещё закрыта")
         if school not in (1, 2, 3):
@@ -352,6 +367,8 @@ class Journey:
                         for k in starter)):
                 raise ValueError("Выбери 10 карт героя и нейтральных карт")
         self.voyage = fresh() if draft and level==4 else None
+        if wild and self.voyage and self.hero == "elf":
+            self.voyage["wild"] = True
         self.custom = starter is not None or bool(self.voyage)
         self.cycle = 0
         self.packets = self.packet_open = level == 4
@@ -377,6 +394,9 @@ class Journey:
             host = next(c for c in self.run.deck if c.cid == cid)
             self.marks[host.uid] = [{"key": key, "partner": None}]
         if self.voyage:
+            if self.voyage.get("wild"):
+                from .wild_cards import CARDS
+                self.run.defs.update(CARDS)
             Voyage(self).begin()
         else:
             self.save()

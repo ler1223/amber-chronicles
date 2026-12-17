@@ -2134,7 +2134,7 @@ class Table(Page):
                 r = r.move(slide, 0)
             draw_blister_pack(surf, r, ART[pack["tier"]], self.r, hot == ("pack", self.pack_sel))
             pack_label(surf, r, pack["tier"])
-            T.text(surf, f"{TIERS[pack['tier']]}   ·   {KINDS[pack['kind']][0]}", (r.centerx, r.bottom + 18),
+            T.text(surf, f"{TIERS[pack['tier']]}   ·   {pack.get('theme') or KINDS[pack['kind']][0]}", (r.centerx, r.bottom + 18),
                    19, COLORS[pack["tier"]], True, center=True, shadow=True)
             T.text(surf, f"Блистер {self.pack_sel+1} из {len(self.s['packs'])}   ·   карт {SPECS[pack['tier']][0]}, выбери {SPECS[pack['tier']][1]}",
                    (r.centerx, r.bottom + 45), 15, PAPER, center=True, shadow=True)
@@ -2145,6 +2145,9 @@ class Table(Page):
                 button(surf, self.pack_next_rect, "›", self.pack_next_rect.collidepoint(self.mouse), size=22)
             if hot == ("pack", self.pack_sel):
                 hint = f"Открыть блистер · {KINDS[pack['kind']][0]}: {KINDS[pack['kind']][1]}"
+                if pack.get("theme"):
+                    from .wild_route import OPENINGS
+                    hint = "Внутри · " + " + ".join(self.r.defs[k]["name"] for k in OPENINGS[pack["theme"]])
             else:
                 hint = "Клик по блистеру — вскрыть. Колесо или стрелки листают блистеры."
         if draft:

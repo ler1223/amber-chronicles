@@ -381,6 +381,9 @@ class Camp:
         T.text(surf, "Далее · "+title, (width-685, 31), 20 if not small else 22, GOLD, True)
         hints = FREE_HINTS if j.level == 4 else ENCOUNTER_HINTS
         tip = "Выбор пути на выходе" if branches else hints.get(next_name, "Осмотри колоду перед выходом · F1")
+        if j.voyage and j.voyage.get("wild"):
+            from .wild_route import next_hint
+            tip = next_hint(j) or tip
         lines(surf, tip, width-685, 59, 640, 15 if not small else 17, PAPER, bottom=105)
 
         for key, name, rect in self.objects():
