@@ -324,6 +324,39 @@ add("chain_dodge", "Цепной уклон", 1, 2, "card_h_chain_draw", "vanish
     "self", [op("block", 3), op("evasion", 1)],
     chain={"when": when("resonance", tag="Засада", n=2)})
 
+# ---------------------------------------------------------------- Яд: вскипание, рост от выстрелов и активаторы
+add("venom_chain", "Цепное заражение", 1, 2, "card_h_chain_song", "aimed_shot",
+    "Гон|Яд|Выстрел|Резонанс|Цепочка", "enemy", [op("damage", 2), op("poison", 2)],
+    range=6, los=True, ranged=True, type="attack",
+    chain={"when": when("resonance", tag="Яд", n=2)})
+add("infect_mark", "Пропитать метку", 1, 2, "card_h_czn_draw_release", "hunter_mark",
+    "Гон|Метка|Яд", "enemy",
+    [op("poison", 0, per={"what": "mark", "k": 2}), {"op": "clear_mark"}],
+    range=6, los=True)
+add("corrode", "Разъедание", 1, 3, "card_h_dmg_ritual", "blood_strike",
+    "Гон|Яд", "enemy", [op("poison_burst", 2)], range=6, los=True)
+add("plague_cloud", "Чумное облако", 2, 3, "card_h_czn_plasma_rain", "rain_of_arrows",
+    "Гон|Яд|Область|Клич", "area", [op("poison", 2), op("weak", 1)],
+    range=5, radius=1)
+add("epidemic", "Эпидемия", 2, 3, "card_h_rng_blooming", "barrage",
+    "Гон|Яд|Область", "enemy", [op("poison_spread", 0, r=1, div=2), op("poison", 1)],
+    range=6, los=True)
+add("virulence", "Вирулентность", 2, 3, "card_h_czn_drone_bomb", "hunter_mark",
+    "Гон|Яд", "self", [op("draw", 1)], type="power",
+    power={"discipline": "Попадания выстрелов по отравленной цели добавляют ещё +1 Яд."})
+add("toxic_toll", "Токсичный налёт", 1, 3, "card_h_rng_pale_star", "aimed_shot",
+    "Гон|Яд|Выстрел", "enemy", [op("damage", 2, per={"what": "poison", "k": 1})],
+    range=6, los=True, ranged=True, type="attack")
+add("antidote", "Противоядие", 1, 2, "card_h_herbs", "vanish",
+    "Засада|Яд|Защита", "enemy",
+    [op("block", 4), op("block", 0, per={"what": "poison", "k": 2}), {"op": "clear_poison"}],
+    range=6, los=True)
+add("septic_shot", "Гнойная стрела", 1, 2, "card_h_rng_lethal_design", "blood_strike",
+    "Гон|Кровь|Яд|Выстрел", "enemy",
+    [op("damage", 2), op("bleed", 1), op("poison", 1)],
+    range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("poisoned"), plus=2), iff(when("bleeding"), plus=2)])
+
 # ---------------------------------------------------------------- печати
 # Хост: shot | attack | guard | move | trap | ambush | ambush_attack | huntcard | area.
 SEAL_SPECS = [
@@ -550,7 +583,9 @@ def campaign():
             "aim", "steady", "snipe", "chase_shot", "hunt_final", "mark_shot", "trap", "slip",
             "echo_shot", "echo_chase", "echo_second", "echo_third", "echo_volley", "echo_final",
             "pierce_line", "volley_fan", "final_verdict", "mark_heart", "bleed_shot", "evade_shot",
-            "venom_shot", "toxin", "venom_volley", "plague_shot", "chain_shot", "chain_mark", "chain_dodge")
+            "venom_shot", "toxin", "venom_volley", "plague_shot", "chain_shot", "chain_mark", "chain_dodge",
+            "venom_chain", "infect_mark", "corrode", "plague_cloud", "epidemic", "virulence",
+            "toxic_toll", "antidote", "septic_shot")
             if "gh_" + k not in cards)
         lessons.append(replace(
             land, theme=theme, lesson=text, starter=base + cards[:5],

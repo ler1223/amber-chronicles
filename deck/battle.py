@@ -296,7 +296,7 @@ class Battle:
                 "strength": 0, "thorns": 0, "mark": 0, "aim": 1, "rage": 0, "root": 0,
                 "momentum": 0, "keep_mom": False, "heat": 0, "heat_regen": 0, "ranged_bonus": 0, "focus": False,
                 "veil": 0, "hex": 0, "fort": 0, "bleed": 0, "counter": 0, "hunt": 0, "fae": 0,
-                "evasion": 0, "sleep_weak": 0, "soul_link": 0, "fracture": 0}
+                "evasion": 0, "sleep_weak": 0, "soul_link": 0, "fracture": 0, "silver": 0}
         u.phase = 0                                           # фаза босса (0 — первая)
         u.eid = eid
         u.edef = d if eid else None
@@ -1580,10 +1580,14 @@ class Battle:
             self._icons(u)
             yield ("wait", 0.4)
         if u.alive and ds["poison"]:
-            self.fx("dot", unit=u, el="poison", n=ds["poison"])
-            self.hurt(u, ds["poison"], None, "poison")
+            n = ds["poison"]
+            burst = n >= 5
+            self.fx("dot", unit=u, el="poison", n=n)
+            self.hurt(u, n * (2 if burst else 1), None, "poison")
+            if burst:
+                self.say(f"{u.name}: Яд вскипает — {n * 2}", (150, 230, 120))
             if not hold:
-                ds["poison"] -= 1
+                ds["poison"] = max(0, n // 2 if burst else n - 1)
             self._icons(u)
             yield ("wait", 0.4)
         if u.alive and ds["bleed"]:                                    # кровотечение: урон, затем вдвое меньше
@@ -1623,7 +1627,8 @@ class Battle:
                 if self.limits_unique_hand(c) and self.has_unique():
                     continue
                 c.manual = False
-                c.heat_payment = heat_payment and not c.levels and (c.cost > 0 or bool(c.d.get("x_cost")))
+                c.heat_payment = (heat_payment or self.mech == "heat") and not c.levels and (
+                    c.cost > 0 or bool(c.d.get("x_cost")))
                 self.receive_card(c)
                 self.fx("created", unit=self.hero, uid=c.uid)
                 self.queue.append(("create", c))
@@ -1982,6 +1987,8 @@ class Battle:
             return bool(h.ds.get("focus"))
         if k == "hunt":
             return h.ds.get("hunt", 0) >= c.get("n", 1)
+        if k == "silver":
+            return h.ds.get("silver", 0) >= c.get("n", 1)
         if k in ("fae", "fae_min"):
             return h.ds.get("fae", 0) >= c["n"]
         if k == "hand_max":
@@ -2043,7 +2050,8 @@ class Battle:
             nxt = (tgt.cell[0] + d[0], tgt.cell[1] + d[1])
             return d != (0, 0) and not self.free(nxt, exclude=tgt)
         if k in ("burning", "wet", "poisoned", "marked"):
-            return bool(tgt.ds[{"burning": "burn", "poisoned": "poison", "marked": "mark"}.get(k, k)])
+            value = tgt.ds[{"burning": "burn", "poisoned": "poison", "marked": "mark"}.get(k, k)]
+            return value >= c.get("n", 1)
         if k == "wounded":
             return tgt.hp * 2 < tgt.max_hp
         if k == "stunned":
@@ -2313,6 +2321,8 @@ class Battle:
             return max(0, h.ds["strength"])
         if w in ("bleed", "burn", "poison", "mark", "vulnerable", "weak", "fracture"):
             return tgt.ds[w] if tgt is not None and hasattr(tgt, "ds") else 0
+        if w == "silver":
+            return h.ds.get("silver", 0)
         if w == "evasion":
             return h.ds.get("evasion", 0)
         if w == "tlen_hand":
@@ -3446,10 +3456,12 @@ class Battle:
                     self.say(f"Казнь: {tgt.name}", (255, 170, 120))
                     self.hurt(tgt, tgt.hp + 999, src, "spell")
             elif k == "damage_nearest" and src is h:
-                target = self.garden.nearest_foe(h.cell) if self.garden is not None else None
+                target = self.garden.nearest_foe(h.cell) if self.garden is not None else min(
+                    self.foes(), key=lambda f: cheb(f.cell, h.cell), default=None)
                 if target is not None:
-                    yield from self.elf_cast(h, "_elf_fate_thread", "Разрыв связи", target=target,
-                                             empowered=ctx.get("elf_empowered", False))
+                    if self.garden is not None:
+                        yield from self.elf_cast(h, "_elf_fate_thread", "Разрыв связи", target=target,
+                                                 empowered=ctx.get("elf_empowered", False))
                     self.hurt(target, self.attack_value(h, n) + self.fae_bonus(ctx, "damage"), h, "spell")
             elif k in ("aoe_target", "aoe_center"):
                 center = (ctx.get("center") if k == "aoe_center" else None) or \
@@ -3625,6 +3637,39 @@ class Battle:
             elif k == "clear_fracture" and tgt is not None:
                 tgt.ds["fracture"] = 0
                 self._icons(tgt)
+            elif k == "clear_poison" and tgt is not None:
+                tgt.ds["poison"] = 0
+                self._icons(tgt)
+            elif k == "clear_mark" and tgt is not None:
+                tgt.ds["mark"] = 0
+                self._icons(tgt)
+            elif k == "poison_burst" and tgt is not None:
+                stacks = tgt.ds.get("poison", 0)
+                if stacks:
+                    cell = tgt.cell
+                    tgt.ds["poison"] = 0
+                    self._icons(tgt)
+                    self.fx("status", unit=tgt, el="poison")
+                    self.say(f"Разъедание · {tgt.name} · {stacks * n}", (150, 230, 120))
+                    self.hurt(tgt, stacks * n, src, "poison")
+                    radius = op.get("r", 0)
+                    if radius:
+                        splash = op.get("splash", max(1, n // 2))
+                        for f in list(self.foes()):
+                            if f is not tgt and f.alive and cheb(f.cell, cell) <= radius:
+                                self.hurt(f, stacks * splash, src, "poison")
+            elif k == "poison_spread" and tgt is not None:
+                stacks = tgt.ds.get("poison", 0)
+                if stacks:
+                    div = op.get("div", 2)
+                    amount = max(1, stacks // div) if div else stacks
+                    for f in list(self.foes()):
+                        if f is not tgt and f.alive and cheb(f.cell, tgt.cell) <= op.get("r", 1):
+                            self.add_poison(f, amount)
+                            self._icons(f)
+                    self.say(f"Яд расползается: {amount} соседям", (170, 220, 120))
+            elif k == "clear_silver" and src is h:
+                src.ds["silver"] = 0
             elif k == "tlen_exhaust":
                 cards = [c for c in list(self.hand) if c.cid == "t_tlen"]
                 if n:
@@ -3644,6 +3689,7 @@ class Battle:
                     self.hand.remove(c)
                     self.place_discarded_card(c)
                     yield from self.card_event("discarded", c)
+                    yield from self.apply(src, op.get("do", []), tgt, ctx)
             elif k == "repeat_rhythm":
                 last = self.rhythm_card
                 if last is not None and last.d.get("type") == "attack" and tgt is not None:

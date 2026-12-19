@@ -6,12 +6,35 @@ from . import pyro_seals, pyro_alloy
 from .trails import SCHOOLS, FREE
 
 
-def op(kind, n):
-    return {"op": kind, "n": n}
+def op(kind, n=0, **kw):
+    d = {"op": kind, "n": n}
+    d.update(kw)
+    return d
 
 
 def note(text):
     return {"op": "note", "text": text}
+
+
+def when(k, n=None, **kw):
+    d = {"k": k}
+    if n is not None:
+        d["n"] = n
+    d.update(kw)
+    return d
+
+
+def iff(cond, *, plus=None, mult=None, do=None, repeat=None):
+    d = {"when": cond}
+    if plus is not None:
+        d["plus"] = plus
+    if mult is not None:
+        d["mult"] = mult
+    if do:
+        d["do"] = do
+    if repeat:
+        d["repeat"] = repeat
+    return d
 
 
 def fan(n):
@@ -26,7 +49,7 @@ def is_spell(c):
 
 
 def spell(key, name, price, rank, art, vfx, tags, ops, target="self", *,
-          alt=0, reach=0, threshold=0, fuel=None, ritual=None, **kw):
+          alt=0, reach=0, threshold=0, fuel=None, ritual=None, conds=None, kind=None, **kw):
     if reach:
         kw["range"] = reach
     if ritual:
@@ -57,6 +80,10 @@ def spell(key, name, price, rank, art, vfx, tags, ops, target="self", *,
         d["deck_unique"] = True
     if ritual or any(o["op"] == "all_foes" for o in ops):
         d["type"] = "attack"
+    if conds:
+        d["main"]["if"] = list(conds)
+    if kind:
+        d["type"] = kind
     CARDS["gp_" + key] = d
 
 
@@ -332,6 +359,45 @@ spell("echo", "Горное эхо", 5, 4, "@card_p_blaze", "e_meteor", "Спл�
 spell("smith", "Кузнечный молот", 6, 4, "@card_p_ashstep", "_fire_whip", "Сплав|Слияние",
       [dict(op("damage", 23), ignore_shield=True), op("push", 3)], "enemy", rules=["merge"], reach=6)
 
+# Тлен: неактивируемые токены с Сохранением; сброс/изгнание — топливо для жара, карт и урона.
+spell("tl_make", "Сотворить тлен", 1, 1, "@sunken_chest", "ash_veil", "Тлен|Создание",
+      [op("add_card", 2, card="t_tlen", cname="Тлен"), op("draw", 1)])
+spell("tl_blight", "Пепельная порча", 1, 1, "@salamander_nest", "e_fireball", "Тлен|Создание",
+      [op("damage", 5), op("add_card", 1, card="t_tlen", cname="Тлен")], "enemy", reach=5)
+spell("tl_taste", "Тленный вкус", 1, 1, "@pass_act_0", "ash_veil", "Тлен|Топка",
+      [op("tlen_discard", 1), op("heat", 2), op("draw", 1)])
+spell("tl_rite", "Пепельный обряд", 1, 2, "@crypt_act_0", "ash_veil", "Тлен|Создание|Защита",
+      [op("add_card", 3, card="t_tlen", cname="Тлен"), op("block", 4)])
+spell("tl_nothing", "Из ничего", 1, 2, "@act_1", "flashover", "Тлен|Изгнание",
+      [op("tlen_exhaust", 1, text="изгнать 1 «Тлен»"), op("draw", 2), op("damage_nearest", 3)])
+spell("tl_cleanse", "Очищающий огонь", 1, 2, "@crypt_act_2", "phoenix", "Тлен|Изгнание",
+      [op("tlen_exhaust", 0, text="изгнать весь «Тлен»: +1 жар и +1 карта за каждую",
+          do=[op("heat", 1), op("draw", 1)])])
+spell("tl_vein", "Тлеющая жила", 2, 2, "@tribute_cart", "phoenix", "Тлен|Создание",
+      [], power={"on": "turn", "do": [op("add_card", 1, card="t_tlen", cname="Тлен"),
+                                      op("empower", 2, tag="Огонь")]})
+spell("tl_promise", "Обещание тлена", 2, 3, "@final_vigil", "phoenix", "Тлен",
+      [], power={"mod": "tlen_transmute"})
+spell("tl_feast", "Пир тлена", 2, 3, "@guild_feast", "e_meteor", "Тлен|Область|Изгнание",
+      [op("tlen_exhaust", 0, text="изгнать весь «Тлен»: всем врагам 5 урона за каждую",
+          do=[op("all_foes", do=[op("damage", 5)])], at_least=3,
+          then=[op("all_foes", do=[op("burn", 2)])])])
+spell("tl_pyre", "Погребальный костёр", 3, 4, "@grove_brazier", "e_meteor", "Тлен|Область|Изгнание",
+      [op("tlen_exhaust", 0, text="изгнать весь «Тлен»: всем врагам 6 урона за каждую",
+          do=[op("all_foes", do=[op("damage", 6)])], at_least=3,
+          then=[op("all_foes", do=[op("burn", 2)])])])
+spell("tl_smelt", "Пепельный горн", 1, 1, "@abandoned_camp", "phoenix", "Тлен|Топка",
+      [op("tlen_exhaust", 1, text="изгнать 1 «Тлен»: +3 жара", do=[op("heat", 3)]), op("block", 2)])
+spell("tl_armor", "Латы из пепла", 1, 2, "@crypt_act_1", "powder_plate", "Тлен|Защита|Закалка",
+      [op("block", 3, per={"what": "tlen_hand", "k": 3}), op("tlen_discard", 1)])
+spell("tl_blast", "Тленный взрыв", 1, 2, "@plague_village", "flashover", "Тлен|Изгнание",
+      [op("tlen_discard", 2, do=[op("damage_nearest", 4)])], kind="attack")
+spell("tl_brand", "Клеймо пепла", 1, 3, "@sunken_library", "e_fireball", "Тлен",
+      [op("damage", 5)], "enemy", reach=5,
+      conds=[iff(when("tlen", 1), plus=4, do=[op("burn", 2)])])
+spell("tl_emberstorm", "Угольный ливень", 2, 3, "@sunken_caravan", "flashover", "Тлен|Область",
+      [op("damage", 3, per={"what": "tlen_hand", "k": 2})], "area", reach=5, radius=1)
+
 
 SEALS = {
     "gp_draft": (4, "Обратная тяга", "Красное солнце тратит весь жар от 4. Урон равен 1,5 × жар, округление вниз."),
@@ -420,8 +486,11 @@ def campaign():
     lessons, marks, anchors = [], [], []
     for land, (theme, text, ids, seals, host, mark) in zip(SCHOOLS, GROUPS):
         cards = tuple("gp_" + k for k in ids.split())
-        support = tuple(k for k in ("gp_sun", "gp_bellows", "gp_breath", "gp_cloak", "gp_furnace", "gp_torch")
-                        if k not in cards)
+        support = tuple(k for k in (
+            "gp_sun", "gp_bellows", "gp_breath", "gp_cloak", "gp_furnace", "gp_torch",
+            "gp_tl_make", "gp_tl_blight", "gp_tl_taste", "gp_tl_rite", "gp_tl_nothing", "gp_tl_cleanse",
+            "gp_tl_vein", "gp_tl_promise", "gp_tl_feast", "gp_tl_pyre", "gp_tl_smelt", "gp_tl_armor",
+            "gp_tl_blast", "gp_tl_brand", "gp_tl_emberstorm") if k not in cards)
         lessons.append(replace(land, theme=theme, lesson=text, starter=base + cards[:5],
                                opening=(*cards[:3], "p_stride", "p_ward"), cards=cards,
                                support=support, neutral=(), seals=tuple("gp_" + k for k in seals.split()) +

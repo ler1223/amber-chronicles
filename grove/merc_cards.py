@@ -49,9 +49,9 @@ CARDS = {}
 
 
 def add(key, name, cost, rank, vfx, tags, target, ops, *, type=None,
-        conds=None, rules=(), **main):
+        conds=None, rules=(), art=None, **main):
     d = card(name, cost, tags, target, ops, rarity=rank, rules=rules, vfx=vfx, **main)
-    d["ill"] = ["steel_" + key, 0.5, 0.5, 1.0]
+    d["ill"] = [art or ("steel_" + key), 0.5, 0.5, 1.0]
     for condition in conds or ():
         when = condition["when"]
         if when["k"] == "formation":
@@ -260,6 +260,80 @@ add("bind", "Режущая повязка", 1, 2, "blood_strike", "Стойка
     conds=[iff(when("shielded", 6), do=[op("counter", 1), op("draw", 1)])])
 for _id in ("hatchet", "nick", "chain", "aegis", "saw", "ruby", "bind"):
     CARDS["gm_" + _id]["ill"][0] = "blood_" + _id
+
+# ---------------------------------------------------------------- Серебряная вуаль и связки школ
+# Вуаль копится (до 3) за защиту от карт; каждый стак усиливает атаки от защиты на 20%.
+add("veil_guard", "Серебряный щит", 1, 1, "shield_wall", "Стойка|Защита|Вуаль",
+    "self", [op("block", 5)], art="card_m_shieldwall")
+add("veil_jab", "Серебряный тычок", 1, 1, "shield_bash", "Стойка|Удар|Вуаль",
+    "enemy", [op("damage", 2, per={"what": "silver", "k": 2})], range=1, type="attack",
+    art="card_m_stance_ready")
+add("blood_first", "Первая кровь", 1, 1, "blood_strike", "Кровь|Удар",
+    "enemy", [op("damage", 3)], range=1, type="attack",
+    conds=[iff(when("full_hp"), do=[op("bleed", 3)])], art="card_m_blood_trail")
+add("push_wave", "Встречный толчок", 1, 1, "shield_bash", "Натиск|Толчок|Удар|Вуаль",
+    "enemy", [op("damage", 2), op("push", 1)], range=1, type="attack",
+    conds=[iff(when("silver", 1), do=[op("block", 3)])], art="card_m_bulldoze")
+
+add("veil_step", "Скользящий шаг", 1, 2, "haste", "Натиск|Стойка|Шаг|Вуаль",
+    "cell_step", [op("block", 3), op("momentum", 1)], step=2, art="card_m_acc_boost")
+add("silver_edge", "Серебряный выпад", 1, 2, "shield_bash", "Стойка|Удар|Вуаль",
+    "enemy", [op("damage", 2, per={"what": "silver", "k": 3})], range=1, type="attack",
+    art="card_m_shieldbreak")
+add("veil_hold", "Серебряный рубеж", 1, 2, "shield_wall", "Стойка|Защита|Вуаль",
+    "self", [op("block", 4)], conds=[iff(when("silver", 2), do=[op("block", 4)])],
+    art="card_m_brace")
+add("veil_cleanse", "Серебряный оберег", 1, 2, "shield_wall", "Стойка|Защита|Вуаль",
+    "self", [op("block", 4), op("cleanse")],
+    conds=[iff(when("silver", 2), do=[op("draw", 1)])], art="card_m_counter")
+add("blood_guard", "Кровавый щит", 1, 2, "blood_strike", "Кровь|Стойка|Защита|Вуаль",
+    "enemy", [op("bleed", 2), op("block", 4)], range=1, art="card_m_blood_exchange")
+add("blood_price", "Цена крови", 1, 2, "e_war_cry", "Кровь|Натиск|Вуаль",
+    "self", [op("lose_hp", 2), op("momentum", 1), op("block", 6)], art="card_m_bloodpact")
+add("fracture_ward", "Надломленный бастион", 1, 2, "shield_bash", "Надлом|Стойка|Удар|Вуаль",
+    "enemy", [op("damage", 3), op("fracture", 1)], range=1, type="attack",
+    conds=[iff(when("fracture"), do=[op("block", 4), op("counter", 1)])], art="card_m_fr_break")
+add("duelist", "Поединок", 1, 2, "power_strike", "Стойка|Удар|Кровь",
+    "enemy", [op("damage", 3)], range=1, type="attack",
+    conds=[iff(when("duel"), plus=4, do=[op("counter", 1)])], art="card_m_duelist")
+
+add("silver_surge", "Серебряный разряд", 2, 3, "quake_strike", "Стойка|Область|Вуаль",
+    "self", [{"op": "aoe_adjacent", "do": [op("damage", 4, per={"what": "silver", "k": 4})]},
+             {"op": "clear_silver"}], type="attack", art="card_m_ring")
+add("veil_bulwark", "Зеркальная стойка", 2, 3, "shield_wall", "Стойка|Защита|Вуаль",
+    "self", [op("block", 6), op("counter", 1)],
+    conds=[iff(when("silver", 3), do=[op("block", 6), op("counter", 1)])], art="card_m_stance_guard")
+add("veil_blessing", "Благословение вуали", 1, 3, "shield_wall", "Стойка|Защита|Вуаль",
+    "self", [op("block", 0, per={"what": "silver", "k": 3}), {"op": "clear_silver"}, op("draw", 1)],
+    art="card_m_stance_knight")
+add("crimson_rite", "Багровый обряд", 1, 3, "blood_strike", "Кровь|Натиск|Стойка|Вуаль",
+    "enemy", [op("bleed", 3), op("block", 3), op("momentum", 1)], range=1,
+    art="card_m_blood_rush")
+add("quake_ward", "Земляной оберег", 2, 3, "quake_strike", "Надлом|Стойка|Защита|Область|Вуаль",
+    "self", [op("block", 5), {"op": "aoe_adjacent", "do": [op("fracture", 1)]}], art="card_m_quake")
+add("push_guard", "Таранный щит", 2, 3, "shield_bash", "Натиск|Стойка|Толчок|Вуаль",
+    "enemy", [op("push", 2), op("block", 5)], range=2,
+    conds=[iff(when("silver", 2), do=[op("momentum", 1)])], art="card_m_wallbash")
+add("veil_ram", "Таран вуали", 2, 3, "ram_collapse", "Натиск|Стойка|Толчок|Удар|Вуаль",
+    "reach", [op("damage", 4), op("push", 2)], reach=3, type="attack",
+    conds=[iff(when("silver", 2), do=[op("block", 4)])], art="card_m_acc_charge")
+
+add("veil_hammer", "Молот вуали", 2, 4, "power_strike", "Стойка|Удар|Вуаль",
+    "enemy", [op("body_slam", 5, shield_cap=30)], range=1, type="attack",
+    conds=[iff(when("silver", 2), do=[op("push", 2)])], art="card_m_acc_hammerblade")
+add("red_tide", "Красный прилив", 2, 4, "blood_strike", "Кровь|Надлом|Область|Удар",
+    "area", [op("damage", 3, per={"what": "bleed", "k": 2})], range=4, radius=1, type="attack",
+    art="card_m_rend")
+add("avalanche", "Лавина", 3, 4, "quake_strike", "Надлом|Толчок|Область|Удар",
+    "area", [op("damage", 5), op("push", 1), op("fracture", 1)], range=4, radius=1, type="attack",
+    art="card_m_acc_bonebreaker")
+add("iron_oath", "Железная клятва", 2, 4, "mountain_hold", "Стойка|Защита|Вуаль",
+    "self", [op("block", 12)],
+    conds=[iff(when("silver", 3), do=[op("block", 6), op("counter", 1)])],
+    art="card_m_czn_shelter_kick")
+add("silver_verdict", "Серебряный приговор", 3, 5, "quake_strike", "Стойка|Область|Вуаль|Удар",
+    "self", [{"op": "aoe_adjacent", "do": [op("damage", 6, per={"what": "silver", "k": 6})]},
+             {"op": "clear_silver"}], type="attack", art="card_m_blade_storm")
 
 # ---------------------------------------------------------------- печати
 # (ключ, редкость, название, хост, [(условие, вид, значение)], текст)
@@ -470,7 +544,12 @@ def campaign():
         seals = tuple(k for k, school in SEAL_SCHOOL.items() if school == theme)
         support = tuple("gm_" + k for k in (
             "press", "sprint", "breath", "brace", "fort", "shield_crush", "brittle",
-            "blood_trail", "shove") if "gm_" + k not in cards)
+            "blood_trail", "shove",
+            "veil_guard", "veil_jab", "blood_first", "push_wave", "veil_step", "silver_edge",
+            "veil_hold", "veil_cleanse", "blood_guard", "blood_price", "fracture_ward", "duelist",
+            "silver_surge", "veil_bulwark", "veil_blessing", "crimson_rite", "quake_ward",
+            "push_guard", "veil_ram", "veil_hammer", "red_tide", "avalanche", "iron_oath",
+            "silver_verdict") if "gm_" + k not in cards)
         lessons.append(replace(
             land, theme=theme, lesson=text, starter=base + cards[:5],
             opening=(*cards[:3], BASIC["movement"], BASIC["defense"]),

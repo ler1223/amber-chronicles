@@ -18,6 +18,17 @@ from .expansion import ExpansionBattle, ExpansionGarden, choose, is_part
 QUIETUS_PLAY = {"op": "grove_quietus_play"}
 
 
+def _shield_attack(main):
+    def scan(ops):
+        for o in ops:
+            if o.get("op") == "body_slam" or (o.get("per") or {}).get("what") == "shield":
+                return True
+            if scan(o.get("do", ())):
+                return True
+        return False
+    return scan(main.get("do", ()))
+
+
 class GroveGarden(ExpansionGarden, FaeGarden):
     def __init__(self, battle):
         super().__init__(battle)
@@ -298,8 +309,19 @@ class GroveBattle(ExpansionBattle, Battle):
         super().gain_shield(u, n)
         if u is self.hero:
             self.alloy_event("block", u.shield - old)
-            if self.techniques and u.shield > old:
-                self.techniques.metal(u.shield - old)
+            if u.shield > old:
+                active = getattr(getattr(self, "run_relics", None), "active_card", None)
+                if self.journey.hero == "merc" and active is not None:
+                    self.hero.ds["silver"] = min(3, self.hero.ds.get("silver", 0) + 1)
+                if self.techniques:
+                    self.techniques.metal(u.shield - old)
+
+    def card_damage_pct(self, card):
+        pct = super().card_damage_pct(card)
+        if card is not None and self.journey.hero == "merc" and self.hero.ds.get("silver", 0):
+            if _shield_attack(card.d.get("main", {})):
+                pct += 20 * self.hero.ds["silver"]
+        return pct
 
     def add_burn(self, u, n):
         old = u.ds["burn"]
@@ -310,12 +332,17 @@ class GroveBattle(ExpansionBattle, Battle):
     def strike(self, src, tgt, n, *args, **kw):
         hit = src is self.hero and tgt.alive and tgt.team != src.team
         kind = args[0] if args else kw.get("kind", "melee")
+        poisoned = bool(tgt.alive and tgt.ds.get("poison", 0))
         if self.techniques and tgt in self.techniques.dummies:
             yield from self.techniques.ricochet(tgt)
             return
         if self.techniques:
             snapshot = tgt.hp, tgt.shield, tgt.ds.get("bleed"), tgt.ds.get("mark")
         yield from super().strike(src, tgt, n, *args, **kw)
+        if src is self.hero and kind == "shot" and poisoned and tgt.alive and not tgt.obj and not self.result:
+            gain = 1 + int(bool(self.techniques and self.techniques.active("gh_virulence")))
+            tgt.ds["poison"] = tgt.ds.get("poison", 0) + gain
+            self._icons(tgt)
         if self.techniques and not self.result:
             yield from self.techniques.struck(src, tgt, kind, snapshot)
             if hit and kind == "shot" and self.journey.hero == "hunter" and not tgt.obj:

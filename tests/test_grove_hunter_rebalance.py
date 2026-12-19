@@ -10,12 +10,12 @@ from tests.test_grove_merc_hunter import finish, held, make_battle, play, put
 
 def test_hunter_roster_rebalanced_by_rarity_and_type():
     cards = HC.CARDS
-    assert len(cards) == 82
-    assert Counter(d["type"] for d in cards.values()) == {"attack": 44, "skill": 34, "power": 4}
+    assert len(cards) == 91
+    assert Counter(d["type"] for d in cards.values()) == {"attack": 47, "skill": 39, "power": 5}
     powers = {cid for cid, d in cards.items() if d["type"] == "power"}
-    assert powers == {"gh_cover", "gh_sentry", "gh_watch", "gh_alpha"}
-    assert sorted(cards[cid]["rarity"] for cid in powers) == [2, 3, 3, 4]
-    assert Counter(d["rarity"] for d in cards.values()) == {1: 18, 2: 31, 3: 21, 4: 10, 5: 2}
+    assert powers == {"gh_cover", "gh_sentry", "gh_watch", "gh_alpha", "gh_virulence"}
+    assert sorted(cards[cid]["rarity"] for cid in powers) == [2, 3, 3, 3, 4]
+    assert Counter(d["rarity"] for d in cards.values()) == {1: 18, 2: 35, 3: 26, 4: 10, 5: 2}
     # На I ранге только активные карты, на II единственная Сила — ранняя «Укрытие».
     assert all(d["type"] != "power" for d in cards.values() if d["rarity"] == 1)
     assert [cid for cid, d in cards.items() if d["rarity"] <= 2 and d["type"] == "power"] == ["gh_cover"]
@@ -65,7 +65,7 @@ def test_poison_cards_apply_and_grow():
     play(b, "gh_venom_shot", a)
     assert (100 - a.hp, a.ds["poison"]) == (2, 2)
     play(b, "gh_venom_shot", a)
-    assert (100 - a.hp, a.ds["poison"]) == (6, 4)
+    assert (100 - a.hp, a.ds["poison"]) == (6, 5)
 
     _, b = make_battle("hunter", ["gh_plague_shot"], energy=3)
     a = b.foes()[0]
@@ -73,7 +73,7 @@ def test_poison_cards_apply_and_grow():
     a.max_hp = a.hp = 100
     a.ds["poison"] = 2
     play(b, "gh_plague_shot", a)
-    assert (100 - a.hp, a.ds["poison"]) == (9, 7)
+    assert (100 - a.hp, a.ds["poison"]) == (9, 8)
 
 
 def test_toxin_draws_and_poison_ignores_shield_on_tick():

@@ -77,12 +77,12 @@ def play(b, cid, target=None, mode="main"):
 
 
 def test_cards_seals_art_and_text_are_complete():
-    assert len(MC.CARDS) == 63 and len(HC.CARDS) == 82
+    assert len(MC.CARDS) == 87 and len(HC.CARDS) == 91
     assert sum(bool(d["main"].get("power")) for d in MC.CARDS.values()) == 13
-    assert sum(bool(d["main"].get("power")) for d in HC.CARDS.values()) == 4
+    assert sum(bool(d["main"].get("power")) for d in HC.CARDS.values()) == 5
     assert len(MC.SEALS) == 36 and len(HC.SEALS) == 36
     assert not (set(MC.CARDS) & set(MC.SEALS)) and not (set(HC.CARDS) & set(HC.SEALS))
-    assert {"Натиск", "Стойка", "Надлом"} <= {M.tag_label(t) for d in MC.CARDS.values() for t in d["tags"]}
+    assert {"Натиск", "Стойка", "Надлом", "Вуаль"} <= {M.tag_label(t) for d in MC.CARDS.values() for t in d["tags"]}
     assert {"Прицел", "Гон", "Засада", "Метка", "Цепочка", "Яд"} <= {
         M.tag_label(t) for d in HC.CARDS.values() for t in d["tags"]}
     assert "charge" in M.TAG_LABELS and M.tag_label("charge") == "Натиск"
@@ -224,10 +224,10 @@ def test_merc_stance_shield_counter_thorns_and_slam():
     slam = held(b, "gm_slam")
     foe = b.foes()[0]
     before = hero.shield
-    assert before > 16 and b.damage_preview(slam, "main") == [19]
+    assert before > 16 and b.damage_preview(slam, "main") == [26]
     hp = foe.hp
     finish(b.play(slam, "main", foe))
-    assert foe.hp == hp - 19 or not foe.alive
+    assert foe.hp == hp - 26 or not foe.alive
     # Шипы и оборона
     hero.ds["thorns"] = 0
     finish(b.play(held(b, "gm_thorns"), "main", hero))
@@ -432,14 +432,14 @@ def test_new_enemies_and_encounters_work():
 def test_new_tags_and_mechanics_have_in_game_descriptions():
     from grove.panels import GROVE_TAG_INFO, grove_lookup
     words = ("Прицел", "Натиск", "Стойка", "Гон", "Засада", "Надлом", "Преследование",
-             "Метка", "Цепочка", "Яд")
+             "Метка", "Цепочка", "Яд", "Вуаль", "Вскипание")
     for word in words:
         assert M.lookup(word), word
         assert M.lookup(word, "g"), word
         assert grove_lookup(word), word
         assert grove_lookup(word, "g"), word
     for tag in ("Натиск", "Стойка", "Надлом", "Прицел", "Гон", "Засада",
-                "Метка", "Цепочка", "Яд", "Резонанс"):
+                "Метка", "Цепочка", "Яд", "Резонанс", "Вуаль"):
         assert tag in M.TAG_INFO and tag in GROVE_TAG_INFO
 
 

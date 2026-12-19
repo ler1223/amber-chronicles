@@ -215,6 +215,7 @@ class GroveFightScreen(BattleScreen):
                 status = f"{tech.TYPES[tech.series_type]} · Серия {tech.rank}" if tech.rank else "Начало серии"
                 if card:
                     status += f"  →  {tech.TYPES.get(card.d['type'], card.d['type'])} · Серия {tech.position(card)}"
+                status += f" · Вуаль {min(3, self.b.hero.ds.get('silver', 0))}/3"
                 rows.append((status, False))
             else:
                 prev = tech.last_shot
@@ -235,6 +236,10 @@ class GroveFightScreen(BattleScreen):
             if tech.decoy is not None:
                 bait = tech.bait()
                 rows.append(("Тень · " + (bait.name if bait else "нет цели"), bool(bait)))
+        elif self.b.journey.hero == "pyro":
+            tlen = sum(c.cid == "t_tlen" for c in self.b.hand)
+            if tlen:
+                rows.append((f"Тлен в руке · {tlen}", True))
         return rows
 
     def draw_mechanics(self, surf):

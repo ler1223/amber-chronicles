@@ -357,6 +357,15 @@ pytest tests/test_glossary.py tests/test_deck.py tests/test_tags.py -q  # 89 pas
 
 **Проверка:** `tests/test_grove_hunter_rebalance.py` (раскладка по редкостям/типам, 4 Силы на II–IV, теги, низкоранговые Цепочки, Яд, Метка, активные `gh_tripwire`/`gh_quiver`), обновлены `test_grove_merc_hunter.py`, `test_grove_techniques.py`, `test_grove_series.py`, `test_grove_blood.py`, `test_grove_hunter_attacks.py`. Все Grove-наборы — **541 тест** (540 passed + 1 прежнее несвязанное падение `test_grove_ui_clarity.py::test_draft_leave_requires_confirmation_with_basic_deck`). Полный `pytest tests -q` — **2994 passed, 14 skipped**; единственное падение — то же прежнее `test_draft_leave_requires_confirmation_with_basic_deck`.
 
+## Волна 20.12.2026: Яд, Тлен, Серебряная вуаль
+
+Отдельный отчёт: [grove_hero_wave_2026_12_20.md](grove_hero_wave_2026_12_20.md) и сайт `previews/grove_hero_wave_2026_12_20/index.html`.
+
+- **Охотница:** 91 карта (пул 114). Яд получил собственное правило: до 4 стаков — обычный тик и −1, на 5+ вскипает (урон ×2, затем половина стаков); попадание выстрела по отравленному даёт +1 Яд. Добавлены 9 карт (`gh_venom_chain`, `gh_infect_mark`, `gh_corrode`, `gh_plague_cloud`, `gh_epidemic`, `gh_virulence`, `gh_toxic_toll`, `gh_antidote`, `gh_septic_shot`) и операции `poison_burst`, `poison_spread`, `clear_poison`, `clear_mark`.
+- **Наёмник:** 87 карт (пул 110). Новая механика «Серебряная вуаль»: защита от карты даёт стак (до 3), каждый стак даёт +20% к атакам от защиты (`gm_slam`, `gm_shield_crush`, новые карты), разряды тратят стаки. 24 новые карты и связки со Стойкой, Натиском, Надломом и Кровью.
+- **Пиромантка:** 126 карт (пул 152). В Рощу вернулись 10 карт Тлена (`gp_tl_*`) и добавлены 5 новых; `t_tlen`/`t_tlen_ember` снова доступны, `tlen_discard` умеет эффект за каждую карту, созданные карты Пиромантки оплачиваются жаром.
+- **Эльф:** без изменений, эталон.
+
 ## Открыто
 
 - Ручной плейтест ощущения героев и баланса школ (особенно «Стойки» на нежити Склепа, «Гона» на плотных группах и новых Яда/Цепочек Охотницы).
