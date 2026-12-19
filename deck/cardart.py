@@ -11,6 +11,7 @@
 import json
 import math
 import os
+import re
 from collections import OrderedDict
 from functools import lru_cache
 
@@ -40,6 +41,7 @@ _meta = None
 
 
 _available = None
+grove_frames = False
 
 
 def available():
@@ -58,12 +60,30 @@ def meta():
     return _meta
 
 
+def clean_matte(surface):
+    """Удалить примесь фона на полупрозрачном контуре до масштабирования."""
+    import numpy as np
+    alpha = pygame.surfarray.array_alpha(surface)
+    x, y = np.nonzero((alpha > 0) & (alpha < 255))
+    pixels = pygame.surfarray.pixels3d(surface)
+    rgb = pixels[x, y].astype(np.int16)
+    spill = np.minimum(rgb[:, 0], rgb[:, 2]) - rgb[:, 1]
+    keep = spill > 24
+    rgb[keep, 0] -= spill[keep]
+    rgb[keep, 2] -= spill[keep]
+    pixels[x, y] = rgb
+    del pixels
+
+
 def img(*path):
     key = path
     if key not in _img:
         p = os.path.join(DIR, *path)
         try:
             _img[key] = pygame.image.load(p).convert_alpha() if pygame.display.get_surface() else pygame.image.load(p)
+            if (grove_frames and _img[key].get_masks()[3] and
+                    (path[0].startswith(("frame_", "back_")) or path[0] in ("parts", "party"))):
+                clean_matte(_img[key])
         except (pygame.error, FileNotFoundError):
             _img[key] = None
     return _img[key]
@@ -415,6 +435,31 @@ def _fits(rich, measure, txt, rect, size, sc):
 _clip_cache = {}
 
 
+def compact_rules(text):
+    """Сокращаем только отображение. Числа и разметку прогноза сохраняем."""
+    if not grove_frames:
+        return text
+    for full, short in (
+        ("Когда ты убиваешь врага, эта карта возвращается в руку.", "Убийство → вернуть в руку."),
+        ("За карту, наложившую Кровотечение, +1 фаза до конца боя. Предел 6.",
+         "+1 фаза за карту с *Кровотечением* (до 6 за бой)."),
+        ("Выберите {2} другие карты в руке. Свяжи две карты. Раз за ход розыгрыш одной вызывает другую из руки, колоды или сброса. Сила 50% +5% за фею, до 100%.",
+         "Свяжи 2 другие карты в руке. Раз в ход одна играет вторую из руки, колоды или сброса. 50% силы +5% за фею (до 100%)."),
+        ("Ближайший зверь атакует цель (+1 урона за 2 феи). Тишина: все звери. Нет зверей — призови волка на ход.",
+         "Удар ближайшего зверя (+1 за 2 феи). Нет зверя — волк на ход.\n*Тишина*: бьют все."),
+        ("Следующая атака по вам промахивается.", "*Уворот* {1}."),
+        ("*При* *смене* *цели*:", "*Смена цели*:"),
+        ("ещё {+", "{+"), ("Наложить *", "*"), ("наложить *", "*"),
+        ("До конца боя. ", "На бой. "),
+    ):
+        text = text.replace(full, short)
+    text = re.sub(r"Подойти к врагу на (\{\d+\}), затем:", r"Подход \1.", text)
+    text = re.sub(r"[Вв]зять (\{\d+\}) карт(?:у|ы)?\b", r"*Добор* \1", text)
+    text = re.sub(r"[Нн]анести (@?\{[+\d]+\}) урона\b", r"Урон \1", text)
+    text = re.sub(r"[Пп]олучить (\{\d+\}) \*защиты\*", r"*Защита* \1", text)
+    return text
+
+
 def text_clipped(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     """Не обрежется ли основной текст карты на лице даже минимальным кеглем."""
     if not available() or card.levels:
@@ -440,13 +485,14 @@ def text_clipped(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     txt = "\n".join(p for p in (
         M.phrase(d["main"], d.get("exhaust"), lit, preview=preview.get("main"), tags=card.tags), extra) if p).strip()
     size = 38
+    txt = compact_rules(txt)
     while size > 14 and _fits(rich, _MEASURE, txt, inner, size, 1.0) > inner.h:
         size -= 1
     result = _fits(rich, _MEASURE, txt, inner, size, 1.0) > inner.h
     if not result and has_alt:
         alt = pygame.Rect(m["alt"])
         ar = _alt_body(alt)
-        atxt = M.phrase(d["alt"], preview=preview.get("alt"))
+        atxt = compact_rules(M.phrase(d["alt"], preview=preview.get("alt")))
         asize = 28
         while asize > 14 and _fits(rich, _MEASURE, atxt, ar, asize, 1.0) > ar.h:
             asize -= 1
@@ -601,6 +647,7 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
             extra) if p).strip()
         size = 38
         from .cardface import _MEASURE
+        txt = compact_rules(txt)
         while size > 14 and _fits(rich, _MEASURE, txt, inner, size, sc) > inner.h:
             size -= 1
         rich(s, txt, inner, size, RULE_TEXT, dim=not main_ok and not react, boxes=boxes, clip=True)
@@ -616,7 +663,7 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
         col = (190, 255, 190) if alt_ok else (150, 160, 150)
         label = "ПРОСТО · 0 · МАСТЕР" if card.alt_up is not None else "ПРОСТО · 0"
         _lab(strip, lambda z: font(z, True), 15, label, col, topleft=(14, 2), shadow=(0, 0, 0))
-        txt = M.phrase(d["alt"], preview=(card.preview or {}).get("alt"))
+        txt = compact_rules(M.phrase(d["alt"], preview=(card.preview or {}).get("alt")))
         ar = _alt_body(alt)
         size = 28
         from .cardface import _MEASURE
@@ -689,7 +736,7 @@ def _content_draw(s, card, main_ok, alt_ok, hot, heat, lit, inverted):
                 pygame.draw.rect(s, (240, 190, 70), (bar.x, bar.y, w, bar.h))
     # состояние: условие выполнено, выбор, недоступна
     body = pygame.Rect(0, 0, FW, FH).inflate(-6, -6)
-    if hot:
+    if hot and not grove_frames:
         pygame.draw.rect(s, T.SELECT, body, 6, border_radius=34)
     return boxes
 
@@ -727,7 +774,7 @@ def word_boxes(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=()):
     from .cardface import title_style
 
     lit = frozenset(lit or ())
-    ck = (title_style(), card.party_owner, card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
+    ck = (title_style(), card.party_owner, card.cid, id(card.d), tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
           card.spirit_rank, heat, lit,
           card.divine["id"] if card.divine else None, getattr(card, "seal", None),
           card.uid if card.seal else 0,
@@ -746,7 +793,7 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     S = round(width / FW, 3) if width and abs(width - FW) > 2 else 1.0
     # _under — отдельный слой: иначе готовое лицо с текстом может подменить «рамку без текста» и текст удвоится.
     owner = getattr(card, "party_owner", None)
-    key = (title_style(), owner, card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
+    key = (title_style(), owner, card.cid, id(card.d), tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
            card.divine["id"] if card.divine else None, getattr(card, "seal", None),
            card.uid if card.seal else 0,

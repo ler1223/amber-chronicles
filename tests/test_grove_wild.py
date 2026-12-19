@@ -192,7 +192,7 @@ def test_trials_and_book(tmp_path):
     game.scene.book()
     book = game.scene
     assert isinstance(book, CardBook)
-    assert Counter(c.rarity for c in book.pool) == {1:25, 2:52, 3:36, 4:25, 5:15}
+    assert Counter(c.rarity for c in book.pool) == {0:3, 1:25, 2:52, 3:36, 4:25, 5:15}
     book.activate(5)
     paint(book)
     book.relayout(1280, 800)

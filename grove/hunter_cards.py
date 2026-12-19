@@ -52,6 +52,8 @@ def add(key, name, cost, rank, art, vfx, tags, target, ops, *, type=None,
     d = card(name, cost, tags, target, ops, rarity=rank, rules=rules, vfx=vfx, **main)
     d["ill"] = [art, 0.5, 0.5, 1.0]
     d["grove_hero"] = "hunter"
+    if rank >= 4:
+        d["grove_rarity"] = "Легендарная" if rank == 5 else "Эпическая"
     if type:
         d["type"] = type
     if main.get("power"):
@@ -224,6 +226,88 @@ add("sentry", "Пристрелка", 1, 3, "card_h_czn_sniper_domain", "focus",
 add("gunner", "Наводчик", 2, 3, "card_h_arrow_well", "focus", "Прицел|Гон",
     "self", [op("focus")], type="power", no_ballista=True,
     power={"discipline": "Автоогонь. За выстрел 1 стрела, с Прицелом 3. В конце хода по 2 урона за стрелу плюс Преследование в видимого врага с наибольшим HP."})
+
+# Кровавый след. Один общий счётчик на бой, включая карты вне руки.
+add("moon", "Лунный серп", 2, 5, "blood_moon", "headshot", "Гон|Кровь|Выстрел",
+    "enemy", [op("damage", 4), note("За карту, наложившую Кровотечение, +1 фаза до конца боя. Предел 6.")],
+    range=6, los=True, ranged=True,
+    conds=[iff(when("moon_phase", 3), plus=4, do=[op("draw", 1)]),
+           iff(when("moon_phase", 6), plus=6, do=[op("bleed", 5)])])
+for _phase, _art in zip(CARDS["gh_moon"]["main"]["if"], ("blood_moon_half", "blood_moon_full")):
+    _phase["ill"] = [_art, 0.5, 0.5, 1.0]
+add("seeker", "Стрела-ищейка", 1, 4, "blood_seeker", "aimed_shot", "Трофей|Гон|Выстрел",
+    "enemy", [op("damage", 3), note("Когда ты убиваешь врага, эта карта возвращается в руку.")],
+    range=6, los=True, ranged=True, conds=[iff(when("bleeding"), plus=5)])
+add("barb", "Стрела с зазубриной", 1, 1, "blood_barb", "blood_strike", "Гон|Кровь|Выстрел",
+    "enemy", [op("damage", 2), op("bleed", 3)], range=6, los=True, ranged=True,
+    conds=[iff(when("switch_target"), do=[op("bleed", 2)])])
+add("cross", "Скрестить следы", 1, 2, "blood_cross", "aimed_shot", "Гон|Кровь|Выстрел|Вдохновение",
+    "enemy", [op("damage", 2)], range=6, los=True, ranged=True,
+    conds=[iff(when("bleeding"), do=[op("draw", 1), op("mark", 2)]),
+           iff(when("inspiration"), do=[op("energy", 1)])])
+add("lantern", "Следопыт", 1, 2, "blood_lantern", "hunter_mark", "Гон|Метка|Вдохновение",
+    "enemy", [op("mark", 2), op("draw", 1)], range=6, los=True,
+    conds=[iff(when("bleeding"), do=[op("hunt", 2)]), iff(when("inspiration"), do=[op("focus")])])
+add("briar", "Терновая петля", 1, 3, "blood_briar", "bear_trap", "Засада|Кровь",
+    "enemy", [op("root", 1)], range=5, los=True,
+    conds=[iff(when("bleeding"), do=[op("weak", 2), op("evasion", 1)])])
+add("horn", "Рог загонщика", 2, 3, "blood_horn", "hunting_horn", "Гон|Кровь",
+    "self", [op("draw", 1)], type="power",
+    power={"discipline": "Раз в ход при смене цели выстрела на кровоточащего врага возьми карту и получи Уворот."})
+
+# ---------------------------------------------------------------- Цепочка и резонанс: возврат подархетипа
+add("echo_shot", "Эхо выстрела", 1, 3, "card_h_chain_mark", "aimed_shot",
+    "Прицел|Выстрел|Резонанс|Цепочка", "enemy", [op("damage", 4), op("draw", 1)],
+    range=6, los=True, ranged=True, type="attack",
+    chain={"when": when("resonance", tag="Выстрел", n=2)})
+add("echo_chase", "Эхо гона", 1, 3, "card_h_chain_1", "aimed_shot",
+    "Гон|Выстрел|Резонанс|Цепочка", "enemy", [op("damage", 4), op("hunt", 1)],
+    range=6, los=True, ranged=True, type="attack",
+    chain={"when": when("resonance", tag="Гон", n=2)})
+add("echo_second", "Второе эхо", 1, 3, "card_h_chain_2", "aimed_shot",
+    "Гон|Метка|Выстрел|Резонанс|Цепочка", "enemy", [op("damage", 4)],
+    range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("marked"), plus=3)],
+    chain={"when": when("resonance", tag="Метка", n=2)})
+add("echo_third", "Третье эхо", 2, 4, "card_h_chain_3", "headshot",
+    "Прицел|Выстрел|Резонанс|Цепочка", "enemy", [op("damage", 7)],
+    range=7, los=True, ranged=True, type="attack",
+    conds=[iff(when("focus"), plus=4)],
+    chain={"when": when("resonance", tag="Прицел", n=2)})
+add("echo_volley", "Повторный залп", 1, 3, "card_h_rng_full_burst", "barrage",
+    "Прицел|Выстрел|Резонанс|Повтор", "enemy", [op("damage", 4)],
+    range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("resonance", tag="Выстрел", n=2))])
+add("echo_final", "Последнее эхо", 2, 4, "card_h_chain_finish", "headshot",
+    "Гон|Выстрел|Резонанс|Цепочка|Комбо", "enemy",
+    [op("damage", 5, per={"what": "tag:Цепочка", "k": 2})],
+    range=6, los=True, ranged=True, type="attack",
+    chain={"when": when("resonance", tag="Цепочка", n=2)})
+
+# ---------------------------------------------------------------- Разные роли атак
+add("pierce_line", "Сквозной прострел", 2, 4, "card_h_sniper_pierce", "aimed_shot",
+    "Прицел|Выстрел|Область|Кровь", "enemy", [op("damage", 5), op("bleed", 2)],
+    range=7, los=True, ranged=True, line=True, pierce=True, type="attack")
+add("volley_fan", "Веерный залп", 2, 3, "card_h_volley", "rain_of_arrows",
+    "Прицел|Выстрел|Область", "area", [op("damage", 4)],
+    range=5, radius=1, ranged=True, type="attack",
+    conds=[iff(when("marked"), plus=2)])
+add("final_verdict", "Смертный приговор", 2, 4, "card_h_mark_burst", "headshot",
+    "Прицел|Метка|Выстрел", "enemy", [op("damage", 4)],
+    range=7, los=True, ranged=True, type="attack",
+    conds=[iff(when("wounded"), plus=6), iff(when("marked"), plus=4)])
+add("mark_heart", "Метка в сердце", 1, 3, "card_h_mark_hunt", "aimed_shot",
+    "Гон|Метка|Выстрел", "enemy",
+    [op("damage", 2, per={"what": "mark", "k": 2}), note("Тратит все Метки цели.")],
+    range=6, los=True, ranged=True, type="attack")
+add("bleed_shot", "Кровопускание", 1, 3, "card_h_bloodlust", "blood_strike",
+    "Гон|Кровь|Выстрел", "enemy", [op("damage", 3), op("bleed", 2)],
+    range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("bleeding"), plus=5)])
+add("evade_shot", "Ответный выстрел", 1, 3, "card_h_chain_guard", "aimed_shot",
+    "Засада|Выстрел", "enemy", [op("damage", 5)],
+    range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("evasion"), plus=6, do=[op("clear_evasion"), op("stun")])])
 
 # ---------------------------------------------------------------- печати
 # Хост: shot | attack | guard | move | trap | ambush | ambush_attack | huntcard | area.
@@ -442,11 +526,15 @@ def campaign():
     lessons, marks, anchors = [], [], []
     for land, group in zip(SCHOOLS, GROUPS):
         theme, text, ids, host, mark = group
-        extra = {"Прицел": "watch quiver gunner", "Гон": "bloodmoon pack", "Засада": "tripwire escape sentry"}
+        extra = {"Прицел": "watch quiver gunner seeker",
+                 "Гон": "bloodmoon pack barb cross lantern horn moon",
+                 "Засада": "tripwire escape sentry briar"}
         cards = tuple("gh_" + k for k in (ids + " " + extra[theme]).split())
         seals = tuple(k for k, school in SEAL_SCHOOL.items() if school == theme)
         support = tuple("gh_" + k for k in (
-            "aim", "steady", "snipe", "chase_shot", "hunt_final", "mark_shot", "trap", "slip")
+            "aim", "steady", "snipe", "chase_shot", "hunt_final", "mark_shot", "trap", "slip",
+            "echo_shot", "echo_chase", "echo_second", "echo_third", "echo_volley", "echo_final",
+            "pierce_line", "volley_fan", "final_verdict", "mark_heart", "bleed_shot", "evade_shot")
             if "gh_" + k not in cards)
         lessons.append(replace(
             land, theme=theme, lesson=text, starter=base + cards[:5],

@@ -10,7 +10,7 @@ from deck import model as M
 from deck.screens.blisters import BlisterOpeningScreen, draw_blister_pack, _blister_table
 from deck.screens.rendering import wide_layout
 from ui import theme as T
-from .imprints import GLOBALS, RUNES, PAIRS, RESONANCES, seal_meta
+from .imprints import GLOBALS, SIGN_OWNER, RUNES, PAIRS, RESONANCES, decorate, seal_meta
 from .panels import (
     Page,
     GroveInspector,
@@ -164,8 +164,12 @@ class Opening(BlisterOpeningScreen):
         super().__init__(table.game, ART[pack["tier"]], cards)
         self.cards = cards
         for c, item in zip(cards, pack["items"]):
-            c.base = dict(c.base, rarity=min(4, item["rank"]))
+            # Редкость карты постоянна; rank остаётся уровнем экземпляра в подписи и гнёздах.
             c._d = None
+            wax = tuple(item["wax"])
+            if wax:
+                decorate(c, c.base, set(wax))
+                table.v.preview_card(c, keys=set(wax), prop={})
         self.reading = self.pressed = None
         self.selected = set()
         self.msg = ""
@@ -316,7 +320,7 @@ class Opening(BlisterOpeningScreen):
                     frame(surf, pygame.Rect(r.x, r.centery - 57, r.w, 114))
                     lines(
                         surf,
-                        f"Цена {c.cost}\n" + " · ".join(M.tag_label(tag) for tag in c.tag_ids[:3]),
+                        f"Цена {c.cost_label}\n" + " · ".join(M.tag_label(tag) for tag in c.tag_ids[:3]),
                         r.x + 9,
                         r.centery - 48,
                         r.w - 18,
@@ -499,6 +503,11 @@ class Table(Page):
             return self.s["stock"][self.drag[1]]
         return self.seal_key
 
+    @staticmethod
+    def cost_key(c):
+        cost = c.preview_cost if c.preview_cost is not None else c.cost
+        return cost if isinstance(cost, (int, float)) else 99
+
     def ordered(self, cards):
         deck_uids = {c.uid for c in self.r.deck}
         album_index = {c.uid: i for i, c in enumerate(self.r.album)}
@@ -506,7 +515,7 @@ class Table(Page):
         if mode == 0:
             return sorted(cards, key=lambda c: (c.uid in deck_uids, album_index.get(c.uid, 0)))
         if mode == 1:
-            return sorted(cards, key=lambda c: (c.cost, c.name))
+            return sorted(cards, key=lambda c: (self.cost_key(c), c.name))
         if mode == 2:
             return sorted(cards, key=lambda c: (-self.v.rank(c), c.name))
         return sorted(cards, key=lambda c: (-len(self.j.slots(c)), c.name))
@@ -524,7 +533,7 @@ class Table(Page):
         return cards
 
     def deck_order(self):
-        return sorted(self.r.deck, key=lambda c: (c.cost, c.name, c.uid))
+        return sorted(self.r.deck, key=lambda c: (self.cost_key(c), c.name, c.uid))
 
     def clear_hand(self):
         self.hand.clear()
@@ -806,6 +815,12 @@ class Table(Page):
         self.sign_left_w = self.sign_right - self.sign_left_x
         cols = 4 if self.sign_left_w >= 1050 else 3
         keys = list(self.s["vault"])
+        per_page = cols * 3
+        self.sign_pages = max(1, ceil(len(keys) / per_page))
+        self.sign_page = min(getattr(self, "sign_page", 0), self.sign_pages-1)
+        if self.sign_pages > 1:
+            self.rects["sign_page"] = pygame.Rect(self.sign_left_x+334, 99, 144, 34)
+            keys = keys[self.sign_page*per_page:(self.sign_page+1)*per_page]
         rows = max(1, ceil(len(keys) / cols)) if keys else 1
         gap = 10
         top = 138
@@ -1026,7 +1041,9 @@ class Table(Page):
         return True
 
     def do(self, key):
-        if key in TABS or (isinstance(key, str) and key in ALIASES):
+        if key == "sign_page":
+            self.sign_page = (self.sign_page+1) % self.sign_pages
+        elif key in TABS or (isinstance(key, str) and key in ALIASES):
             self.change_tab(key)
         elif key == "take":
             if self.s["choices"]:
@@ -1054,6 +1071,7 @@ class Table(Page):
             self.msg = "Замени базовые карты: выбери карту в сумке и карту в колоде."
         elif key == "undo":
             self.r.deck, = (self.undo_stack.pop(),)
+            self.v.refresh()
             self.clear_hand()
             self.j.save()
             self.msg = "Изменение отменено"
@@ -1514,8 +1532,10 @@ class Table(Page):
                     self.msg = ""
                 elif not self.forced and self.j.phase == "reward":
                     self.game.camp()
+                elif self.j.phase in ("draft", "between"):
+                    self.game.home()
                 elif self.forced:
-                    pass
+                    return
                 else:
                     self.game.heroes()
             elif ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
@@ -1791,7 +1811,7 @@ class Table(Page):
                 T.text(surf, tag, (tx, r.y + 27), fs(12), border, True, shadow=True)
                 pygame.draw.line(surf, border, (tx - 22, r.y + 34), (tx - 8, r.y + 34), 2)
             # Светящийся медальон с печатью/знаком.
-            kind_label = "ЗНАК ГЕРОЯ" if not row else seal_kind(k).upper()
+            kind_label = ("ЛИЧНЫЙ ЗНАК" if k in SIGN_OWNER else "ОБЩИЙ ЗНАК") if not row else seal_kind(k).upper()
             kind_color = (238, 205, 148) if kind_label == "ПЕЧАТЬ" else (211, 222, 211)
             icon = min(180, int(r.w * 0.42), int(r.h * 0.34))
             center = (r.centerx, r.y + 126)
@@ -1928,7 +1948,7 @@ class Table(Page):
             art = pygame.Rect(row.x + 24, row.y + 3, self.thumb_w, self.thumb_h)
             draw_art_slice(surf, art, c)
             cy = row.centery
-            cost = c.cost if not c.d.get("x_cost") else "X"
+            cost = c.cost_label
             cxy = (row.x + 13, cy)
             pygame.draw.circle(surf, (18, 28, 25), cxy, 9)
             pygame.draw.circle(surf, GOLD, cxy, 9, 1)
@@ -2202,6 +2222,9 @@ class Table(Page):
         active = self.s["active"]
         limit = self.v.limit
         shown = min(len(active), limit)
+        if self.sign_pages > 1:
+            button(surf, self.rects["sign_page"], f"Знаки {self.sign_page+1}/{self.sign_pages}  ›",
+                   hot == "sign_page", size=15)
         T.text(surf, f"выбрано {shown} из {limit}", (x0 + 168, 110), fs(16), GREEN if active else PAPER, True)
         pips_x = self.sign_right - 150
         T.text(surf, "слоты", (pips_x - 54, 110), fs(14), DIM)

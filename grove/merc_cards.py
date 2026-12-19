@@ -57,6 +57,8 @@ def add(key, name, cost, rank, vfx, tags, target, ops, *, type=None,
         if when["k"] == "formation":
             condition["ill"] = [f"steel_{key}_{when['n']}", 0.5, 0.5, 1.0]
     d["grove_hero"] = "merc"
+    if rank >= 4:
+        d["grove_rarity"] = "Легендарная" if rank == 5 else "Эпическая"
     if type:
         d["type"] = type
     if main.get("power"):
@@ -235,6 +237,29 @@ add("crystal", "Кристаллизация", 2, 4, "mountain_hold", "Стой�
     "self", [op("block", 3)], type="power",
     conds=[iff(when("formation", 3), do=[op("block", 8)])],
     power={"discipline": "В конце хода +4 защиты. Переноси до 16 оставшейся защиты на следующий ход."})
+
+add("hatchet", "Возвратный топор", 1, 4, "hook", "Трофей|Надлом|Кровь",
+    "enemy", [op("damage", 4), note("Когда ты убиваешь врага, эта карта возвращается в руку.")], range=4,
+    conds=[iff(when("fracture"), do=[op("bleed", 4)])])
+add("nick", "Открыть рану", 1, 1, "blood_strike", "Кровь|Удар|Вдохновение",
+    "enemy", [op("damage", 2), op("bleed", 4)], range=1,
+    conds=[iff(when("inspiration"), do=[op("fracture", 2)])])
+add("chain", "Рваная цепь", 1, 2, "hook", "Надлом|Кровь",
+    "enemy", [op("pull", 2)], range=4,
+    conds=[iff(when("bleeding"), do=[op("draw", 1), op("fracture", 2)])])
+add("aegis", "Щит с шипами", 2, 3, "shield_wall", "Стойка|Кровь|Защита",
+    "self", [op("block", 5), op("counter", 1)], type="power", power={"mod": "counter_bleed"})
+add("saw", "Зубчатое лезвие", 2, 3, "blood_strike", "Надлом|Удар|Кровь",
+    "enemy", [op("damage", 2, per={"what": "bleed", "k": 2})], range=1,
+    conds=[iff(when("fracture"), do=[op("counter", 1)])])
+add("ruby", "Кровавый обет", 1, 2, "shield_wall", "Стойка|Кровь|Защита|Вдохновение",
+    "self", [op("block", 2, per={"what": "foes_bleeding", "k": 4})],
+    conds=[iff(when("inspiration"), do=[op("counter", 1), op("draw", 1)])])
+add("bind", "Режущая повязка", 1, 2, "blood_strike", "Стойка|Кровь|Удар",
+    "enemy", [op("damage", 2), op("bleed", 2)], range=1,
+    conds=[iff(when("shielded", 6), do=[op("counter", 1), op("draw", 1)])])
+for _id in ("hatchet", "nick", "chain", "aegis", "saw", "ruby", "bind"):
+    CARDS["gm_" + _id]["ill"][0] = "blood_" + _id
 
 # ---------------------------------------------------------------- печати
 # (ключ, редкость, название, хост, [(условие, вид, значение)], текст)
@@ -439,7 +464,8 @@ def campaign():
     lessons, marks, anchors = [], [], []
     for land, group in zip(SCHOOLS, GROUPS):
         theme, text, ids, host, mark = group
-        extra = {"Натиск": "march pursue", "Стойка": "bastion anvil metal crystal", "Надлом": "fault harvest"}
+        extra = {"Натиск": "march pursue hatchet", "Стойка": "bastion anvil metal crystal aegis ruby bind",
+                 "Надлом": "fault harvest nick chain saw"}
         cards = tuple("gm_" + k for k in (ids + " " + extra[theme]).split())
         seals = tuple(k for k, school in SEAL_SCHOOL.items() if school == theme)
         support = tuple("gm_" + k for k in (

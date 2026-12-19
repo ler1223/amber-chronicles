@@ -62,6 +62,12 @@ class Gallery(Page):
         self.CONFIRM = pygame.Rect(self.tiles[-1].right-255, 621, 239, 57)
         self.puzzle_rect = pygame.Rect(self.tiles[-1].right-230, 38, 230, 42)
         self.short_rect = pygame.Rect(self.tiles[-1].right-458, 38, 218, 42)
+        self.book_rect = pygame.Rect(self.tiles[0].left, 38, 232, 42)
+
+    def book(self, shortcut=""):
+        from .elf_lobby import CardBook
+        self.game.scene = CardBook(self.game, self.options[self.index], lambda: setattr(self.game, "scene", self),
+                                   shortcut=shortcut)
 
     def hit(self, pos):
         if self.CONFIRM.collidepoint(pos):
@@ -70,6 +76,8 @@ class Gallery(Page):
             return "puzzle"
         if self.short_rect.collidepoint(pos):
             return "short"
+        if self.book_rect.collidepoint(pos):
+            return "book"
         return next((i for i,r in enumerate(self.tiles) if r.collidepoint(pos)), None)
 
     def confirm(self):
@@ -91,6 +99,8 @@ class Gallery(Page):
                 self.start_puzzle()
             elif ev.key == pygame.K_b:
                 self.start_short()
+            elif ev.key == pygame.K_c:
+                self.book(getattr(ev, "unicode", ""))
             elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB):
                 self.select((self.index + (-1 if ev.key == pygame.K_LEFT else 1))%4)
             elif pygame.K_1 <= ev.key <= pygame.K_4:
@@ -106,6 +116,8 @@ class Gallery(Page):
                     self.start_puzzle()
                 elif key == "short":
                     self.start_short()
+                elif key == "book":
+                    self.book()
                 else:
                     self.select(key)
 
@@ -113,7 +125,8 @@ class Gallery(Page):
         self.relayout(*wide_layout(surf))
         small = compact_surface(surf)
         draw_backdrop(surf, "swamp", camp=True)
-        T.text(surf, self.title, (self.mid, 51 if small else 55), 42, PAPER, True, center=True, shadow=True)
+        button(surf, self.book_rect, "Карты героев · C", hot=self.hit(self.mouse) == "book", size=17)
+        T.text(surf, self.title, ((self.book_rect.right + self.short_rect.left)//2, 55), 36, PAPER, True, center=True, shadow=True)
         T.text(surf, "Три школы и Большая вылазка   ·   выбери героя", (self.mid, 100), 21 if not small else 22, GOLD, center=True)
         hot = self.hit(self.mouse)
         button(surf, self.puzzle_rect, "Загадка Рощи · P", hot == "puzzle", size=16 if not small else 17)
@@ -393,7 +406,7 @@ class Workshop(Page):
             cxy = (r.x + 13, r.y + 12)
             pygame.draw.circle(surf, (18, 28, 25), cxy, 8)
             pygame.draw.circle(surf, GOLD, cxy, 8, 1)
-            cost = "X" if card.d.get("x_cost") else str(card.cost)
+            cost = "X" if card.d.get("x_cost") else str(card.cost_label)
             T.text(surf, cost, cxy, 11, PAPER, True, center=True)
             T.text(surf, fit_line(card.name, fs(15), r.right - (r.x + 65) - 18), (r.x + 65, r.y + 10),
                    fs(15), GOLD if hovered else PAPER, True)

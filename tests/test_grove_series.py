@@ -22,7 +22,7 @@ def test_series_art_matches_only_listed_positions():
                 assets.add(art[0])
             else:
                 assert art == default
-    assert len(assets) == 75
+    assert len(assets) == 82
     assert all((ROOT / "assets/illustrations/hd" / (name + ".png")).is_file() for name in assets)
 
 

@@ -46,6 +46,20 @@ class ElfGame(GroveGame):
                 "Во второй и четвёртой встречах первых двух глав переживи волны и реши, когда уйти.")
             self.scene.select(3)
 
+    def run_hub(self):
+        current = self.scene
+        def resume():
+            self.scene = current
+        def book():
+            from .elf_lobby import CardBook
+            self.scene = CardBook(self, self.journey.hero, lambda: setattr(self, "scene", hub))
+        self.page("Вылазка · Пауза", "Бой приостановлен. Esc — продолжить.", [
+            Option("Продолжить бой", "Вернуться к текущей руке и позиции.", resume),
+            Option("Карты героев", "Посмотреть все карты и условия их срабатывания.", book),
+            Option("В меню героя", "При продолжении бой начнётся заново.", self.home),
+        ], resume)
+        hub = self.scene
+
     def draft(self):
         if self.journey.hero != "elf":
             return super().draft()

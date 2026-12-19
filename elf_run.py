@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pygame
 
-from deck import cardface as CF, gfx as G
+from deck import cardart, cardface as CF, gfx as G
 from deck.screens.rendering import wide_layout
 from sim import expedition
 from sim.data import GameData
@@ -31,6 +31,7 @@ def main(argv=None):
     parser.add_argument("--dungeon", action="store_true", help="Подземелья · изометрическая Большая вылазка")
     parser.add_argument("--save", type=Path, help="Отдельный файл забега Рощи")
     args = parser.parse_args(argv)
+    cardart.grove_frames = True
     pygame.init()
     try:
         settings.load()

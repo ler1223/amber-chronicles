@@ -406,7 +406,7 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inv
     """Лицо карты OW×OH (кэш по состоянию). heat — жар героя: тусклые уровни, на которые не хватает;
     lit — выполненные сейчас условия (подсвечиваются зелёным)."""
     lit = frozenset(lit or ())
-    key = (title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
+    key = (title_style(), card.cid, id(card.d), tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
            card.divine["id"] if card.divine else None, getattr(card, "seal", None),
            card.uid if card.seal else 0,
@@ -521,10 +521,12 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inv
 
 def active_illustration(card, lit):
     d = card.d
-    if d.get("grove_hero") == "merc":
-        for i, cond in enumerate(d["main"].get("if", ())):
-            if "ill" in cond and ("if", i) in lit:
-                return cond["ill"]
+    if lit and d.get("grove_hero") in ("merc", "hunter"):
+        # У накопительных эффектов могут одновременно действовать несколько фаз.
+        conditions = d["main"].get("if", ())
+        for i in reversed(range(len(conditions))):
+            if "ill" in conditions[i] and ("if", i) in lit:
+                return conditions[i]["ill"]
     return d.get("ill")
 
 
@@ -535,7 +537,7 @@ def face(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=Non
     if cardart.available():
         return cardart.compose(card, main_ok, alt_ok, hot, heat, lit, tilt, width, inverted=inverted)
     lit = frozenset(lit or ())
-    key = ("old", title_style(), card.cid, tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
+    key = ("old", title_style(), card.cid, id(card.d), tuple(card.picks), card.uses, card.ready, card.insight_misses, main_ok, alt_ok, hot, card.lvl,
            card.spirit_rank, heat, lit,
            card.divine["id"] if card.divine else None, getattr(card, "seal", None),
            card.uid if card.seal else 0,

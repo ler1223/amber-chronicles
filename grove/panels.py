@@ -10,7 +10,7 @@ from deck.screens.rendering import Inspector, dim, wide_layout
 from ui import illustrations, theme as T
 from .run import SEALS
 from .roster import SIGILS
-from .imprints import RESONANCES, TAGS
+from .imprints import RESONANCES, TAGS, SIGN_ART
 from . import pyro_cards
 
 GREEN = (165, 221, 193)
@@ -20,6 +20,7 @@ GOLD = (218, 183, 118)
 INK = (17, 33, 32)
 ICONS = {key: f"grove_{key}" for key in SEALS}
 ICONS.update(pyro_cards.ICONS)
+ICONS.update(SIGN_ART)
 
 
 def ease_scroll(current, target, dt, rate=18.0):
@@ -67,12 +68,15 @@ def card_grid(cards, area, max_width=158):
     return result
 
 
-def draw_seal(surf, key, center, size, angle=0, count=0):
+def draw_seal(surf, key, center, size, angle=0, count=0, alpha=255):
     rect = pygame.Rect(0, 0, size, size)
     rect.center = center
     target, dest = pixel_target(surf, rect)
     badge = seal_art.badge(ICONS.get(key, "grove_"+key), dest.w, angle)
     if badge:
+        if alpha < 255:
+            badge = badge.copy()
+            badge.set_alpha(alpha)
         target.blit(badge, badge.get_rect(center=dest.center))
         if count:
             _draw_count_bubble(target, dest.center, dest.w, count)
@@ -310,7 +314,8 @@ GROVE_TAG_INFO = {
     "Шаг": "Двигает героя: шаг, рывок, подход или отскок; по диагонали — тоже одна клетка.",
     "Толчок": "Толкает, притягивает или сталкивает цель; столкновение наносит урон.",
     "Шипы": "Ответный урон тем, кто бьёт вплотную: шипы и контратака.",
-    "Кровь": "Кровотечение, плата здоровьем и эффекты от ран.",
+    "Кровь": "Карты ран и платы здоровьем. Кровотечение наносит урон в обход щита в начале хода цели, затем уменьшается вдвое.",
+    "Серия": "Позиция основной карты среди карт одного типа подряд. После третьей карты или смены типа счёт начинается с 1. Между ходами серия сохраняется.",
     "Создание": "Создаёт временные карты в руку; после розыгрыша они изгоняются, в колоду не попадают.",
     "Изгнание": "После розыгрыша карта уходит до конца боя; эффекты «при изгнании» срабатывают. Карта также может изгонять другие карты из руки.",
     "Изгнание 2": "После второго основного розыгрыша карта изгоняется до конца боя.",
@@ -324,7 +329,7 @@ GROVE_TAG_INFO = {
     "Повтор": "Карта повторяется или даёт дополнительный удар при выполнении условия.",
     "Цепочка": "Тег-условие: при выполнении условия карта сама играется из руки раз за ход без оплаты.",
     "Поле": "Карта создаёт объект или зону на поле: кольцо, семя, стену, ветер.",
-    "Фея": "Феи — запас 0–10, он не гаснет в конце хода. Карты с Порогом усиливаются при N феях и тратят фей на Усиление; избыток сверх 10 даёт защиту. ^+N — получить фей, ^-N — потратить.",
+    "Фея": "Феи сохраняются между ходами. Обычный предел 10, с Желанием королевы в колоде — 16. Избыток даёт защиту. Порог проверяет запас, Усиление тратит фей.",
     "Чары": "Школа заклинаний эльфа; тег для условий и синергий.",
     "Растение": "Семя или растение занимает клетку: 2 HP, растёт в конце хода; при созревании срабатывает и исчезает. Порог фей ускоряет или усиливает эффект.",
     "Зверь": "Призванный зверь занимает клетку, действует сам и бьёт в свой ход. Один живой зверь каждого вида; HP и сила фиксируются при призыве.",
@@ -336,7 +341,10 @@ GROVE_TAG_INFO = {
     "Дробление": "Урон по цели со щитом увеличен на 20%.",
     "Инициация": "В начале боя карта лежит на верху колоды.",
     "Мимолётная": "Если карта осталась в руке в конце хода, она изгоняется.",
-    "Наведение": "В начале хода 50% шанс скидки 1; при 6 феях скидка действует всегда.",
+    "Наведение": "В начале хода шанс скидки 1 равен 50%. При 6 феях скидка гарантирована. После розыгрыша карты скидки Наведения сгорают.",
+    "Вдохновение": "Бонус до конца хода за дополнительный добор. Раздача в начале хода и возврат карты в руку не считаются.",
+    "Трофей": "Когда герой убивает врага, карта из сыгранных или сброса возвращается в руку при наличии места. Изгнание сохраняется.",
+    "Фаза": "Каждая карта, наложившая Кровотечение, даёт Лунному серпу одну фазу до конца боя. При 6 действуют оба бонуса.",
     "Надлом": "Стаки на враге: столкновение со стеной, краем или юнитом наносит +N урона и тратит 1 стак.",
     "Ритм": "Карты [Ритм] задают мотив; следующие [Ритм]-карты повторяют или усиливают предыдущую [Ритм]-карту.",
     "Тлен": "Неактивируемая карта с Сохранением: занимает руку, пока её не сбросят или не изгонят.",
@@ -356,6 +364,11 @@ GROVE_KEYWORD_INFO = {
     "Порог": "Сколько фей нужно, чтобы включилась усиленная часть карты. Ниже порога работает базовый эффект, феи не тратятся.",
     "Усиление": "На пороге карта тратит указанное число фей (^-N) и получает усиленный эффект; без нужного запаса эффект базовый.",
     "Связь": GROVE_TAG_INFO["Связь"],
+    "Серия": GROVE_TAG_INFO["Серия"],
+    "Наведение": GROVE_TAG_INFO["Наведение"],
+    "Вдохновение": GROVE_TAG_INFO["Вдохновение"],
+    "Трофей": GROVE_TAG_INFO["Трофей"],
+    "Фаза": GROVE_TAG_INFO["Фаза"],
     "Тишина": GROVE_TAG_INFO["Тишина"],
     "Прививка": GROVE_TAG_INFO["Прививка"],
     "Сборка": GROVE_TAG_INFO["Сборка"],
@@ -381,7 +394,7 @@ GROVE_KEYWORD_INFO = {
 
 def grove_tag_info(value):
     label = M.tag_label(value)
-    return GROVE_TAG_INFO.get(label) or ""
+    return GROVE_TAG_INFO.get(label) or M.TAG_INFO.get(label, "")
 
 
 def grove_lookup(word, style="k"):
@@ -407,6 +420,108 @@ class GroveInspector(Inspector):
     """Чтение карты Рощи: карта слева и разделы с печатями, тегами и пояснениями справа."""
 
     PW = 280
+    PV = 166
+
+    def made(self):
+        from .content import UNIVERSAL
+        from .expansion import RECIPES
+        from .pyro_cards import CARDS as pyro_cards
+        from .pyro_effects import SUMMON
+        from .pyro_hand import SPIRITS, empower_spirit
+        c = self.card
+        j = self.game.journey
+        partners = list(j.linked_to(c)) if j.run else []
+        if j.run:
+            for slot in j.slots(c):
+                if slot.get("partner"):
+                    partners.append(j.card_by_uid(slot["partner"]))
+        battle = scene_battle(self.game)
+        if battle and c in getattr(battle, "bonds", {}):
+            partners.append(battle.bonds[c])
+        partners = list(dict.fromkeys(p for p in partners if p and p is not c))
+        key = (c, c.rank, tuple(partners))
+        if getattr(self, "_related_key", None) == key:
+            return self._related
+        self._related_key = key
+        self._related = []
+        ids = M.created_ids(c.d) + list(SUMMON.get(c.cid, ()))
+        if c.cid in RECIPES:
+            weapon, parts = RECIPES[c.cid]
+            ids.extend([weapon, *(c.d["main"].get("parts") or parts)])
+        if c.cid in ("g_grip", "f_grip", "f_shuttle", "f_queen"):
+            ids.append(UNIVERSAL)
+        ids.extend({"gp_brother": SPIRITS, "gp_wood": ("gp_core",),
+                    "gp_bark": ("gp_plate",)}.get(c.cid, ()))
+        fuel = c.d.get("fuel") or {}
+        if isinstance(fuel, dict) and fuel.get("op") == "add_card":
+            ids.append(fuel["card"])
+        defs = j.data["cards"]["cards"]
+        for cid in dict.fromkeys(ids):
+            d = defs.get(cid) or pyro_cards.get(cid) or M.card_def(cid)
+            if d and cid != c.cid:
+                token = M.Card(cid, {cid: d})
+                if c.cid == "gp_rebirth":
+                    empower_spirit(token)
+                token.heat_payment = c.heat_payment
+                self._related.append(token)
+        for rank in range(1, len(M.card_ranks(c.base))+1):
+            if rank != c.rank:
+                token = M.Card(c.cid, {c.cid: c.base})
+                token.heat_payment = c.heat_payment
+                token.rank = rank
+                self._related.append(token)
+        self._related.extend(partners)
+        return self._related
+
+    def forms(self):
+        conditions = self.card.d["main"].get("if", ())
+        for i, cond in enumerate(conditions):
+            if "ill" not in cond:
+                continue
+            phase = cond["when"]["k"] == "moon_phase"
+            lit = frozenset(("if", k) for k in range(i+1) if phase or i == k)
+            yield ("Фаза " if phase else "Серия ") + str(cond["when"]["n"]), lit
+
+    def layout(self, ncols=1, left=0):
+        if any(self.forms()):
+            left = self.PV + 24
+        return super().layout(ncols, left)
+
+    def draw_made(self, surf, made, r, mouse):
+        self.made_rects = []
+        self.form_rects = []
+        forms = list(self.forms())
+        entries = [(name, self.card, lit) for name, lit in forms]
+        entries += [(c.name, c, frozenset()) for c in made]
+        if not entries:
+            return
+        step = min(285, (T.SCREEN_H-48)//len(entries))
+        h = step-34
+        w = round(h*CF.FW/CF.FH)
+        for i, (name, c, lit) in enumerate(entries):
+            rect = pygame.Rect(0, 0, w, h)
+            rect.midtop = (r.x-20-self.PV//2, r.top+i*step+21)
+            hot = rect.collidepoint(mouse)
+            T.text(surf, name, (rect.centerx, rect.top-12), 15,
+                   GOLD if hot or lit and lit == self.state[4] else PAPER, True, center=True)
+            CF.blit_card(surf, rect.inflate(10,14) if hot else rect, c, lit=lit)
+            if lit:
+                self.form_rects.append((rect, lit))
+            else:
+                self.made_rects.append((rect, c))
+
+    def contains(self, pos):
+        return super().contains(pos) or any(r.collidepoint(pos) for r, _ in getattr(self,"form_rects", ()))
+
+    def click(self, pos, button=1):
+        if button == 1:
+            for rect, lit in getattr(self, "form_rects", ()):
+                if rect.collidepoint(pos):
+                    if not self.stack or self.stack[-1][0] is not self.card:
+                        self.stack.append((self.card, self.state, self.anchor_x))
+                    self.state = (*self.state[:4], lit)
+                    return True
+        return super().click(pos, button)
 
     def __init__(self, game, card, anchor_x=None, state=None, pinned=True, preview=()):
         super().__init__(card, anchor_x, state, pinned)
@@ -489,6 +604,9 @@ class GroveInspector(Inspector):
             sections.append(("Теги карты", tag_items, (159, 205, 235)))
 
         base = Inspector.panels(self)
+        if self.card.cid in ("f_twins", "f_chase") and not any(t == "Полное описание" for t, *_ in base):
+            from deck.screens.rendering import full_card_text
+            base.append(("Полное описание", full_card_text(self.card, self.state[4]), PAPER))
         keywords, development, full_text, card_info = [], [], [], []
         aliases = {"Феи": "Фея"}
         tags_set = set(tag_labels)
@@ -1004,7 +1122,8 @@ class Page:
         T.text(surf, "ЛУННАЯ РОЩА", (54, 28), 18, GOLD, True)
         if j.run:
             mode = "Большая вылазка" if j.level == 4 else f"Школа {j.level}"
-            T.text(surf, f"{mode}    ·    {j.sortie.name}    ·    {j.run.hp}/{j.run.max_hp} HP",
+            route = mode if mode == j.sortie.name else f"{mode}    ·    {j.sortie.name}"
+            T.text(surf, f"{route}    ·    {j.run.hp}/{j.run.max_hp} HP",
                    (670, 30), 17, PAPER, True)
         T.text(surf, self.title, (52, 65), 43, PAPER, True, shadow=True)
         lines(surf, self.lead, 55, 137, 1170, 18, PAPER)

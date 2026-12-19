@@ -507,6 +507,85 @@ def test_veteran_devour_and_memory_stacks_count_in_preview_and_notes():
     assert "Сохранено: +2 урона." in notes
 
 
+def _open_devour_battle():
+    ready_pygame()
+    j, v = draft("merc")
+    finish_draft(v)
+    card = M.Card("gm_finisher", j.run.defs)
+    j.run.album.insert(0, card)
+    j.run.deck.append(card)
+    j.marks[card.uid] = [{"key": "devour", "partner": None}]
+    v.refresh()
+    j.phase = "battle"
+    game = GroveGame(j, ED, "oak")
+    game.battle()
+    b = game.scene.b
+    b.hand = [card]
+    b.energy = 9
+    return j, v, b, card
+
+
+def _prep_foe(b, foe, cell, hp):
+    foe.cell = cell
+    foe.hp = foe.max_hp = hp
+    foe.shield = 0
+    foe.edef = dict(foe.edef or {}, armor=0, cap=None, share=False, spikes=0, retaliate=0)
+
+
+def test_devour_counts_push_collision_kill():
+    """Пожиратель срабатывает, когда карта добивает врага толчком о стену."""
+    j, v, b, card = _open_devour_battle()
+    foe = b.foes()[0]
+    for other in b.foes()[1:]:
+        other.hp = other.max_hp = 0
+    hc = b.hero.cell
+    wall = None
+    for p in b.c.grid.cells:
+        if not b.free(p) or p == hc:
+            continue
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                if dx == dy == 0:
+                    continue
+                mid = (p[0] - dx, p[1] - dy)
+                if mid != hc and not b.free(mid):
+                    continue
+                if not b.free((p[0] + dx, p[1] + dy), exclude=foe):
+                    wall = (mid, p)
+                    break
+            if wall:
+                break
+        if wall:
+            break
+    assert wall is not None
+    mid, cell = wall
+    b.c._place(b.hero, mid, 0.0)
+    _prep_foe(b, foe, cell, b.damage_preview(card, "main")[0] + 1)
+    finish(b.play(card, "main", foe))
+    assert not foe.alive
+    assert v.s["props"][str(card.uid)]["damage"] == 2
+    assert j.seal_stacks(card, "devour") == 1
+
+
+def test_devour_counts_kills_by_echo_repeat():
+    """Пожиратель считает убийства повторной копией карты (Эхо/пятая карта)."""
+    j, v, b, card = _open_devour_battle()
+    foes = b.foes()[:2]
+    for other in b.foes()[2:]:
+        other.hp = other.max_hp = 0
+    hc = b.hero.cell
+    spots = [p for p in b.c.grid.cells
+             if b.free(p) and 1 <= max(abs(p[0] - hc[0]), abs(p[1] - hc[1])) <= 2]
+    _prep_foe(b, foes[0], spots[0], 1)
+    _prep_foe(b, foes[1], spots[1], 1)
+    b.active.add("fifth")
+    b.serial = 4                                  # следующая основная карта повторяется
+    finish(b.play(card, "main", foes[0]))
+    assert not foes[0].alive and not foes[1].alive
+    assert v.s["props"][str(card.uid)]["damage"] == 4
+    assert j.seal_stacks(card, "devour") == 2
+
+
 def test_fae_threshold_and_linked_hand_preview():
     from tests.test_grove_expansion import battle as grove_battle, add as add_grove_card
     _, b = grove_battle(4)

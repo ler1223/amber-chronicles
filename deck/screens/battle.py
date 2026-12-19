@@ -2612,7 +2612,8 @@ class BattleScreen:
             self.draw_attachment_label(surf)
             self._draw_hand_cached(surf, skip=skip, flying=flying)
             self.draw_attachment_reveal(surf)
-        if self.sel and self.sel[0].d[self.sel[1]]["target"] in M.HAND_TARGETS:
+        if (self.sel and self.sel[0].d[self.sel[1]]["target"] in M.HAND_TARGETS
+                and not getattr(self.hv, "focus_fx", False)):
             target = self.target_at(self.mouse)
             native = surf.native if G.is_canvas(surf) else surf
             for card in b.targets(*self.sel):
@@ -2622,7 +2623,7 @@ class BattleScreen:
                     rect = surf.rect(rect) if G.is_canvas(surf) else rect
                     pygame.draw.rect(native, T.SELECT, rect,
                                      width=3 if card is target or card in self.hand_picks else 1, border_radius=8)
-        if self.sel and self.sel[0].d[self.sel[1]]["target"] != "self" and self.mouse[1] < self.hand_area.y + 20:
+        if not getattr(self.hv, "focus_fx", False) and self.sel and self.sel[0].d[self.sel[1]]["target"] != "self" and self.mouse[1] < self.hand_area.y + 20:
             t, auto = self.aim()                              # без стрелки: цель видна по подсветке на поле
             ok = t is not None
             label = ("основное" if self.sel[1] == "main" else "простое") + (

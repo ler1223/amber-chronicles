@@ -15,6 +15,7 @@ from tests.test_grove_run import move_foe_into_leaf_range
 
 def test_grove_portraits_and_seals_have_dedicated_art():
     from deck import cardface as CF, seal_art
+    from grove.imprints import SIGN_ART
     from grove.panels import ICONS
     from grove.run import Journey, SEALS
 
@@ -27,8 +28,9 @@ def test_grove_portraits_and_seals_have_dedicated_art():
         spec = j.run.defs[cid]["ill"]
         assert spec[0] == "card_" + cid
         assert CF.illustration(spec, (65, 65)) is not None, cid
-    assert set(ICONS) == set(SEALS) and len(set(ICONS.values())) == len(SEALS)
-    for key in SEALS:
+    assert set(ICONS) == set(SEALS) | set(SIGN_ART)
+    assert len(set(ICONS.values())) == len(SEALS)      # знаки героя переиспользуют восковые оттиски печатей
+    for key in (*SEALS, *SIGN_ART):
         icon = seal_art.icon(ICONS[key], 64)
         assert icon is not None, key
         assert icon.get_at((0, 0)).a == 0 and icon.get_at((32, 32)).a > 128, key

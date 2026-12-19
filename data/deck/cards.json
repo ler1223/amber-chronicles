@@ -277,13 +277,13 @@
    "type": "attack",
    "main": {
     "target": "reach",
-    "reach": 3,
     "do": [
      {
       "op": "damage",
-      "n": 3
+      "n": 4
      }
     ],
+    "reach": 3,
     "vfx": "rush"
    },
    "alt": {
@@ -298,13 +298,13 @@
        "label": "Острее",
        "main": {
         "target": "reach",
-        "reach": 3,
         "do": [
          {
           "op": "damage",
           "n": 6
          }
         ],
+        "reach": 3,
         "vfx": "rush"
        }
       },
@@ -313,13 +313,13 @@
        "name": "Дальний рывок",
        "main": {
         "target": "reach",
-        "reach": 5,
         "do": [
          {
           "op": "damage",
-          "n": 3
+          "n": 4
          }
         ],
+        "reach": 5,
         "vfx": "rush"
        }
       },
@@ -328,17 +328,17 @@
        "name": "Сшибающий рывок",
        "main": {
         "target": "reach",
-        "reach": 3,
         "do": [
          {
           "op": "damage",
-          "n": 3
+          "n": 4
          },
          {
           "op": "push",
           "n": 2
          }
         ],
+        "reach": 3,
         "vfx": "rush"
        }
       },
@@ -347,7 +347,6 @@
        "name": "Рывок под щитом",
        "main": {
         "target": "reach",
-        "reach": 3,
         "do": [
          {
           "op": "block",
@@ -355,9 +354,10 @@
          },
          {
           "op": "damage",
-          "n": 3
+          "n": 4
          }
         ],
+        "reach": 3,
         "vfx": "rush"
        }
       },
@@ -366,13 +366,13 @@
        "name": "Пробежка",
        "main": {
         "target": "reach",
-        "reach": 3,
         "do": [
          {
           "op": "damage",
-          "n": 3
+          "n": 4
          }
         ],
+        "reach": 3,
         "if": [
          {
           "when": {
@@ -394,7 +394,11 @@
     }
    ],
    "category": "neutral",
-   "rarity": 1
+   "rarity": 1,
+   "tags": [
+    "Шаг",
+    "Удар"
+   ]
   },
   "lunge": {
    "ill": [
@@ -409,13 +413,13 @@
    "type": "attack",
    "main": {
     "target": "reach",
-    "reach": 1,
     "do": [
      {
       "op": "damage",
-      "n": 5
+      "n": 6
      }
     ],
+    "reach": 1,
     "vfx": "lunge"
    },
    "alt": {
@@ -430,13 +434,13 @@
        "label": "Острее",
        "main": {
         "target": "reach",
-        "reach": 1,
         "do": [
          {
           "op": "damage",
           "n": 8
          }
         ],
+        "reach": 1,
         "vfx": "lunge"
        }
       },
@@ -445,17 +449,17 @@
        "name": "Выпад с отходом",
        "main": {
         "target": "reach",
-        "reach": 1,
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "retreat",
           "n": 2
          }
         ],
+        "reach": 1,
         "vfx": "lunge"
        }
       },
@@ -464,7 +468,6 @@
        "name": "Колющий выпад",
        "main": {
         "target": "reach",
-        "reach": 1,
         "do": [
          {
           "op": "damage",
@@ -475,6 +478,7 @@
           "n": 1
          }
         ],
+        "reach": 1,
         "vfx": "lunge"
        }
       },
@@ -483,13 +487,13 @@
        "name": "Длинный выпад",
        "main": {
         "target": "reach",
-        "reach": 2,
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          }
         ],
+        "reach": 2,
         "vfx": "lunge"
        }
       },
@@ -498,13 +502,13 @@
        "name": "Первый выпад",
        "main": {
         "target": "reach",
-        "reach": 1,
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          }
         ],
+        "reach": 1,
         "if": [
          {
           "when": {
@@ -520,7 +524,11 @@
     }
    ],
    "category": "neutral",
-   "rarity": 1
+   "rarity": 1,
+   "tags": [
+    "Удар",
+    "Шаг"
+   ]
   },
   "shield_ram": {
    "ill": [
@@ -530,22 +538,22 @@
     0.5
    ],
    "art": "gift_battering",
-   "name": "Таран щитом",
-   "cost": 2,
+   "name": "Толчок щитом",
+   "cost": 1,
    "type": "attack",
    "main": {
     "target": "enemy",
-    "range": 1,
     "do": [
      {
       "op": "damage",
-      "n": 8
+      "n": 5
      },
      {
       "op": "push",
-      "n": 2
+      "n": 1
      }
     ],
+    "range": 1,
     "vfx": "shield_charge"
    },
    "alt": {
@@ -560,17 +568,17 @@
        "label": "Острее",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
          {
           "op": "damage",
-          "n": 12
+          "n": 7
          },
          {
           "op": "push",
-          "n": 2
+          "n": 1
          }
         ],
+        "range": 1,
         "vfx": "shield_charge"
        }
       },
@@ -579,20 +587,20 @@
        "name": "Таран в стену",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
          {
           "op": "collide_x2"
          },
          {
           "op": "damage",
-          "n": 8
+          "n": 5
          },
          {
           "op": "push",
-          "n": 2
+          "n": 1
          }
         ],
+        "range": 1,
         "vfx": "shield_charge"
        }
       },
@@ -601,17 +609,17 @@
        "name": "Щитовой натиск",
        "main": {
         "target": "reach",
-        "reach": 2,
         "do": [
          {
           "op": "damage",
-          "n": 8
+          "n": 5
          },
          {
           "op": "push",
-          "n": 2
+          "n": 1
          }
         ],
+        "reach": 2,
         "vfx": "shield_charge"
        }
       },
@@ -620,21 +628,21 @@
        "name": "Таран под щитом",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
          {
           "op": "block",
-          "n": 6
+          "n": 4
          },
          {
           "op": "damage",
-          "n": 8
+          "n": 5
          },
          {
           "op": "push",
-          "n": 2
+          "n": 1
          }
         ],
+        "range": 1,
         "vfx": "shield_charge"
        }
       },
@@ -643,17 +651,17 @@
        "name": "Сокрушающий таран",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
          {
           "op": "damage",
-          "n": 8
+          "n": 5
          },
          {
           "op": "push",
-          "n": 3
+          "n": 2
          }
         ],
+        "range": 1,
         "if": [
          {
           "when": {
@@ -673,7 +681,11 @@
     }
    ],
    "category": "neutral",
-   "rarity": 2
+   "rarity": 2,
+   "tags": [
+    "Удар",
+    "Толчок"
+   ]
   },
   "sweep": {
    "ill": [
@@ -703,15 +715,7 @@
       ]
      }
     ],
-    "vfx": "whirlwind",
-    "if": [
-     {
-      "when": {
-       "k": "surrounded"
-      },
-      "plus": 3
-     }
-    ]
+    "vfx": "whirlwind"
    },
    "alt": {
     "target": "none",
@@ -740,15 +744,7 @@
           ]
          }
         ],
-        "vfx": "whirlwind",
-        "if": [
-         {
-          "when": {
-           "k": "surrounded"
-          },
-          "plus": 3
-         }
-        ]
+        "vfx": "whirlwind"
        }
       },
       {
@@ -772,12 +768,6 @@
          }
         ],
         "if": [
-         {
-          "when": {
-           "k": "surrounded"
-          },
-          "plus": 3
-         },
          {
           "when": {
            "k": "surrounded"
@@ -813,15 +803,7 @@
           ]
          }
         ],
-        "vfx": "whirlwind",
-        "if": [
-         {
-          "when": {
-           "k": "surrounded"
-          },
-          "plus": 3
-         }
-        ]
+        "vfx": "whirlwind"
        }
       },
       {
@@ -848,15 +830,7 @@
           ]
          }
         ],
-        "vfx": "whirlwind",
-        "if": [
-         {
-          "when": {
-           "k": "surrounded"
-          },
-          "plus": 3
-         }
-        ]
+        "vfx": "whirlwind"
        }
       },
       {
@@ -864,7 +838,6 @@
        "name": "Ворваться в строй",
        "main": {
         "target": "cell_step",
-        "step": 1,
         "do": [
          {
           "op": "aoe_adjacent",
@@ -880,22 +853,20 @@
           ]
          }
         ],
-        "vfx": "whirlwind",
-        "if": [
-         {
-          "when": {
-           "k": "surrounded"
-          },
-          "plus": 3
-         }
-        ]
+        "step": 1,
+        "vfx": "whirlwind"
        }
       }
      ]
     }
    ],
    "category": "neutral",
-   "rarity": 2
+   "rarity": 2,
+   "tags": [
+    "Удар",
+    "Область",
+    "Толчок"
+   ]
   },
   "wall_smash": {
    "ill": [
@@ -909,17 +880,20 @@
    "cost": 1,
    "type": "skill",
    "main": {
-    "target": "self",
+    "target": "enemy",
     "do": [
      {
-      "op": "collide_x2"
+      "op": "push",
+      "n": 2
      },
      {
       "op": "draw",
       "n": 1
      }
     ],
-    "vfx": "inspire"
+    "vfx": "inspire",
+    "range": 3,
+    "los": true
    },
    "alt": {
     "target": "none",
@@ -933,10 +907,10 @@
        "label": "Сильнее",
        "name": "Ломать о стены",
        "main": {
-        "target": "self",
+        "target": "enemy",
         "do": [
          {
-          "op": "collide_x2",
+          "op": "push",
           "n": 3
          },
          {
@@ -944,22 +918,27 @@
           "n": 1
          }
         ],
+        "range": 3,
+        "los": true,
         "vfx": "inspire"
        }
       },
       {
        "label": "Больше карт",
        "main": {
-        "target": "self",
+        "target": "enemy",
         "do": [
          {
-          "op": "collide_x2"
+          "op": "push",
+          "n": 2
          },
          {
           "op": "draw",
           "n": 2
          }
         ],
+        "range": 3,
+        "los": true,
         "vfx": "inspire"
        }
       },
@@ -968,16 +947,18 @@
        "name": "Плечом в стену",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
          {
-          "op": "collide_x2"
+          "op": "push",
+          "n": 3
          },
          {
-          "op": "push",
+          "op": "draw",
           "n": 1
          }
         ],
+        "range": 1,
+        "los": true,
         "vfx": "inspire"
        }
       },
@@ -985,10 +966,11 @@
        "label": "С опорой",
        "name": "Упор у стены",
        "main": {
-        "target": "self",
+        "target": "enemy",
         "do": [
          {
-          "op": "collide_x2"
+          "op": "push",
+          "n": 2
          },
          {
           "op": "draw",
@@ -999,33 +981,28 @@
           "n": 4
          }
         ],
+        "range": 3,
+        "los": true,
         "vfx": "inspire"
        }
       },
       {
-       "label": "После толчков",
-       "name": "Тяжёлые стены",
+       "label": "В два толчка",
+       "name": "Двойной толчок",
        "main": {
-        "target": "self",
+        "target": "enemy",
         "do": [
          {
-          "op": "collide_x2"
+          "op": "push",
+          "n": 4
          },
          {
           "op": "draw",
           "n": 1
          }
         ],
-        "if": [
-         {
-          "when": {
-           "k": "resonance",
-           "tag": "Толчок",
-           "n": 1
-          },
-          "repeat": 1
-         }
-        ],
+        "range": 3,
+        "los": true,
         "vfx": "inspire"
        }
       }
@@ -1033,7 +1010,10 @@
     }
    ],
    "category": "neutral",
-   "rarity": 2
+   "rarity": 2,
+   "tags": [
+    "Толчок"
+   ]
   },
   "riposte": {
    "ill": [
@@ -1051,11 +1031,11 @@
     "do": [
      {
       "op": "block",
-      "n": 6
+      "n": 5
      },
      {
       "op": "thorns",
-      "n": 3
+      "n": 2
      }
     ],
     "vfx": "riposte"
@@ -1080,11 +1060,11 @@
         "do": [
          {
           "op": "block",
-          "n": 9
+          "n": 8
          },
          {
           "op": "thorns",
-          "n": 4
+          "n": 3
          }
         ],
         "vfx": "riposte"
@@ -1102,7 +1082,7 @@
          },
          {
           "op": "thorns",
-          "n": 6
+          "n": 5
          }
         ],
         "vfx": "riposte"
@@ -1113,21 +1093,21 @@
        "name": "Встречный удар",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
          {
           "op": "block",
-          "n": 6
+          "n": 4
          },
          {
           "op": "thorns",
-          "n": 3
+          "n": 2
          },
          {
           "op": "damage",
           "n": 3
          }
         ],
+        "range": 1,
         "vfx": "riposte"
        }
       },
@@ -1139,11 +1119,11 @@
         "do": [
          {
           "op": "block",
-          "n": 6
+          "n": 5
          },
          {
           "op": "thorns",
-          "n": 3
+          "n": 2
          }
         ],
         "if": [
@@ -1181,7 +1161,11 @@
     }
    ],
    "category": "neutral",
-   "rarity": 2
+   "rarity": 2,
+   "tags": [
+    "Защита",
+    "Шипы"
+   ]
   },
   "body_slam": {
    "ill": [
@@ -1196,24 +1180,25 @@
    "type": "attack",
    "main": {
     "target": "enemy",
-    "range": 1,
     "do": [
      {
       "op": "body_slam",
-      "n": 4
+      "n": 3
      }
     ],
     "vfx": "shield_bash",
+    "range": 1,
     "if": [
      {
       "when": {
        "k": "shielded",
        "n": 10
       },
+      "plus": 5,
       "do": [
        {
         "op": "push",
-        "n": 1
+        "n": 2
        }
       ]
      }
@@ -1236,32 +1221,29 @@
        "label": "Сильнее",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
-         {
-          "op": "block",
-          "n": 3
-         },
          {
           "op": "body_slam",
           "n": 4
          }
         ],
-        "vfx": "shield_bash",
+        "range": 1,
         "if": [
          {
           "when": {
            "k": "shielded",
            "n": 10
           },
+          "plus": 5,
           "do": [
            {
             "op": "push",
-            "n": 1
+            "n": 2
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -1269,28 +1251,29 @@
        "name": "Бросок телом",
        "main": {
         "target": "reach",
-        "reach": 2,
         "do": [
          {
           "op": "body_slam",
-          "n": 4
+          "n": 3
          }
         ],
-        "vfx": "shield_bash",
+        "reach": 2,
         "if": [
          {
           "when": {
            "k": "shielded",
            "n": 10
           },
+          "plus": 5,
           "do": [
            {
             "op": "push",
-            "n": 1
+            "n": 2
            }
           ]
          }
-        ]
+        ],
+        "vfx": "shield_bash"
        }
       },
       {
@@ -1298,23 +1281,24 @@
        "name": "Раздавить",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
          {
           "op": "body_slam",
-          "n": 4
+          "n": 3
          }
         ],
+        "range": 1,
         "if": [
          {
           "when": {
            "k": "shielded",
            "n": 10
           },
+          "plus": 5,
           "do": [
            {
             "op": "push",
-            "n": 1
+            "n": 2
            }
           ]
          },
@@ -1333,23 +1317,24 @@
        "name": "Град ударов",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
          {
           "op": "body_slam",
-          "n": 4
+          "n": 3
          }
         ],
+        "range": 1,
         "if": [
          {
           "when": {
            "k": "shielded",
            "n": 10
           },
+          "plus": 5,
           "do": [
            {
             "op": "push",
-            "n": 1
+            "n": 2
            }
           ]
          },
@@ -1369,23 +1354,24 @@
        "name": "Пробой",
        "main": {
         "target": "enemy",
-        "range": 1,
         "do": [
          {
           "op": "body_slam",
-          "n": 4
+          "n": 3
          }
         ],
+        "range": 1,
         "if": [
          {
           "when": {
            "k": "shielded",
            "n": 10
           },
+          "plus": 5,
           "do": [
            {
             "op": "push",
-            "n": 1
+            "n": 2
            }
           ]
          },
@@ -1403,7 +1389,9 @@
     }
    ],
    "tags": [
-    "Защита"
+    "Удар",
+    "Защита",
+    "Толчок"
    ],
    "category": "neutral",
    "rarity": 2
@@ -1431,20 +1419,26 @@
       "do": [
        {
         "op": "damage",
-        "n": 9
+        "n": 8
        }
       ]
      }
     ],
-    "vfx": "bloodlet",
     "if": [
      {
       "when": {
        "k": "hurt"
       },
-      "plus": 4
+      "plus": 8,
+      "do": [
+       {
+        "op": "heal",
+        "n": 4
+       }
+      ]
      }
-    ]
+    ],
+    "vfx": "bloodlet"
    },
    "growth": [
     {
@@ -1464,20 +1458,26 @@
           "do": [
            {
             "op": "damage",
-            "n": 13
+            "n": 12
            }
           ]
          }
         ],
-        "vfx": "bloodlet",
         "if": [
          {
           "when": {
            "k": "hurt"
           },
-          "plus": 4
+          "plus": 8,
+          "do": [
+           {
+            "op": "heal",
+            "n": 4
+           }
+          ]
          }
-        ]
+        ],
+        "vfx": "bloodlet"
        }
       },
       {
@@ -1495,7 +1495,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 9
+            "n": 8
            }
           ]
          }
@@ -1505,12 +1505,7 @@
           "when": {
            "k": "hurt"
           },
-          "plus": 4
-         },
-         {
-          "when": {
-           "k": "surrounded"
-          },
+          "plus": 8,
           "do": [
            {
             "op": "heal",
@@ -1537,7 +1532,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 9
+            "n": 8
            }
           ]
          },
@@ -1546,15 +1541,22 @@
           "n": 1
          }
         ],
-        "vfx": "bloodlet",
+        "no_ballista": true,
         "if": [
          {
           "when": {
            "k": "hurt"
           },
-          "plus": 4
+          "plus": 8,
+          "do": [
+           {
+            "op": "heal",
+            "n": 4
+           }
+          ]
          }
-        ]
+        ],
+        "vfx": "bloodlet"
        }
       },
       {
@@ -1562,7 +1564,6 @@
        "name": "Кровавый рывок",
        "main": {
         "target": "cell_step",
-        "step": 1,
         "do": [
          {
           "op": "lose_hp",
@@ -1573,20 +1574,27 @@
           "do": [
            {
             "op": "damage",
-            "n": 9
+            "n": 8
            }
           ]
          }
         ],
-        "vfx": "bloodlet",
+        "step": 1,
         "if": [
          {
           "when": {
            "k": "hurt"
           },
-          "plus": 4
+          "plus": 8,
+          "do": [
+           {
+            "op": "heal",
+            "n": 4
+           }
+          ]
          }
-        ]
+        ],
+        "vfx": "bloodlet"
        }
       },
       {
@@ -1604,7 +1612,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 9
+            "n": 8
            }
           ]
          }
@@ -1614,13 +1622,19 @@
           "when": {
            "k": "hurt"
           },
-          "plus": 4
+          "plus": 8,
+          "do": [
+           {
+            "op": "heal",
+            "n": 4
+           }
+          ]
          },
          {
           "when": {
            "k": "wounded"
           },
-          "plus": 6
+          "plus": 4
          }
         ],
         "vfx": "bloodlet"
@@ -1634,7 +1648,12 @@
    "alt": {
     "target": "none",
     "do": []
-   }
+   },
+   "tags": [
+    "Удар",
+    "Область",
+    "Кровь"
+   ]
   },
   "battle_rage": {
    "ill": [
@@ -1645,17 +1664,34 @@
    ],
    "art": "gift_bloodlust",
    "name": "Боевой раж",
-   "cost": 2,
+   "cost": 1,
    "type": "power",
    "exhaust": true,
    "main": {
     "target": "self",
     "do": [
      {
-      "op": "rage"
+      "op": "draw",
+      "n": 1
      }
     ],
-    "vfx": "undying_rage"
+    "vfx": "undying_rage",
+    "power": {
+     "on": "turn",
+     "when": {
+      "k": "hurt"
+     },
+     "do": [
+      {
+       "op": "resource",
+       "n": 2
+      },
+      {
+       "op": "draw",
+       "n": 1
+      }
+     ]
+    }
    },
    "growth": [
     {
@@ -1667,14 +1703,27 @@
         "target": "self",
         "do": [
          {
-          "op": "rage"
-         },
-         {
-          "op": "strength",
+          "op": "draw",
           "n": 1
          }
         ],
-        "vfx": "undying_rage"
+        "vfx": "undying_rage",
+        "power": {
+         "on": "turn",
+         "when": {
+          "k": "hurt"
+         },
+         "do": [
+          {
+           "op": "resource",
+           "n": 3
+          },
+          {
+           "op": "draw",
+           "n": 1
+          }
+         ]
+        }
        }
       },
       {
@@ -1684,18 +1733,35 @@
         "target": "self",
         "do": [
          {
-          "op": "rage"
-         },
-         {
           "op": "lose_hp",
           "n": 4
          },
          {
-          "op": "energy",
+          "op": "resource",
           "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
          }
         ],
-        "vfx": "undying_rage"
+        "vfx": "undying_rage",
+        "power": {
+         "on": "turn",
+         "when": {
+          "k": "hurt"
+         },
+         "do": [
+          {
+           "op": "resource",
+           "n": 2
+          },
+          {
+           "op": "draw",
+           "n": 1
+          }
+         ]
+        }
        }
       },
       {
@@ -1705,30 +1771,65 @@
         "target": "self",
         "do": [
          {
-          "op": "rage"
-         },
-         {
           "op": "block",
           "n": 8
+         },
+         {
+          "op": "draw",
+          "n": 1
          }
         ],
-        "vfx": "undying_rage"
+        "vfx": "undying_rage",
+        "power": {
+         "on": "turn",
+         "when": {
+          "k": "hurt"
+         },
+         "do": [
+          {
+           "op": "resource",
+           "n": 2
+          },
+          {
+           "op": "draw",
+           "n": 1
+          }
+         ]
+        }
        }
       },
       {
-       "label": "Разгон не гаснет",
-       "name": "Неудержимость",
+       "label": "Закалка",
+       "name": "Несгибаемый раж",
        "main": {
         "target": "self",
         "do": [
          {
-          "op": "rage"
-         },
-         {
-          "op": "keep_momentum"
+          "op": "draw",
+          "n": 1
          }
         ],
-        "vfx": "undying_rage"
+        "vfx": "undying_rage",
+        "power": {
+         "on": "turn",
+         "when": {
+          "k": "hurt"
+         },
+         "do": [
+          {
+           "op": "resource",
+           "n": 2
+          },
+          {
+           "op": "draw",
+           "n": 1
+          },
+          {
+           "op": "block",
+           "n": 4
+          }
+         ]
+        }
        }
       },
       {
@@ -1738,14 +1839,27 @@
         "target": "self",
         "do": [
          {
-          "op": "rage"
-         },
-         {
           "op": "draw",
           "n": 2
          }
         ],
-        "vfx": "undying_rage"
+        "vfx": "undying_rage",
+        "power": {
+         "on": "turn",
+         "when": {
+          "k": "hurt"
+         },
+         "do": [
+          {
+           "op": "resource",
+           "n": 2
+          },
+          {
+           "op": "draw",
+           "n": 2
+          }
+         ]
+        }
        }
       }
      ]
@@ -1756,7 +1870,11 @@
    "alt": {
     "target": "none",
     "do": []
-   }
+   },
+   "tags": [
+    "Кровь",
+    "Изгнание"
+   ]
   },
   "charge": {
    "ill": [
@@ -1766,41 +1884,41 @@
     0.55
    ],
    "art": "gift_giant_slayer",
-   "name": "Натиск",
+   "name": "Прорыв",
    "cost": 2,
    "type": "attack",
    "main": {
     "target": "reach",
-    "reach": 4,
     "do": [
      {
       "op": "damage",
-      "n": 10
+      "n": 8
      },
      {
       "op": "push",
       "n": 1
      }
     ],
-    "vfx": "charge",
+    "reach": 4,
     "if": [
      {
       "when": {
-       "k": "momentum",
-       "n": 4
+       "k": "wall"
       },
+      "plus": 8,
       "do": [
        {
         "op": "stun"
        }
       ]
      }
-    ]
+    ],
+    "vfx": "charge"
    },
    "alt": {
     "target": "cell_dash",
-    "dash": 3,
-    "do": []
+    "do": [],
+    "dash": 3
    },
    "growth": [
     {
@@ -1810,31 +1928,31 @@
        "label": "Острее",
        "main": {
         "target": "reach",
-        "reach": 4,
         "do": [
          {
           "op": "damage",
-          "n": 15
+          "n": 11
          },
          {
           "op": "push",
           "n": 1
          }
         ],
-        "vfx": "charge",
+        "reach": 4,
         "if": [
          {
           "when": {
-           "k": "momentum",
-           "n": 4
+           "k": "wall"
           },
+          "plus": 8,
           "do": [
            {
             "op": "stun"
            }
           ]
          }
-        ]
+        ],
+        "vfx": "charge"
        }
       },
       {
@@ -1842,32 +1960,38 @@
        "name": "Натиск с разбега",
        "main": {
         "target": "reach",
-        "reach": 4,
         "do": [
          {
           "op": "damage",
-          "n": 8,
-          "mom_k": 2
+          "n": 8
          },
          {
           "op": "push",
           "n": 1
          }
         ],
-        "vfx": "charge",
+        "reach": 4,
         "if": [
          {
           "when": {
-           "k": "momentum",
-           "n": 4
+           "k": "wall"
           },
+          "plus": 8,
           "do": [
            {
             "op": "stun"
            }
           ]
+         },
+         {
+          "when": {
+           "k": "run",
+           "n": 3
+          },
+          "plus": 4
          }
-        ]
+        ],
+        "vfx": "charge"
        }
       },
       {
@@ -1875,7 +1999,6 @@
        "name": "Натиск в стену",
        "main": {
         "target": "reach",
-        "reach": 4,
         "do": [
          {
           "op": "damage",
@@ -1886,23 +2009,18 @@
           "n": 2
          }
         ],
+        "reach": 4,
         "if": [
          {
           "when": {
-           "k": "momentum",
-           "n": 4
+           "k": "wall"
           },
+          "plus": 8,
           "do": [
            {
             "op": "stun"
            }
           ]
-         },
-         {
-          "when": {
-           "k": "wall"
-          },
-          "mult": 2
          }
         ],
         "vfx": "charge"
@@ -1913,7 +2031,6 @@
        "name": "Таранный натиск",
        "main": {
         "target": "reach",
-        "reach": 4,
         "do": [
          {
           "op": "block",
@@ -1921,27 +2038,28 @@
          },
          {
           "op": "damage",
-          "n": 10
+          "n": 8
          },
          {
           "op": "push",
           "n": 1
          }
         ],
-        "vfx": "charge",
+        "reach": 4,
         "if": [
          {
           "when": {
-           "k": "momentum",
-           "n": 4
+           "k": "wall"
           },
+          "plus": 8,
           "do": [
            {
             "op": "stun"
            }
           ]
          }
-        ]
+        ],
+        "vfx": "charge"
        }
       },
       {
@@ -1949,38 +2067,43 @@
        "name": "Прорыв",
        "main": {
         "target": "reach",
-        "reach": 6,
         "do": [
          {
           "op": "damage",
-          "n": 10
+          "n": 8
          },
          {
           "op": "push",
           "n": 1
          }
         ],
-        "vfx": "charge",
+        "reach": 6,
         "if": [
          {
           "when": {
-           "k": "momentum",
-           "n": 4
+           "k": "wall"
           },
+          "plus": 8,
           "do": [
            {
             "op": "stun"
            }
           ]
          }
-        ]
+        ],
+        "vfx": "charge"
        }
       }
      ]
     }
    ],
    "category": "neutral",
-   "rarity": 3
+   "rarity": 3,
+   "tags": [
+    "Удар",
+    "Шаг",
+    "Толчок"
+   ]
   },
   "brace": {
    "ill": [
@@ -1998,26 +2121,13 @@
     "do": [
      {
       "op": "block",
-      "n": 4
+      "n": 5
      },
      {
       "op": "cleanse"
      }
     ],
-    "vfx": "brace",
-    "if": [
-     {
-      "when": {
-       "k": "back_wall"
-      },
-      "do": [
-       {
-        "op": "block",
-        "n": 4
-       }
-      ]
-     }
-    ]
+    "vfx": "brace"
    },
    "alt": {
     "target": "none",
@@ -2034,26 +2144,13 @@
         "do": [
          {
           "op": "block",
-          "n": 7
+          "n": 8
          },
          {
           "op": "cleanse"
          }
         ],
-        "vfx": "brace",
-        "if": [
-         {
-          "when": {
-           "k": "back_wall"
-          },
-          "do": [
-           {
-            "op": "block",
-            "n": 4
-           }
-          ]
-         }
-        ]
+        "vfx": "brace"
        }
       },
       {
@@ -2064,24 +2161,13 @@
         "do": [
          {
           "op": "block",
-          "n": 4
+          "n": 5
          },
          {
           "op": "cleanse"
          }
         ],
         "if": [
-         {
-          "when": {
-           "k": "back_wall"
-          },
-          "do": [
-           {
-            "op": "block",
-            "n": 4
-           }
-          ]
-         },
          {
           "when": {
            "k": "cover"
@@ -2105,7 +2191,7 @@
         "do": [
          {
           "op": "block",
-          "n": 4
+          "n": 5
          },
          {
           "op": "cleanse"
@@ -2115,51 +2201,7 @@
           "n": 1
          }
         ],
-        "vfx": "brace",
-        "if": [
-         {
-          "when": {
-           "k": "back_wall"
-          },
-          "do": [
-           {
-            "op": "block",
-            "n": 4
-           }
-          ]
-         }
-        ]
-       }
-      },
-      {
-       "label": "Разгон в упор",
-       "name": "Упор с разбега",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "block",
-          "n": 2,
-          "mom_k": 2
-         },
-         {
-          "op": "cleanse"
-         }
-        ],
-        "vfx": "brace",
-        "if": [
-         {
-          "when": {
-           "k": "back_wall"
-          },
-          "do": [
-           {
-            "op": "block",
-            "n": 4
-           }
-          ]
-         }
-        ]
+        "vfx": "brace"
        }
       },
       {
@@ -2180,27 +2222,47 @@
           "n": 2
          }
         ],
-        "vfx": "brace",
+        "vfx": "brace"
+       }
+      },
+      {
+       "label": "Не сходя с места",
+       "name": "Спокойная стойка",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 5
+         },
+         {
+          "op": "cleanse"
+         }
+        ],
         "if": [
          {
           "when": {
-           "k": "back_wall"
+           "k": "not_walked"
           },
           "do": [
            {
             "op": "block",
-            "n": 4
+            "n": 3
            }
           ]
          }
-        ]
+        ],
+        "vfx": "brace"
        }
       }
      ]
     }
    ],
    "category": "neutral",
-   "rarity": 1
+   "rarity": 1,
+   "tags": [
+    "Защита"
+   ]
   },
   "hook": {
    "ill": [
@@ -2210,23 +2272,23 @@
     0.45
    ],
    "art": "gift_spear_wall",
-   "name": "Крюк",
+   "name": "Цепной крюк",
    "cost": 1,
    "type": "attack",
    "main": {
     "target": "enemy",
-    "range": 4,
-    "los": true,
     "do": [
      {
       "op": "pull",
-      "n": 3
+      "n": 2
      },
      {
       "op": "damage",
-      "n": 4
+      "n": 3
      }
     ],
+    "range": 4,
+    "los": true,
     "vfx": "hook"
    },
    "alt": {
@@ -2241,17 +2303,17 @@
        "label": "Острее",
        "main": {
         "target": "enemy",
-        "range": 4,
         "do": [
          {
           "op": "pull",
-          "n": 3
+          "n": 2
          },
          {
           "op": "damage",
-          "n": 7
+          "n": 6
          }
         ],
+        "range": 4,
         "los": true,
         "vfx": "hook"
        }
@@ -2261,21 +2323,21 @@
        "name": "Подсекающий крюк",
        "main": {
         "target": "enemy",
-        "range": 4,
         "do": [
          {
           "op": "pull",
-          "n": 3
+          "n": 2
          },
          {
           "op": "damage",
-          "n": 4
+          "n": 3
          },
          {
           "op": "weak",
           "n": 1
          }
         ],
+        "range": 4,
         "los": true,
         "vfx": "hook"
        }
@@ -2285,17 +2347,17 @@
        "name": "Длинная цепь",
        "main": {
         "target": "enemy",
-        "range": 6,
         "do": [
          {
           "op": "pull",
-          "n": 4
+          "n": 3
          },
          {
           "op": "damage",
-          "n": 4
+          "n": 3
          }
         ],
+        "range": 6,
         "los": true,
         "vfx": "hook"
        }
@@ -2305,18 +2367,17 @@
        "name": "Крюк и кулак",
        "main": {
         "target": "enemy",
-        "range": 4,
         "do": [
          {
           "op": "pull",
-          "n": 3
+          "n": 2
          },
          {
           "op": "damage",
-          "n": 4
+          "n": 3
          }
         ],
-        "los": true,
+        "range": 4,
         "if": [
          {
           "when": {
@@ -2325,6 +2386,7 @@
           "plus": 5
          }
         ],
+        "los": true,
         "vfx": "hook"
        }
       },
@@ -2333,11 +2395,10 @@
        "name": "Цепь",
        "main": {
         "target": "enemy",
-        "range": 4,
         "do": [
          {
           "op": "pull",
-          "n": 3
+          "n": 2
          },
          {
           "op": "root",
@@ -2345,9 +2406,10 @@
          },
          {
           "op": "damage",
-          "n": 4
+          "n": 3
          }
         ],
+        "range": 4,
         "los": true,
         "vfx": "hook"
        }
@@ -2356,7 +2418,10 @@
     }
    ],
    "category": "neutral",
-   "rarity": 1
+   "rarity": 1,
+   "tags": [
+    "Толчок"
+   ]
   },
   "war_cry": {
    "ill": [
@@ -2379,7 +2444,7 @@
      },
      {
       "op": "aoe_radius",
-      "r": 3,
+      "r": 1,
       "do": [
        {
         "op": "weak",
@@ -2388,7 +2453,8 @@
       ]
      }
     ],
-    "vfx": "e_war_cry"
+    "vfx": "e_war_cry",
+    "no_ballista": true
    },
    "growth": [
     {
@@ -2405,7 +2471,7 @@
          },
          {
           "op": "aoe_radius",
-          "r": 3,
+          "r": 1,
           "do": [
            {
             "op": "weak",
@@ -2414,6 +2480,7 @@
           ]
          }
         ],
+        "no_ballista": true,
         "vfx": "e_war_cry"
        }
       },
@@ -2429,7 +2496,7 @@
          },
          {
           "op": "aoe_radius",
-          "r": 3,
+          "r": 1,
           "do": [
            {
             "op": "weak",
@@ -2442,6 +2509,7 @@
           ]
          }
         ],
+        "no_ballista": true,
         "vfx": "e_war_cry"
        }
       },
@@ -2457,7 +2525,7 @@
          },
          {
           "op": "aoe_radius",
-          "r": 3,
+          "r": 1,
           "do": [
            {
             "op": "weak",
@@ -2466,6 +2534,7 @@
           ]
          }
         ],
+        "no_ballista": true,
         "vfx": "e_war_cry"
        },
        "exhaust": false
@@ -2481,20 +2550,21 @@
           "n": 2
          },
          {
-          "op": "momentum",
-          "n": 2
-         },
-         {
           "op": "aoe_radius",
-          "r": 3,
+          "r": 1,
           "do": [
            {
             "op": "weak",
             "n": 1
            }
           ]
+         },
+         {
+          "op": "draw",
+          "n": 1
          }
         ],
+        "no_ballista": true,
         "vfx": "e_war_cry"
        }
       },
@@ -2510,7 +2580,7 @@
          },
          {
           "op": "aoe_radius",
-          "r": 3,
+          "r": 1,
           "do": [
            {
             "op": "weak",
@@ -2524,6 +2594,7 @@
           "tag": "Удар"
          }
         ],
+        "no_ballista": true,
         "vfx": "e_war_cry"
        }
       }
@@ -2535,7 +2606,12 @@
    "alt": {
     "target": "none",
     "do": []
-   }
+   },
+   "tags": [
+    "Клич",
+    "Область",
+    "Изгнание"
+   ]
   },
   "m_ram": {
    "ill": [
@@ -38000,9 +38076,6 @@
    "type": "attack",
    "main": {
     "target": "enemy",
-    "range": 5,
-    "los": true,
-    "ranged": true,
     "do": [
      {
       "op": "damage",
@@ -38012,7 +38085,10 @@
       "op": "draw",
       "n": 1
      }
-    ]
+    ],
+    "range": 5,
+    "los": true,
+    "ranged": true
    },
    "alt": {
     "target": "none",
@@ -38026,29 +38102,25 @@
        "label": "Сильнее",
        "main": {
         "target": "enemy",
-        "range": 5,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "draw",
-          "n": 2
+          "n": 1
          }
-        ]
+        ],
+        "range": 5,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С добором",
-       "name": "Дыхание",
        "main": {
         "target": "enemy",
-        "range": 5,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38058,16 +38130,16 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "range": 5,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С защитой",
        "main": {
         "target": "enemy",
-        "range": 5,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38081,17 +38153,16 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "range": 5,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С меткой",
-       "name": "Метка",
        "main": {
         "target": "enemy",
-        "range": 5,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38105,17 +38176,16 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "range": 5,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С энергией",
-       "name": "Второе дыхание",
        "main": {
         "target": "enemy",
-        "range": 5,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38126,10 +38196,13 @@
           "n": 1
          },
          {
-          "op": "energy",
+          "op": "resource",
           "n": 1
          }
-        ]
+        ],
+        "range": 5,
+        "los": true,
+        "ranged": true
        }
       }
      ]
@@ -38147,8 +38220,7 @@
     "name": "Quick Shelling",
     "effect": "80% Damage; Draw 1",
     "game": "CZN"
-   },
-   "exhaust": null
+   }
   },
   "n_czn_reorganize": {
    "ill": [
@@ -38191,19 +38263,6 @@
        }
       },
       {
-       "label": "С добором",
-       "name": "Дыхание",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "draw",
-          "n": 4
-         }
-        ]
-       }
-      },
-      {
        "label": "С защитой",
        "main": {
         "target": "self",
@@ -38220,8 +38279,7 @@
        }
       },
       {
-       "label": "С меткой",
-       "name": "Метка",
+       "label": "С лечением",
        "main": {
         "target": "self",
         "do": [
@@ -38230,15 +38288,14 @@
           "n": 3
          },
          {
-          "op": "mark",
-          "n": 1
+          "op": "heal",
+          "n": 3
          }
         ]
        }
       },
       {
        "label": "С энергией",
-       "name": "Второе дыхание",
        "main": {
         "target": "self",
         "do": [
@@ -38247,8 +38304,25 @@
           "n": 3
          },
          {
-          "op": "energy",
+          "op": "resource",
           "n": 1
+         }
+        ]
+       }
+      },
+      {
+       "label": "С подготовкой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 3
+         },
+         {
+          "op": "empower",
+          "n": 3,
+          "tag": "Удар"
          }
         ]
        }
@@ -38289,7 +38363,7 @@
       "n": 1
      },
      {
-      "op": "energy",
+      "op": "resource",
       "n": 1
      }
     ]
@@ -38312,24 +38386,7 @@
           "n": 2
          },
          {
-          "op": "energy",
-          "n": 2
-         }
-        ]
-       }
-      },
-      {
-       "label": "С добором",
-       "name": "Дыхание",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "draw",
-          "n": 2
-         },
-         {
-          "op": "energy",
+          "op": "resource",
           "n": 1
          }
         ]
@@ -38345,7 +38402,7 @@
           "n": 1
          },
          {
-          "op": "energy",
+          "op": "resource",
           "n": 1
          },
          {
@@ -38356,8 +38413,8 @@
        }
       },
       {
-       "label": "С меткой",
-       "name": "Метка",
+       "label": "С настроем",
+       "name": "С настроем",
        "main": {
         "target": "self",
         "do": [
@@ -38366,19 +38423,19 @@
           "n": 1
          },
          {
-          "op": "energy",
+          "op": "resource",
           "n": 1
          },
          {
-          "op": "mark",
-          "n": 1
+          "op": "empower",
+          "n": 3,
+          "tag": "Удар"
          }
         ]
        }
       },
       {
        "label": "С энергией",
-       "name": "Второе дыхание",
        "main": {
         "target": "self",
         "do": [
@@ -38387,7 +38444,27 @@
           "n": 1
          },
          {
-          "op": "energy",
+          "op": "resource",
+          "n": 2
+         }
+        ]
+       }
+      },
+      {
+       "label": "С лечением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "resource",
+          "n": 1
+         },
+         {
+          "op": "heal",
           "n": 2
          }
         ]
@@ -38406,8 +38483,7 @@
     "name": "Rally",
     "effect": "Draw 1; +Action Count",
     "game": "CZN"
-   },
-   "exhaust": null
+   }
   },
   "n_czn_protective": {
    "ill": [
@@ -38425,7 +38501,7 @@
     "do": [
      {
       "op": "block",
-      "n": 7
+      "n": 6
      }
     ]
    },
@@ -38451,13 +38527,12 @@
       },
       {
        "label": "С добором",
-       "name": "Дыхание",
        "main": {
         "target": "self",
         "do": [
          {
           "op": "block",
-          "n": 7
+          "n": 6
          },
          {
           "op": "draw",
@@ -38467,46 +38542,47 @@
        }
       },
       {
-       "label": "С защитой",
+       "label": "С шипами",
        "main": {
         "target": "self",
         "do": [
          {
           "op": "block",
-          "n": 10
+          "n": 6
+         },
+         {
+          "op": "thorns",
+          "n": 2
          }
         ]
        }
       },
       {
-       "label": "С меткой",
-       "name": "Метка",
+       "label": "С очищением",
        "main": {
         "target": "self",
         "do": [
          {
           "op": "block",
-          "n": 7
+          "n": 6
          },
          {
-          "op": "mark",
-          "n": 1
+          "op": "cleanse"
          }
         ]
        }
       },
       {
        "label": "С энергией",
-       "name": "Второе дыхание",
        "main": {
         "target": "self",
         "do": [
          {
           "op": "block",
-          "n": 7
+          "n": 6
          },
          {
-          "op": "energy",
+          "op": "resource",
           "n": 1
          }
         ]
@@ -38525,8 +38601,7 @@
     "name": "Protective Shout",
     "effect": "130% Shield",
     "game": "CZN"
-   },
-   "exhaust": null
+   }
   },
   "n_czn_precision": {
    "ill": [
@@ -38541,19 +38616,15 @@
    "type": "attack",
    "main": {
     "target": "enemy",
-    "range": 6,
-    "los": true,
-    "ranged": true,
     "do": [
      {
       "op": "damage",
       "n": 5
-     },
-     {
-      "op": "draw",
-      "n": 1
      }
-    ]
+    ],
+    "range": 6,
+    "los": true,
+    "ranged": true
    },
    "alt": {
     "target": "none",
@@ -38564,32 +38635,24 @@
      "uses": 4,
      "options": [
       {
-       "label": "Сильнее",
+       "label": "Острее",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
           "n": 7
-         },
-         {
-          "op": "draw",
-          "n": 2
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С добором",
-       "name": "Дыхание",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38597,80 +38660,69 @@
          },
          {
           "op": "draw",
-          "n": 2
+          "n": 1
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С защитой",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
           "n": 5
-         },
-         {
-          "op": "draw",
-          "n": 1
          },
          {
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С меткой",
-       "name": "Метка",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
           "n": 5
-         },
-         {
-          "op": "draw",
-          "n": 1
          },
          {
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С энергией",
-       "name": "Второе дыхание",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
           "n": 5
          },
          {
-          "op": "draw",
-          "n": 1
-         },
-         {
-          "op": "energy",
+          "op": "resource",
           "n": 1
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       }
      ]
@@ -38680,16 +38732,14 @@
    "basic_role": "attack",
    "rarity": 2,
    "tags": [
-    "Выстрел",
-    "Комбо"
+    "Выстрел"
    ],
    "source": {
     "character": "Neutral",
     "name": "Precision Aim",
     "effect": "120% Damage; top of Draw Pile",
     "game": "CZN"
-   },
-   "exhaust": null
+   }
   },
   "n_czn_pulverize": {
    "ill": [
@@ -38704,9 +38754,6 @@
    "type": "attack",
    "main": {
     "target": "enemy",
-    "range": 4,
-    "los": true,
-    "ranged": true,
     "do": [
      {
       "op": "damage",
@@ -38720,7 +38767,10 @@
       "op": "draw",
       "n": 1
      }
-    ]
+    ],
+    "range": 4,
+    "los": true,
+    "ranged": true
    },
    "alt": {
     "target": "none",
@@ -38734,9 +38784,6 @@
        "label": "Сильнее",
        "main": {
         "target": "enemy",
-        "range": 4,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38748,19 +38795,18 @@
          },
          {
           "op": "draw",
-          "n": 2
+          "n": 1
          }
-        ]
+        ],
+        "range": 4,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С добором",
-       "name": "Дыхание",
        "main": {
         "target": "enemy",
-        "range": 4,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38774,16 +38820,16 @@
           "op": "draw",
           "n": 2
          }
-        ]
+        ],
+        "range": 4,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С защитой",
        "main": {
         "target": "enemy",
-        "range": 4,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38801,17 +38847,16 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "range": 4,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С меткой",
-       "name": "Метка",
        "main": {
         "target": "enemy",
-        "range": 4,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38829,17 +38874,16 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "range": 4,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С энергией",
-       "name": "Второе дыхание",
        "main": {
         "target": "enemy",
-        "range": 4,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38854,10 +38898,13 @@
           "n": 1
          },
          {
-          "op": "energy",
+          "op": "resource",
           "n": 1
          }
-        ]
+        ],
+        "range": 4,
+        "los": true,
+        "ranged": true
        }
       }
      ]
@@ -38867,6 +38914,7 @@
    "basic_role": "attack",
    "rarity": 2,
    "tags": [
+    "Выстрел",
     "Удар",
     "Комбо"
    ],
@@ -38875,8 +38923,7 @@
     "name": "Pulverize",
     "effect": "150% Damage x2; Draw 1",
     "game": "CZN"
-   },
-   "exhaust": null
+   }
   },
   "n_czn_pierce": {
    "ill": [
@@ -38891,9 +38938,6 @@
    "type": "attack",
    "main": {
     "target": "enemy",
-    "range": 6,
-    "los": true,
-    "ranged": true,
     "do": [
      {
       "op": "damage",
@@ -38911,7 +38955,10 @@
       "op": "bleed",
       "n": 2
      }
-    ]
+    ],
+    "range": 6,
+    "los": true,
+    "ranged": true
    },
    "alt": {
     "target": "none",
@@ -38925,9 +38972,6 @@
        "label": "Сильнее",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38945,17 +38989,16 @@
           "op": "bleed",
           "n": 3
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С добором",
-       "name": "Дыхание",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -38977,16 +39020,16 @@
           "op": "draw",
           "n": 1
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С защитой",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -39008,17 +39051,16 @@
           "op": "block",
           "n": 3
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С меткой",
-       "name": "Метка",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -39040,17 +39082,16 @@
           "op": "mark",
           "n": 1
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       },
       {
        "label": "С энергией",
-       "name": "Второе дыхание",
        "main": {
         "target": "enemy",
-        "range": 6,
-        "los": true,
-        "ranged": true,
         "do": [
          {
           "op": "damage",
@@ -39069,10 +39110,13 @@
           "n": 2
          },
          {
-          "op": "energy",
+          "op": "resource",
           "n": 1
          }
-        ]
+        ],
+        "range": 6,
+        "los": true,
+        "ranged": true
        }
       }
      ]
@@ -39091,8 +39135,7 @@
     "name": "Pierce",
     "effect": "200% Damage; Vulnerable, Weaken, Agony",
     "game": "CZN"
-   },
-   "exhaust": null
+   }
   },
   "n_czn_adagio": {
    "ill": [
@@ -39143,23 +39186,6 @@
        }
       },
       {
-       "label": "С добором",
-       "name": "Дыхание",
-       "main": {
-        "target": "self",
-        "do": [
-         {
-          "op": "draw",
-          "n": 3
-         },
-         {
-          "op": "discard_choose",
-          "n": 2
-         }
-        ]
-       }
-      },
-      {
        "label": "С защитой",
        "main": {
         "target": "self",
@@ -39180,8 +39206,7 @@
        }
       },
       {
-       "label": "С меткой",
-       "name": "Метка",
+       "label": "С энергией",
        "main": {
         "target": "self",
         "do": [
@@ -39190,7 +39215,7 @@
           "n": 2
          },
          {
-          "op": "mark",
+          "op": "resource",
           "n": 1
          },
          {
@@ -39201,8 +39226,7 @@
        }
       },
       {
-       "label": "С энергией",
-       "name": "Второе дыхание",
+       "label": "С лечением",
        "main": {
         "target": "self",
         "do": [
@@ -39211,8 +39235,27 @@
           "n": 2
          },
          {
-          "op": "energy",
-          "n": 1
+          "op": "heal",
+          "n": 2
+         },
+         {
+          "op": "discard_choose",
+          "n": 2
+         }
+        ]
+       }
+      },
+      {
+       "label": "С очищением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "draw",
+          "n": 2
+         },
+         {
+          "op": "cleanse"
          },
          {
           "op": "discard_choose",
@@ -39254,7 +39297,7 @@
     "do": [
      {
       "op": "heal",
-      "n": 5
+      "n": 4
      },
      {
       "op": "draw",
@@ -39277,7 +39320,7 @@
         "do": [
          {
           "op": "heal",
-          "n": 7
+          "n": 6
          },
          {
           "op": "draw",
@@ -39288,13 +39331,12 @@
       },
       {
        "label": "С добором",
-       "name": "Дыхание",
        "main": {
         "target": "self",
         "do": [
          {
           "op": "heal",
-          "n": 5
+          "n": 4
          },
          {
           "op": "draw",
@@ -39310,7 +39352,7 @@
         "do": [
          {
           "op": "heal",
-          "n": 5
+          "n": 4
          },
          {
           "op": "draw",
@@ -39324,42 +39366,39 @@
        }
       },
       {
-       "label": "С меткой",
-       "name": "Метка",
+       "label": "С очищением",
        "main": {
         "target": "self",
         "do": [
          {
           "op": "heal",
-          "n": 5
+          "n": 4
          },
          {
           "op": "draw",
           "n": 1
          },
          {
-          "op": "mark",
-          "n": 1
+          "op": "cleanse"
          }
         ]
        }
       },
       {
        "label": "С энергией",
-       "name": "Второе дыхание",
        "main": {
         "target": "self",
         "do": [
          {
           "op": "heal",
-          "n": 5
+          "n": 4
          },
          {
           "op": "draw",
           "n": 1
          },
          {
-          "op": "energy",
+          "op": "resource",
           "n": 1
          }
         ]
@@ -39378,8 +39417,7 @@
     "name": "Soul Riff",
     "effect": "Heal 150%; Retain",
     "game": "CZN"
-   },
-   "exhaust": null
+   }
   },
   "h_dmg_expose": {
    "ill": [
@@ -48503,7 +48541,9 @@
     "target": "none",
     "do": []
    },
-   "tags": [],
+   "tags": [
+    "Комбо"
+   ],
    "category": "neutral",
    "rarity": 1,
    "growth": [
@@ -48564,8 +48604,7 @@
           "op": "copy_hand"
          },
          {
-          "op": "fort",
-          "n": 1
+          "op": "fort"
          }
         ]
        }

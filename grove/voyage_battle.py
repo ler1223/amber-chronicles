@@ -5,7 +5,7 @@ from deck import model as M
 from deck.battle import HAND_MAX
 from sim.grid import cheb
 from .combat import GroveBattle
-from .imprints import RUNES, PAIRS, compatible, decorate, seal_meta
+from .imprints import GLOBALS, RUNES, PAIRS, compatible, decorate, seal_meta
 from .voyage import Voyage
 
 
@@ -13,11 +13,14 @@ from .faerie import ForestBattle
 
 
 class VoyageBattle(ForestBattle, GroveBattle):
+    SIGN_START = frozenset(("merc_encircled", "pyro_choir", "elf_pact", "elf_pack", "elf_orchard"))
+
     def __init__(self, gd, j):
         self.setup_forest()
         self.queen_cap = any(c.cid == "f_queen" for c in j.run.deck)
         self.v = Voyage(j)
         self.active = set(j.voyage["active"])
+        self.personal = {k for k in self.active if k.startswith(j.hero + "_")}
         self.bonus = defaultdict(int)
         self.stack = defaultdict(int)
         self.kept = defaultdict(int)
@@ -26,6 +29,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
         self.played_ids = set()
         self.by_id = {c.uid: c for c in j.run.deck}
         self.runes = {c.uid: self.v.keys(c) for c in j.run.deck}
+        self.echo_origin = {}
         self.partners = {
             (c.uid, m["key"]): self.by_id[m["partner"]]
             for c in j.run.deck
@@ -50,6 +54,25 @@ class VoyageBattle(ForestBattle, GroveBattle):
 
     def keys(self, c):
         return self.runes.get(getattr(c, "uid", None), set())
+
+    def owner_card(self, card):
+        """Карта колоды, за которой числится розыгрыш копии (повтор, эхо, реплика)."""
+        uid = getattr(card, "uid", None)
+        return self.by_id.get(self.echo_origin.get(uid, uid))
+
+    def replica(self, c, cost=None):
+        other = super().replica(c, cost)
+        self.echo_origin[other.uid] = self.echo_origin.get(c.uid, c.uid)
+        return other
+
+    def credit_card_kill(self):
+        """Пожиратель: убийство картой даёт её карте колоды +2 урона до конца похода."""
+        c = getattr(getattr(self, "run_relics", None), "active_card", None)
+        if c is None or "devour" not in self.keys(c):
+            return
+        owner = self.owner_card(c)
+        if owner is not None:
+            self.v.add_seal_bonus(owner, "devour", 2)
 
     def gain(self, n=1):
         if self.mech == "heat":
@@ -78,6 +101,8 @@ class VoyageBattle(ForestBattle, GroveBattle):
             self.draw((len(self.run.deck) - 10) // 5)
         self.dealing = False
         yield from self.forest_start()
+        if self.personal:
+            self.start_signs()
         if "chaos" in self.active:
             self.prices = {c.uid: self.rng.randint(0, 2) for c in self.hand}
         if "weave" in self.active:
@@ -88,6 +113,175 @@ class VoyageBattle(ForestBattle, GroveBattle):
         for c, tgt, power in pending:
             yield from self.repeat(c, tgt, power)
         yield from self.react()
+
+    def sign(self, key, condition, *, draw=0, guard=0, resource=0, fae=0):
+        if key not in self.personal or not condition or not self.once(key, 0):
+            return False
+        self.say(GLOBALS[key][0], (241, 209, 137))
+        if guard:
+            self.gain_shield(self.hero, guard)
+        if resource:
+            self.gain(resource)
+        if fae:
+            self.gain_fae(fae)
+        if draw:
+            self.draw(draw)
+        return True
+
+    def start_signs(self):
+        if "merc_encircled" in self.personal:
+            nearby = sum(cheb(self.hero.cell, f.cell) == 1 for f in self.foes())
+            self.sign("merc_encircled", nearby >= 2, guard=7, draw=1)
+        if "pyro_choir" in self.personal:
+            from .pyro_hand import SPIRITS
+            self.sign("pyro_choir", len({c.cid for c in self.hand if c.cid in SPIRITS}) >= 2, resource=3)
+        if self.garden:
+            plants = len(self.garden.growing())
+            beasts = sum(b.alive for b in self.garden.beasts.values())
+            self.sign("elf_pact", plants and beasts, draw=2)
+            self.sign("elf_pack", beasts >= 2, resource=1)
+            self.sign("elf_orchard", plants >= 2, guard=6, fae=1)
+
+    def spend_fae(self, n, tgt=None):
+        before = self.garden.fae() if "elf_dew" in self.personal else 0
+        result = super().spend_fae(n, tgt)
+        if before and self.garden.fae() < before:
+            self.sign("elf_dew", True, resource=1)
+        return result
+
+    def sign_state(self, c, target):
+        t, ds = self.techniques, self.hero.ds
+        enemy = getattr(target, "ds", {})
+        if self.journey.hero == "merc":
+            return t.rank, t.position(c), ds["momentum"], enemy.get("fracture"), enemy.get("bleed"), self.hero.shield
+        if self.journey.hero == "hunter":
+            return (t.switches, t.serial, ds["hunt"], ds["focus"] and enemy.get("mark"),
+                    enemy.get("bleed"), c.uid in t.inspired)
+        if self.journey.hero == "pyro":
+            return self.fuel_spent, ds["heat"], len(self.rituals)
+        return self.quietus_count, c.uid in self.lead_discounts
+
+    def play_signs(self, c, target, distance, state):
+        t, ds = self.techniques, self.hero.ds
+        attack = c.d["type"] == "attack"
+        if self.journey.hero == "merc":
+            rank, position, speed, broken, bleeding, shield = state
+            self.sign("merc_cadence", position == 3, resource=1, draw=1)
+            if self.sign("merc_feint", rank == 2 and position == 1, guard=6):
+                ds["counter"] += 1
+            if self.sign("merc_breach", attack and broken, draw=1):
+                ds["momentum"] = min(self.hero_def.get("momentum_max", 5), ds["momentum"]+2)
+            if self.sign("merc_red_iron", attack and bleeding, guard=5):
+                ds["counter"] += 1
+            if self.sign("merc_rampart", shield < 10 <= self.hero.shield):
+                ds["thorns"] += 3
+            self.sign("merc_onslaught", attack and speed >= 3, resource=1)
+            self.sign("merc_order", c.d["type"] == "power", draw=2)
+        elif self.journey.hero == "hunter":
+            switches, serial, hunt, sight, bleeding, inspired = state
+            shot = c.d["main"].get("ranged")
+            if self.sign("hunter_crossfire", switches < 2 <= t.switches):
+                ds["focus"] = True
+                ds["hunt"] = min(5, ds["hunt"]+1)
+            if self.sign("hunter_quarry", attack and bleeding, draw=1):
+                ds["evasion"] += 1
+            self.sign("hunter_snare", isinstance(target, tuple) and target in self.traps and
+                      any(op["op"] == "trap" for op in c.d["main"]["do"]), resource=1, guard=3)
+            if self.sign("hunter_distance", shot and distance and distance >= 5):
+                t.arrows = min(8, t.arrows+2)
+            self.sign("hunter_sight", shot and sight, draw=2)
+            if self.sign("hunter_decoys", t.serial > serial):
+                ds["evasion"] += 1
+                ds["focus"] = True
+            self.sign("hunter_pursuit", attack and hunt >= 3, resource=1)
+            if self.sign("hunter_instinct", inspired, draw=1):
+                ds["focus"] = True
+        elif self.journey.hero == "pyro":
+            fuel, heat, rituals = state
+            self.sign("pyro_bank", ds["heat"] == 0, guard=4, resource=2)
+            self.sign("pyro_stoke", self.fuel_spent > fuel, resource=2, draw=1)
+            self.sign("pyro_crucible", c.base.get("alloy") and c.rank >= 2, draw=2)
+            self.sign("pyro_furnace", heat >= 8, guard=7)
+            self.sign("pyro_ritual", len(self.rituals) > rituals, guard=6, resource=2)
+            self.sign("pyro_blaze", sum(bool(f.ds.get("burn")) for f in self.foes()) >= 2, resource=2, draw=1)
+            self.sign("pyro_heavy", c.base.get("cost", 0) >= 6, resource=2, draw=1)
+        else:
+            quiet, lead = state
+            self.sign("elf_equinox", self.garden.fae() == 6, draw=1, guard=5)
+            self.sign("elf_chorus", self.quietus_count > quiet, fae=2)
+            self.sign("elf_forge_song", "Сборка" in c.tags, draw=1, fae=2)
+            self.sign("elf_guide", lead, draw=2)
+
+    def sign_status(self, key):
+        """Отслеживание активного знака героя: (бейдж, состояние, строка статуса).
+        Состояния: ready — готов/сработает следующим действием; active — идёт отсчёт;
+        used — уже сработал в этот ход; inactive — не работает/условие упущено; passive — постоянный."""
+        used = self.expansion_triggers.get((key, 0)) == self.turn
+        if key in self.personal:
+            if key in self.SIGN_START:
+                return ("", "used", "Сработал в начале хода") if used else \
+                    ("", "inactive", "Условие на начало хода не выполнено")
+            return ("", "used", "Сработал в этот ход") if used else \
+                ("", "ready", "Готов · сработает при выполнении условия")
+        if key == "fifth":
+            n = self.serial % 5
+            if n == 4:
+                return "4/5", "ready", "Следующая основная карта повторится бесплатно"
+            return f"{n}/5", "active", f"До повтора осталось основных карт: {5 - n}"
+        if key == "empty":
+            return ("", "used", "Сработала в этот ход") if used else \
+                ("", "ready", "Готова · сработает, когда рука опустеет")
+        if key == "walk":
+            n = self.walked % 4
+            return (f"{n}/4", "ready" if n == 3 else "active",
+                    f"Пройдено клеток за ход: {self.walked} · до +1 осталось {4 - n}")
+        if key == "weave":
+            drawn = self.turn_draw[:2]
+            n = sum(1 for c in drawn if c in self.hand)
+            if not drawn:
+                return "0/2", "active", "Сработает на первых двух картах добора в начале хода"
+            return f"{n}/2", ("active" if n else "used"), \
+                f"Первые карты добора ещё в руке: {n}/2 · Связь и Тишина"
+        if key == "plenty":
+            return "×2", "active", "Временные карты создаются вдвое больше"
+        if key == "alone":
+            if self.singleton:
+                return "+30%", "active", "Работает · в колоде нет повторов"
+            return "", "inactive", "Не работает · в колоде есть повторы"
+        if key == "library":
+            extra = max(0, (len(self.run.deck) - 10) // 5)
+            if extra:
+                return f"+{extra}", "active", f"В начале боя добор +{extra} карт · колода {len(self.run.deck)}"
+            return "", "inactive", f"Колода {len(self.run.deck)} карт · добора в начале боя нет"
+        if key == "smith":
+            return "", "passive", "Вне боя · новые карты из блистеров получают доп. гнездо"
+        if key == "blood":
+            if self.blood:
+                return "×2", "ready", "Следующая атака нанесёт двойной урон"
+            return "", "passive", "Не готова · потеряй здоровье в свой ход"
+        if key == "chaos":
+            return "", "passive", "В начале хода карты руки получают случайную стоимость 0–2"
+        if key == "elf":
+            if self.garden is not None:
+                return "", "active", f"При получении фей растения получают +1 рост · растений: {len(self.garden.growing())}"
+            return "", "inactive", "Не работает без сада Эльфа"
+        if key == "hunter":
+            return "", "passive", "После уворота создаётся бесплатная стрела"
+        if key == "merc":
+            mx = max(1, self.hero_def.get("momentum_max", 5))
+            m = min(mx, self.hero.ds.get("momentum", 0))
+            if m >= mx:
+                return f"{m}/{mx}", "ready", "Разгон на максимуме · каждый лишний шаг даёт 2 защиты"
+            return f"{m}/{mx}", "active", f"До максимума Разгона осталось шагов: {mx - m}"
+        if key == "pyro":
+            over = self.hero_def.get("overheat", 8)
+            heat = self.hero.ds.get("heat", 0)
+            excess = max(0, heat - over)
+            if excess:
+                return str(2 * excess), "ready", \
+                    f"В конце хода всем врагам {2 * excess} урона · жар {heat} выше {over}"
+            return "", "passive", f"Жар {heat} · выше {over} — урон всем врагам"
+        return "", "passive", ""
 
     def end_turn(self, *, from_finale=False):
         for c in list(self.hand):
@@ -241,8 +435,6 @@ class VoyageBattle(ForestBattle, GroveBattle):
         yield from super().strike(src, tgt, n, *args, **kw)
         if tgt.alive and getattr(c, "stage", 0) >= 2:
             tgt.ds["root"] = max(1, tgt.ds["root"])
-        if not tgt.alive and "devour" in k and c.uid in self.by_id:
-            self.v.add_seal_bonus(c, "devour", 2)
         if tgt.alive:
             tgt.shield += saved
             if "spark" in k:
@@ -269,7 +461,12 @@ class VoyageBattle(ForestBattle, GroveBattle):
     def hurt(self, unit, value, src=None, kind="melee"):
         hp = unit.hp
         dodge = unit.ds.get("evasion", 0)
+        was_alive = unit.alive
         result = super().hurt(unit, value, src, kind)
+        if (was_alive and not unit.alive and src is self.hero and unit is not self.hero
+                and unit.team != self.hero.team and not getattr(unit, "obj", None)
+                and getattr(unit, "eid", None) != "gh_dummy"):
+            self.credit_card_kill()
         if unit is self.hero and unit.alive:
             if dodge > unit.ds.get("evasion", 0) and "hunter" in self.active:
                 self.add_tokens("arrow", 1)
@@ -361,6 +558,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
         echo._lvl = c._lvl
         echo.heat_payment = c.heat_payment
         self.runes[echo.uid] = self.keys(c)
+        self.echo_origin[echo.uid] = self.echo_origin.get(c.uid, c.uid)
         self.bonus[echo.uid] = self.bonus[c.uid] + self.v.s["props"].get(str(c.uid), {}).get("damage", 0)
         self.hand.append(echo)
         previous = self.factor
@@ -385,6 +583,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
                 if echo in pile:
                     pile.remove(echo)
             self.runes.pop(echo.uid, None)
+            self.echo_origin.pop(echo.uid, None)
             self.bonus.pop(echo.uid, None)
 
     def play(self, c, mode, target, free=False, auto=False):
@@ -396,6 +595,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
             return
         dist = cheb(self.hero.cell, target.cell) if hasattr(target, "cell") else None
         before = c.uses
+        sign_state = self.sign_state(c, target) if self.personal else None
         self.depth += 1
         try:
             if "gravity" in k and isinstance(target, tuple) and target in self.targets(c, mode, auto=auto):
@@ -408,6 +608,8 @@ class VoyageBattle(ForestBattle, GroveBattle):
                 return
             if not self.result:
                 yield from self.forest_after(c, target)
+            if sign_state and not self.result:
+                self.play_signs(c, target, dist, sign_state)
             first = c.uid not in self.played_ids
             self.played_ids.add(c.uid)
             self.serial += 1

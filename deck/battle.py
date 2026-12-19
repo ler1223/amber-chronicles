@@ -1404,7 +1404,11 @@ class Battle:
                           self.next_draw + self.next_energy))
             self.idols.extra_draw = 0
         else:
-            self.draw(max(1, self.hand_size - hx + self.items.mod("hand") + self.next_draw))
+            self.dealing_hand = True
+            try:
+                self.draw(max(1, self.hand_size - hx + self.items.mod("hand") + self.next_draw))
+            finally:
+                self.dealing_hand = False
         self.next_energy = self.next_draw = 0
         yield from self.items.fire("turn")
         yield from self.react()
@@ -1445,6 +1449,9 @@ class Battle:
                 continue
             c.manual = False
             self.receive_card(c)
+            if (getattr(self, "techniques", None) and not getattr(self, "dealing_hand", False)
+                    and c in self.hand and "inspiration" in c.tag_ids):
+                self.techniques.inspired.add(c.uid)
 
     def merge_partner(self, card):
         if card not in self.hand_relics.fleeting and "merge" in M.card_rules(card.d) and card.rank < len(M.card_ranks(card.base)):

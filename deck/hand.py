@@ -352,15 +352,33 @@ class HandView:
             x, y = sp.x, sp.y + dy
             lift = max(0.0, s_ - 1.0) * 6 + (1.0 if sp.card.uid == self.drag else 0.0) - dy * 0.05
             off = 6 + lift * 10
+            focus_fx = getattr(self, "focus_fx", None)
+            light = focus_fx(sp.card, active, lead, glowing) if focus_fx and not back and not sp.fly else None
+            if focus_fx:
+                from . import gfx as G
+                canvas = G.is_canvas(surf)
+                target = surf.native if canvas else surf
+                unit = surf.S if canvas else 1
+                tilt = sp.tilt if canvas and use_tilt else (0, 0)
+                scale = s_ * self.cw / face_width
+                img, shadow = self.project_card(face, a, scale * unit, tilt)
+                center = surf.pt((x, y)) if canvas else (round(x), round(y))
+                rect = img.get_rect(center=center)
+                shadow.set_alpha(round(110 * sp.alpha / 255))
+                target.blit(shadow, rect.move(round(off*.6*unit), round(off*unit)))
+                if light:
+                    self.draw_light(surf, face.get_size(), (x, y), a, scale, tilt, light, sp.alpha)
+                target.blit(G._alpha_copy(img, sp.alpha), rect)
+                continue
             if hasattr(surf, "blit_hd"):                    # окно в родном разрешении: сразу из лица
                 sh = self.shadow_at(s_, int(110 * sp.alpha / 255))
                 surf.blit(sh, (x + off * 0.6 - sh.get_width() / 2,
                                y + off - sh.get_height() / 2))       # логические координаты, как у карты
-                if lead:                                    # «Наведение»: скидка сработала — зелёный ореол
+                if lead:
                     pulse = 0.5 + 0.5 * math.sin(self.t * 3.2 + sp.order)
                     surf.blit_hd(self.halo((130, 255, 160)), (x, y), a, s_,
                                  alpha=int((185 + 70 * pulse) * sp.alpha / 255))
-                elif glowing:                               # условие выполнено — мягкий ореол вокруг карты
+                elif glowing:
                     pulse = 0.5 + 0.5 * math.sin(self.t * 3.2 + sp.order)
                     surf.blit_hd(self.halo(), (x, y), a, s_, alpha=int((185 + 70 * pulse) * sp.alpha / 255))
                 if use_tilt and hasattr(surf, "blit_card3d"):         # карта поворачивается вся, в 3D
@@ -378,6 +396,65 @@ class HandView:
             if lead:
                 pygame.draw.rect(surf, (130, 255, 160),
                                  img.get_rect(center=(x, y)).inflate(6, 6), 3, border_radius=10)
+
+    def project_card(self, face, angle, scale, tilt):
+        """На больших экранах сглаживаем поворот за один проход в разрешении окна."""
+        from . import gfx as G
+        tx, ty = (round(t*10)/10 for t in tilt)
+        angle = round(angle*2)/2
+        scale = max(.001, round(scale, 3))
+        key = (id(face), angle, scale, tx, ty)
+        cached = self._shadow_cache.get(key)
+        if cached and cached[0] is face:
+            return cached[1:]
+        large = face.get_width() * scale >= 310
+        if large:
+            if tx or ty:
+                flat, _ = G.warp_card(face, (0, 0), 0, 1, tx, ty)
+            else:
+                flat = face
+            img = pygame.transform.rotozoom(flat, angle, scale)
+            size = img.get_size()
+        elif tx or ty or angle:
+            if tx or ty:
+                high, _ = G.warp_card(face, (0, 0), angle, scale*2, tx, ty)
+            else:
+                high = pygame.transform.rotozoom(face, angle, scale*2)
+            size = tuple(max(1, round(d/2)) for d in high.get_size())
+            img = pygame.transform.smoothscale(high, size)
+        else:
+            size = tuple(max(1, round(d*scale)) for d in face.get_size())
+            img = pygame.transform.smoothscale(face, size)
+        divisor = 6 if large else 2
+        small = pygame.transform.smoothscale(img, tuple(max(1, d//divisor) for d in size))
+        small.fill((0, 0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        shadow = pygame.transform.smoothscale(pygame.transform.box_blur(small, 1), size)
+        if len(self._shadow_cache) >= 24:
+            self._shadow_cache.pop(next(iter(self._shadow_cache)))
+        self._shadow_cache[key] = (face, img, shadow)
+        return img, shadow
+
+    def draw_light(self, surf, size, center, angle, scale, tilt, color, alpha):
+        from . import gfx as G
+        # Проецируем углы самого лица. Поворот прямоугольника с полями
+        # изменил бы фокусное расстояние и сместил свет при наклоне.
+        corners = G.card_points(surf, size, center, angle, scale, tilt,
+                                ((-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)))
+        origin = pygame.Vector2(min(p.x for p in corners)-32, min(p.y for p in corners)-32)
+        points = [(p-origin)/4 for p in corners]
+        w, h = (math.ceil(max(p[i] for p in points))+8 for i in (0, 1))
+        mask = pygame.Surface((w, h), pygame.SRCALPHA)
+        mask.fill((*color, 0))
+        pygame.draw.polygon(mask, (*color, 255), points)
+        pygame.draw.lines(mask, (*color, 255), True, points, 3)
+        blur = pygame.transform.box_blur(pygame.transform.box_blur(mask, 3), 3)
+        unit = surf.S if G.is_canvas(surf) else 1
+        glow = pygame.transform.smoothscale(blur, (round(w*4*unit), round(h*4*unit)))
+        glow.set_alpha(round((215 + 35 * math.sin(self.t * 4)) * alpha / 255))
+        if G.is_canvas(surf):
+            surf.native.blit(glow, surf.pt(origin))
+        else:
+            surf.blit(glow, (round(origin.x), round(origin.y)))
 
     def halo(self, color=(255, 206, 100)):
         """Ореол карты: мягкое свечение, гаснущее наружу (размер — карта + поля)."""

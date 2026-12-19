@@ -3,7 +3,7 @@
 from copy import copy
 from deck import model as M
 from . import pyro_cards as P, merc_cards as MC, hunter_cards as HC
-from .imprints import FOREST, GLOBALS, EXCLUSIVE, RUNES, PAIRS, RESONANCES, compatible, decorate, seal_rarity
+from .imprints import FOREST, GLOBALS, SIGN_OWNER, RUNES, PAIRS, RESONANCES, compatible, decorate, seal_rarity
 
 TIERS = ("Обычный", "Необычный", "Редкий", "Эпический", "Легендарный")
 ART = ("basic", "basic", "rare", "epic", "epic")
@@ -68,13 +68,31 @@ class Voyage:
         self.global_offer()
         self.j.save()
 
-    def global_offer(self):
-        pool = [k for k in GLOBALS if (k not in EXCLUSIVE or k == self.j.hero) and k not in self.s["vault"]]
+    def global_pool(self):
+        pool = [k for k in GLOBALS if SIGN_OWNER.get(k, self.j.hero) == self.j.hero and k not in self.s["vault"]]
         if self.j.hero == "pyro":
             pool = [k for k in pool if k not in ("chaos", "weave", "fifth", "plenty")]
         elif self.j.hero in ("merc", "hunter"):
             pool = [k for k in pool if k != "weave"]
-        self.s["choices"] = self.rng.sample(pool, min(3, len(pool)))
+        return pool
+
+    def global_offer(self):
+        pool = self.global_pool()
+        recent = self.s.get("recent_signs", [])
+        self.rng.shuffle(pool)
+        # Сначала невиденные, затем давно показанные. При нехватке личных
+        # знаков оставшиеся места переходят общим и наоборот.
+        pool.sort(key=lambda k: recent.index(k) if k in recent else -1)
+        choices = []
+        for personal in (True, False, True):
+            if not pool:
+                break
+            key = next((k for k in pool if (k in SIGN_OWNER) == personal), pool[0])
+            choices.append(key)
+            pool.remove(key)
+        self.rng.shuffle(choices)
+        self.s["choices"] = choices
+        self.s["recent_signs"] = [k for k in recent if k not in choices] + choices
 
     def choose_global(self, key):
         if key not in self.s["choices"]:
@@ -106,6 +124,7 @@ class Voyage:
                 for _ in range(3):
                     self.give_pack()
         self.j.history.append("Знак героя · " + GLOBALS[key][0])
+        self.refresh()
         self.j.save()
 
     @property
@@ -122,6 +141,7 @@ class Voyage:
             active.append(key)
         else:
             raise ValueError("Сначала отключи один из активных знаков")
+        self.refresh()
         self.j.save()
 
     def prop(self, c):
@@ -147,6 +167,48 @@ class Voyage:
     def socket_price(self, c):
         return (50 if c.category == "basic" else 100) * (1 + self.prop(c).get("bought", 0)) ** 2
 
+    def keys(self, c):
+        return {m["key"] for m in self.j.slots(c)}
+
+    def preview_card(self, card, keys=None, prop=None):
+        """Постоянные изменения печатей на лице карты вне боя: цена и урон как в предпросмотре боя."""
+        k = set(self.keys(card) if keys is None else keys)
+        p = prop if prop is not None else (self.s.get("props") or {}).get(str(card.uid), {}) or {}
+        card.preview_cost = None
+        card.preview = None
+        d = card.d
+        if not d.get("x_cost"):
+            if k & {"pay", "void"}:
+                card.preview_cost = 0
+            else:
+                cost = card.cost + int("heavy" in k) - int("light" in k)
+                if cost != card.cost:
+                    card.preview_cost = max(0, cost)
+        ops = (d.get("main") or {}).get("do", ())
+        hits = [op for op in ops if op.get("op") in ("damage", "body_slam")]
+        if not hits:
+            hits = [child for op in ops if op.get("do") for child in op["do"]
+                    if child.get("op") in ("damage", "body_slam")]
+        if not hits:
+            return
+        active = set(self.s.get("active") or ())
+        singleton = len({c.cid for c in self.r.deck}) == len(self.r.deck)
+        tag_count = len({tag for c in self.r.deck for tag in c.tag_ids})
+        pct = 100 + (30 if "alone" in active and singleton else 0)
+        if "tags" in k:
+            pct += 5 * tag_count
+        factor = pct / 100 + 0.60 * ("heavy" in k) - 0.25 * ("light" in k)
+        bonus = int(p.get("damage", 0) or 0)
+        base, values = [], []
+        for op in hits:
+            n = op.get("n", 0)
+            if not isinstance(n, (int, float)) or isinstance(n, bool):
+                return
+            base.append(round(n))
+            values.append(round((n + bonus) * factor))
+        if values != base:
+            card.preview = {"main": values}
+
     def refresh(self):
         by_id = {c.uid: c for c in self.r.album}
         for c in self.r.album:
@@ -156,9 +218,8 @@ class Voyage:
             for m in self.j.slots(c):
                 if m["key"] == "prism" and m["partner"] in by_id:
                     decorate(c, self.r.defs[c.cid], self.keys(c), self.rank(c), by_id[m["partner"]].tag_ids)
-
-    def keys(self, c):
-        return {m["key"] for m in self.j.slots(c)}
+        for c in self.r.album:
+            self.preview_card(c)
 
     def pool(self):
         shared = ("heavy", "light", "temper", "reach", "eternal", "spark", "prey", "crack",
@@ -340,6 +401,7 @@ class Voyage:
                 ids.add(c.cid)
             deck[slot:slot] = cards
         self.r.deck = deck
+        self.refresh()
         self.j.save()
 
     def roll(self):
@@ -520,7 +582,7 @@ class Voyage:
         if paid:
             self.pay(15)
         self.s["shop"] = [self.rng.randrange(3), self.roll(), self.roll(), "seals"]
-        if self.rng.random() < 0.25:
+        if self.rng.random() < 0.25 and self.global_pool():
             self.s["shop"][2] = "global"
         if paid:
             self.j.save()
@@ -530,7 +592,7 @@ class Voyage:
         if offer is None or self.s["choices"] or self.s["pending"]:
             raise ValueError("Сначала забери награду")
         if offer == "global":
-            if len(self.s["vault"]) >= len(GLOBALS) - 3:
+            if not self.global_pool():
                 raise ValueError("Все знаки героя собраны")
             self.pay(120)
             self.global_offer()

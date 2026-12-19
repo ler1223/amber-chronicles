@@ -372,6 +372,8 @@ class GroveBattle(ExpansionBattle, Battle):
         return card is self.quietus_card or super().can_afford(card)
 
     def receive_card(self, card, *, relic_offer=True):
+        if self.techniques:
+            self.techniques.inspired.discard(card.uid)
         if self.elder_spirits:
             pyro_hand.empower_spirit(card)
         if card.base.get("alloy") and card in self.run.deck:
@@ -473,6 +475,9 @@ class GroveBattle(ExpansionBattle, Battle):
             self.techniques.traps.pop(src.cell, None)
             self.techniques.recover("step")
         if not unit.alive and unit.team != self.hero.team and not unit.obj:
+            if src is self.hero:
+                self.techniques.kills += 1
+                self.techniques.recall()
             if mark:
                 self.techniques.transfer(unit, mark)
             if broken and self.techniques.fire("gm_harvest"):
@@ -547,6 +552,8 @@ class GroveBattle(ExpansionBattle, Battle):
         if "linked" not in M.card_rules(card.d):
             return
         others = [held for held in self.hand if "linked" in M.card_rules(held.d) and not self.protect_from_link(held)]
+        if hasattr(self, "preview_links"):
+            self.preview_links.extend((c.name, self.quietus(c)) for c in others)
         if self.has(card, "relay"):
             receiver = next((held for held in others if any(op["op"] == "damage" for op in held.d["main"]["do"])), None)
             if receiver:
@@ -648,7 +655,10 @@ class GroveBattle(ExpansionBattle, Battle):
         try:
             before = self.played
             state = self.techniques.snapshot(card, target) if self.techniques and mode == "main" else None
+            kills = self.techniques.kills if state else 0
             yield from super().play(card, mode, target, free=free, auto=auto)
+            if state and self.techniques.kills > kills and "kill_return" in card.tag_ids:
+                self.techniques.recall()
             if state and self.played > before and not self.result:
                 yield from self.techniques.played(card, target, state)
             self.alloy.deliver(self)
@@ -680,6 +690,13 @@ class GroveBattle(ExpansionBattle, Battle):
         return super().play_condition(when, tgt, ctx)
 
     def met(self, c, tgt=None, before=None, ctx=None):
+        if c["k"] == "had_lead" and ctx and "had_lead" not in ctx and ctx.get("card"):
+            return ctx["card"].uid in self.lead_discounts
+        if c["k"] == "inspiration" and self.techniques:
+            card = (ctx or {}).get("card")
+            return bool(card and ctx.get("inspired", card.uid in self.techniques.inspired))
+        if c["k"] == "moon_phase" and self.techniques:
+            return self.techniques.moon >= c["n"]
         if c["k"] == "formation" and self.techniques:
             card = (ctx or {}).get("card")
             return bool(card and ctx.get("series_rank", self.techniques.position(card)) == c["n"])
@@ -707,6 +724,8 @@ class GroveBattle(ExpansionBattle, Battle):
 
     def apply(self, src, ops, tgt, ctx=None):
         card = (ctx or {}).get("card")
+        track = (ctx or {}).get("moon_progress")
+        blood = tgt.ds.get("bleed", 0) if track and hasattr(tgt, "ds") else None
         if card and card.cid.startswith("gm_") and hasattr(tgt, "ds"):
             ctx.setdefault("fractured_before_hit", {}).setdefault(tgt, bool(tgt.ds.get("fracture")))
         if card and card.cid.startswith("gh_") and hasattr(tgt, "ds") and any(o["op"] == "damage" for o in ops):
@@ -734,6 +753,8 @@ class GroveBattle(ExpansionBattle, Battle):
                     yield from super().apply(src, [op], tgt, ctx)
         else:
             yield from super().apply(src, ops, tgt, ctx)
+        if blood is not None and tgt.ds.get("bleed", 0) > blood:
+            track[0] = True
         if self.techniques and ctx and ctx.get("center") in self.traps:
             for op in ops:
                 if op["op"] == "trap":

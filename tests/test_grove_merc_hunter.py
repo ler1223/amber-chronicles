@@ -77,8 +77,8 @@ def play(b, cid, target=None, mode="main"):
 
 
 def test_cards_seals_art_and_text_are_complete():
-    assert len(MC.CARDS) == 56 and len(HC.CARDS) == 56
-    assert all(sum(bool(d["main"].get("power")) for d in m.CARDS.values()) == 12 for m in (MC, HC))
+    assert len(MC.CARDS) == 63 and len(HC.CARDS) == 75
+    assert all(sum(bool(d["main"].get("power")) for d in m.CARDS.values()) == 13 for m in (MC, HC))
     assert len(MC.SEALS) == 36 and len(HC.SEALS) == 36
     assert not (set(MC.CARDS) & set(MC.SEALS)) and not (set(HC.CARDS) & set(HC.SEALS))
     assert {"Натиск", "Стойка", "Надлом"} <= {M.tag_label(t) for d in MC.CARDS.values() for t in d["tags"]}
@@ -129,7 +129,8 @@ def test_campaign_schools_start_and_rewards(hero, module, tag, tmp_path):
         school = j.sortie
         assert school.theme == expected
         assert len(school.starter) == 10 and len(school.opening) == 5
-        expected_size = {"Стойка": 19, "Прицел": 18, "Засада": 18}.get(expected, 17)
+        expected_size = {"Натиск": 18, "Стойка": 22, "Надлом": 20,
+                         "Прицел": 19, "Засада": 19, "Гон": 22}[expected]
         assert len(set(school.cards)) == expected_size and len(school.seals) == 12
         assert all(cid in j.data["cards"]["cards"] for cid in (*school.starter, *school.cards))
         b = GroveBattle(ED, j)

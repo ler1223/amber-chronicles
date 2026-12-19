@@ -47,7 +47,7 @@ def test_new_merc_cards_play_and_standstill():
 
 
 def test_body_slam_adds_damage_at_every_shield_amount():
-    for shield, expected in ((0, 4), (5, 9), (10, 14)):
+    for shield, expected in ((0, 3), (5, 8), (10, 18)):
         b, h, foe, card, _ = battle("merc", "body_slam")
         h.shield = shield
         foe.edef = {"armor": 0}

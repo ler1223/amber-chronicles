@@ -17,10 +17,14 @@ class Techniques:
         self.links = []
         self.serial = 0
         self.arrows = 0
+        self.moon = 0
+        self.kills = 0
+        self.inspired = set()
         self.metal_play = None
         self.reset()
 
     def reset(self):
+        self.inspired.clear()
         self.watch = self.decoy = None
         self.switches = 0
         self.ending = False
@@ -32,18 +36,38 @@ class Techniques:
         return self.rank + 1 if card.d["type"] == self.series_type and self.rank < 3 else 1
 
     def begin(self, card, ctx):
+        ctx["inspired"] = card.uid in self.inspired
+        self.inspired.discard(card.uid)
         if self.b.journey.hero == "merc":
             ctx["series_rank"] = self.rank = self.position(card)
             self.series_type = card.d["type"]
         else:
             ctx["previous_shot"] = self.last_shot
+            ctx["moon_progress"] = [False]
 
     def active(self, cid):
         return any(c.cid == cid for c in self.b.powers)
 
+    def recall(self):
+        b = self.b
+        for pile in (b.used, b.discard):
+            for c in list(pile):
+                if len(b.hand) >= HAND_MAX:
+                    return
+                if "kill_return" in c.tag_ids:
+                    pile.remove(c)
+                    b.receive_card(c)
+                    if hasattr(self, "preview_returns") and c in b.hand:
+                        self.preview_returns.append(c.name)
+                    b.say(f"Возврат за убийство · {c.name}")
+
     def finish_card(self, card, ctx):
         if "series_rank" in ctx:
             return
+        if ctx["moon_progress"][0] and self.moon < 6:
+            self.moon += 1
+            if self.moon in (3, 6) and any(c.cid == "gh_moon" for c in self.b.run.deck):
+                self.b.say(f"Лунный серп · Фаза {self.moon}", (255, 149, 149))
         main = card.d["main"]
         if self.active("gh_sentry") or self.active("gh_gunner"):
             gain = int(main.get("ranged", False)) + main.get("arrows", 0)
@@ -114,11 +138,16 @@ class Techniques:
 
     def register_hit(self, target):
         b = self.b
+        if hasattr(self, "preview_hits"):
+            self.preview_hits.append(target)
         changed = self.switching(target, None)
         self.last_shot = target
         if not changed:
             return
         self.switches += 1
+        if target.ds.get("bleed") and self.fire("gh_horn"):
+            b.draw(1)
+            b.hero.ds["evasion"] += 1
         if self.switches <= 2:
             if b.enemy_phase or self.ending:
                 b.next_energy += 1

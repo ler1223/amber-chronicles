@@ -75,9 +75,10 @@ class Menu(Page):
         self.clear_faces()
         for i, (rect, (c, marks)) in enumerate(card_grid(self.cards, area, max_width=171)):
             self.boxes["face", i] = rect
-            draw_face(surf, rect, c, marks)
             if rect.collidepoint(self.mouse):
-                pygame.draw.rect(surf, GOLD, rect.inflate(4, 4), 2, border_radius=6)
+                rect = rect.inflate(10, 15).move(0,-5)
+                pygame.draw.rect(surf, (8, 15, 14), rect.move(4, 8), border_radius=10)
+            draw_face(surf, rect, c, marks)
 
     def header(self, surf, title):
         self.relayout(*wide_layout(surf))
@@ -103,7 +104,7 @@ class ElfHome(Menu):
             ("Большая вылазка", "Пять глав   ·   Волны, элиты и стражи", self.start),
             ("Загадка Рощи", "5 выборов из 3 карт   ·   один сложный бой   ·   без меты", self.puzzle),
             ("Испытания и сборки", f"Сохранено колод   {len(j.chips)}/3   ·   Три стража", self.hall),
-            ("Карты Эльфа", "Все редкости   ·   Поиск по имени и тегу", self.book),
+            ("Карты героев", "Все редкости   ·   Поиск по имени и тегу", self.book),
             ("Учебные тропы", "Сад и феи   ·   Связь   ·   Сборка оружия", self.schools),
         ])
         self.relayout(1280, 800)
@@ -315,20 +316,32 @@ class TrialHall(Menu):
 
 
 class CardBook(Menu):
-    def __init__(self, game):
-        super().__init__(game, game.home)
+    def __init__(self, game, hero=None, back=None, *, shortcut=""):
+        super().__init__(game, back or game.home)
+        self.shortcut = shortcut
+        self.choose_hero(hero or self.j.hero)
+
+    def choose_hero(self, hero):
+        from .run import Journey
         from .faerie_cards import CARDS as faerie
-        defs = {**self.j.data["cards"]["cards"], **CARDS}
-        neutral = set(self.j.data["cards"]["neutral"])
-        pool = dict.fromkeys([*self.j.catalogue(), *faerie, *CARDS])
-        self.pool = [M.Card(k, defs) for k in pool if k not in neutral and defs[k].get("rarity")]
+        self.hero = hero
+        source = Journey(None, 1, hero)
+        defs = source.data["cards"]["cards"]
+        neutral = set(source.data["cards"]["neutral"])
+        pool = dict.fromkeys(source.catalogue())
+        if hero == "elf":
+            defs = {**defs, **CARDS}
+            pool.update(dict.fromkeys([*faerie, *CARDS]))
+        self.pool = [M.Card(k, defs) for k in pool if k not in neutral]
+        for card in self.pool:
+            card.heat_payment = hero == "pyro"
         self.rank, self.page, self.query = 0, 0, ""
         self.refresh()
 
     def refresh(self):
         self.clear_faces()
         pool = [c for c in self.pool if (not self.rank or c.rarity == self.rank)
-                and self.query.casefold() in " ".join([c.name, *c.base.get("tags", ())]).casefold()]
+                and self.query.casefold() in " ".join([c.name, *c.tags, *c.tag_ids, c.text("main")]).casefold()]
         self.total = len(pool)
         self.pages = max(1, (self.total + 13)//14)
         self.page %= self.pages
@@ -337,6 +350,9 @@ class CardBook(Menu):
 
     def relayout(self, width, height):
         super().relayout(width, height)
+        from .roster import NAMES
+        for i, hero in enumerate(NAMES):
+            self.boxes[hero] = pygame.Rect(self.x+488+i*180, 25, 172, 42)
         for i in range(6):
             self.boxes[i] = pygame.Rect(self.x+i*148, 100, 140, 42)
         self.boxes["clear"] = pygame.Rect(self.x+1152, 100, 48, 42)
@@ -346,6 +362,11 @@ class CardBook(Menu):
     def handle(self, ev):
         if self.reading:
             return super().handle(ev)
+        # SDL следом за клавишей открытия присылает её же как ввод в поиск.
+        if self.shortcut and ev.type in (pygame.KEYDOWN, pygame.KEYUP, pygame.TEXTINPUT):
+            shortcut, self.shortcut = self.shortcut, ""
+            if ev.type == pygame.TEXTINPUT and ev.text == shortcut:
+                return
         if ev.type == pygame.TEXTINPUT:
             self.query = (self.query + ev.text)[:17]
             self.page = 0
@@ -363,6 +384,10 @@ class CardBook(Menu):
             self.activate("prev" if key == pygame.K_LEFT else "next")
 
     def activate(self, hit):
+        from .roster import NAMES
+        if hit in NAMES:
+            self.choose_hero(hit)
+            return
         if isinstance(hit, int):
             self.rank, self.page = hit, 0
         elif hit == "clear":
@@ -372,12 +397,16 @@ class CardBook(Menu):
         self.refresh()
 
     def draw(self, surf):
-        self.header(surf, "Карты Эльфа")
+        from .roster import NAMES
+        self.header(surf, "")
         hot, x = self.hit(self.mouse), self.x
+        T.text(surf, "Карты героев", (x+185, 29), 28, PAPER, True)
+        for hero, name in NAMES.items():
+            button(surf, self.boxes[hero], name, hero == self.hero or hot == hero, size=17)
         for i, title in enumerate(("Все", "Обычные", "Необычные", "Редкие", "Эпические", "Легендарные")):
             button(surf, self.boxes[i], title, i == self.rank or hot == i, size=16)
         frame(surf, pygame.Rect(x+890, 100, 256, 42))
-        T.text(surf, self.query or "Введи имя или тег", (x+905, 110), 16, PAPER if self.query else DIM)
+        T.text(surf, self.query or "Имя, тег или эффект", (x+905, 110), 16, PAPER if self.query else DIM)
         button(surf, self.boxes["clear"], "×", hot == "clear")
         self.draw_cards(surf, pygame.Rect(x, 159, 1200, 523))
         if not self.cards:

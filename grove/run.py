@@ -435,7 +435,10 @@ class Journey:
                     any(starter.count(k) > (2 if k in self.data["heroes"]["heroes"][self.hero]["basic"].values() else 1)
                         for k in starter)):
                 raise ValueError("Выбери 10 карт героя и нейтральных карт")
+        recent = (self.voyage or {}).get("recent_signs", [])
         self.voyage = fresh() if draft and level==4 else None
+        if self.voyage and recent:
+            self.voyage["recent_signs"] = recent[-6:]
         if wild and self.voyage and self.hero == "elf":
             self.voyage["wild"] = True
         self.custom = starter is not None or bool(self.voyage)
