@@ -111,7 +111,16 @@ class Constellation:
         gx, gy = self.ground
         cell_width = (projection.project(gx + 1, gy)[0] - projection.project(gx, gy)[0]) * scale
         px = max(.8, min(2.2, cell_width / 49))
-        points = [pygame.Vector2(projection.project(*pt)[:2]) * scale + offset for pt in self.star_points()]
+        d = projection.diamond_state()
+        if d is not None:
+            bx, by = projection.project(gx, gy)[:2]
+            height = 1.78 if self.empowered else 1.48
+            width = 4.05 if self.empowered else 2.72
+            k = d[2] * .72
+            points = [pygame.Vector2(bx + sx * width * k, by + (sy * width - height) * k) * scale + offset
+                      for sx, sy, _ in self.pattern.stars]
+        else:
+            points = [pygame.Vector2(projection.project(*pt)[:2]) * scale + offset for pt in self.star_points()]
         pad = math.ceil(13 * px)
         left = math.floor(min(p.x for p in points)) - pad
         top = math.floor(min(p.y for p in points)) - pad

@@ -1,6 +1,25 @@
 """Печати Большой вылазки. Ключи записываются в сохранение."""
 
 from deck import model as M
+from . import pyro_cards as P, merc_cards as MC, hunter_cards as HC
+
+SEAL_RARITY = {**{k: v[0] for k, v in P.SEALS.items()},
+               **{k: v[0] for k, v in MC.SEALS.items()},
+               **{k: v[0] for k, v in HC.SEALS.items()}}
+
+
+def seal_rarity(key):
+    return seal_meta(key)[0]
+
+
+def seal_meta(key):
+    """(редкость, название, текст) для любой печати: руны, Пиромантка, Наёмник, Охотница."""
+    if key in RUNES:
+        return RUNES[key]
+    for module in (MC, HC):
+        if key in module.SEALS:
+            return module.SEALS[key]
+    return P.SEALS[key]
 
 GLOBALS = {
     "fifth": ("Эхо", "Каждая пятая основная карта повторяется бесплатно."),
@@ -42,6 +61,7 @@ FOREST = {
 }
 RUNES = {
     **FOREST,
+    **P.SEALS,
     "heavy": (1, "Тяжесть", "+60% урона. Стоимость +1."),
     "light": (1, "Лёгкость", "Стоимость −1. Урон −25%."),
     "perfect": (3, "Совершенство", "Первый розыгрыш в бою повторяется."),
@@ -130,6 +150,12 @@ RESONANCES = {
 
 
 def compatible(card, key):
+    if key in P.SEALS:
+        return P.fits(card, key)
+    if key in MC.SEALS:
+        return MC.fits(card, key)
+    if key in HC.SEALS:
+        return HC.fits(card, key)
     main = card.d["main"]
     ops = {op["op"] for op in main["do"]}
     if key in TAGS and set(TAGS[key]) <= set(card.tag_ids):
@@ -186,8 +212,17 @@ def decorate(card, definition, keys, rank=None, borrowed=()):
         return main
 
     card.base = dict(definition, main=modify(definition["main"]))
+    if definition.get("alloy"):
+        card.base["ranks"] = [dict(level, main=modify(level["main"])) if "main" in level else level
+                              for level in definition["ranks"]]
     if definition.get("levels"):
         card.base["levels"] = [dict(lv, main=modify(lv["main"])) for lv in definition["levels"]]
     if rank:
         card.base["rarity"] = rank if definition.get("rarity") == 5 else min(4, rank)
     card._d = None
+    if P.SEALS.keys() & set(keys):
+        P.decorate(card, keys)
+    if MC.SEALS.keys() & set(keys):
+        MC.decorate(card, keys)
+    if HC.SEALS.keys() & set(keys):
+        HC.decorate(card, keys)

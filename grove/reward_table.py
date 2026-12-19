@@ -128,6 +128,8 @@ class RewardTable:
         if any(m["key"] == key for m in marks):
             return "На карте уже есть эта печать."
         if not fits(card, key) and not (key == "mute_knot" and any(m["key"] == "sewn_silence" for m in marks)):
+            if key.startswith("gp_"):
+                return "Печать не подходит этой карте."
             return f"Нужен тег «{M.tag_label(SEALS[key].tag)}»."
         if key == "mute_knot" and not any(c is not card and "linked" in M.card_rules(c.d) for c in self.deck):
             return "Нужна другая карта со Связью."

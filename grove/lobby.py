@@ -28,6 +28,27 @@ def portrait(hero, size):
     return pygame.transform.scale(img.subsurface(crop), size)
 
 
+@lru_cache(maxsize=16)
+def hero_portrait(hero, size):
+    """Лицо героя из его портрета в галерее Рощи для панели боя."""
+    crop = {"pyro": (122, 115), "merc": (178, 100), "hunter": (200, 112)}.get(hero, (122, 115))
+    face = portrait(hero, (480, 720)).subsurface((*crop, 148, 148))
+    tile = pygame.Surface((size, size), pygame.SRCALPHA)
+    tile.blit(pygame.transform.smoothscale(face, tile.get_size()), (0, 0))
+    mask = pygame.Surface(tile.get_size(), pygame.SRCALPHA)
+    radius = size // 2 - 1
+    pygame.draw.circle(mask, "white", mask.get_rect().center, radius)
+    tile.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    border = {"pyro": (185, 92, 32), "merc": (186, 148, 82), "hunter": (111, 160, 112)}.get(hero, (185, 92, 32))
+    pygame.draw.circle(tile, border, tile.get_rect().center, radius, max(1, size // 32))
+    return tile
+
+
+@lru_cache(maxsize=8)
+def pyro_portrait(size):
+    return hero_portrait("pyro", size)
+
+
 class Gallery(Page):
     def __init__(self, game):
         super().__init__(game, "Лунная роща", "", list(NAMES))
@@ -39,14 +60,26 @@ class Gallery(Page):
         step = min(420, (width-64)//4)
         self.tiles = [pygame.Rect(self.mid+(i-2)*step+6, 142, step-12, 392) for i in range(4)]
         self.CONFIRM = pygame.Rect(self.tiles[-1].right-255, 621, 239, 57)
+        self.puzzle_rect = pygame.Rect(self.tiles[-1].right-230, 38, 230, 42)
+        self.short_rect = pygame.Rect(self.tiles[-1].right-458, 38, 218, 42)
 
     def hit(self, pos):
         if self.CONFIRM.collidepoint(pos):
             return "confirm"
+        if self.puzzle_rect.collidepoint(pos):
+            return "puzzle"
+        if self.short_rect.collidepoint(pos):
+            return "short"
         return next((i for i,r in enumerate(self.tiles) if r.collidepoint(pos)), None)
 
     def confirm(self):
         self.game.choose_hero(self.options[self.index])
+
+    def start_puzzle(self):
+        self.game.puzzle(hero=self.options[self.index])
+
+    def start_short(self):
+        self.game.short_run(hero=self.options[self.index])
 
     def handle(self, ev):
         if hasattr(ev, "pos"):
@@ -54,6 +87,10 @@ class Gallery(Page):
         if ev.type == pygame.KEYDOWN:
             if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
                 self.confirm()
+            elif ev.key == pygame.K_p:
+                self.start_puzzle()
+            elif ev.key == pygame.K_b:
+                self.start_short()
             elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB):
                 self.select((self.index + (-1 if ev.key == pygame.K_LEFT else 1))%4)
             elif pygame.K_1 <= ev.key <= pygame.K_4:
@@ -65,6 +102,10 @@ class Gallery(Page):
             if key is not None and key == self.hit(ev.pos):
                 if key == "confirm" or key == self.index:
                     self.confirm()
+                elif key == "puzzle":
+                    self.start_puzzle()
+                elif key == "short":
+                    self.start_short()
                 else:
                     self.select(key)
 
@@ -75,6 +116,8 @@ class Gallery(Page):
         T.text(surf, self.title, (self.mid, 51 if small else 55), 42, PAPER, True, center=True, shadow=True)
         T.text(surf, "Три школы и Большая вылазка   ·   выбери героя", (self.mid, 100), 21 if not small else 22, GOLD, center=True)
         hot = self.hit(self.mouse)
+        button(surf, self.puzzle_rect, "Загадка Рощи · P", hot == "puzzle", size=16 if not small else 17)
+        button(surf, self.short_rect, "Короткий забег · B", hot == "short", size=16 if not small else 17)
         for i, (hero, tile) in enumerate(zip(self.options, self.tiles)):
             j = self.game.profiles[hero]
             r = tile.move(0, -9 if self.index == i else -4 if hot == i else 0)
@@ -99,8 +142,8 @@ class Gallery(Page):
         hero = j.data["heroes"]["heroes"][j.hero]
         lines(surf, hero.get("rule") or hero["about"], rect.x + 22, 623, rect.w - 300, 17 if not small else 18, PAPER)
         button(surf, self.CONFIRM, "К герою · Enter", hot == "confirm", size=19 if not small else 21)
-        T.text(surf, "1–4   ·   выбор героя   ·   у каждого героя свои школы и сохранение",
-               (self.mid, 759), 16 if not small else 18, DIM, center=True)
+        T.text(surf, "1–4 — герой   ·   Enter — к герою   ·   B — Короткий забег   ·   P — Загадка Рощи",
+               (self.mid, 759), 15 if not small else 17, DIM, center=True)
 
 
 class Workshop(Page):

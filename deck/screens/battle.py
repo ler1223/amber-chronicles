@@ -1258,7 +1258,7 @@ class BattleScreen:
                 seen.add((f.id, mate.id))
                 h.line(self.feet(f), self.feet(mate), (210, 180, 240), 220, 2, dash=0.14)
         SURF = {"poison": (120, 220, 80), "fire": (255, 130, 50), "oil": (150, 110, 50), "fog": (190, 200, 210),
-                "briar": (110, 160, 70), "cracks": (210, 170, 120)}
+                "briar": (110, 160, 70), "cracks": (210, 170, 120), "reeds": (110, 190, 90)}
         for pos, cell in self.combat.grid.cells.items():  # покрытия поля (docs/descent_field.md)
             col = SURF.get(cell.hazard)
             if col is None:
@@ -2043,8 +2043,11 @@ class BattleScreen:
         k = max(0.0, u.hp / max(1, u.max_hp))
         col = (90, 180, 255) if hero else T.mix((235, 70, 55), (130, 215, 90), k)
         f = (fc or {}).get(self.combat.units.index(u)) if fc else None
+        # Роща отдельно рассчитывает потерю здоровья и защиты, включая пробитие.
+        split = f and len(f) == 3
+        lost = f[0] + u.shield if split else (f[0] if f else 0)
         self.hp_bar(surf, r, u.hp, u.max_hp, u.shield, col=col, ticks=True,
-                    lost=(f[0] if f else 0), kill=bool(f and f[1]), t=self.hv.t)
+                    lost=lost, kill=bool(f and f[1]), t=self.hv.t)
         if u.shield:
             sk.badge(surf, (r.x - 9, r.centery), 9, "s_shield", (150, 190, 255), u.shield)
         states = [s for s in self.state_badges(u) if s[3] != "Защита"]
@@ -2054,6 +2057,8 @@ class BattleScreen:
             x += 20
         if f:                                                  # прогноз — справа от полоски, не под намерением
             s = "добьёт" if f[1] else f"−{f[0]}"
+            if split and f[2] and not f[1]:
+                s = (f"−{f[0]} · " if f[0] else "") + f"щит −{f[2]}"
             sk.text(surf, s, (r.right + 6 + sk.size(s, 14, True)[0] / 2, r.centery), 14,
                     (255, 120, 90) if f[1] else (255, 230, 150), center=True, title=True)
 
@@ -2403,7 +2408,7 @@ class BattleScreen:
         voyage_props = {}
         voyage = getattr(b, "v", None)
         if voyage is not None:
-            voyage_props = getattr(getattr(voyage, "s", None), "props", None) or {}
+            voyage_props = voyage.s.get("props", {})
         battle_dyn = tuple(sorted(
             (str(uid), int(p.get("damage", 0) or 0), int(p.get("memory", 0) or 0),
              tuple(sorted((p.get("stacks") or {}).items())))
@@ -2701,6 +2706,10 @@ class BattleScreen:
                 lines.append((f"Азарт: дальние +{ds['ranged_bonus']}", sk.p["text"]))
             if ds["focus"]:
                 lines.append(("Следующий выстрел ×2", (255, 220, 120)))
+            if ds.get("hunt"):
+                lines.append((f"Преследование: {ds['hunt']}", (255, 220, 120)))
+            if ds.get("evasion"):
+                lines.append((f"Уворот: {ds['evasion']}", (190, 225, 255)))
             if not lines:
                 lines = [("Охотница", sk.p["title"])]
         elif b.mech == "heat":

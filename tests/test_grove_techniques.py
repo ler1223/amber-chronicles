@@ -1,0 +1,206 @@
+from deck.model import Card
+from deck.relic_choice import RelicChoice
+from grove.forecast import forecast_play
+from grove import hunter_cards, merc_cards
+from grove.voyage_battle import VoyageBattle
+from tests.test_grove_voyage import draft, ED
+from tests.test_grove_merc_hunter import finish, held, make_battle, play, put
+
+
+def fight(*cards, **kwargs):
+    return make_battle("merc" if cards[0].startswith("gm_") else "hunter", cards, energy=30, **kwargs)[1]
+
+
+def test_focus_pierces_and_forecast_is_isolated():
+    b = fight("gh_focus_ring", "gh_quiver", "gh_shot_aim")
+    a, c = b.foes()
+    put(b, c, (2, 3))
+    play(b, "gh_focus_ring")
+    play(b, "gh_quiver")
+    b.discard.append(Card("gh_trap", b.run.defs))
+    preview = forecast_play(b, held(b, "gh_shot_aim"), "main", a)
+    assert len(preview) == 2 and a.hp == c.hp == 100
+    play(b, "gh_shot_aim", a)
+    assert c.hp == 96 and b.hero.ds["focus"] and held(b, "gh_trap")
+    for u in (a, c):
+        assert preview[b.c.units.index(u)][0] == 100-u.hp
+
+
+def test_spikes_keep_moving_and_catch_forced_step():
+    b = fight("gh_tripwire", "gh_cover", "gh_spike_trap",
+              marks={"gh_spike_trap": ["gh_s_trap_power"]})
+    for cid in ("gh_tripwire", "gh_cover"):
+        play(b, cid)
+    play(b, "gh_spike_trap", (3, 3))
+    assert b.traps == {(2, 3): 6, (3, 3): 6, (4, 3): 6}
+    a = b.foes()[0]
+    finish(b.push(b.hero, a, 2))
+    assert a.cell == (3, 3) and a.hp == 88 and a.ds["bleed"] == 4
+    assert a.ds["mark"] == 4 and not a.ds["root"] and b.hero.shield == 10
+
+
+def test_pit_and_ambush():
+    b = fight("gh_master_trap", "gh_pit")
+    a, c = b.foes()
+    put(b, c, (4, 3))
+    play(b, "gh_master_trap", (2, 4))
+    play(b, "gh_pit", (2, 3))
+    finish(b.push(b.hero, a, 2))
+    assert a.hp == 89 and a.ds["root"] and c.cell == (3, 3)
+
+
+def test_blood_and_transfer():
+    b = fight("gh_bloodmoon", "gh_alpha", "gh_shot", "gh_shot")
+    a, c = b.foes()
+    a.ds["bleed"] = 1
+    play(b, "gh_alpha", a)
+    play(b, "gh_bloodmoon")
+    play(b, "gh_shot", a)
+    assert a.ds["mark"] == 3 and b.hero.ds["hunt"] == 2
+    a.hp = 1
+    b.discard.append(Card("gh_stalk", b.run.defs))
+    play(b, "gh_shot", a)
+    assert c.ds["mark"] == 3 and held(b, "gh_stalk")
+
+
+def test_hunt_switch_target_and_seal():
+    b = fight("gh_pack", "gh_shot", "gh_set_shot", focus=True,
+              marks={"gh_shot": ["gh_s_double_aim"]})
+    a, c = b.foes()
+    play(b, "gh_pack")
+    play(b, "gh_shot", a)
+    assert b.hero.ds["hunt"] == 1
+    before = b.energy
+    c.ds["mark"] = 2
+    b.discard.append(Card("gh_aim", b.run.defs))
+    b.draw_pile.append(Card("gh_step", b.run.defs))
+    play(b, "gh_set_shot", c)
+    assert b.energy == before and held(b, "gh_aim") and held(b, "gh_step")
+
+
+def test_watch_and_voluntary_movement():
+    b = fight("gh_watch", "gh_big_scope", "gh_track")
+    a = b.foes()[0]
+    play(b, "gh_watch")
+    play(b, "gh_big_scope", a)
+    play(b, "gh_track")
+    assert b.techniques.track and b.hero.ds["hunt"] == 1
+    finish(b.push(b.hero, a, 1))
+    assert a.hp == 100
+    finish(b.walk(a, [(1, 3)]))
+    assert a.hp < 100 and not b.techniques.watch
+    finish(b.start_player_turn())
+    assert b.hero.ds["focus"] and not b.techniques.track
+
+
+def test_evasion_and_decoy():
+    b = fight("gh_escape", "gh_shadow_step")
+    a = b.foes()[0]
+    play(b, "gh_escape")
+    b.discard.append(Card("gh_step", b.run.defs))
+    finish(b.strike(a, b.hero, 7))
+    assert held(b, "gh_step") and b.traps[a.cell] == 5
+    a.intent = {"kind": "melee", "dmg": 7}
+    old, hp = b.hero.cell, b.hero.hp
+    play(b, "gh_shadow_step")
+    assert b.techniques.decoy == old and b.techniques.bait() is a
+    finish(b.act(a))
+    assert b.hero.hp == hp and b.techniques.decoy is None
+
+
+def test_counter_and_anvil():
+    b = fight("gm_counter_stance", "gm_anvil", "gm_rampart")
+    for cid in ("gm_counter_stance", "gm_anvil", "gm_rampart"):
+        play(b, cid)
+    a, c = b.foes()
+    finish(b.strike(a, b.hero, 2))
+    finish(b.strike(c, b.hero, 2))
+    assert a.ds["fracture"] == c.ds["fracture"] == 1
+    assert a.cell == (2, 3) and c.cell == (0, 4)
+    finish(b.start_player_turn())
+    assert b.hero.shield == 10
+
+
+def test_collision_and_salvage():
+    b = fight("gm_hammerfall", "gm_fault", "gm_harvest")
+    a, c = b.foes()
+    put(b, c, (2, 3))
+    play(b, "gm_hammerfall", a)
+    play(b, "gm_fault")
+    play(b, "gm_harvest")
+    energy = b.energy
+    b.discard.extend([Card("gm_strike", b.run.defs), Card("gm_step", b.run.defs)])
+    a.ds["fracture"] = 1
+    a.hp = 1
+    finish(b.push(b.hero, a, 1))
+    assert not a.alive and c.hp <= 94 and b.energy == energy + 1
+    assert held(b, "gm_step") and held(b, "gm_strike")
+
+
+def test_pursuit_and_intercept():
+    b = fight("gm_pursue", "gm_hold_line")
+    a = b.foes()[0]
+    play(b, "gm_pursue")
+    play(b, "gm_hold_line")
+    b.discard.append(Card("gm_step", b.run.defs))
+    finish(b.push(b.hero, a, 2))
+    assert b.hero.ds["momentum"] == 2 and held(b, "gm_step")
+    finish(b.walk(a, [(2, 3), (1, 3), (1, 4)]))
+    assert a.hp == 95 and a.cell == (1, 3)
+
+
+def test_march_bastion_and_power_seal():
+    b = fight("gm_march", "gm_bastion", "gm_guard", marks={"gm_march": ["gm_s_first_step"]})
+    play(b, "gm_march")
+    assert b.hero.ds["momentum"] == 3
+    play(b, "gm_bastion")
+    play(b, "gm_guard")
+    finish(b.walk(b.hero, [(0, 2), (0, 1)]))
+    assert b.hero.shield == 13 and b.hero.ds["thorns"] == 2
+
+
+def test_pin_uses_mark_before_attack():
+    b = fight("gh_shot", "gh_mark_shot", marks={"gh_shot": ["gh_s_pin"], "gh_mark_shot": ["gh_s_pin"]})
+    a, c = b.foes()
+    a.ds["mark"] = 2
+    play(b, "gh_shot", a)
+    play(b, "gh_mark_shot", c)
+    assert a.ds["root"] == 1 and not c.ds["root"]
+
+
+def test_inertia_choice_and_backhand():
+    b = fight("gm_inertia", "gm_backhand", momentum=3)
+    a = b.foes()[0]
+    card = held(b, "gm_inertia")
+    assert forecast_play(b, card, "main", a)
+    job = b.play(card, "main", a)
+    for event in job:
+        if isinstance(event, RelicChoice):
+            finish_after = event.options[-1][1]
+            try:
+                job.send(finish_after)
+            except StopIteration:
+                break
+    assert b.hero.cell == (1, 3) and not b.hero.ds["momentum"]
+    put(b, a, (2, 3))
+    play(b, "gm_backhand", a)
+    assert a.cell == (0, 3)
+
+
+def test_voyage_power_pool_and_play():
+    for hero, module in (("hunter", hunter_cards), ("merc", merc_cards)):
+        j, v = draft(hero)
+        for _ in range(3):
+            v.collect(0, [])
+        v.launch()
+        powers = [cid for cid, d in module.CARDS.items() if d["type"] == "power"]
+        assert set(powers) <= set(j.catalogue())
+        b = VoyageBattle(ED, j)
+        b.energy = 60
+        for cid in powers:
+            c = Card(cid, j.run.defs)
+            b.hand = [c]
+            if c.d["main"]["target"] == "enemy":
+                put(b, b.foes()[0], (b.hero.cell[0] + 1, b.hero.cell[1]))
+            play(b, cid)
+            assert c in b.powers and c in b.exhaust

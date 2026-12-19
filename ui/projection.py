@@ -10,6 +10,7 @@
 Камера смотрит на центр доски сверху-спереди под углом PITCH: дальние ряды меньше и плотнее ближних.
 """
 import math
+from contextlib import contextmanager
 
 FLAT = 64                       # пикселей плоской карты на клетку (пиксель-арт 32×32 ×2)
 COLS, ROWS = 10, 6              # размер доски (все карты 10×6)
@@ -33,6 +34,41 @@ FOCAL = PX_PER_CELL * DIST
 CX, CY = COLS / 2, ROWS / 2
 GROUND_YS = SIN                 # во сколько раз круг на земле в центре доски ниже, чем шире
 _DEFAULT = (CENTER_SCREEN, PX_PER_CELL)
+_diamond = None                 # (x, y, width, angle) активной изометрической камеры
+
+
+def ground_ys():
+    """Сплюснутость круга на земле по вертикали для текущей камеры."""
+    if _diamond:
+        return 0.5
+    return GROUND_YS
+
+
+@contextmanager
+def diamond_view(x, y, width, angle=0.0):
+    """Локальная ортографическая камера. (x, y) — проекция начала координат, angle — поворот вокруг вертикали."""
+    global _diamond
+    previous, _diamond = _diamond, (x, y, width, angle)
+    try:
+        yield
+    finally:
+        _diamond = previous
+
+
+def diamond_state():
+    """(x, y, width, angle) активной изометрической камеры или None."""
+    return _diamond
+
+
+def is_diamond():
+    return _diamond is not None
+
+
+def diamond_offset(gx, gy, gz=0.0, width=96.0, angle=0.0):
+    """Смещение точки (клетки + высота) на экране относительно начала изометрической камеры."""
+    c, s = math.cos(angle), math.sin(angle)
+    rx, ry = gx * c - gy * s, gx * s + gy * c
+    return (rx - ry) * width * 0.5, (rx + ry) * width * 0.25 - gz * width * 0.65
 
 
 def set_board(cols, rows, *, foreground=DEFAULT_FOREGROUND):
@@ -127,11 +163,17 @@ def reset():
 
 
 def view_key():
+    if _diamond:
+        return _diamond, COLS, ROWS
     return CENTER_SCREEN, FOCAL, COLS, ROWS
 
 
 def project(gx, gy, gz=0.0):
     """Клетки (+высота) → экран (x, y) и масштаб фигурки (1 — в центре доски)."""
+    if _diamond:
+        x, y, width, angle = _diamond
+        dx, dy = diamond_offset(gx, gy, gz, width, angle)
+        return x + dx, y + dy, width/110
     t = gy - CY
     zc = DIST - t * COS - gz * SIN
     yc = -t * SIN + gz * COS
@@ -142,6 +184,12 @@ def project(gx, gy, gz=0.0):
 
 def unproject(sx, sy, gz=0.0):
     """Экран → (gx, gy) на заданной высоте или None выше горизонта."""
+    if _diamond:
+        x, y, width, angle = _diamond
+        u, v = (sx-x)/width, 2*((sy-y)/width + gz*.65)
+        rx, ry = v+u, v-u
+        c, s = math.cos(angle), math.sin(angle)
+        return rx*c + ry*s, -rx*s + ry*c
     u = (sx - CENTER_SCREEN[0]) / FOCAL
     v = (sy - CENTER_SCREEN[1]) / FOCAL
     den = SIN + v * COS
@@ -154,6 +202,8 @@ def unproject(sx, sy, gz=0.0):
 
 def scale_at(gy):
     """Масштаб фигурки на этой глубине: перспектива и размер клетки (большая доска — фигурки мельче)."""
+    if _diamond:
+        return _diamond[2]/110
     return DIST / max(0.05, DIST - (gy - CY) * COS) * PX_PER_CELL / BASE_PX
 
 

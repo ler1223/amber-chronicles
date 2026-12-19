@@ -1,0 +1,460 @@
+"""Охотница в «Большой вылазке»: карты, печати и три учебные школы.
+
+Смена цели выстрела возвращает энергию. Мишени и связи дают рикошеты.
+Новые школы:
+- Прицел — мишени, дальность, прострел и Наводчик.
+- Гон — связь целей, Преследование и Метки.
+- Засада — капканы, Уворот и автоогонь.
+"""
+from copy import deepcopy
+from dataclasses import replace
+
+from .content import card
+from .trails import SCHOOLS, FREE
+
+
+def op(kind, n=0, **kw):
+    d = {"op": kind, "n": n}
+    d.update(kw)
+    return d
+
+
+def note(text):
+    return {"op": "note", "text": text}
+
+
+def when(k, n=None, **kw):
+    d = {"k": k}
+    if n is not None:
+        d["n"] = n
+    d.update(kw)
+    return d
+
+
+def iff(cond, *, plus=None, mult=None, do=None, repeat=None):
+    d = {"when": cond}
+    if plus is not None:
+        d["plus"] = plus
+    if mult is not None:
+        d["mult"] = mult
+    if do:
+        d["do"] = do
+    if repeat:
+        d["repeat"] = repeat
+    return d
+
+
+CARDS = {}
+
+
+def add(key, name, cost, rank, art, vfx, tags, target, ops, *, type=None,
+        conds=None, rules=(), chain=None, **main):
+    d = card(name, cost, tags, target, ops, rarity=rank, rules=rules, vfx=vfx, **main)
+    d["ill"] = [art, 0.5, 0.5, 1.0]
+    d["grove_hero"] = "hunter"
+    if type:
+        d["type"] = type
+    if main.get("power"):
+        d["tags"].append("Постоянство")
+    if conds:
+        d["main"]["if"] = conds
+    if chain:
+        d["chain"] = chain
+    if rank >= 5:
+        d["deck_unique"] = True
+    CARDS["gh_" + key] = d
+    return d
+
+
+# ---------------------------------------------------------------- базовые
+add("shot", "Выстрел", 1, 1, "card_h_shot", "aimed_shot", "Выстрел|Прицел",
+    "enemy", [op("damage", 5)], range=6, los=True, ranged=True)
+CARDS["gh_shot"]["alt"] = {"target": "enemy", "range": 5, "los": True, "ranged": True,
+                           "do": [op("damage", 2)]}
+add("dodge", "Уклон", 1, 1, "card_h_dodge", "vanish", "Засада|Защита",
+    "self", [op("block", 3), op("evasion", 1)])
+CARDS["gh_dodge"]["alt"] = {"target": "cell_step", "step": 1, "do": []}
+add("step", "Манёвр", 1, 1, "card_h_backstep", "leap_back", "Засада|Шаг",
+    "cell_step", [], step=3)
+BASIC = {"attack": "gh_shot", "defense": "gh_dodge", "movement": "gh_step"}
+
+# ---------------------------------------------------------------- Прицел
+add("aim", "Прицелиться", 1, 1, "card_h_aimed", "focus", "Прицел",
+    "self", [op("focus")],
+    conds=[iff(when("not_walked"), do=[op("draw", 1)])])
+add("shot_aim", "Выверенный выстрел", 1, 1, "card_h_scope", "aimed_shot", "Прицел|Выстрел",
+    "enemy", [op("damage", 4), note("С Прицелом ещё 4 урона следующему врагу на прямой.")], range=6, los=True, ranged=True,
+    conds=[iff(when("focus"), plus=2)])
+add("snipe", "Снайперский выстрел", 2, 2, "card_h_snipe", "headshot", "Прицел|Выстрел",
+    "enemy", [op("damage", 3)], range=8, los=True, ranged=True,
+    conds=[iff(when("far", 4), plus=6), iff(when("switch_target"), plus=5)])
+add("line", "Выстрел в линию", 1, 2, "card_h_pierce", "aimed_shot", "Прицел|Выстрел|Область",
+    "enemy", [op("damage", 3)], range=6, los=True, ranged=True, line=True, pierce=True,
+    conds=[iff(when("marked"), plus=6)])
+add("scope", "Оптика", 1, 2, "card_h_up_range", "hunter_mark", "Прицел|Метка",
+    "enemy", [op("mark", 3)], range=6, los=True,
+    conds=[iff(when("far", 4), do=[op("focus")])])
+add("long_shot", "Дальний выстрел", 1, 2, "card_h_long", "aimed_shot", "Прицел|Выстрел",
+    "enemy", [op("damage", 2)], range=7, los=True, ranged=True,
+    conds=[iff(when("far", 5), plus=6), iff(when("switch_target"), do=[op("focus")])])
+add("steady", "Твёрдая рука", 1, 2, "card_h_focus", "focus", "Прицел|Защита",
+    "self", [op("block", 4), note("При активном автоогне +2 стрелы.")], arrows=2, no_ballista=True,
+    conds=[iff(when("not_walked"), do=[op("focus")])])
+add("pierce_arrow", "Бронебойная стрела", 2, 2, "card_h_jagged", "aimed_shot", "Прицел|Выстрел",
+    "enemy", [dict(op("damage", 2), ignore_shield=True)], range=6, los=True, ranged=True,
+    conds=[iff(when("guarded"), plus=9), iff(when("switch_target"), do=[op("mark", 3)])])
+add("range_finder", "Подставная мишень", 1, 1, "gh_target", "hunter_mark", "Прицел|Засада",
+    "cell_any", [op("draw", 1), note("Поставь мишень. Первый выстрел в неё отскочит на 4 в ближайшего видимого врага в радиусе 6.")], range=6)
+add("deadeye", "Смертельный выстрел", 2, 4, "card_h_deadeye", "headshot", "Прицел|Выстрел",
+    "enemy", [op("damage", 3)], range=7, los=True, ranged=True,
+    conds=[iff(when("focus"), plus=6), iff(when("switch_target"), plus=7)])
+add("set_shot", "Наведённый выстрел", 1, 2, "card_h_marking", "hunter_mark", "Прицел|Выстрел|Метка",
+    "enemy", [op("damage", 4), note("По Метке верни из сброса карту Прицела раз за ход.")], range=6, los=True, ranged=True)
+add("cover_shot", "Ложная позиция", 1, 2, "card_h_brush", "vanish", "Прицел|Защита|Шаг",
+    "cell_step", [op("block", 3), note("Оставь на прежней клетке мишень для рикошета.")], step=2)
+add("focus_ring", "Перекрестье", 2, 3, "card_h_czn_high_scope", "focus", "Прицел",
+    "self", [op("focus"), op("double_attacks", 1)], type="power", no_ballista=True,
+    power={"discipline": "Раз за ход получи Прицел за попадание по двум врагам одним выстрелом."})
+add("big_scope", "На мушке", 1, 2, "card_h_ev_patience", "hunter_mark", "Прицел|Метка",
+    "enemy", [op("mark", 2), note("До твоего хода при первом шаге цели выстрели на 5, если видишь её в пределах 6. Заменяет прошлую засаду.")], range=6, los=True)
+add("execute_shot", "Выстрел в голову", 3, 5, "card_h_dmg_execute", "headshot", "Прицел|Выстрел",
+    "enemy", [op("damage", 3, per={"what": "mark", "k": 4})], range=6, los=True, ranged=True,
+    conds=[iff(when("wounded"), plus=6)])
+
+# ---------------------------------------------------------------- Гон
+add("stalk", "Выследить", 1, 1, "card_h_stalk", "vanish", "Гон|Преследование|Шаг",
+    "cell_step", [op("hunt", 1), op("draw", 1)], step=2)
+add("mark_shot", "Метящий выстрел", 1, 1, "card_h_hunt", "hunter_mark", "Гон|Метка|Выстрел",
+    "enemy", [op("damage", 3), op("mark", 3)], range=6, los=True, ranged=True,
+    conds=[iff(when("hunt", 2), do=[op("hunt", 1)])])
+add("chase_shot", "Погоня", 1, 1, "card_h_beat", "aimed_shot", "Гон|Преследование|Выстрел",
+    "enemy", [op("damage", 5), op("hunt", 1), note("По Метке можно шагнуть на 1.")], range=5, los=True, ranged=True)
+add("hunt_call", "Охотничий клич", 1, 2, "card_h_horn", "hunting_horn", "Гон|Преследование|Клич",
+    "self", [op("hunt", 2), note("При одном враге поставь мишень рядом с собой на свободной клетке и возьми карту.")])
+add("blood_scent", "Кровавый след", 1, 2, "card_h_blood_rite", "blood_strike", "Гон|Метка|Кровь",
+    "enemy", [op("damage", 4), op("bleed", 2), op("mark", 1)], range=6, los=True, ranged=True,
+    conds=[iff(when("bleeding"), plus=2)])
+add("drive", "Двойная петля", 1, 2, "gh_link", "hunter_mark", "Гон|Метка",
+    "enemy", [op("mark", 2), note("Свяжи цель с ближайшим видимым ей врагом в радиусе 6. Следующий выстрел отскочит на 4.")], range=5, los=True)
+add("hunt_final", "Завершение гона", 2, 3, "card_h_hunt_final", "headshot", "Гон|Преследование|Выстрел",
+    "enemy", [op("damage", 6, per={"what": "hunt", "k": 2})], range=6, los=True, ranged=True)
+add("blood_arrow", "Кровавая стрела", 1, 2, "card_h_blood_volley", "blood_strike", "Гон|Выстрел|Кровь",
+    "enemy", [op("damage", 2), op("bleed", 2)], range=6, los=True, ranged=True,
+    conds=[iff(when("switch_target"), do=[op("weak", 2), op("draw", 1)])])
+add("wounded_prey", "Добить раненого", 1, 2, "card_h_dmg_trophy", "aimed_shot", "Гон|Выстрел",
+    "enemy", [op("damage", 2)], range=6, los=True, ranged=True,
+    conds=[iff(when("wounded"), plus=8)])
+add("mark_web", "Паутина меток", 1, 3, "card_h_mark_web", "hunter_mark", "Гон|Метка|Область",
+    "area", [op("mark", 1), note("Свяжи врагов. Следующий выстрел отскочит по цепи на 4 в каждого по одному разу.")], range=5, radius=1)
+add("follow_echo", "Эхо погони", 2, 3, "card_h_echo_shot", "hunter_mark", "Гон|Цепочка|Выстрел",
+    "enemy", [op("damage", 8)], range=6, los=True, ranged=True,
+    chain={"when": when("resonance", tag="Гон", n=3)})
+add("track", "Чутьё", 1, 2, "card_h_ev_trophy", "focus", "Гон|Метка",
+    "self", [op("draw", 1), note("Если есть Метка, получи 1 Преследование. До конца хода виден путь отмеченных врагов ближнего боя.")])
+add("predator", "Хищник", 2, 2, "card_h_dmg_predator", "aimed_shot", "Гон|Выстрел",
+    "enemy", [op("damage", 2)], range=6, los=True, ranged=True,
+    conds=[iff(when("marked"), plus=6), iff(when("switch_target"), do=[op("evasion", 1)])])
+add("hunt_mark", "Метка гона", 1, 2, "card_h_ev_bloodtrail", "hunter_mark", "Гон|Метка|Преследование|Выстрел",
+    "enemy", [op("damage", 1), op("mark", 2)], range=6, los=True, ranged=True,
+    conds=[iff(when("switch_target"), do=[op("hunt", 2)])])
+add("alpha", "Вожак", 3, 4, "card_h_rng_big_game", "headshot", "Гон|Преследование|Выстрел",
+    "enemy", [op("damage", 8)], range=6, los=True, ranged=True, type="power",
+    power={"discipline": "Раз за ход при гибели отмеченного врага перенеси Метку на ближайшего и верни карту Гона из сброса."})
+
+# ---------------------------------------------------------------- Засада
+add("trap", "Капкан", 1, 1, "card_h_trap", "bear_trap", "Засада|Ловушка",
+    "cell_any", [op("trap", 8)], range=6)
+add("slip", "Скользнуть", 1, 1, "card_h_ev_slip", "vanish", "Засада|Шаг|Защита",
+    "cell_step", [op("evasion", 1)], step=2)
+add("ambush", "Из засады", 1, 1, "card_h_patient_shot", "aimed_shot", "Засада|Выстрел",
+    "enemy", [op("damage", 2)], range=6, los=True, ranged=True,
+    conds=[iff(when("rooted"), plus=8), iff(when("evasion"), do=[op("draw", 1)])])
+add("spike_trap", "Шипы на тропе", 1, 2, "card_h_spikes", "bear_trap", "Засада|Ловушка",
+    "cell_any", [op("trap", 3, spikes=True)], range=5)
+add("smoke", "Дымовая завеса", 1, 2, "card_h_smoke_screen", "vanish", "Засада|Защита",
+    "self", [op("block", 4), op("evasion", 1)],
+    conds=[iff(when("not_walked"), do=[op("draw", 1)])])
+add("net", "Сеть", 1, 2, "card_h_net", "bear_trap", "Засада|Клич",
+    "enemy", [op("root", 1), op("weak", 1)], range=4)
+add("bear_trap", "Медвежий капкан", 2, 3, "card_h_pit", "bear_trap", "Засада|Ловушка",
+    "cell_any", [op("trap", 14)], range=6)
+add("lure", "Приманка", 1, 2, "card_h_lure", "hook", "Засада|Метка|Толчок",
+    "enemy", [op("pull", 2), op("mark", 2)], range=5)
+add("knife", "Метательный нож", 1, 1, "card_h_knife", "aimed_shot", "Засада|Выстрел|Кровь",
+    "enemy", [op("damage", 2), op("bleed", 1)], range=4, los=True, ranged=True,
+    conds=[iff(when("adjacent"), do=[op("push", 2)]), iff(when("switch_target"), do=[op("mark", 2)])])
+add("shadow_step", "Тень", 1, 2, "card_h_ev_riposte", "vanish", "Засада|Шаг",
+    "cell_step", [note("Оставь мишень. До своего хода отвлеки на неё удар или выстрел ближайшего обычного врага.")], step=3)
+add("pit", "Ловчая яма", 2, 3, "card_h_snare_net", "bear_trap", "Засада|Ловушка",
+    "cell_any", [op("trap", 6, pit=True)], range=5)
+add("cover", "Укрытие", 2, 2, "card_h_second_wind", "shield_wall", "Засада|Защита",
+    "self", [op("block", 6)], type="power",
+    power={"discipline": "Первая сработавшая за ход ловушка даёт 4 защиты."})
+add("snare_shot", "Опутывающий выстрел", 1, 2, "card_h_tendon", "aimed_shot", "Засада|Выстрел|Ловушка",
+    "enemy", [op("damage", 1), op("root", 1)], range=6, los=True, ranged=True,
+    conds=[iff(when("switch_target"), do=[op("weak", 2), op("draw", 1)])])
+add("shadow_shot", "Выстрел из тени", 2, 3, "card_h_rapid", "aimed_shot", "Засада|Выстрел",
+    "enemy", [op("damage", 3)], range=6, los=True, ranged=True,
+    conds=[iff(when("evasion"), plus=8), iff(when("switch_target"), do=[op("root", 1)])])
+add("master_trap", "Ловчий капкан", 2, 4, "card_h_master_quiver", "bear_trap", "Засада|Ловушка",
+    "cell_any", [op("trap", 10)], range=6, type="power",
+    power={"discipline": "Раз за ход выстрели на 5 по видимой жертве ловушки в радиусе 6."})
+
+add("watch", "Ночной дозор", 2, 3, "card_h_kneel", "focus", "Прицел|Защита",
+    "self", [op("block", 4)], type="power",
+    power={"discipline": "Если за свой ход не ходила, начни следующий с Прицелом."})
+add("quiver", "Запасная тетива", 2, 4, "card_h_quiver_echo", "focus", "Прицел|Засада",
+    "self", [op("draw", 1)], type="power",
+    power={"discipline": "Первый выстрел с Прицелом за ход возвращает ловушку из сброса."})
+add("bloodmoon", "Красная луна", 2, 3, "card_h_blood_moon", "blood_strike", "Гон|Кровь",
+    "self", [op("hunt", 1)], type="power",
+    power={"discipline": "Первый удар за ход по кровоточащему врагу оставляет 3 Метки и даёт 1 Преследование."})
+add("pack", "Смена добычи", 2, 4, "card_h_dmg_pack_mark", "hunting_horn", "Гон|Метка",
+    "self", [op("draw", 1)], type="power",
+    power={"discipline": "При первой смене цели за ход получи Прицел и верни Шаг из сброса."})
+add("tripwire", "Сигнальная нить", 1, 3, "card_h_pin", "bear_trap", "Засада|Метка",
+    "self", [], type="power",
+    power={"discipline": "Перед срабатыванием каждой ловушки наложи на жертву 2 Метки."})
+add("escape", "Запасной выход", 2, 4, "card_h_dark_reload", "vanish", "Засада|Шаг",
+    "self", [op("evasion", 1)], type="power",
+    power={"discipline": "Первый Уворот за ход оставляет капкан на 5 у ног нападающего и возвращает Шаг из сброса."})
+add("sentry", "Пристрелка", 1, 3, "card_h_czn_sniper_domain", "focus", "Засада|Прицел",
+    "self", [op("block", 3)], type="power",
+    power={"discipline": "+1 стрела за выстрел, ловушку или Уворот с карты. В конце хода до 8 стрел по 2 урона в видимого врага с наибольшим HP."})
+add("gunner", "Наводчик", 2, 3, "card_h_arrow_well", "focus", "Прицел|Гон",
+    "self", [op("focus")], type="power", no_ballista=True,
+    power={"discipline": "Автоогонь. За выстрел 1 стрела, с Прицелом 3. В конце хода по 2 урона за стрелу плюс Преследование в видимого врага с наибольшим HP."})
+
+# ---------------------------------------------------------------- печати
+# Хост: shot | attack | guard | move | trap | ambush | ambush_attack | huntcard | area.
+SEAL_SPECS = [
+    # Прицел
+    ("gh_s_focus", 2, "Зоркий прицел", "shot", [(when("focus"), "plus", 3)],
+     "При Прицеле: +3 урона."),
+    ("gh_s_far", 1, "Дальний глаз", "shot", [(when("far", 4), "plus", 2)],
+     "Издалека 4+: +2 урона."),
+    ("gh_s_steady", 2, "Ровное дыхание", "shot", [(when("not_walked"), "plus", 3)],
+     "Без шага в этот ход: +3 урона."),
+    ("gh_s_first_shot", 2, "Смена угла", "shot", [(when("switch_target"), "do", [op("mark", 2)])],
+     "При смене цели наложи 2 Метки."),
+    ("gh_s_pierce", 2, "Бронебой", "shot", [(None, "pierce", 0)],
+     "Выстрел пробивает блок."),
+    ("gh_s_expose", 2, "Уязвимое место", "shot", [(when("first"), "do", [op("vulnerable", 1)])],
+     "Первым за ход: уязвимость 1."),
+    ("gh_s_aimed", 2, "Наводка", "shot", [(when("focus"), "do", [op("mark", 2)])],
+     "При Прицеле: ещё метка 2."),
+    ("gh_s_last_shot", 2, "Добивающий выстрел", "shot", [(when("wounded"), "plus", 4)],
+     "По раненой цели: +4 урона."),
+    ("gh_s_scope", 3, "Точная оптика", "shot", [(when("far", 5), "do", [op("mark", 3)])],
+     "Издалека 5+ оставь 3 Метки для следующего удара."),
+    ("gh_s_double_aim", 3, "Двойной прицел", "shot", [(when("focus"), "do", [op("hunt", 1), op("draw", 1)])],
+     "С Прицелом получи 1 Преследование и возьми карту."),
+    ("gh_s_reload", 2, "Перезарядка", "shot", [(when("not_walked"), "do", [op("draw", 1)])],
+     "Без шага в этот ход: взять карту."),
+    ("gh_s_pin", 3, "Пригвоздить", "shot", [(when("marked"), "do", [op("root", 1)])],
+     "По помеченной цели: корни 1."),
+    # Гон
+    ("gh_s_hunt", 2, "Гончий нюх", "huntcard", [(None, "do", [op("hunt", 1)])],
+     "После розыгрыша: преследование 1."),
+    ("gh_s_hunt_bonus", 2, "Запал погони", "huntcard", [(when("hunt", 2), "plus", 3)],
+     "При преследовании 2+: +3 урона."),
+    ("gh_s_hunt_final", 3, "Вожак стаи", "huntcard", [(when("hunt", 4), "do", [op("focus")])],
+     "При Преследовании 4+ получи Прицел."),
+    ("gh_s_mark_hunt", 2, "Метка гона", "huntcard", [(when("marked"), "plus", 3)],
+     "По помеченной цели: +3 урона."),
+    ("gh_s_bleed", 2, "Кровавый след", "huntcard", [(when("bleeding"), "plus", 4)],
+     "По кровоточащей цели: +4 урона."),
+    ("gh_s_pack", 2, "Стая", "huntcard", [(when("hunt", 3), "do", [op("draw", 1)])],
+     "При преследовании 3+: взять карту."),
+    ("gh_s_chase", 2, "Не отпускать", "huntcard", [(when("hunt", 2), "do", [op("block", 3)])],
+     "При преследовании 2+: ещё 3 защиты."),
+    ("gh_s_blood_hunt", 3, "Кровожадность", "huntcard", [(when("wounded"), "plus", 5)],
+     "По раненой цели: +5 урона."),
+    ("gh_s_hunt_after", 2, "По следу", "huntcard",
+     [(when("after", tag="Гон"), "do", [op("hunt", 1)])],
+     "Если предыдущая карта [Гон]: преследование 1."),
+    ("gh_s_mark_after", 2, "Раненая добыча", "huntcard",
+     [(when("marked"), "do", [op("mark", 1)])], "По помеченной цели: ещё метка 1."),
+    ("gh_s_hunt_first", 2, "Первый след", "huntcard", [(when("first"), "do", [op("hunt", 2)])],
+     "Первой за ход: преследование 2."),
+    ("gh_s_hunt_legs", 3, "Без устали", "huntcard",
+     [(when("hunt", 5), "do", [op("draw", 1), op("block", 3)])],
+     "При преследовании 5: взять карту и 3 защиты."),
+    # Засада
+    ("gh_s_trap_power", 2, "Острые зубья", "trap", [(None, "trap_plus", 3)],
+     "Капкан наносит на 3 больше."),
+    ("gh_s_trap_draw", 2, "Скрытая засада", "trap", [(when("not_walked"), "do", [op("draw", 1)])],
+     "Без шага в этот ход: взять карту."),
+    ("gh_s_evasion", 2, "Скрытность", "guard", [(when("evasion"), "do", [op("block", 3)])],
+     "При Увороте: ещё 3 защиты."),
+    ("gh_s_ambush", 2, "Удар из тени", "ambush_attack", [(when("not_walked"), "plus", 4)],
+     "Без шага в этот ход: +4 урона."),
+    ("gh_s_first_trap", 2, "Засада с места", "ambush_attack",
+     [(when("first"), "do", [op("mark", 2)])], "Первым за ход: метка 2."),
+    ("gh_s_slip", 3, "Скользкий", "guard", [(when("evasion"), "do", [op("draw", 1)])],
+     "При Увороте: взять карту."),
+    ("gh_s_root", 3, "Силки", "shot", [(when("not_walked"), "do", [op("root", 1)])],
+     "Без шага в этот ход: корни 1."),
+    ("gh_s_cover", 2, "Укрытие", "guard", [(when("not_walked"), "do", [op("block", 4)])],
+     "Без шага в этот ход: ещё 4 защиты."),
+    ("gh_s_shadow", 3, "Тень", "ambush", [(when("evasion"), "do", [op("hunt", 1)])],
+     "При Увороте получи 1 Преследование."),
+    ("gh_s_knife", 2, "Точный бросок", "shot", [(when("adjacent"), "plus", 4)],
+     "Вплотную: +4 урона."),
+    ("gh_s_trap_reload", 2, "Переставить капкан", "trap", [(None, "do", [op("draw", 1)])],
+     "После розыгрыша: взять карту."),
+    ("gh_s_master", 4, "Мастер засад", "ambush", [(when("evasion"), "do", [op("focus"), op("block", 3)])],
+     "При Увороте получи Прицел и 3 защиты."),
+]
+SEALS = {k: (r, name, text) for k, r, name, _host, _effects, text in SEAL_SPECS}
+DECOR = {k: effects for k, _r, _name, _host, effects, _text in SEAL_SPECS}
+HOST = {k: host for k, _r, _name, host, _effects, _text in SEAL_SPECS}
+SEAL_SCHOOL = {k: ("Прицел", "Гон", "Засада")[i // 12]
+               for i, (k, *_rest) in enumerate(SEAL_SPECS)}
+
+
+def is_card(cid):
+    return cid in CARDS
+
+
+def _source(c):
+    return CARDS.get(c.cid, c.base)
+
+
+def _ops(main):
+    out = []
+    for o in main.get("do", ()):
+        out.append(o)
+        out.extend(o.get("do", ()))
+    return out
+
+
+def _tags(base):
+    return set(base.get("tags", ()))
+
+
+def fits(c, key):
+    if key not in HOST:
+        return False
+    base = _source(c)
+    if base.get("grove_hero") != "hunter":
+        return False
+    main = base["main"]
+    ops = [o["op"] for o in _ops(main)]
+    tags = _tags(base)
+    kind = HOST[key]
+    if kind == "shot":
+        if not (main.get("ranged") and "damage" in ops or "Выстрел" in tags):
+            return False
+        if key == "gh_s_scope" and main.get("range", 0) < 5:
+            return False
+        if key == "gh_s_pierce":
+            return any(o["op"] == "damage" and not o.get("ignore_shield") for o in _ops(main))
+        return True
+    if kind == "attack":
+        return "damage" in ops
+    if kind == "guard":
+        return "block" in ops or "evasion" in ops or main.get("target") == "self"
+    if kind == "move":
+        return main.get("target") in ("cell_step", "cell_dash") or "retreat" in ops
+    if kind == "trap":
+        return "trap" in ops
+    if kind == "ambush":
+        return "Засада" in tags
+    if kind == "ambush_attack":
+        return "Засада" in tags and "damage" in ops
+    if kind == "huntcard":
+        needs_hit = any(kind == "plus" or (cond and cond["k"] in ("marked","bleeding","wounded"))
+                        for cond, kind, value in DECOR[key])
+        return "Гон" in tags and (not needs_hit or "damage" in ops)
+    if kind == "area":
+        return main.get("target") == "area" or "aoe_adjacent" in ops
+    return False
+
+
+def _add_plus(main, cond, n):
+    if cond:
+        main.setdefault("if", []).append({"when": dict(cond), "plus": n})
+        return
+    for o in main.get("do", ()):
+        if o["op"] in ("damage", "body_slam"):
+            o["n"] = o.get("n", 0) + n
+            return
+        if o["op"] in ("aoe_adjacent", "aoe_radius"):
+            for child in o.get("do", ()):
+                if child["op"] in ("damage", "body_slam"):
+                    child["n"] = child.get("n", 0) + n
+                    return
+
+
+def decorate(c, keys):
+    keys = [k for k in DECOR if k in keys]
+    if not keys:
+        return
+    d = deepcopy(c.base)
+    main = d["main"]
+    for key in keys:
+        for cond, kind, value in DECOR[key]:
+            if kind == "plus":
+                _add_plus(main, cond, value)
+            elif kind == "mult":
+                main.setdefault("if", []).append({"when": dict(cond or {"k": "always"}), "mult": value})
+            elif kind == "do":
+                if cond:
+                    main.setdefault("if", []).append({"when": dict(cond), "do": [dict(v) for v in value]})
+                else:
+                    main["do"] = [*main.get("do", ()), *[dict(v) for v in value]]
+            elif kind == "pierce":
+                for o in _ops(main):
+                    if o["op"] == "damage":
+                        o["ignore_shield"] = True
+            elif kind == "trap_plus":
+                for o in _ops(main):
+                    if o["op"] == "trap":
+                        o["n"] = o.get("n", 0) + value
+            elif kind == "reach":
+                for field in ("step", "dash", "reach", "range"):
+                    if field in main:
+                        main[field] += value
+            elif kind == "tag":
+                d["tags"] = list(dict.fromkeys((*d.get("tags", ()), value)))
+            elif kind == "rule":
+                d["rules"] = list(dict.fromkeys((*d.get("rules", ()), value)))
+    c.base, c._d = d, None
+
+
+# ---------------------------------------------------------------- школы
+GROUPS = (
+    ("Прицел", "Наведись, поймай Прицел и пробей линию: дальние выстрелы, метки и смертельный выстрел.",
+     "aim shot_aim snipe line scope long_shot steady pierce_arrow range_finder deadeye set_shot cover_shot focus_ring big_scope execute_shot",
+     "shot_aim", "focus"),
+    ("Гон", "Копи Преследование, вешай метки и кровотечение. Каждый выстрел [Преследование] добавляет лишний залп.",
+     "chase_shot hunt_mark mark_shot hunt_final stalk drive blood_scent hunt_call blood_arrow wounded_prey mark_web follow_echo track predator alpha",
+     "stalk", "hunt"),
+    ("Засада", "Ставь капканы, уходи в Уворот и стреляй с места: засада наказывает за неосторожный шаг.",
+     "trap slip ambush spike_trap smoke net bear_trap lure knife shadow_step pit cover snare_shot shadow_shot master_trap",
+     "trap", "trap_power"),
+)
+
+
+def campaign():
+    base = (BASIC["attack"], BASIC["attack"], BASIC["movement"], BASIC["movement"], BASIC["defense"])
+    lessons, marks, anchors = [], [], []
+    for land, group in zip(SCHOOLS, GROUPS):
+        theme, text, ids, host, mark = group
+        extra = {"Прицел": "watch quiver gunner", "Гон": "bloodmoon pack", "Засада": "tripwire escape sentry"}
+        cards = tuple("gh_" + k for k in (ids + " " + extra[theme]).split())
+        seals = tuple(k for k, school in SEAL_SCHOOL.items() if school == theme)
+        support = tuple("gh_" + k for k in (
+            "aim", "steady", "snipe", "chase_shot", "hunt_final", "mark_shot", "trap", "slip")
+            if "gh_" + k not in cards)
+        lessons.append(replace(
+            land, theme=theme, lesson=text, starter=base + cards[:5],
+            opening=(*cards[:3], BASIC["movement"], BASIC["defense"]),
+            cards=cards, support=support, neutral=(), seals=seals))
+        marks.append(("gh_" + host, "gh_s_" + mark))
+        anchors.append(cards[0])
+    free = replace(
+        FREE, starter=base + tuple(FREE.starter[5:]),
+        opening=(BASIC["movement"], BASIC["attack"], "n_czn_precision", "n_czn_rally", BASIC["defense"]))
+    return (*lessons, free), tuple(marks), tuple(anchors)

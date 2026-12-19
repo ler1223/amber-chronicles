@@ -215,7 +215,7 @@ class ForestBattle:
             return []
         if cid == "f_trail" and not self.garden.beasts:
             return []
-        if cid == "f_queen" and self.garden.fae() < 4:
+        if cid == "f_queen" and self.garden.fae() < 3:
             return []
         if cid == "f_salvage":
             return [c for c in ts if hasattr(c, "grove_parts") and not getattr(c, "rebuilt", False)]
@@ -447,7 +447,11 @@ class ForestBattle:
 
     def wish(self):
         g = self.garden
-        count = min(4, self.spend_fae(g.fae()) // 4)
+        count = min(4, (g.fae() + 1) // 4)
+        if not count:
+            return
+        self.spend_fae(4 * count - 1)
+        self.gain_shield(self.hero, 6 * count)
         options = {
             "Жизнь · созреют все растения": "life",
             "Охота · звери действуют": "hunt",

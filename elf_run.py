@@ -28,7 +28,8 @@ def main(argv=None):
     parser.add_argument("--seed", type=int)
     parser.add_argument("--fullscreen", action="store_true")
     parser.add_argument("--camp", choices=("oak", "ferry"), help=argparse.SUPPRESS)
-    parser.add_argument("--save", type=Path, default=SAVE, help="Отдельный файл забега Рощи")
+    parser.add_argument("--dungeon", action="store_true", help="Подземелья · изометрическая Большая вылазка")
+    parser.add_argument("--save", type=Path, help="Отдельный файл забега Рощи")
     args = parser.parse_args(argv)
     pygame.init()
     try:
@@ -37,11 +38,16 @@ def main(argv=None):
         window_size = (1280, 800)
         flags = pygame.FULLSCREEN if fullscreen else pygame.RESIZABLE
         screen = pygame.display.set_mode((0, 0) if fullscreen else window_size, flags)
-        pygame.display.set_caption("Лунная роща · Вылазки")
+        pygame.display.set_caption("Лунная роща · Подземелья" if args.dungeon else "Лунная роща · Вылазки")
         canvas = G.Canvas(screen)
         if os.environ.get("SDL_AUDIODRIVER") != "dummy":
             audio.start()
-        game = GroveGame(Journey(args.save, args.seed), expedition.expedition_data(GameData()), "oak")
+        game_type = GroveGame
+        if args.dungeon:
+            from grove.dungeon_screen import DungeonGame
+            game_type = DungeonGame
+        path = args.save or (SAVE.with_name("grove_dungeon.json") if args.dungeon else SAVE)
+        game = game_type(Journey(path, args.seed), expedition.expedition_data(GameData()), "oak")
         game.heroes()
         clock = pygame.time.Clock()
         book = None

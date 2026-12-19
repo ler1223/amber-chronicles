@@ -364,7 +364,7 @@ def glare():
 
 # ---------- карта ----------
 
-def art_layer(card):
+def art_layer(card, lit=()):
     m = face_layout(card)
     win = pygame.Rect(m["window"])
     size = (win.w + 2 * PAD, win.h + 2 * PAD)
@@ -382,7 +382,8 @@ def art_layer(card):
             pic.blit(right, (half, 0), pygame.Rect(size[0] - half, 0, half, size[1]))
         pygame.draw.line(pic, (238, 194, 120), (half - 1, 0), (half - 1, size[1]), 2)
         return pic
-    spec = card.d.get("ill")
+    from .cardface import active_illustration
+    spec = active_illustration(card, lit)
     pic = illustration(spec, size) if spec else None
     if pic is None:
         pic = pygame.Surface(size)
@@ -779,7 +780,7 @@ def compose(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=
     win = pygame.Rect(m["window"])
     aperture = win.inflate(8, 8)
     s.set_clip(aperture)
-    art = art_layer(card)
+    art = art_layer(card, lit)
     origin = win.inflate(2 * PAD, 2 * PAD)
     s.blit(art, (origin.x + round(ox * DEPTH_ART[0]), origin.y + round(oy * DEPTH_ART[1])))
     if ox or oy:                                                  # блик стекла ходит по наклону

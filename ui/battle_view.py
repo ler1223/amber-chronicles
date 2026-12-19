@@ -2015,7 +2015,8 @@ class BattleView:
                     blink = 150 + int(100 * (0.5 + 0.5 * math.sin(self.clock * 6)))
                     pygame.draw.circle(surf, (blink, 50, 40), (cx, cy - 1), 2)
                     continue
-                alpha = {"fire": 90, "poison": 70, "oil": 85, "briar": 100, "cracks": 80}.get(cell.hazard, 130)
+                alpha = {"fire": 90, "poison": 70, "oil": 85, "briar": 100, "cracks": 80,
+                         "reeds": 105}.get(cell.hazard, 130)
                 if not (cell.hazard in ("fire", "ice", "poison", "oil", "fog") and self.pix.on):   # поверхности — ui/pixfire.py
                     pygame.draw.rect(self.overlay, (*h["color"], alpha), r)
                 if cell.hazard == "cracks":           # трещины: тёмные ломаные разломы по клетке
@@ -2026,6 +2027,15 @@ class BattleView:
                         hy = r.y + 16 + (pos[1] * 23 + i * 13) % (r.h - 26)
                         pygame.draw.line(surf, (40, 70, 30), (hx, hy + 8), (hx + 4, hy), 2)
                         pygame.draw.line(surf, (40, 70, 30), (hx + 4, hy), (hx + 8, hy + 7), 2)
+                if cell.hazard == "reeds":           # камыши: вертикальные стебли с метёлками
+                    for i in range(7):
+                        hx = r.x + 10 + (pos[0] * 29 + i * 13) % (r.w - 20)
+                        hy = r.y + 26 + (pos[1] * 17 + i * 9) % (r.h - 34)
+                        tall = 16 + (i + pos[0] + pos[1]) % 12
+                        green = (70 + (i * 11) % 40, 135 + (i * 7) % 35, 58)
+                        pygame.draw.line(surf, (35, 76, 36), (hx, hy + 4), (hx, hy - tall + 4), 2)
+                        pygame.draw.line(surf, green, (hx, hy - tall), (hx + 4, hy - tall - 6), 2)
+                        pygame.draw.line(surf, green, (hx, hy - tall - 2), (hx - 4, hy - tall - 7), 2)
                 if cell.hazard in ("ice", "ice_cataclysm") and not self.pix.on:
                     pygame.draw.line(surf, (235, 250, 255), (r.x + 12, r.y + 16), (r.centerx, r.centery), 2)
                     pygame.draw.line(surf, (235, 250, 255), (r.centerx, r.centery), (r.right - 16, r.y + 24), 2)

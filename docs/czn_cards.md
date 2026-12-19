@@ -2,6 +2,9 @@
 
 Полный машинный каталог: **`data/czn/cards.json`**.
 
+> Механики, ключевые слова, эффекты и разбор персонажей: **`docs/czn_mechanics.md`**,
+> `data/czn/effects.json`, `data/czn/characters.json`. Поиск: `python tools/czn_lookup.py --help`.
+
 - Источник: GachaData, `https://gacha-data.com/chaos-zero-nightmare/cards/`
 - Строк: **979** — базовые карты и эпифании.
 - Уникальных базовых карт: **341**.
@@ -82,3 +85,5 @@ python tools/consolidate_hunter2.py      # area/движение/точные д
 3. Для неподдерживаемых систем (Futility, Bullet, Rhythm, Archetype, Decibel) сначала добавлять
    движковую механику, потом карты.
 4. Перепроверить редкость/тир после переноса: CZN Normal/Rare/Legendary/Mythic → 1–4 тир.
+5. Искать идеи и термины в `docs/czn_mechanics.md` и `data/czn/effects.json`; свободные (не перенесённые)
+   базовые карты показывать через `python tools/czn_lookup.py --free`.

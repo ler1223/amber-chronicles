@@ -1,8 +1,9 @@
-"""Школы используют исходные карты и правила героев Спуска."""
+"""Учебные школы Рощи и базовые наборы героев Спуска."""
 from dataclasses import replace
 from .trails import SCHOOLS, FREE, STARTING_MARKS, PACKET_ANCHORS
+from . import pyro_cards, merc_cards, hunter_cards
 
-NAMES = {"merc": "Воин", "hunter": "Охотница", "pyro": "Пиромантка", "elf": "Эльф"}
+NAMES = {"merc": "Наёмник", "hunter": "Охотница", "pyro": "Пиромантка", "elf": "Эльф"}
 # Первые пять карт темы входят в колоду, первые три приходят вместе в первом бою.
 LESSONS = {
     "merc": (
@@ -19,13 +20,6 @@ LESSONS = {
          "h_marking h_mark_burst h_stalk h_mark_web h_hunt h_up_mark h_beat h_mark_hunt h_hunt_final h_kneel h_dmg_pack_mark h_rng_big_game h_ev_bloodtrail h_blood_moon"),
         ("Цепочка", "Разыгрывай эхо по порядку, начиная с первого. Каждый выстрел добирает карту для продолжения серии.",
          "h_chain_1 h_chain_2 h_chain_3 h_chain_finish h_chain_draw h_chain_song h_chain_guard h_chain_mark h_up_chain h_echo_shot h_rapid h_arrow_well h_quiver_echo h_fill")),
-    "pyro": (
-        ("Жар и огонь", "Колёсиком выбери силу карты. Переверни карту, чтобы набрать жар. Облей группу маслом и брось огненный шар. Выше 8 жара опасен перегрев.",
-         "p_oil p_fireball p_ashstep p_stoke p_grenade p_wall p_meteor p_lance p_blaze p_ember p_kindle p_keg p_fire_rain p_melt p_geyser"),
-        ("Тлен", "Создай Тлен. Потрать его на жар через «Тленный вкус» или изгони весь Тлен картой «Пир тлена» для урона по всем врагам.",
-         "p_tl_make p_tl_taste p_tl_feast p_tl_blight p_tl_rite p_tl_nothing p_tl_cleanse p_tl_vein p_tl_promise p_tl_pyre p_ash_eater p_cool"),
-        ("Ритм", "Сыграй «Затакт», затем «Аккорд» без паузы на другие теги. Заверши серию «Финальной нотой».",
-         "p_rh_pickup p_rh_chord p_rh_final p_rh_pause p_rh_flame p_rh_tremolo p_rh_reprise p_rh_coda p_rh_crescendo p_rh_symphony p_czn_soulfire p_czn_soliloquy p_czn_call_response p_czn_encore")),
 }
 # Тег, название, эффект и рисунок восковой печати.
 SIGILS = {
@@ -36,18 +30,23 @@ SIGILS = {
     "scope": ("shot", "Зоркий глаз", "Возьми карту.", "moon"),
     "tracker": ("mark", "Засада", "Получи 5 защиты.", "poise"),
     "echo": ("chain", "Отзвук", "Восстанови 1 энергию.", "spool"),
+    # Старые печати остаются рабочими в сохранённых колодах.
     "coal": ("fire", "Уголёк", "Получи 1 жар.", "charge"),
     "ashfall": ("tlen", "Пепельный покров", "Получи 5 защиты и возьми карту.", "seed"),
     "tempo": ("rhythm", "Сильная доля", "Получи 1 жар и возьми карту.", "relay"),
 }
-MARKS = {"merc": ("advance","bracelet","breaker"), "hunter": ("scope","tracker","echo"),
-         "pyro": ("coal","ashfall","tempo")}
+MARKS = {"merc": ("advance","bracelet","breaker"), "hunter": ("scope","tracker","echo")}
 SUPPORT = {"merc": "m_rend m_open m_rally m_leech m_flurry m_crush m_acc_boost m_receive",
-           "hunter": "h_trap h_herbs h_volley h_trail h_spikes h_pin h_marking h_shoot_roll",
-           "pyro": "p_cool p_flash p_barrier p_chain p_phoenix p_smoke p_fireball p_ashstep"}
+           "hunter": "h_trap h_herbs h_volley h_trail h_spikes h_pin h_marking h_shoot_roll"}
 
 
 def campaign(hero, data):
+    if hero == "pyro":
+        return pyro_cards.campaign()
+    if hero == "merc":
+        return merc_cards.campaign()
+    if hero == "hunter":
+        return hunter_cards.campaign()
     if hero == "elf":
         return (*SCHOOLS, FREE), STARTING_MARKS, PACKET_ANCHORS
     basic = data["heroes"]["heroes"][hero]["basic"]

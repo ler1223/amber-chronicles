@@ -24,7 +24,7 @@ import random
 
 import numpy as np
 
-from ui.projection import GROUND_YS  # круги на земле сплющены так же, как земля под камерой
+from ui import projection as P  # круги на земле сплющены так же, как земля под камерой
 from ui.settings import SETTINGS
 from ui.vfx_readable import Cue
 from ui.vfx_textures import FLIP, FRAMES, INDEX
@@ -273,7 +273,7 @@ class VfxWorld:
         rng = self.rng
         s = slice(self.n, self.n + k)
         ground = p.get("ground", False)
-        flat = GROUND_YS if ground else 1.0
+        flat = P.ground_ys() if ground else 1.0
         spawn = p.get("spawn", 0) * scale
         shape = p.get("spawn_shape", "disc")
         aa = rng.uniform(0, math.tau, k)
@@ -401,7 +401,7 @@ class VfxWorld:
         r = spec.get("rot", 0) if rot is None else rot
         s = Sfx(spec["mode"], pos, (w * scale, h * scale), col, life=spec.get("life", 0.5), alive=alive,
                 alpha=tuple(spec.get("alpha", [1, 0])), grow=tuple(spec.get("grow", [1, 1])),
-                rot=r, spin=spec.get("spin", 0), ys=GROUND_YS if spec.get("ground") else spec.get("ys", 1.0),
+                rot=r, spin=spec.get("spin", 0), ys=P.ground_ys() if spec.get("ground") else spec.get("ys", 1.0),
                 hdr=spec.get("hdr", 1.0), add=spec.get("blend", "add") == "add", under=spec.get("under", False),
                 seed=self.prng.random() * 10, extra=spec.get("extra", 0.0), fade=spec.get("fade", 0.15),
                 fadein=spec.get("fadein", 0.0))

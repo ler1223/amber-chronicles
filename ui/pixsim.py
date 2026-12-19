@@ -29,6 +29,13 @@ INTS = ("pal", "smoke", "land", "tag")
 
 def project_many(x, y, z):
     """P.project для массивов: экранные x, y и масштаб глубины."""
+    d = P.diamond_state()
+    if d is not None:
+        ox, oy, width, angle = d
+        c, s = np.cos(angle), np.sin(angle)
+        rx, ry = x * c - y * s, x * s + y * c
+        k = np.full(np.shape(x), width / 110.0, np.float32)
+        return (ox + (rx - ry) * width * 0.5, oy + (rx + ry) * width * 0.25 - z * width * 0.65, k)
     t = y - P.CY
     zc = np.maximum(P.DIST - t * P.COS - z * P.SIN, 0.05)
     yc = -t * P.SIN + z * P.COS

@@ -11,6 +11,9 @@ from deck.screens.battle import BattleScreen
 from deck.screens.rendering import INTENT_COL, full_card_text, dim
 from ui import projection as P, theme as T
 from .combat import GroveBattle
+from .forecast import forecast_play
+from .volume_fx import VolumeFX
+from . import impact, pyro, pyro_hand
 from .expansion import choose, cell_name
 from sim.grid import cheb
 from .run import LATE_CARDS, SEALS
@@ -30,7 +33,7 @@ from .trials import (TRIAL_BOSSES, TRIAL_ORDER, TrialJourney, chip_cards, evalua
                      medal_text as trial_medal_text,
                      record_text as trial_record_text, update_trial_record)
 from .victory import VictoryScreen, battle_summary
-from .lobby import Gallery, Workshop
+from .lobby import Gallery, Workshop, hero_portrait
 from .run import Journey
 
 
@@ -127,7 +130,11 @@ class GroveFightScreen(BattleScreen):
         self.roster_offset = 0
         self.board_press = None
         self.proc_cues = []
+        self.arrows = []
+        self.contacts = []
         super().__init__(game, battle)
+        self.volume_fx = VolumeFX(self.view)
+        self.fx_pressed = False
         self.hv.face_tilt = self.tilted_face
         self.hv.face_key = self.card_face_key
         self.seal_inspect = None
@@ -176,6 +183,36 @@ class GroveFightScreen(BattleScreen):
             pygame.draw.circle(surf, tuple(int(c * a * k) for c in sk.p["accent"]),
                                (self.W // 2 - 16 + i * 16, self.H // 2 + 62), 3)
 
+    def mechanics_lines(self):
+        rows = super().mechanics_lines()
+        tech = getattr(self.b, "techniques", None)
+        if tech:
+            if self.b.journey.hero == "merc":
+                card = self.sel[0] if self.sel and self.sel[1] == "main" else next(
+                    (c for c in self.b.hand if c.uid == self.hv.hover), None)
+                status = f"{tech.TYPES[tech.series_type]} · Серия {tech.rank}" if tech.rank else "Начало серии"
+                if card:
+                    status += f"  →  {tech.TYPES.get(card.d['type'], card.d['type'])} · Серия {tech.position(card)}"
+                rows.append((status, False))
+            else:
+                prev = tech.last_shot
+                label = "—" if prev is None else "мишень" if prev.eid == "gh_dummy" else f"№{self.number(prev)}"
+                status = f"Цель {label} · смены {min(tech.switches, 2)}/2"
+                if tech.active("gh_sentry") or tech.active("gh_gunner"):
+                    aim = tech.sentry_target()
+                    status += f" · стрелы {tech.arrows}/8" + (f" → №{self.number(aim)}" if aim else "")
+                rows.append((status, False))
+            if tech.hold:
+                rows.append((f"Рубеж · удар на {3+self.b.hero.shield//2} при сближении", True))
+            if tech.watch and tech.watch.alive:
+                ready = tech.visible(tech.watch.cell)
+                state = "в зоне выстрела" if ready else "вне зоны выстрела"
+                rows.append((f"На мушке · {tech.watch.name} {state}", ready))
+            if tech.decoy is not None:
+                bait = tech.bait()
+                rows.append(("Тень · " + (bait.name if bait else "нет цели"), bool(bait)))
+        return rows
+
     def draw_mechanics(self, surf):
         """Плашка правил элиты/босса в верхней полосе, чтобы не закрывать поле боя."""
         lines = self.mechanics_lines()
@@ -221,7 +258,27 @@ class GroveFightScreen(BattleScreen):
                 sk.text(surf, part, (r.centerx, y), 14, color, center=True, title=not dim)
                 y += 20
 
+    def enemy_tip_rows(self, u):
+        rows = super().enemy_tip_rows(u)
+        d = u.edef or {}
+        if d.get("role_name"):
+            extra = f"Роль: {d['role_name']}"
+            if d.get("tactic"):
+                extra += f" · Тактика: {d['tactic']}"
+            rows.insert(1, (extra, (192, 218, 170), False))
+        return rows
+
     def hint_text(self):
+        if self.b.rituals and not self.sel:
+            b = self.b
+            heat = pyro.forecast(b)
+            forecast = [f"К началу хода {heat} жара"]
+            for r in b.rituals:
+                enough = heat >= r.cost
+                forecast.append(f"{r.card.name} −{r.cost}" if enough else f"{r.card.name} сорвётся (нужно {r.cost})")
+                if enough:
+                    heat -= r.cost
+            return " · ".join(forecast)
         if self.end_rect.collidepoint(self.mouse) and not self.busy and not self.sel:
             kept = [c.name for c in self.b.hand if "retain" in M.card_rules(c.d)
                     or c.uid in self.b.temporary_retain or self.b.protect_from_link(c)]
@@ -242,6 +299,10 @@ class GroveFightScreen(BattleScreen):
             if isinstance(self.b,VoyageBattle):
                 light += self.b.bonus.get(card.uid,0)+self.b.v.s["props"].get(str(card.uid),{}).get("damage",0)
             label = self.game.seal_label(card)
+            if card.cid.startswith("gp_"):
+                label = " · ".join(filter(None, (*self.spell_details(card), label)))
+            if card.base.get("alloy"):
+                label = " · ".join(filter(None, (self.b.alloy.counters(card.cid), label)))
             if isinstance(self.b, VoyageBattle):
                 extra = []
                 if card in self.b.bonds:
@@ -265,6 +326,8 @@ class GroveFightScreen(BattleScreen):
                 return " · ".join(filter(None, (label, f"+{light} урона" if light else "")))
             if "linked" in M.card_rules(card.d):
                 return "Связь · розыгрыш сбрасывает остальные карты Связи в руке"
+        if not card and not self.sel and self.b.alloy.progress:
+            return "Сплав · " + self.b.alloy.counters()
         return super().hint_text()
 
     def draw_ui_top(self, surf):
@@ -294,6 +357,12 @@ class GroveFightScreen(BattleScreen):
                 pygame.draw.circle(surf, (113, 66, 16), (cx, cy), 2)
                 pygame.draw.circle(surf, (255, 245, 199), (cx - 1, cy - 1), 1)
         super().draw_ui_top(surf)
+        if self.fx_button_visible():
+            r = self.fx_rect
+            color = GOLD if self.game.volume_enabled else GREEN
+            T.frame(surf, r, 250 if r.collidepoint(self.mouse) else 224, accent=color)
+            mode = "3D" if self.game.volume_enabled else "Пиксели"
+            T.text(surf, f"Эффекты · {mode}   F3", r.center, 14, color, True, center=True)
         if isinstance(self.b,VoyageBattle) and not (self.inspect or self.help_open or self.ui_hidden):
             for i,key in enumerate(self.b.v.s["active"]):
                 center=(self.W-310-i*40,35)
@@ -314,6 +383,10 @@ class GroveFightScreen(BattleScreen):
                 T.text(surf, event["text"], (320, y), 15, PAPER, True, shadow=True)
 
     def update(self, dt):
+        now = self.view.clock
+        self.volume_fx.update()
+        self.arrows = [a for a in self.arrows if now < a[0] + a[1]]
+        self.contacts = [c for c in self.contacts if now < c[0] + .2]
         self.proc_cues = [(event, left-dt) for event, left in self.proc_cues if left > dt]
         if (self.seal_inspect is not None and self.seal_inspect.card is not None
                 and self.seal_inspect.card not in self.b.hand):
@@ -347,6 +420,59 @@ class GroveFightScreen(BattleScreen):
             grove_legacy_spells.assembled(self.view, unit, any(c.cid == UNIVERSAL for c in event["parts"]))
         else:
             super().deck_fx(event)
+
+    def pump(self):
+        # У пошагового выстрела нет таймера симуляции. Задаём длительность
+        # самому пиксельному снаряду, чтобы IMPACT дождался контакта.
+        impacts = []
+        if self.view.pix.on:
+            for event in self.combat.events:
+                if (event["t"] == "skill" and event.get("skill") in ("aimed_shot", "headshot")
+                        and event.get("hit") is None and not event.get("effect_only")
+                        and event.get("target") is not None):
+                    distance = cheb(event["unit"].cell, event["target"].cell)
+                    event["hit"] = min(.26, .12 + .022 * distance)
+                    if event["skill"] == "aimed_shot":
+                        self.arrows.append(impact.arrow(self.view, event))
+                elif (event["t"] == "damage" and event["kind"] in ("melee", "ranged")
+                      and (event["amount"] or event["absorbed"])):
+                    impacts.append(event)
+        events = tuple(self.combat.events)
+        wait = super().pump()
+        if events:
+            self.volume_fx.record(events, self.b.hero, self.game.journey.hero, wait)
+        for event in impacts:
+            self.weapon_impact(event)
+        return wait
+
+    def weapon_impact(self, event):
+        unit = event["unit"]
+        x, y = self.view.ground_pos(unit)
+        motif = self.view.pix.motif
+        heavy = event["amount"] >= 12
+        direction = 1 if x >= self.view.ground_pos(self.b.hero)[0] else -1
+        if unit is self.b.hero:
+            direction = -1
+        self.contacts.append((self.view.clock, P.project(x - direction * .21, y, .5)[:2],
+                              event["absorbed"], heavy))
+        anim = self.view.anim(unit)
+        anim.hit = min(anim.hit, .115)
+        if unit is not self.b.hero and not anim.lunge and not unit.obj:
+            anim.lunge_dir = (direction * (.8 if heavy else .45), 0)
+            anim.lunge = .18
+        for fx in reversed(self.view.fx):
+            if getattr(fx, "dmg", None) and fx.dmg[0] is unit:
+                # Число рядом с силуэтом остаётся читаемым во время белой вспышки.
+                fx.x = self.view.unit_pos(unit)[0] + direction * 38
+                break
+        if event["absorbed"]:
+            motif.shards(x, y, .48, "steel", n=9, speed=2.1, life=.36)
+        elif event["kind"] == "ranged":
+            motif.shards(x, y, .5, "oil", n=7, speed=1.6, life=.32)
+        if heavy or event["kind"] == "melee":
+            motif.puff(x, y, .04, "dust", n=10 if heavy else 5, size=1.6, life=.32, spread=.85)
+        if heavy:
+            self.shake(2, .035)
 
     def draw(self, surf):
         prepare_inspector(self, "inspect")
@@ -386,6 +512,27 @@ class GroveFightScreen(BattleScreen):
             school = j.starting_lesson
             lesson = [(school.theme if i == 0 else "", line)
                       for i, line in enumerate(T.wrap(school.lesson, 14, 488))]
+        if j.hero == "merc":
+            lesson.extend([
+                ("Серия", "Три карты одного типа подряд. Смена типа сбрасывает серию."),
+                ("Основной режим", "Серия сохраняется между ходами. Простые карты не влияют."),
+                ("Серия 2", "Эффект действует только на второй карте одного типа подряд."),
+                ("Серия 3", "После третьей карты начинается новая серия. Бонусы указаны на картах и печатях.")])
+        elif j.hero == "hunter":
+            lesson.extend([
+                ("Смена цели", "Стреляй по разным целям. Золотой знак отмечает прошлую."),
+                ("Награда за ход", "Первая смена даёт карту и 1 энергию, вторая ещё 1 энергию."),
+                ("Мишени · до двух", "Попадание разбивает мишень и даёт рикошет по врагу."),
+                ("Связь", "Один выстрел обходит группу. Новая связь заменяет старую."),
+                ("Рикошет", "4 урона ближайшему видимому врагу в радиусе 6. Меняет цель."),
+                ("Автоогонь", "Без цели стрелы сохранятся. Награда за смену идёт на новый ход.")])
+        if self.b.rituals:
+            lesson.extend(("Ритуал", line) for line in T.wrap(self.hint_text(), 14, 488))
+        if self.b.fuel_spent:
+            lesson.append(("Топка", f"Сожжено за этот бой · {self.b.fuel_spent}"))
+        if self.b.alloy.progress:
+            lesson.extend(("Сплав", line) for line in T.wrap(self.b.alloy.counters(), 14, 488))
+            lesson.append(("", "Копия сохраняется в руке и изгоняется при розыгрыше."))
         return [
             ("Карта", "Перенеси на цель или щёлкни карту, затем цель."),
             ("Автоцель", "На свободном поле подсветится цель быстрого броска."),
@@ -406,6 +553,18 @@ class GroveFightScreen(BattleScreen):
         return base + ELF.garden_height(self.b.garden) - 14
 
     def draw_side_extra(self, surf, r):
+        if self.game.journey.hero in ("pyro", "merc", "hunter"):
+            dest = pygame.Rect(r.x + 8, r.y + 10, 64, 64)
+            face = hero_portrait(self.game.journey.hero, 64)
+            if G.is_canvas(surf):
+                surf.native.blit(face, surf.rect(dest))
+            else:
+                surf.blit(face, dest)
+        if self.b.rituals:
+            available = pyro.forecast(self.b)
+            due = sum(ritual.cost for ritual in self.b.rituals)
+            label, color = ("Ритуал", GOLD) if available >= due else ("Срыв", (255, 145, 111))
+            T.text(surf, f"{label} · {available}/{due}", (r.x+134, r.y+63), 14, color, True)
         if self.b.garden is None:
             self.garden_rows = []
             return
@@ -467,6 +626,40 @@ class GroveFightScreen(BattleScreen):
         if getattr(self.b,"snares",None):
             hints.zone(list(self.b.snares), (247,178,74), 80, 233, 2.5)
         super().collect_hints(hints)
+        if not self.ui_hidden:
+            tech = getattr(self.b, "techniques", None)
+            if tech:
+                if tech.decoy is not None:
+                    hints.zone([tech.decoy], (142, 223, 225), 90, 234, 2)
+                if tech.watch and tech.watch.alive:
+                    color = (255, 195, 53) if tech.visible(tech.watch.cell) else (153, 153, 153)
+                    hints.zone([tech.watch.cell], color, 55, 215, 2)
+                for cell, kind in tech.traps.items():
+                    color = (237, 96, 57) if kind == "spikes" else (160, 124, 224)
+                    hints.zone([cell], color, 52, 205, 2)
+                if tech.track:
+                    bait = tech.bait()
+                    for foe in self.b.foes():
+                        if foe.ds["mark"]:
+                            path = tech.path(foe, tech.decoy if foe is bait else self.b.hero.cell)
+                            if path:
+                                hints.zone(path, (171, 230, 91), 68, 215, 2)
+            for ritual in self.b.rituals:
+                hints.zone(ritual.cells, (255,148,60), 38, 185, 2)
+            if self.sel and self.sel[1] == "main" and self.sel[0].cid.startswith("gp_"):
+                card = self.sel[0]
+                main = card.d["main"]
+                shape = main.get("shape")
+                if card.cid == "gp_white" and self.b.hero.ds["heat"] >= main["threshold"]:
+                    shape = "row"
+                if main["target"] == "self" and (card.cid == "gp_sun" or
+                                                 any(o["op"] == "all_foes" for o in main["do"])):
+                    shape = "field"
+                if shape:
+                    target, _ = self.aim()
+                    if target is not None or shape == "field":
+                        cells = pyro.zone(self.b, shape, getattr(target, "cell", target))
+                        hints.zone(cells, (255,148,60), 70, 230, 2.5)
         if self.ui_hidden or self.busy or self.sel or self.inspect or self.help_open:
             return
         foe = self.roster_enemy()
@@ -484,7 +677,27 @@ class GroveFightScreen(BattleScreen):
         if cells:
             hints.zone(cells, (255, 164, 92), 50, 250, 2.8)
 
+    @property
+    def fx_rect(self):
+        return pygame.Rect(self.W-201, 15, 185, 36)
+
+    def fx_button_visible(self):
+        return not (self.ui_hidden or self.help_open or self.inspect or self.seal_inspect
+                    or self.relic_choice or self.drag or self.b.result)
+
     def handle(self, ev):
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_F3 and not getattr(ev, "repeat", False):
+            self.game.volume_enabled = not self.game.volume_enabled
+            return
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            self.fx_pressed = self.fx_button_visible() and self.fx_rect.collidepoint(ev.pos)
+            if self.fx_pressed:
+                return
+        if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1 and self.fx_pressed:
+            self.fx_pressed = False
+            if self.fx_button_visible() and self.fx_rect.collidepoint(ev.pos):
+                self.game.volume_enabled = not self.game.volume_enabled
+            return
         if self.seal_inspect is not None:
             if hasattr(ev, "pos"):
                 self.mouse = ev.pos
@@ -568,7 +781,7 @@ class GroveFightScreen(BattleScreen):
     def unplayable_reason(self, card, mode):
         if mode=="main" and isinstance(self.b,VoyageBattle) and self.b.can_afford(card):
             reason={"f_snare":"Нужны деталь в руке и свободная клетка", "f_trail":"Сначала призови зверя",
-                    "f_queen":"Собери хотя бы 4 феи", "f_salvage":"В руке нет оружия для разборки",
+                    "f_queen":"Собери хотя бы 3 феи", "f_salvage":"В руке нет оружия для разборки",
                     "f_twins":"Нужны две свободные карты в руке", "f_seed":"Нужны вторая карта и свободная клетка"}
             if card.cid in reason:
                 return reason[card.cid]
@@ -897,15 +1110,136 @@ class GroveFightScreen(BattleScreen):
                     return enemy if enemy in self.b.targets(card, mode) else None
         return super().target_at(pos, sel)
 
+    def forecast(self):
+        if self.job is not None:
+            self._aim_cache = None
+            return None
+        if self.sel:
+            card, mode = self.sel
+            target = self.target_at(self.mouse)
+        else:
+            card = next((c for c in self.b.hand if c.uid == self.hv.hover), None)
+            if card is None or not any(op["op"] == "all_foes" for op in card.d["main"]["do"]):
+                self._aim_cache = None
+                return None
+            mode = "main"
+            target = self.b.hero if self.b.hero in self.b.targets(card, mode) else None
+        if target is None or card not in self.b.hand:
+            return None
+        key = (self._state_sig, card.uid, mode, target)
+        cached = getattr(self, "_aim_cache", None)
+        if cached is None or cached[0] != key:
+            resources = {}
+            self._aim_cache = key, forecast_play(self.b, card, mode, target, resources=resources), resources
+        return self._aim_cache[1]
+
+    def active_units(self):
+        units = super().active_units()
+        if self.sel or self.hv.hover is not None:
+            units.update(self.combat.units[i] for i in (getattr(self.view, "_fc", None) or {})
+                         if i < len(self.combat.units))
+        return units
+
     def pointed_enemy(self, pos):
+        tech = getattr(self.b, "techniques", None)
+        if tech:
+            for d in tech.dummies:
+                x, y = self.view.cam(P.cell_screen(d.cell))
+                if abs(pos[0]-x) <= 19 and abs(pos[1]-y+12) <= 23:
+                    return d
         pointed = self.view.pick_unit(pos)
         cell = self.cell_at(pos)
         if pointed is None and cell is not None:
             pointed = self.b.c.unit_at(cell)
         return pointed if pointed is not None and pointed.team != self.b.hero.team else None
 
+    def spell_details(self, card):
+        if "Вес" in card.tag_ids:
+            hand = pyro_hand.Hand.before(self.b, card)
+            yield f"Вес {hand.weight} ({hand.top} + {hand.second}, до 12)"
+        if "Зенит" in card.tag_ids:
+            yield f"Розыгрыш №{self.b.played + 1}"
+        if any(o["op"] == "all_foes" for o in card.d["main"]["do"]):
+            preview = self.forecast()
+            if not self.b.can_afford(card):
+                # До оплаты показываем потенциальную силу заклинания на карте.
+                values = self.b.damage_preview(card, "main")
+                if values:
+                    yield f"Всем по {values[0]} урона"
+            elif preview:
+                losses = [preview.get(self.combat.units.index(u), (0, False, 0))[0] for u in self.b.foes()]
+                if losses and min(losses) == max(losses):
+                    yield f"Всем по {losses[0]} урона"
+                elif losses:
+                    yield f"Потеря здоровья от {min(losses)} до {max(losses)}"
+
+    def draw_pyro_counters(self, surf):
+        uid = self.sel[0].uid if self.sel else self.hv.hover
+        card = next((c for c in self.b.hand if c.uid == uid), None)
+        rows = []
+        if self.b.alloy.progress:
+            rows = ["Сплав", *self.b.alloy.counters().split(" · ")]
+        if card and card.cid.startswith("gp_") and (not self.sel or self.sel[1] == "main"):
+            rows.extend(self.spell_details(card))
+        if not rows:
+            return
+        sk = self.skin
+        width = max(sk.size(line, 14)[0] for line in rows) + 32
+        height = 12 + len(rows) * 17
+        r = pygame.Rect(14, self.H - 302 - height, width, height)
+        sk.panel(surf, r, 228)
+        for i, line in enumerate(rows):
+            sk.text(surf, line, (r.x + 14, r.y + 5 + i * 17), 14, GOLD if not i else PAPER, title=not i)
+
+    def draw_hunt(self, surf, tech):
+        linked = [u for u in tech.links if u.alive]
+        if len(linked) > 1:
+            points = [self.view.cam(self.view.feet_pos(u)) for u in linked]
+            pygame.draw.lines(surf, (47, 31, 48), False, points, 4)
+            pygame.draw.lines(surf, (219, 148, 237), False, points, 2)
+            for x, y in points:
+                pygame.draw.ellipse(surf, (219, 148, 237), (x-21, y-7, 42, 14), 2)
+        if tech.last_shot in self.b.foes():
+            x, y = self.view.cam(self.view.feet_pos(tech.last_shot))
+            pygame.draw.polygon(surf, GOLD, [(x-6,y+9),(x+6,y+9),(x,y+15)])
+        for d in tech.dummies:
+            x, y = map(round, self.view.cam(P.cell_screen(d.cell)))
+            for dx in (-9, 9):
+                pygame.draw.line(surf, (66, 35, 18), (x, y-12), (x+dx, y+5), 5)
+                pygame.draw.line(surf, (206, 145, 71), (x, y-12), (x+dx, y+5), 2)
+            for radius, color in ((16,(47,25,16)), (14,(235,185,101)), (11,(155,42,37)),
+                                  (8,(247,221,158)), (5,(182,42,34)), (2,(255,234,170))):
+                pygame.draw.circle(surf, color, (x, y-13), radius)
+
     def draw_ui_dynamic(self, surf):
+        tech = getattr(self.b, "techniques", None)
+        if tech and self.b.journey.hero == "hunter" and not self.ui_hidden:
+            self.draw_hunt(surf, tech)
+        if self.game.volume_enabled:
+            self.volume_fx.draw(surf, self.arrows)
+        else:
+            for shot in self.arrows:
+                impact.draw_arrow(surf, self.view, shot)
+            for contact in self.contacts:
+                impact.draw_contact(surf, self.view, contact)
         super().draw_ui_dynamic(surf)
+        if (tech and self.sel and not (self.busy or self.inspect or self.help_open or self.ui_hidden)
+                and self.target_at(self.mouse) is not None):
+            self.forecast()
+            predicted = self._aim_cache[2] if getattr(self, "_aim_cache", None) else {}
+            if predicted:
+                details = [f"Энергия {self.b.energy} → {predicted['energy']}"]
+                if predicted["switches"] > min(tech.switches, 2):
+                    details.append(f"Смены {predicted['switches']}/2")
+                if predicted["arrows"] > tech.arrows:
+                    details.append(f"Стрелы {predicted['arrows']}/8")
+                label = "  ·  ".join(details)
+                width = self.skin.size(label, 15, True)[0] + 30
+                panel = pygame.Rect(15, 140, width, 31)
+                self.skin.panel(surf, panel, 236, accent=True)
+                self.skin.text(surf, label, panel.center, 15, GOLD, title=True, center=True)
+        if self.b.mech == "heat" and not (self.ui_hidden or self.help_open or self.inspect):
+            self.draw_pyro_counters(surf)
         if isinstance(self.b,VoyageBattle) and self.sel and self.sel[1]=="main" and not (self.busy or self.inspect or self.help_open):
             card=self.sel[0]
             keys=self.b.keys(card)
@@ -1032,6 +1366,7 @@ class GroveFightScreen(BattleScreen):
 
 class GroveGame:
     def __init__(self, journey, gd, camp_theme=None):
+        self.volume_enabled = False
         self.camp_theme = camp_theme
         self.journey, self.gd = journey, gd
         self.profiles = {journey.hero: journey}

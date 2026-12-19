@@ -8,6 +8,8 @@ from pathlib import Path
 from deck import model as M, save as SV
 from deck.floor import make_fight
 from . import content as C
+from . import pyro_cards as P
+from . import merc_cards as MC, hunter_cards as HC
 from .imprints import RUNES, compatible
 from .faerie_cards import CARDS as FAERIE_CARDS
 from .voyage import Voyage, fresh
@@ -83,6 +85,8 @@ SEALS = {
     "forge": Seal("Звёздный сплав", "assembly", "При розыгрыше чертежа получи 4 защиты и 1 энергию."),
 }
 ELF_SEALS = tuple(SEALS)
+for _seals, _tag in ((MC.SEALS, "Наёмник"), (HC.SEALS, "Охотница")):
+    SEALS.update({key: Seal(name, _tag, text) for key, (_r, name, text) in _seals.items()})
 SEALS.update({key: Seal(name, tag, "Раз за ход после основного розыгрыша. " + text)
               for key, (tag, name, text, _) in SIGILS.items()})
 SEALS.update({k: Seal(name, "any", text) for k, (_,name,text) in RUNES.items()})
@@ -93,7 +97,11 @@ LATE_CARDS = (("e_ariadne_thread", "thread"), ("e_thorn_graft", "graft"), ("e_mo
 
 def fits(card, key):
     if key in RUNES:
-        return compatible(card,key)
+        return compatible(card, key)
+    if key in MC.SEALS:
+        return MC.fits(card, key)
+    if key in HC.SEALS:
+        return HC.fits(card, key)
     seal = SEALS[key]
     if seal.tag not in card.tag_ids:
         return False
@@ -121,6 +129,11 @@ class Journey:
         self.custom = False
         self.voyage = None
         self.path = Path(path) if path is not None else None
+        saved = json.loads(self.path.read_text(encoding="utf-8")) if self.path and self.path.exists() else None
+        if saved is not None:
+            if saved["version"] not in (1, 2, 3):
+                raise ValueError("Неизвестная версия сохранения Рощи")
+            self.hero = saved["run"]["hero"]
         data = M.load()
         definitions = dict(data["cards"]["cards"])
         for cid, definition in definitions.items():
@@ -141,6 +154,37 @@ class Journey:
                             for cid, definition in C.CARDS.items()})
         if self.hero == "elf":
             definitions.update(FAERIE_CARDS)
+            eclipse = definitions["e_eclipse"]
+            main = eclipse["main"]
+            definitions["e_eclipse"] = dict(eclipse, cost=2, main=dict(main, do=[
+                *main["do"], {"op": "fae", "n": 2}]))
+        if self.hero == "pyro":
+            definitions.update(P.CARDS)
+            heroes = dict(data["heroes"]["heroes"])
+            heroes["pyro"] = dict(heroes["pyro"], starter=list(P.campaign()[0][0].starter),
+                                  rewards=list(P.CARDS), rewards_by_variant={}, starter_by_variant={}, passives={},
+                                  rule="4 жара в начале боя, затем +2 за ход. ПКМ — переворот. Выше 8 в конце хода теряешь 2 HP за единицу.")
+            data = dict(data, heroes=dict(data["heroes"], heroes=heroes))
+        if self.hero == "merc":
+            definitions.update(MC.CARDS)
+            heroes = dict(data["heroes"]["heroes"])
+            heroes["merc"] = dict(
+                heroes["merc"], starter=list(MC.campaign()[0][0].starter), rewards=list(MC.CARDS),
+                rewards_by_variant={}, starter_by_variant={}, passives={}, basic=dict(MC.BASIC),
+                about="Собирай серии из трёх атак, способностей или Сил. Используй Разгон и сталкивай врагов.",
+                rule="Серия одного типа сохраняется между ходами. После третьей карты или при смене типа начинай с первой. "
+                     "Срабатывают только эффекты карт и печатей. Шаг даёт 1 Разгон к следующему удару, до 5.")
+            data = dict(data, heroes=dict(data["heroes"], heroes=heroes))
+        if self.hero == "hunter":
+            definitions.update(HC.CARDS)
+            heroes = dict(data["heroes"]["heroes"])
+            heroes["hunter"] = dict(
+                heroes["hunter"], starter=list(HC.campaign()[0][0].starter), rewards=list(HC.CARDS),
+                rewards_by_variant={}, starter_by_variant={}, passives={}, basic=dict(HC.BASIC),
+                about="Чередуй цели, ставь мишени и связывай добычу для рикошетов.",
+                rule="Первые две смены цели выстрела за ход дают по 1 энергии, первая ещё и карту. "
+                     "Рикошет тоже меняет цель. Прицел удваивает следующий дальний выстрел. Преследование даёт дополнительный залп.")
+            data = dict(data, heroes=dict(data["heroes"], heroes=heroes))
         self.data = dict(data, cards=dict(data["cards"], cards=definitions))
         self.seed_override = seed
         self.attempt = 0
@@ -167,17 +211,13 @@ class Journey:
         self.chips = []
         self.trial_records = {}
         self.trials_unlocked = False
-        if self.path and self.path.exists():
-            saved = json.loads(self.path.read_text(encoding="utf-8"))
-            if saved["version"] not in (1, 2, 3):
-                raise ValueError("Неизвестная версия сохранения Рощи")
+        if saved is not None:
             self.seed, self.attempt = saved["seed"], saved["attempt"]
             self.stage, self.phase = saved["stage"], saved["phase"]
             if (saved.get("voyage") or {}).get("wild") and saved["run"]["hero"] == "elf":
                 from .wild_cards import CARDS
                 saved["run"].setdefault("defs", {}).update(CARDS)
             self.run = SV.run_from(self.data, saved["run"])
-            self.hero = self.run.hero_id
             self.cycle = saved.get("cycle", 0)
             self.record = saved.get("record", 0)
             self.custom = saved.get("custom", False)
@@ -212,13 +252,42 @@ class Journey:
 
         if self.voyage:
             Voyage(self).refresh()
+        elif self.run:
+            self.refresh_pyro()
+
+    def refresh_pyro(self):
+        """Применить печати героя к картам колоды (для Пиромантки, Наёмника и Охотницы)."""
+        if self.run is None or self.voyage:
+            return
+        if self.hero == "pyro":
+            for c in self.run.deck:
+                c.base, c._d = self.run.defs[c.cid], None
+                P.decorate(c, {m["key"] for m in self.slots(c)})
+        elif self.hero in ("merc", "hunter"):
+            module = MC if self.hero == "merc" else HC
+            for c in self.run.deck:
+                if not module.is_card(c.cid):
+                    continue
+                c.base, c._d = self.run.defs[c.cid], None
+                module.decorate(c, {m["key"] for m in self.slots(c)})
+
+    refresh_hero = refresh_pyro
+
+    def hero_seals(self):
+        if self.hero == "pyro":
+            return tuple(P.SEALS)
+        if self.hero == "merc":
+            return tuple(MC.SEALS)
+        if self.hero == "hunter":
+            return tuple(HC.SEALS)
+        return ELF_SEALS if self.hero == "elf" else self.schools[0].seals
 
     @property
     def schools(self):
         return self.trails[:3]
 
     def native_seals(self):
-        pool = ELF_SEALS if self.hero == "elf" else self.schools[0].seals
+        pool = self.hero_seals()
         return [k for k in pool if any(fits(c,k) for c in self.run.album)]
 
     def catalogue(self):
@@ -399,6 +468,7 @@ class Journey:
                 self.run.defs.update(CARDS)
             Voyage(self).begin()
         else:
+            self.refresh_pyro()
             self.save()
 
     def fight(self):
@@ -558,6 +628,8 @@ class Journey:
             if self.packets and self.stage == 0:
                 anchor = self.anchors[self.school-1]
                 deal([anchor] if anchor in core else [])
+            elif self.stage == 0 and self.hero == "pyro" and "gp_sun" in pool:
+                deal(["gp_sun"])
             elif self.stage == 0 and self.hero == "elf":
                 new = (C.GARDEN_CARDS, C.WEAVE_CARDS, C.FORGE_CARDS, C.FREE_CARDS)[self.level-1]
                 deal([k for k in new if k in pool])
@@ -571,7 +643,7 @@ class Journey:
             deal([k for k in neutral if k in pool])
             deal(pool, 4-len(picks))
             return picks + ["skip"]
-        keys = (ELF_SEALS if self.hero == "elf" else self.schools[0].seals) if self.level == 4 else self.sortie.seals
+        keys = self.hero_seals() if self.level == 4 else self.sortie.seals
         options = [k for k in keys if self.hosts(k)]
         if self.level < 4 and not any(kind == "elite" for kind, _ in self.sortie.route[:self.stage+1]):
             options = [k for k in options if k not in ("double_root", "sewn_silence", "mold")]
@@ -672,6 +744,7 @@ class Journey:
             else:
                 slots.append(entry)
             label = f"{host.name} · {SEALS[key].name}"
+            self.refresh_pyro()
         elif key == "relic":
             relic = self.relic()
             self.run.relics.append(relic)

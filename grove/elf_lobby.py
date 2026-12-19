@@ -99,7 +99,9 @@ class ElfHome(Menu):
         elif j.phase in ("won", "lost"):
             self.rows.append(("Итоги вылазки", f"{j.sortie.name}   ·   Побед {j.run.fight}", game.result))
         self.rows.extend([
-            ("Новая вылазка", "Пять глав   ·   Волны, элиты и стражи", self.start),
+            ("Короткий забег", "5 боёв   ·   три семейства врагов   ·   элита и страж   ·   среда болота", self.short),
+            ("Большая вылазка", "Пять глав   ·   Волны, элиты и стражи", self.start),
+            ("Загадка Рощи", "5 выборов из 3 карт   ·   один сложный бой   ·   без меты", self.puzzle),
             ("Испытания и сборки", f"Сохранено колод   {len(j.chips)}/3   ·   Три стража", self.hall),
             ("Карты Эльфа", "Все редкости   ·   Поиск по имени и тегу", self.book),
             ("Учебные тропы", "Сад и феи   ·   Связь   ·   Сборка оружия", self.schools),
@@ -116,6 +118,12 @@ class ElfHome(Menu):
         else:
             self.game.draft()
 
+    def short(self):
+        self.game.short_run()
+
+    def puzzle(self):
+        self.game.puzzle()
+
     def schools(self):
         self.game.expeditions()
         self.game.scene.select(min(2, self.j.unlocked-1))
@@ -128,8 +136,15 @@ class ElfHome(Menu):
 
     def relayout(self, width, height):
         super().relayout(width, height)
-        for i in range(len(self.rows)):
-            self.boxes[i] = pygame.Rect(self.x+535, 183 + i*107, 630, 94)
+        n = len(self.rows)
+        if n > 6:
+            top, gap, h = 168, 5, 68
+        elif n > 5:
+            top, gap, h = 176, 7, 76
+        else:
+            top, gap, h = 183, 13, 94
+        for i in range(n):
+            self.boxes[i] = pygame.Rect(self.x+535, top + i*(h + gap), 630, h)
 
     def activate(self, hit):
         self.rows[hit][2]()
@@ -152,11 +167,15 @@ class ElfHome(Menu):
         T.text(surf, "Эльф", (x+535, 106), 39, GOLD, True, shadow=True)
         T.text(surf, f"Рекорд   ·   Стражей за поход {self.j.record}", (x+840, 126), 17, PAPER, shadow=True)
         hot = self.hit(self.mouse)
+        tight = len(self.rows) > 5
+        very = len(self.rows) > 6
         for i, (title, info, _) in enumerate(self.rows):
             r = self.boxes[i]
             tile(surf, r, self.index == i, hot == i)
-            T.text(surf, title, (r.x+24, r.y+13), 23, GOLD if i == self.index else PAPER, True)
-            T.text(surf, info, (r.x+24, r.y+54), 17, GREEN)
+            T.text(surf, title, (r.x+24, r.y + (8 if very else 10 if tight else 13)),
+                   20 if very else 22 if tight else 23, GOLD if i == self.index else PAPER, True)
+            T.text(surf, info, (r.x+24, r.y + (32 if very else 40 if tight else 54)),
+                   14 if very else 15 if tight else 17, GREEN)
             T.text(surf, "›", (r.right-35, r.centery), 36, GOLD, True, center=True)
         T.text(surf, "↑ ↓   выбор      ·      Enter   открыть      ·      T   испытания", (x+600, 757),
                17, PAPER, center=True, shadow=True)

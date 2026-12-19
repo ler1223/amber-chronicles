@@ -425,7 +425,8 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inv
     pygame.draw.rect(s, T.mix(dark, (0, 0, 0), 0.3), inner, 2, border_radius=14)
     # рисунок
     art = pygame.Rect(ART)
-    ill = illustration(d.get("ill"), art.size) if d.get("ill") else None
+    spec = active_illustration(card, lit)
+    ill = illustration(spec, art.size) if spec else None
     if ill is not None:
         s.blit(ill, art)
     else:
@@ -516,6 +517,15 @@ def _face_old(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), inv
     if len(_cache) > 200:
         _cache.popitem(last=False)
     return s
+
+
+def active_illustration(card, lit):
+    d = card.d
+    if d.get("grove_hero") == "merc":
+        for i, cond in enumerate(d["main"].get("if", ())):
+            if "ill" in cond and ("if", i) in lit:
+                return cond["ill"]
+    return d.get("ill")
 
 
 def face(card, main_ok=True, alt_ok=True, hot=False, heat=None, lit=(), tilt=None, width=None, inverted=False):

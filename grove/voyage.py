@@ -2,7 +2,8 @@
 
 from copy import copy
 from deck import model as M
-from .imprints import FOREST, GLOBALS, EXCLUSIVE, RUNES, PAIRS, RESONANCES, compatible, decorate
+from . import pyro_cards as P, merc_cards as MC, hunter_cards as HC
+from .imprints import FOREST, GLOBALS, EXCLUSIVE, RUNES, PAIRS, RESONANCES, compatible, decorate, seal_rarity
 
 TIERS = ("Обычный", "Необычный", "Редкий", "Эпический", "Легендарный")
 ART = ("basic", "basic", "rare", "epic", "epic")
@@ -23,6 +24,11 @@ KINDS = {
     "fate": ("Судьба", "Выбери одну карту. Остальные станут печатями."),
 }
 PRICE_REMOVE = 25
+WAX_FOR_OPENING = {
+    "gp_furnace": "gp_fan", "gp_coal": "gp_brick",
+    "gm_brace": "gm_s_brace", "gm_fort": "gm_s_bulwark",
+    "gh_trap": "gh_s_trap_power", "gh_slip": "gh_s_evasion",
+}
 
 
 def fresh():
@@ -48,6 +54,11 @@ class Voyage:
         self.j, self.r, self.s = j, j.run, j.voyage
         self.rng = self.r.rng
 
+    def pack_info(self, kind):
+        if self.j.hero == "pyro" and kind == "curse":
+            return KINDS[kind][0], "Усиление при сохранении. После игры карта вернётся в добор и подорожает на 1."
+        return KINDS[kind]
+
     def begin(self):
         basics = [self.r.hero["basic"][role] for role in ("attack", "defense", "movement")]
         self.r.deck = [M.Card(k, self.r.defs) for k in ([basics[0]] * 4 + [basics[1]] * 3 + [basics[2]] * 3)]
@@ -59,6 +70,10 @@ class Voyage:
 
     def global_offer(self):
         pool = [k for k in GLOBALS if (k not in EXCLUSIVE or k == self.j.hero) and k not in self.s["vault"]]
+        if self.j.hero == "pyro":
+            pool = [k for k in pool if k not in ("chaos", "weave", "fifth", "plenty")]
+        elif self.j.hero in ("merc", "hunter"):
+            pool = [k for k in pool if k != "weave"]
         self.s["choices"] = self.rng.sample(pool, min(3, len(pool)))
 
     def choose_global(self, key):
@@ -72,8 +87,24 @@ class Voyage:
             from .wild_route import opening_packs
             opening_packs(self)
         elif self.j.phase == "draft":
-            for _ in range(3):
-                self.give_pack()
+            if self.j.hero == "pyro":
+                for kind, cards in (("plain", ("gp_bellows", "gp_sun")), ("wax", ("gp_furnace", "gp_coal")),
+                                    ("old", ("gp_eruption", "gp_breath"))):
+                    self.give_pack(kind=kind)
+                    self.s["packs"][-1]["opening"] = list(cards)
+            elif self.j.hero == "merc":
+                for kind, cards in (("plain", ("gm_press", "gm_sprint")), ("wax", ("gm_brace", "gm_fort")),
+                                    ("old", ("gm_shoulder", "gm_guard_up"))):
+                    self.give_pack(kind=kind)
+                    self.s["packs"][-1]["opening"] = list(cards)
+            elif self.j.hero == "hunter":
+                for kind, cards in (("plain", ("gh_aim", "gh_shot_aim")), ("wax", ("gh_trap", "gh_slip")),
+                                    ("old", ("gh_range_finder", "gh_drive"))):
+                    self.give_pack(kind=kind)
+                    self.s["packs"][-1]["opening"] = list(cards)
+            else:
+                for _ in range(3):
+                    self.give_pack()
         self.j.history.append("Знак героя · " + GLOBALS[key][0])
         self.j.save()
 
@@ -130,19 +161,28 @@ class Voyage:
         return {m["key"] for m in self.j.slots(c)}
 
     def pool(self):
-        return [k for k in RUNES if self.j.hero == "elf" or (k != "wood" and k not in FOREST)]
+        shared = ("heavy", "light", "temper", "reach", "eternal", "spark", "prey", "crack",
+                  "close", "far", "wall", "path", "veteran", "devour", "cut", "adapt", "tags",
+                  "memory", "gravity", "infinite")
+        if self.j.hero == "pyro":
+            return [*shared, *P.SEALS]
+        if self.j.hero == "merc":
+            return [*shared, *MC.SEALS]
+        if self.j.hero == "hunter":
+            return [*shared, *HC.SEALS]
+        return [k for k in RUNES if k not in P.SEALS and (self.j.hero == "elf" or (k != "wood" and k not in FOREST))]
 
     def rune(self, card=None, minimum=1, simple=False):
         keys = [
             k
             for k in self.pool()
-            if RUNES[k][0] >= minimum
+            if seal_rarity(k) >= minimum
             and (not simple or k not in PAIRS and k not in ("fusion", "cocoon", "memory"))
             and (card is None or k not in self.keys(card) and compatible(card, k))
         ]
         if not keys:
-            return "perfect"
-        return self.rng.choices(keys, weights=[(0, 12, 6, 3, 1)[RUNES[k][0]] for k in keys])[0]
+            return "infinite" if self.j.hero in ("pyro", "merc", "hunter") else "perfect"
+        return self.rng.choices(keys, weights=[(0, 12, 6, 3, 1)[seal_rarity(k)] for k in keys])[0]
 
     def _mark(self, c, key, partner=None):
         self.j.marks.setdefault(c.uid, []).append(
@@ -316,6 +356,8 @@ class Voyage:
         self.s["packs"].append(dict(tier=tier, kind=kind))
 
     def can_fuse(self, c):
+        if c.cid in P.CARDS and not c.base.get("alloy"):
+            return False  # Слияние обычных действий не переносит классовые условия.
         model = copy(self.r)
         model.endless, model.album = True, [c]
         return not M.fusion_block(model, c)
@@ -325,7 +367,18 @@ class Voyage:
             raise ValueError("Для слияния нужны обычные действия без уровней жара, призыва и перемещения")
         self.r.fusion_seq += 1
         cid = f"__grove_{self.r.fusion_seq}"
-        self.r.defs[cid] = M._fuse_def(self.r, M.Card(c.cid, self.r.defs), M.Card(other.cid, self.r.defs))
+        a, b = M.Card(c.cid, self.r.defs), M.Card(other.cid, self.r.defs)
+        fused = M._fuse_def(self.r, a, b)
+        if self.j.hero == "pyro":
+            # В Роще даже дорогие компоненты оплачиваются полностью жаром.
+            main = M._fuse_use(a.base["main"], b.base["main"])
+            main["do"] = [o for o in main["do"] if not o.get("alloy_hint")]
+            fused.update(main=main, cost=min(12, a.cost + b.cost), pyro_fusion=True)
+            fused["rules"] = [r for r in fused["rules"] if r != "merge"]
+            fused["tags"] = [t for t in fused["tags"] if t not in ("Сплав", "Слияние")]
+            if any(o["op"] == "damage" for o in main["do"]):
+                fused["type"] = "attack"
+        self.r.defs[cid] = fused
         c.cid = cid
         c.base, c._d = self.r.defs[cid], None
 
@@ -372,10 +425,10 @@ class Voyage:
                 )
             else:
                 subset = pool
-            # В пятом ранге есть собственные карты эльфа и усиленные экземпляры.
+            # В пятом ранге есть собственные карты героя и усиленные экземпляры.
             weight = ((72, 22, 5, 1), (48, 38, 12, 2), (27, 40, 28, 5), (12, 33, 42, 13), (5, 25, 45, 25))[tier]
             desired = max(min(4, floor), self.rng.choices((1, 2, 3, 4), weights=weight)[0])
-            if self.j.hero == "elf" and (
+            if self.j.hero in ("elf", "pyro", "merc", "hunter") and (
                 floor == 5 or self.rng.random() < (0.002, 0.006, 0.015, 0.04, 0.08)[tier]
             ):
                 special = [k for k in pool if self.r.defs[k].get("rarity") == 5]
@@ -383,9 +436,27 @@ class Voyage:
                     subset, desired = special, 5
             choices = subset or pool
             group = [k for k in choices if self.r.defs[k].get("rarity") == desired]
-            cid = self.rng.choice(group or choices)
+            opening = pack.get("opening", ())
+            if not opening:
+                cid = self.rng.choice(group or choices)
+            elif i >= n - len(opening):
+                cid = opening[i - n]
+            else:
+                cid = self.rng.choice([k for k in group if k not in opening] or
+                                      [k for k in choices if k not in opening] or
+                                      [k for k in pool if k not in opening])
             if planned:
                 cid = planned[i]
+            elif (i == 0 and self.j.hero == "elf" and not self.s.get("wild") and not opening
+                  and kind in ("plain", "old", "wax") and desired < 5):
+                # Сохраняем редкость слота. Первая карта помогает собрать сад или стаю.
+                schools = {"plant", "beast"} & tags or {"plant", "beast"}
+                owned = {c.cid for c in self.r.deck}
+                support = [k for k in pool if k not in owned and k not in neutral
+                           and self.r.defs[k].get("rarity") == desired
+                           and schools.intersection(M.card_tag_ids(self.r.defs[k]))]
+                if support:
+                    cid = self.rng.choice(support)
             pool.remove(cid)
             card = M.Card(cid, self.r.defs)
             rank = max(floor, card.rarity, 1)
@@ -394,8 +465,10 @@ class Voyage:
             wax = []
             if kind in ("wax", "mirror", "blind") or rank == 5:
                 wax.append(self.rune(card, simple=True))
+            if opening and kind == "wax" and cid in opening:
+                wax = [WAX_FOR_OPENING.get(cid, "gp_fan" if cid == "gp_furnace" else "gp_brick")]
             if kind == "curse":
-                wax = [
+                wax = ["eternal", "infinite"] if self.j.hero == "pyro" else [
                     "perfect",
                     self.rng.choice(("pay", "void")) if card.cost and not card.d.get("x_cost") else "void",
                 ]
@@ -427,7 +500,7 @@ class Voyage:
             self.j.history.append("В сумку · " + c.name)
         if kind == "pair" and len(cards) == 2 and chosen[0] // 2 == chosen[1] // 2:
             self._mark(cards[0], "satellite", cards[1])
-            self._mark(cards[1], "follow", cards[0])
+            self._mark(cards[1], "double" if self.j.hero == "pyro" else "follow", cards[0])
             for c in cards:
                 self.prop(c)["extra"] += 1
         self.r._mark_heat_payment(cards)
@@ -466,7 +539,7 @@ class Voyage:
             choices = self.rng.sample(self.pool(), 5)
             native = self.j.native_seals()
             if native:
-                choices[0] = self.rng.choice(native)
+                choices[0] = self.rng.choice([k for k in native if k not in choices[1:]] or choices[:1])
             self.s["pending"].append(dict(keys=choices, take=2))
         else:
             self.pay(PRICES[offer])
@@ -512,11 +585,11 @@ class Voyage:
         else:
             self.give_pack(tier)
         if kind != "battle":
-            pool = [k for k in self.pool() if RUNES[k][0] >= (4 if final else 3 if kind == "boss" else 2)]
+            pool = [k for k in self.pool() if seal_rarity(k) >= (4 if final else 3 if kind == "boss" else 2)]
             choices = self.rng.sample(pool, 3)
             native = self.j.native_seals()
             if native and not final:
-                choices[-1] = self.rng.choice(native)
+                choices[-1] = self.rng.choice([k for k in native if k not in choices[:-1]] or choices[-1:])
             self.s["pending"].append(dict(keys=choices, take=1))
         if final or (self.s.get("wild") and kind == "boss" and self.j.stage in (4, 9)):
             self.global_offer()

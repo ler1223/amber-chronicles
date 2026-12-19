@@ -5,7 +5,7 @@ from deck import model as M
 from deck.battle import HAND_MAX
 from sim.grid import cheb
 from .combat import GroveBattle
-from .imprints import RUNES, PAIRS, compatible, decorate
+from .imprints import RUNES, PAIRS, compatible, decorate, seal_meta
 from .voyage import Voyage
 
 
@@ -62,7 +62,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
             if "rewrite" in self.keys(c):
                 key = self.v.rune(c, 3, True)
                 self.runes[c.uid].add(key)
-                self.say(f"Перепись · {c.name} · " + RUNES[key][1])
+                self.say(f"Перепись · {c.name} · " + seal_meta(key)[1])
         super().battle_start_mods()
 
     def start_player_turn(self):
@@ -224,7 +224,8 @@ class VoyageBattle(ForestBattle, GroveBattle):
 
     def strike(self, src, tgt, n, *args, **kw):
         c = self.run_relics.active_card
-        if not c or src is not self.hero or not tgt.alive:
+        if (not c or src is not self.hero or not tgt.alive or kw.get("tag") == "Рикошет"
+                or getattr(tgt, "eid", None) == "gh_dummy"):
             yield from super().strike(src, tgt, n, *args, **kw)
             return
         k = self.keys(c)

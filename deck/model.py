@@ -185,7 +185,8 @@ def _op_text(op):
         "next_block": lambda: "следующая карта защиты даёт вдвое больше" if n == 1 else
                               f"следующие {n} карты защиты дают вдвое больше",
         "chain": lambda: f"молния {n} перескакивает",
-        "body_slam": lambda: f"урон = ваша защита + {n}" if n else "урон = вашей защите",
+        "body_slam": lambda: (f"урон = {n} + защита (до {op['shield_cap']} защиты)" if "shield_cap" in op
+                              else f"урон = ваша защита + {n}" if n else "урон = вашей защите"),
         "collide_x2": lambda: "столкновения ×2 в этот ход",
         "thorns": lambda: f"шипы {n} (в ответ на удар)",
         "cleanse": lambda: "снять слабость и уязвимость",
@@ -273,6 +274,8 @@ def _op_phrase(op, dmg=None):
     if t == "rhythm_return":
         return "Вернуть последнюю [Ритм]-карту из сброса; она стоит 0."
     if t == "body_slam":
+        if "shield_cap" in op:
+            return f"Урон = {_n(n)} + *защита* (до {op['shield_cap']} защиты)."
         if n:
             if dmg is not None:
                 return f"Нанести {_dmg(dmg)} урона (*защита* + {_n(n)})."
@@ -327,6 +330,10 @@ def _op_phrase(op, dmg=None):
                 if n else "*Поджечь* клетку цели.")
     if t == "pull" and op.get("burn_on_move"):
         return f"*Притянуть* {_n(n)}. При сдвиге наложить {_n(op['burn_on_move'])} *горения*."
+    if t == "trap" and op.get("spikes"):
+        return f"Линия до 3 клеток. На входе {_n(n)} урона и 2 Кровотечения. Не останавливает."
+    if t == "trap" and op.get("pit"):
+        return f"*Капкан* на {_n(n)} урона. Притягивает врагов с расстояния 2 на клетку."
     if t == "note":
         return op.get("text", "")
     if t == "plant":
@@ -635,6 +642,9 @@ PER_TEXT = {
     "evasion": "за каждый *Уворот*",
     "tlen_hand": "за каждую «Тлен» в руке",
     "rhythm": "за каждую карту [Ритм] в этот ход",
+    "momentum": "за каждый *Разгон*",
+    "thorns": "за каждый *Шип*",
+    "focus": "за *Прицел*",
 }
 
 
@@ -679,6 +689,8 @@ def power_text(pw):
     """Карта до конца боя: «В начале хода: …» или постоянное правило."""
     out = ["До конца боя."]
     for part in [pw, *list(pw.get("also") or ())]:
+        if part.get("discipline"):
+            out.append(part["discipline"])
         if part.get("mod") == "spell_echo":
             n = int(part.get("n", 3))
             word = {2: "вторая", 3: "третья", 4: "четвёртая"}.get(n, f"{n}-я")
@@ -697,7 +709,8 @@ def power_text(pw):
     return " ".join(out)
 
 
-COND_NAMES = {"series": "Серия", "after": "Вслед за", "resonance": "Резонанс", "first": "Первая",
+COND_NAMES = {"formation": "В серии", "switch_target": "При смене цели",
+              "series": "Серия", "after": "Вслед за", "resonance": "Резонанс", "first": "Первая",
               "allin": "Ва-банк", "adjacent": "Вплотную", "far": "Издалека", "run": "С разбега",
               "not_walked": "Без шага", "wall": "У стены",
               "surrounded": "В окружении", "cover": "Из укрытия", "burning": "По горящему", "wet": "По мокрому",
@@ -711,9 +724,10 @@ COND_NAMES = {"series": "Серия", "after": "Вслед за", "resonance": "
               "hand_max": "Мало карт в руке", "garden": "Сад на поле",
               "position": "Позиция", "fae_max": "Нет фей", "tlen": "Тлен в руке",
               "rhythm": "После [Ритм]", "rhythm_attack": "После [Ритм]-атаки",
-              "evasion": "Есть Уворот", "no_adjacent": "Без врагов вплотную"}
+              "evasion": "Есть Уворот", "no_adjacent": "Без врагов вплотную",
+              "focus": "Прицел", "hunt": "Преследование"}
 # условия, которым нужна цель (проверяются по цели удара)
-TARGET_CONDS = {"adjacent", "far", "wall", "burning", "wet", "poisoned", "marked", "wounded", "stunned", "weakened",
+TARGET_CONDS = {"switch_target", "adjacent", "far", "wall", "burning", "wet", "poisoned", "marked", "wounded", "stunned", "weakened",
                 "guarded", "vulnerable", "bleeding", "rooted", "full_hp", "fracture"}
 # события для Отклика: карта в руке срабатывает сама
 EVENT_NAMES = {"kill": "убийство", "hit": "получил удар", "near": "враг вплотную"}
@@ -724,6 +738,8 @@ def cond_text(c, lit=False):
     """Условие разметкой: имя — золотом (выполнено — зелёным), [Тег] — голубым, число — крупно."""
     k = c["k"]
     mark = "~" if lit else "*"
+    if k == "formation":
+        return f"{mark}Серия {c['n']}{mark}"
     if k in ("fae", "fae_min", "fae_before"):
         return f"{mark}Порог{mark} {_n(c.get('n', 6))}"
     if k == "hand_max":
@@ -757,8 +773,8 @@ def cond_text(c, lit=False):
         return f"{name} [{tag_label(c['tag'])}]"
     if k == "resonance":
         return f"{name} {tag_label(c['tag'])} {_n(c['n'])}"
-    if k in ("series", "far", "run", "momentum", "shielded", "second_fae", "linked_hand"):
-        return f"{name} {_n(c['n'])}"
+    if k in ("series", "far", "run", "momentum", "shielded", "second_fae", "linked_hand", "hunt"):
+        return f"{name} {_n(c.get('n', 1))}"
     return name
 
 
@@ -807,6 +823,9 @@ def phrase(u, exhaust=False, lit=(), preview=None, tags=()):
     do = u.get("do", [])
     preview = list(preview or ())
     buff_choice = "Усиление герою или *баллисте*. " if can_buff_ballista(u) else ""
+    if u.get("power") and (u["power"].get("discipline") or u.get("show_power_conditions")):
+        first = phrase(dict(u, power=None), False, lit, preview, tags) if do or u.get("if") else ""
+        return (first + " " + power_text(u["power"])).strip()
     if u.get("power"):                                    # Сила: правило до конца боя
         out = buff_choice + (" ".join(_ops_phrases(do)) + " " if do else "") + power_text(u["power"])
         if "Сила" in tags:
@@ -839,6 +858,8 @@ def phrase(u, exhaust=False, lit=(), preview=None, tags=()):
         parts.append(f"Подойти к врагу на {_n(u.get('reach', 1))}, затем:")
     elif t == "enemy" and u.get("range", 1) > 1:
         parts.append(f"*Дальность* {_n(u['range'])}.")
+    elif t == "area" and u.get("area_label"):
+        parts.append(f"{u['area_label']}, дальность {_n(u.get('range', 5))}.")
     elif t == "area":
         rad = f"Область радиус {_n(u.get('radius', 1))}"
         if u.get("radius_fae"):
@@ -1106,6 +1127,11 @@ TAG_LABELS = {
     "fracture": "Надлом",
     "tlen": "Тлен",
     "rhythm": "Ритм",
+    "charge": "Натиск",
+    "stance": "Стойка",
+    "aim": "Прицел",
+    "chase": "Гон",
+    "ambush": "Засада",
 }
 TAG_IDS_BY_LABEL = {label: key for key, label in TAG_LABELS.items()}
 
@@ -1264,6 +1290,12 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("молни", "Молния", "Перескакивает с цели на ближайших врагов (до 3 клеток между ними)."),
     ("уворот", "Уворот", "Одноразово: следующая ближняя или дальняя атака по вам промахивается. Не щит и не снижение урона."),
     ("надлом", "Надлом", "Стаки на враге. Столкновение со стеной, краем или юнитом наносит +N урона и тратит 1 стак."),
+    ("прицел", "Прицел", "Состояние Охотницы: следующий дальний выстрел наносит двойной урон, затем Прицел тратится. "
+                          "Условие «При Прицеле» срабатывает перед выстрелом. Также тег школы точных дальних выстрелов."),
+    ("натиск", "Натиск", "Школа и тег Наёмника: движение, Разгон, тараны и толчки; при Разгоне 3+ толчок усиливается."),
+    ("стойк", "Стойка", "Школа и тег Наёмника: защита, контратака, шипы и удары щитом или телом."),
+    ("гон", "Гон", "Школа и тег Охотницы: Преследование, метки, кровотечение и Цепочки."),
+    ("засад", "Засада", "Школа и тег Охотницы: капканы, Уворот, укрытия и выстрелы с места."),
     ("по надломленному", "По надломленному", "Условие: на цели есть Надлом."),
     ("тлен", "Тлен", "Неактивируемая карта с Сохранением: занимает руку, пока её не сбросят или не изгонят пейоффом."),
     ("ритм", "Ритм", "Карты [Ритм] задают мотив; пейоффы повторяют последнюю [Ритм]-карту или усиливаются вслед за ней."),
@@ -1333,6 +1365,7 @@ GLOSSARY = [(name.lower(), name, effect + " " + STANCE_SWITCH) for name, effect,
     ("отклик", "Отклик", "Карта в руке срабатывает сама и бесплатно, когда условие выполнено (раз за ход); "
                          "остаётся в руке."),
     ("задел", "Задел", "Если к концу хода условие выполнено, карта остаётся в руке на следующий ход."),
+    ("серия ", "Серия", "Номер основной карты одного типа подряд. Смена типа или четвёртая карта начинает новую серию. Между ходами серия сохраняется."),
     ("сери", "Серия", "За этот ход уже сыграно N карт основным (простое применение не считается)."),
     ("вслед", "Вслед за", "Предыдущая карта, сыгранная основным в этот ход, — с этим тегом."),
     ("резонанс", "Резонанс", "За этот ход сыграно основным N карт с этим тегом."),
@@ -1442,6 +1475,12 @@ TAG_INFO = {
     "Прививка": "До трёх разных на карте в руке. Срабатывают по порядку после её основного применения.",
     "Поле": "Создаёт объект или зону на поле.",
     "Сборка": "Части оружия собираются в руке в одно оружие.",
+    "Натиск": "Школа и тег Наёмника: движение, Разгон, тараны и толчки.",
+    "Стойка": "Школа и тег Наёмника: защита, контратака, шипы и удары щитом или телом.",
+    "Надлом": "Стаки на враге: столкновение со стеной, краем или юнитом наносит +N урона и тратит 1 стак.",
+    "Прицел": "Состояние Охотницы: следующий дальний выстрел ×2, затем тратится. Тег точных дальних выстрелов.",
+    "Гон": "Школа и тег Охотницы: Преследование, метки, кровотечение и Цепочки.",
+    "Засада": "Школа и тег Охотницы: капканы, Уворот, укрытия и выстрелы с места.",
 }
 
 # Алтарь тегов: школы + теги-правила, кроме «Уникальной».
@@ -2015,7 +2054,8 @@ class Card:
     def spirit_rank_name(self):
         if not card_ranks(self.base):
             return ""
-        return SPIRIT_ROMAN[self.rank - 1] if self.rank <= len(SPIRIT_ROMAN) else str(self.rank)
+        labels = self.base.get("rank_labels", SPIRIT_ROMAN)
+        return labels[self.rank - 1] if self.rank <= len(labels) else str(self.rank)
 
     @property
     def tier(self):

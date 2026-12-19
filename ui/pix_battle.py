@@ -294,6 +294,16 @@ class PixelPilot:
         sy = rect.y + pts[:, 1] * rect.h
         gx, gy = view.ground_pos(u)
         fx, fy, _ = P.project(gx, gy)
+        d = P.diamond_state()
+        if d is not None:
+            w = d[2]
+            z = np.maximum(0.02, (fy - sy) / max(1.0, w * 0.65))
+            world = np.array([P.unproject(float(px), float(py + zz * w * 0.65))
+                              for px, py, zz in zip(sx, sy, z)], np.float32)
+            S.ps.spawn(k, (world[:, 0], world[:, 1], z), (0, 0, 0.45),
+                       life=0.34, temp=S.rng.uniform(0.78, 0.95, k), cool=1.3, buoy=2.2, drag=3.5, size=1.5,
+                       grow=-2.0, tall=0.6, pal="fire", smoke="dust", smoke_at=0.12, jitter=0.02, life_var=0.3)
+            return
         hpx = max(1.0, fy - P.project(gx, gy, 1.0)[1])
         wpx = max(1.0, P.project(gx + 1, gy)[0] - fx)
         S.ps.spawn(k, (gx + (sx - fx) / wpx, np.full(k, gy + 0.08), np.maximum(0.02, (fy - sy) / hpx)), (0, 0, 0.45),

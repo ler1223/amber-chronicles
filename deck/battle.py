@@ -76,6 +76,8 @@ def bresenham(a, b):
 
 
 class Battle:
+    objects_take_collision = False
+
     def __init__(self, gd, run, fight, seed=None):
         """gd — данные игры с картами боёв (sim.expedition.expedition_data), run — забег, fight — описание боя."""
         self.gd = gd
@@ -170,6 +172,8 @@ class Battle:
         self.exhaust_plays = {}
         self.finale_pending = False
         self._mom = None                                  # разгон на момент розыгрыша (для условия «Разгон N»)
+        self._focus_card = None                           # карта, для которой снят снимок Прицела до удара
+        self._focus_before = False
         self.zone_fx = None
         self.env = dict(fight.get("env") or {})              # природа боя: ветер / лавовый дождь (умеренно)
         self.env_now = None                                   # что природа сделает в этот ход врагов
@@ -809,6 +813,10 @@ class Battle:
         cell = self.c.grid.get(u.cell)
         return cell is not None and cell.hazard == "fog"
 
+    def concealed(self, u):
+        """Цель скрыта от выстрелов (туман; короткий забег добавляет камыши)."""
+        return self.hidden_in_fog(u)
+
     def fireproof(self, u):
         return (u is self.hero and self.mech == "heat") or bool(getattr(u, "fireproof", False))
 
@@ -939,7 +947,7 @@ class Battle:
         v = boss_rules.before_damage(self, u, v, src, kind)
         if v <= 0:
             return
-        if kind == "shot" and self.hidden_in_fog(u):                # в тумане: выстрел вслепую — вполсилы
+        if kind == "shot" and self.concealed(u):                   # в тумане/укрытии: выстрел вслепую — вполсилы
             v = max(1, v // 2)
         if kind == "shot" and u is self.hero and self.garden is not None and self.garden.in_wind(u.cell):
             v = max(1, v // 2)
@@ -1190,6 +1198,9 @@ class Battle:
             self.say(f"{u.name}: сглаз — на ход меньше {od['hex']} карт", (200, 160, 255))
         if len(self.foes()) == 1 and u.team == ENEMY:
             self.queue.append(("last_foe", self.foes()[0]))
+        self.check_victory()
+
+    def check_victory(self):
         if not self.foes() and self.living_heroes():
             self.run_relics.observe_victory()
             self.result = "victory"
@@ -1264,7 +1275,7 @@ class Battle:
                         extra += f" (Надлом +{frac_other})"
                 self.say(f"Столкновение: {tgt.name} −{dmg}" + extra, (255, 210, 140))
                 self.hurt(tgt, dmg, src, "collision")
-                if other is not None and not other.obj:
+                if other is not None and (not other.obj or self.objects_take_collision):
                     self.hurt(other, dmg_other, src, "collision")
                 if self.has_mod("fracture_collision") and tgt.team == ENEMY and tgt.alive:
                     tgt.ds["fracture"] = min(5, tgt.ds.get("fracture", 0) + 1)
@@ -1276,6 +1287,9 @@ class Battle:
             self.c._place(tgt, nxt, STEP_T)
             yield ("wait", 0.0)
             self._enter(tgt, nxt)
+            if getattr(self, "techniques", None) and tgt.alive and nxt in self.traps:
+                if (yield from self.trigger_trap(tgt, nxt, forced=True)):
+                    return
             if tgt.team == ENEMY and tgt.alive and board.enter_enemy(tgt, nxt):
                 return
             if k == n and slid < 3 and not toward and self.slippery(nxt) and tgt.alive:   # скользит дальше
@@ -1334,7 +1348,10 @@ class Battle:
             if self.board_relics.delayed.get(u) != self.turn - 1:
                 self.choose_intent(u)
         for unit in self.enemy_victims():
-            unit.shield = unit.shield // 2 if unit.ds.get("fort") else 0
+            retained = unit.shield // 2 if unit.ds.get("fort") else 0
+            if unit is self.hero and getattr(self, "techniques", None) and self.techniques.active("gm_crystal"):
+                retained = max(retained, min(16, unit.shield))
+            unit.shield = retained
             unit.ds["fort"] = 0
         self.collide_k = 1
         self.discard += self.used                            # остатки Used (отклики врага) — в сброс
@@ -1771,7 +1788,11 @@ class Battle:
             return [p for p in (self.garden.plants if self.garden is not None else ()) if p.alive]
         if t == "enemy":                                  # в тумане — только вплотную
             r = u.get("range", 1)
-            out = [f for f in self.foes() if cheb(h.cell, f.cell) <= r and (r <= 1 or not u.get("los", r > 1)
+            foes = self.foes()
+            if (getattr(self, "techniques", None) and u.get("ranged") and not self.line_only(u)
+                    and any(op["op"] == "damage" for op in u["do"])):
+                foes.extend(self.techniques.dummies)
+            out = [f for f in foes if cheb(h.cell, f.cell) <= r and (r <= 1 or not u.get("los", r > 1)
                                                                             or self.los(h.cell, f.cell))
                     and not (f.ds.get("veil") and cheb(h.cell, f.cell) > 1)]
             if self.line_only(u):                         # только горизонталь/вертикаль
@@ -1947,6 +1968,13 @@ class Battle:
             return self.walked == 0
         if k == "momentum":
             return (self._mom if self._mom is not None else h.ds["momentum"]) >= c["n"]
+        if k == "focus":
+            card = (ctx or {}).get("card")
+            if card is not None and card is self._focus_card:
+                return self._focus_before
+            return bool(h.ds.get("focus"))
+        if k == "hunt":
+            return h.ds.get("hunt", 0) >= c.get("n", 1)
         if k in ("fae", "fae_min"):
             return h.ds.get("fae", 0) >= c["n"]
         if k == "hand_max":
@@ -2309,6 +2337,12 @@ class Battle:
                 sum(1 for u in self.garden.beasts.values() if u.alive)
         if w == "walked":
             return self.walked
+        if w == "momentum":
+            return h.ds["momentum"]
+        if w == "thorns":
+            return h.ds.get("thorns", 0)
+        if w == "focus":
+            return int(bool(h.ds.get("focus")))
         if w in ("foes_burning", "foes_bleeding"):
             k = {"foes_burning": "burn", "foes_bleeding": "bleed"}[w]
             return sum(1 for f in self.foes() if f.ds[k])
@@ -2564,6 +2598,8 @@ class Battle:
                "fae_thr": M.fae_threshold(u)}
         if mode == "main":
             ctx["seal_first"] = seal_first
+            if getattr(self, "techniques", None):
+                self.techniques.begin(card, ctx)
             ctx["echo_ready"] = bool(set(card.tag_ids) & set(previous_tags))
             if card.seal == "tlet":
                 if t == "area":
@@ -2600,6 +2636,8 @@ class Battle:
             if any(c["when"].get("k") == "surrounded" for c in conds):
                 ctx["surrounded"] = self.met({"k": "surrounded"})
             self._mom = h.ds["momentum"]
+            self._focus_card = card
+            self._focus_before = bool(h.ds.get("focus"))
             ctx["emp"] = 0 if shooter is not None else self.card_damage_buff(h, card, consume=True)
             ctx["temper"] = self.temper.get(card.uid, 0)
         ops = u.get("do", [])
@@ -2716,6 +2754,8 @@ class Battle:
             if not redirected:
                 yield from self.hunt_followup(card, tgt)
                 yield from board.around_attack(card, tgt)
+            if getattr(self, "techniques", None):
+                self.techniques.finish_card(card, ctx)
             if self.garden is not None:
                 yield from self.garden.after_card(card, tgt)
             board.last_tags = frozenset(card.tag_ids)
@@ -2806,6 +2846,9 @@ class Battle:
             self.finale_pending = False
             self.run_relics.active_card = None
             yield from self.end_turn(from_finale=True)
+        if self._focus_card is card:
+            self._focus_card = None
+            self._focus_before = False
 
     def try_insight(self, card):
         """Прозрение: 1.5% за основное применение, с гарантией после 20 неудач."""
@@ -2942,7 +2985,7 @@ class Battle:
                 continue
             n = op.get("n", 0)
             if kind == "body_slam":
-                n += h.shield
+                n += min(h.shield, op.get("shield_cap", h.shield))
             if kind == "damage" and op.get("per"):
                 n += op["per"].get("k", 1) * self.per_count(op["per"], None, ctx)
             if kind == "damage" and mode == "main":
@@ -2958,7 +3001,7 @@ class Battle:
                 if focus:
                     n *= 2
                     focus = False
-            if kind == "damage" and mode == "main":
+            if kind in ("damage", "body_slam") and mode == "main":
                 for c in u.get("if", []):
                     if c["when"].get("k") == "resonance":
                         continue
@@ -3112,11 +3155,16 @@ class Battle:
                 if src is h:
                     yield from self.hand_relics.hit(ctx.get("card"), tgt, hp, shield)
             elif k == "body_slam" and tgt is not None:
-                n += src.shield
+                n += min(src.shield, op.get("shield_cap", src.shield))
                 if src is h:
                     if ctx.get("card") is not None and ctx["card"].d.get("type") == "attack" and self.garden is not None:
                         n += self.garden.ring_attack(h.cell)
                     n = self.hero_bonus(tgt, n, op, ctx)
+                    for c in ctx.get("conds", []):
+                        if c["when"].get("k") == "resonance":
+                            continue
+                        if (c.get("plus") or c.get("mult")) and self.play_condition(c["when"], tgt, ctx):
+                            n = (n + c.get("plus", 0)) * c.get("mult", 1)
                     n += self.items.card_bonus(ctx.get("card"), "damage")
                     pct = self.card_damage_pct(ctx.get("card"))
                     if pct:
@@ -4193,6 +4241,16 @@ class Battle:
                         yield from self.apply(u, it.get("add", []), victim)
             elif hero.alive:
                 self.say(f"{hero.name}: ушли из зоны", (180, 230, 180))
+            if it.get("friendly_fire"):
+                for other in list(self.foes()):
+                    if other is u or not other.alive or other.cell not in cells:
+                        continue
+                    self.say(f"{other.name}: под удар своего — {it['name']}", (255, 190, 130))
+                    yield from self.strike(u, other, it["dmg"], kind="zone")
+                    if other.alive and it.get("add") and not self.result:
+                        yield from self.apply(u, it.get("add", []), other)
+                    if self.result:
+                        break
             if it.get("hazard"):                             # лужи яда, расплав, масло, туман, тернии
                 for p in cells:
                     self.set_surface(p, it["hazard"])

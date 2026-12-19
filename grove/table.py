@@ -10,7 +10,7 @@ from deck import model as M
 from deck.screens.blisters import BlisterOpeningScreen, draw_blister_pack, _blister_table
 from deck.screens.rendering import wide_layout
 from ui import theme as T
-from .imprints import GLOBALS, RUNES, PAIRS, RESONANCES
+from .imprints import GLOBALS, RUNES, PAIRS, RESONANCES, seal_meta
 from .panels import (
     Page,
     GroveInspector,
@@ -276,7 +276,7 @@ class Opening(BlisterOpeningScreen):
         w, h = wide_layout(surf)
         self.relayout(w, h)
         kind, tier = self.pack["kind"], self.pack["tier"]
-        name, desc = KINDS[kind]
+        name, desc = self.table.v.pack_info(kind)
         if self.stage in ("opening", "closed"):
             super().draw(surf)
             if self.stage == "closed":
@@ -331,7 +331,7 @@ class Opening(BlisterOpeningScreen):
             if kind == "pair":
                 label += f" · Пара {i//2+1}" if i // 2 * 2 + 1 < len(self.cards) else " · Одна"
             if kind != "blind" and item["wax"]:
-                label += " · " + RUNES[item["wax"][0]][1]
+                label += " · " + seal_meta(item["wax"][0])[1]
             T.text(surf, label, (rect.centerx, self.label_y + 6), 15, COLORS[item["rank"] - 1], True, center=True)
         refund = self.table.v.opening_refund(self.pack, self.selected)
         T.text(
@@ -2144,7 +2144,8 @@ class Table(Page):
                 button(surf, self.pack_prev_rect, "‹", self.pack_prev_rect.collidepoint(self.mouse), size=22)
                 button(surf, self.pack_next_rect, "›", self.pack_next_rect.collidepoint(self.mouse), size=22)
             if hot == ("pack", self.pack_sel):
-                hint = f"Открыть блистер · {KINDS[pack['kind']][0]}: {KINDS[pack['kind']][1]}"
+                name, desc = self.v.pack_info(pack["kind"])
+                hint = f"Открыть блистер · {name}: {desc}"
                 if pack.get("theme"):
                     from .wild_route import OPENINGS
                     hint = "Внутри · " + " + ".join(self.r.defs[k]["name"] for k in OPENINGS[pack["theme"]])
@@ -2255,7 +2256,7 @@ class Table(Page):
             tx = r.x + 38 + icon * 2
             tw = r.right - tx - 8
             T.text(surf, name if known else "Не открыто", (tx, r.y + 5), fs(16), GREEN if known else GOLD, True)
-            pair_txt = " + ".join(RUNES[k][1] for k in pair)
+            pair_txt = " + ".join(seal_meta(k)[1] for k in pair)
             T.text(surf, fit_text(pair_txt, fs(13), tw), (tx, r.y + 26), fs(13), GOLD)
             wrapped_lines(surf, body if known else "Поставь обе печати на одну карту — резонанс откроется.",
                           tx, r.y + 45, tw, fs(13), PAPER, bottom=r.bottom - 3)

@@ -160,6 +160,20 @@ def test_song_leaf_and_weave():
     assert any(c.cid == "f_leaf" and c.cost == 0 for c in b.hand)
 
 
+def test_queen_first_wish_and_eclipse():
+    b = fight()
+    b.hero.ds["fae"] = 1
+    eclipse, queen = b.token("e_eclipse"), b.token("f_queen")
+    b.hand = [eclipse, queen]
+    b.energy = 4
+    assert not b.targets(queen, "main")
+    finish(b.play(eclipse, "main", b.hero))
+    assert b.garden.fae() >= 3 and b.targets(queen, "main")
+    before = b.hero.shield
+    finish(b.play(queen, "main", b.hero))
+    assert b.hero.shield >= before + 6 and b.energy == 1
+
+
 def test_queen():
     j, v = draft()
     q = v.r.attach_card(M.Card("f_queen", v.r.defs))
@@ -173,7 +187,7 @@ def test_queen():
     b.hand = [q, b.token("e_basic_defense")]
     b.discard = [b.token("e_basic_move")]
     finish(b.play(q, "main", b.hero))
-    assert q in b.exhaust and b.garden.fae() == 0 and len(b.hand) == 5
+    assert q in b.exhaust and b.garden.fae() == 1 and len(b.hand) == 5
 
 
 @pytest.mark.parametrize("key", FOREST)

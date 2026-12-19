@@ -98,10 +98,19 @@ def render(tris, cols, ao, sink=0.0, smooth=False):
     w = tris.copy()
     w[..., 2] -= sink
     x, y, z = w[..., 0], w[..., 1], w[..., 2]
-    t = y - P.CY
-    zc = np.maximum(P.DIST - t * P.COS - z * P.SIN, 0.05)
-    sx = (P.CENTER_SCREEN[0] + P.FOCAL * (x - P.CX) / zc) / E
-    sy = (P.CENTER_SCREEN[1] - P.FOCAL * (-t * P.SIN + z * P.COS) / zc) / E
+    d = P.diamond_state()
+    if d is not None:
+        ox, oy, width, angle = d
+        c, s = np.cos(angle), np.sin(angle)
+        rx, ry = x * c - y * s, x * s + y * c
+        sx = (ox + (rx - ry) * width * 0.5) / E
+        sy = (oy + (rx + ry) * width * 0.25 - z * width * 0.65) / E
+        zc = -(rx + ry + 0.769 * z)
+    else:
+        t = y - P.CY
+        zc = np.maximum(P.DIST - t * P.COS - z * P.SIN, 0.05)
+        sx = (P.CENTER_SCREEN[0] + P.FOCAL * (x - P.CX) / zc) / E
+        sy = (P.CENTER_SCREEN[1] - P.FOCAL * (-t * P.SIN + z * P.COS) / zc) / E
     keep = (z.max(1) > 0)
     if not keep.any():
         return None

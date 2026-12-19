@@ -196,6 +196,7 @@ class TrialJourney(Journey):
         run.defs.update(chip_defs)
         gods = self.data["gods"]["gods"]
         deck = [SV.card_from(rec, run.defs, gods) for rec in chip.get("deck", ())]
+        run._mark_heat_payment(deck)
         run.deck = deck
         run.album = list(deck)
         run.gold = 0
@@ -205,6 +206,7 @@ class TrialJourney(Journey):
         run.depth = 1
         run.hp = run.max_hp
         self.run = run
+        self.refresh_pyro()
         voyage_state = chip.get("voyage")
         if voyage_state is not None:
             state = fresh()
