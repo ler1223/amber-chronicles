@@ -463,17 +463,12 @@ class GroveBattle(ExpansionBattle, Battle):
                 self.notice("safety")
         if not self.techniques or not unit.alive:
             return super().hurt(unit, value, src, kind)
-        evade = unit.ds.get("evasion", 0)
         mark = unit.ds.get("mark")
         broken = unit.ds.get("fracture")
         if kind == "collision" and unit in self.techniques.broken_on_impact:
             self.techniques.broken_on_impact.remove(unit)
             broken = True
         result = super().hurt(unit, value, src, kind)
-        if unit is self.hero and src and unit.ds["evasion"] < evade and self.techniques.fire("gh_escape"):
-            self.traps[src.cell] = 5
-            self.techniques.traps.pop(src.cell, None)
-            self.techniques.recover("step")
         if not unit.alive and unit.team != self.hero.team and not unit.obj:
             if src is self.hero:
                 self.techniques.kills += 1

@@ -15,28 +15,31 @@ def test_focus_pierces_and_forecast_is_isolated():
     b = fight("gh_focus_ring", "gh_quiver", "gh_shot_aim")
     a, c = b.foes()
     put(b, c, (2, 3))
-    play(b, "gh_focus_ring")
-    play(b, "gh_quiver")
     b.discard.append(Card("gh_trap", b.run.defs))
+    play(b, "gh_focus_ring")
+    assert b.hero.ds["focus"] and b.double_attacks == 1
+    assert "gh_focus_ring" not in [x.cid for x in b.powers]
+    play(b, "gh_quiver")
+    assert held(b, "gh_trap") and "gh_quiver" not in [x.cid for x in b.powers]
     preview = forecast_play(b, held(b, "gh_shot_aim"), "main", a)
     assert len(preview) == 2 and a.hp == c.hp == 100
     play(b, "gh_shot_aim", a)
-    assert c.hp == 96 and b.hero.ds["focus"] and held(b, "gh_trap")
+    assert c.hp == 96 and a.hp < 100 and not b.hero.ds["focus"]
     for u in (a, c):
-        assert preview[b.c.units.index(u)][0] == 100-u.hp
+        assert preview[b.c.units.index(u)][0] == 100 - u.hp
 
 
 def test_spikes_keep_moving_and_catch_forced_step():
-    b = fight("gh_tripwire", "gh_cover", "gh_spike_trap",
+    b = fight("gh_cover", "gh_spike_trap",
               marks={"gh_spike_trap": ["gh_s_trap_power"]})
-    for cid in ("gh_tripwire", "gh_cover"):
-        play(b, cid)
+    play(b, "gh_cover")
+    assert "gh_cover" in [x.cid for x in b.powers]
     play(b, "gh_spike_trap", (3, 3))
     assert b.traps == {(2, 3): 6, (3, 3): 6, (4, 3): 6}
     a = b.foes()[0]
     finish(b.push(b.hero, a, 2))
     assert a.cell == (3, 3) and a.hp == 88 and a.ds["bleed"] == 4
-    assert a.ds["mark"] == 4 and not a.ds["root"] and b.hero.shield == 10
+    assert a.ds["mark"] == 0 and not a.ds["root"] and b.hero.shield == 10
 
 
 def test_pit_and_ambush():
@@ -45,29 +48,33 @@ def test_pit_and_ambush():
     put(b, c, (4, 3))
     play(b, "gh_master_trap", (2, 4))
     play(b, "gh_pit", (2, 3))
+    assert b.traps[(2, 4)] == 20 and b.traps[(2, 3)] == 6
+    assert "gh_master_trap" not in [x.cid for x in b.powers]
     finish(b.push(b.hero, a, 2))
-    assert a.hp == 89 and a.ds["root"] and c.cell == (3, 3)
+    assert a.hp == 94 and a.ds["root"] and c.cell == (3, 3)
 
 
 def test_blood_and_transfer():
     b = fight("gh_bloodmoon", "gh_alpha", "gh_shot", "gh_shot")
     a, c = b.foes()
-    a.ds["bleed"] = 1
     play(b, "gh_alpha", a)
-    play(b, "gh_bloodmoon")
-    play(b, "gh_shot", a)
-    assert a.ds["mark"] == 3 and b.hero.ds["hunt"] == 2
+    assert "gh_alpha" in [x.cid for x in b.powers]
+    play(b, "gh_bloodmoon", a)
+    assert "gh_bloodmoon" not in [x.cid for x in b.powers]
+    assert (a.ds["bleed"], a.ds["mark"], b.hero.ds["hunt"]) == (2, 2, 1)
     a.hp = 1
     b.discard.append(Card("gh_stalk", b.run.defs))
     play(b, "gh_shot", a)
-    assert c.ds["mark"] == 3 and held(b, "gh_stalk")
+    assert not a.alive and c.ds["mark"] == 2 and held(b, "gh_stalk")
 
 
 def test_hunt_switch_target_and_seal():
     b = fight("gh_pack", "gh_shot", "gh_set_shot", focus=True,
               marks={"gh_shot": ["gh_s_double_aim"]})
     a, c = b.foes()
+    b.discard.append(Card("gh_step", b.run.defs))
     play(b, "gh_pack")
+    assert held(b, "gh_step") and "gh_pack" not in [x.cid for x in b.powers]
     play(b, "gh_shot", a)
     assert b.hero.ds["hunt"] == 1
     before = b.energy
@@ -96,10 +103,13 @@ def test_watch_and_voluntary_movement():
 def test_evasion_and_decoy():
     b = fight("gh_escape", "gh_shadow_step")
     a = b.foes()[0]
-    play(b, "gh_escape")
     b.discard.append(Card("gh_step", b.run.defs))
+    play(b, "gh_escape")
+    assert held(b, "gh_step") and b.hero.ds["evasion"] == 1
+    assert "gh_escape" not in [x.cid for x in b.powers]
+    hp = b.hero.hp
     finish(b.strike(a, b.hero, 7))
-    assert held(b, "gh_step") and b.traps[a.cell] == 5
+    assert b.hero.hp == hp and not b.hero.ds["evasion"]
     a.intent = {"kind": "melee", "dmg": 7}
     old, hp = b.hero.cell, b.hero.hp
     play(b, "gh_shadow_step")

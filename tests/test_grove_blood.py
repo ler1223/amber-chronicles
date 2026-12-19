@@ -216,12 +216,12 @@ def test_bleed_control_into_counter():
     assert hp - target.hp == 10 and b.hero.ds["counter"] == 1
 
 
-def test_horn_needs_switch_to_bleeding_enemy():
-    _, b = make_battle("hunter", ["gh_horn", "gh_shot", "gh_barb", "gh_seeker"])
-    a, z = b.foes()
-    play(b, "gh_horn")
-    play(b, "gh_barb", a)
-    play(b, "gh_shot", z)
-    assert not b.hero.ds["evasion"]
+def test_horn_applies_bleed_and_draws_card():
+    _, b = make_battle("hunter", ["gh_horn", "gh_seeker", "gh_barb"])
+    a = b.foes()[0]
+    b.draw_pile.append(M.Card("gh_shot", b.run.defs))
+    play(b, "gh_horn", a)
+    assert a.ds["bleed"] == 3 and "gh_shot" in [c.cid for c in b.hand]
+    assert "gh_horn" not in [c.cid for c in b.powers]
     play(b, "gh_seeker", a)
-    assert b.hero.ds["evasion"] == 1 and a.hp == 90
+    assert a.hp == 92 and b.hero.ds["evasion"] == 0

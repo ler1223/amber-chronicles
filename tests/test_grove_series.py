@@ -186,14 +186,20 @@ def test_sentry_discharge_highest_visible_and_retention():
     assert c.hp == 92 and not b.techniques.arrows and b.techniques.last_shot is c
 
 
-def test_gunner_focus_and_hunt():
-    _, b = make_battle("hunter", ["gh_gunner", "gh_shot"], energy=3, hunt=2)
-    a, c = b.foes()
-    play(b, "gh_gunner")
-    play(b, "gh_shot", a)
-    assert b.techniques.arrows == 3
-    finish(b.power_fire("end"))
-    assert c.hp == 92 and not b.techniques.arrows
+def test_gunner_attack_uses_focus_and_marks():
+    _, b = make_battle("hunter", ["gh_gunner", "gh_gunner"], energy=6)
+    a = b.foes()[0]
+    for f in b.foes()[1:]:
+        f.alive = False
+    put(b, a, (4, 2))
+    a.max_hp = a.hp = 100
+    a.ds["mark"] = 2
+    play(b, "gh_gunner", a)
+    assert 100 - a.hp == 10 and a.ds["mark"] == 0 and b.hero.ds["hunt"] == 0
+    b.hero.ds["focus"] = True
+    a.max_hp = a.hp = 100
+    play(b, "gh_gunner", a)
+    assert 100 - a.hp == 15 and b.hero.ds["hunt"] == 1 and not b.hero.ds["focus"]
 
 
 def test_sentry_end_turn_switch_pays_next_turn():

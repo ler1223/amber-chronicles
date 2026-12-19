@@ -69,12 +69,10 @@ class Techniques:
             if self.moon in (3, 6) and any(c.cid == "gh_moon" for c in self.b.run.deck):
                 self.b.say(f"Лунный серп · Фаза {self.moon}", (255, 149, 149))
         main = card.d["main"]
-        if self.active("gh_sentry") or self.active("gh_gunner"):
+        if self.active("gh_sentry"):
             gain = int(main.get("ranged", False)) + main.get("arrows", 0)
-            if self.active("gh_sentry") and any(o["op"] in ("trap", "evasion") for o in main["do"]):
+            if any(o["op"] in ("trap", "evasion") for o in main["do"]):
                 gain += 1
-            if self.active("gh_gunner") and ctx.get("ranged") and self.b._focus_before:
-                gain += 2
             self.arrows = min(8, self.arrows + gain)
 
     def metal(self, gained):
@@ -105,8 +103,6 @@ class Techniques:
             target = self.sentry_target()
             if target:
                 amount = 2 * self.arrows
-                if self.active("gh_gunner"):
-                    amount += b.hero.ds["hunt"]
                 self.arrows = 0
                 b.say(f"Пристрелка · {target.name} · {amount}")
                 b.vfx(b.hero, "aimed_shot", "Пристрелка", target=target)
@@ -145,9 +141,6 @@ class Techniques:
         if not changed:
             return
         self.switches += 1
-        if target.ds.get("bleed") and self.fire("gh_horn"):
-            b.draw(1)
-            b.hero.ds["evasion"] += 1
         if self.switches <= 2:
             if b.enemy_phase or self.ending:
                 b.next_energy += 1
@@ -157,9 +150,6 @@ class Techniques:
                 if self.switches == 1:
                     b.draw(1)
             b.say("Смена цели · +1 энергия" + (" и карта" if self.switches == 1 else ""), (155, 242, 174))
-        if self.fire("gh_pack"):
-            b.hero.ds["focus"] = True
-            self.recover("step")
 
     def nearest(self, origin, candidates):
         b = self.b
@@ -241,14 +231,13 @@ class Techniques:
         b = self.b
         h = b.hero
         cid = card.cid
-        old, focused, speed, dest, marked, behind, spread, victims = state
+        old, _focused, speed, dest, marked, behind, spread, _victims = state
         if behind and behind.alive:
             yield from b.strike(h, behind, 4, "shot")
-        if victims:
-            if focused and self.fire("gh_quiver"):
-                self.recover("trap")
-            if sum(u.hp + u.shield < hp for u, hp in victims) >= 2 and self.fire("gh_focus_ring"):
-                h.ds["focus"] = True
+        if cid == "gh_quiver":
+            self.recover("trap")
+        elif cid in ("gh_pack", "gh_escape"):
+            self.recover("step")
         if cid == "gh_range_finder":
             self.dummy(target)
         elif cid == "gh_hunt_call" and len(b.foes()) == 1:
@@ -315,15 +304,9 @@ class Techniques:
 
     def struck(self, src, tgt, kind, before):
         b = self.b
-        hp, shield, bleed, mark = before
-        if src is b.hero and tgt.team != src.team:
-            if bleed and self.fire("gh_bloodmoon"):
-                b.hero.ds["hunt"] = min(5, b.hero.ds["hunt"] + 1)
-                if tgt.alive:
-                    tgt.ds["mark"] += 3
-                    b._icons(tgt)
-            if mark and not tgt.alive:
-                self.transfer(tgt, mark)
+        hp, shield, _bleed, mark = before
+        if src is b.hero and tgt.team != src.team and mark and not tgt.alive:
+            self.transfer(tgt, mark)
         if tgt is b.hero and kind == "melee" and shield > tgt.shield and src.alive and src.team != tgt.team:
             if self.fire("gm_anvil", once=False):
                 self.fracture(src)
@@ -380,8 +363,6 @@ class Techniques:
             stop = True
         if cell in b.traps and u.alive:
             kind = self.traps.pop(cell, None)
-            if self.fire("gh_tripwire", once=False):
-                u.ds["mark"] += 2
             if self.fire("gh_cover"):
                 b.gain_shield(h, 4)
             if kind == "spikes":
@@ -393,8 +374,6 @@ class Techniques:
             else:
                 stop = yield from normal(u, cell)
             b._icons(u)
-            if u.alive and self.visible(cell) and self.fire("gh_master_trap"):
-                yield from b.strike(h, u, 5, "shot")
             if kind == "pit":
                 for other in b.foes():
                     if cheb(other.cell, cell) == 2:

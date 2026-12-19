@@ -53,13 +53,13 @@ def forecast_play(b, card, mode, target, *, resources=None, effects=None):
             if card.cid in ("gh_mark_web", "gh_drive"):
                 effects["group"] = [indices[u] for u in tech.links if u in indices]
             effects["moon"] = tech.moon
-            if tech.arrows or tech.active("gh_sentry") or tech.active("gh_gunner"):
+            if tech.arrows or tech.active("gh_sentry"):
                 effects["sentry"] = indices.get(tech.sentry_target())
         effects["status"] = [
             (i, label, after.ds.get(key, 0) - unit.ds.get(key, 0))
             for i, (unit, after) in enumerate(pairs)
             if unit.team != b.hero.team and after.alive and not unit.obj
-            for key, label in (("bleed", "Кровотечение"), ("mark", "Метка"), ("fracture", "Надлом"),
+            for key, label in (("bleed", "Кровотечение"), ("mark", "Метка"), ("poison", "Яд"), ("fracture", "Надлом"),
                                ("weak", "Слабость"), ("root", "Корни"), ("stun", "Оглушение"))
             if after.ds.get(key, 0) != unit.ds.get(key, 0)]
     result = {}

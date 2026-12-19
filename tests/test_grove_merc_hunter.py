@@ -77,12 +77,14 @@ def play(b, cid, target=None, mode="main"):
 
 
 def test_cards_seals_art_and_text_are_complete():
-    assert len(MC.CARDS) == 63 and len(HC.CARDS) == 75
-    assert all(sum(bool(d["main"].get("power")) for d in m.CARDS.values()) == 13 for m in (MC, HC))
+    assert len(MC.CARDS) == 63 and len(HC.CARDS) == 82
+    assert sum(bool(d["main"].get("power")) for d in MC.CARDS.values()) == 13
+    assert sum(bool(d["main"].get("power")) for d in HC.CARDS.values()) == 4
     assert len(MC.SEALS) == 36 and len(HC.SEALS) == 36
     assert not (set(MC.CARDS) & set(MC.SEALS)) and not (set(HC.CARDS) & set(HC.SEALS))
     assert {"Натиск", "Стойка", "Надлом"} <= {M.tag_label(t) for d in MC.CARDS.values() for t in d["tags"]}
-    assert {"Прицел", "Гон", "Засада"} <= {M.tag_label(t) for d in HC.CARDS.values() for t in d["tags"]}
+    assert {"Прицел", "Гон", "Засада", "Метка", "Цепочка", "Яд"} <= {
+        M.tag_label(t) for d in HC.CARDS.values() for t in d["tags"]}
     assert "charge" in M.TAG_LABELS and M.tag_label("charge") == "Натиск"
     assert "aim" in M.TAG_LABELS and M.tag_label("aim") == "Прицел"
 
@@ -429,12 +431,15 @@ def test_new_enemies_and_encounters_work():
 
 def test_new_tags_and_mechanics_have_in_game_descriptions():
     from grove.panels import GROVE_TAG_INFO, grove_lookup
-    for word in ("Прицел", "Натиск", "Стойка", "Гон", "Засада", "Надлом", "Преследование"):
+    words = ("Прицел", "Натиск", "Стойка", "Гон", "Засада", "Надлом", "Преследование",
+             "Метка", "Цепочка", "Яд")
+    for word in words:
         assert M.lookup(word), word
         assert M.lookup(word, "g"), word
         assert grove_lookup(word), word
         assert grove_lookup(word, "g"), word
-    for tag in ("Натиск", "Стойка", "Надлом", "Прицел", "Гон", "Засада"):
+    for tag in ("Натиск", "Стойка", "Надлом", "Прицел", "Гон", "Засада",
+                "Метка", "Цепочка", "Яд", "Резонанс"):
         assert tag in M.TAG_INFO and tag in GROVE_TAG_INFO
 
 

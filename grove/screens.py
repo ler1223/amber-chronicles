@@ -220,7 +220,7 @@ class GroveFightScreen(BattleScreen):
                 prev = tech.last_shot
                 label = "—" if prev is None else "мишень" if prev.eid == "gh_dummy" else f"№{self.number(prev)}"
                 status = f"Цель {label} · смены {min(tech.switches, 2)}/2"
-                if tech.arrows or tech.active("gh_sentry") or tech.active("gh_gunner"):
+                if tech.arrows or tech.active("gh_sentry"):
                     aim = tech.sentry_target()
                     status += f" · стрелы {tech.arrows}/8" + (f" → №{self.number(aim)}" if aim else "")
                 rows.append((status, False))

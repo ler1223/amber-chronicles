@@ -1,7 +1,8 @@
 """Охотница в «Большой вылазке»: карты, печати и три учебные школы.
 
 Смена цели выстрела возвращает энергию. Мишени и связи дают рикошеты.
-Новые школы:
+Простые теги низких рангов — Метка, Цепочка и Яд; Силы оставлены точечно на II–IV.
+Школы:
 - Прицел — мишени, дальность, прострел и Наводчик.
 - Гон — связь целей, Преследование и Метки.
 - Засада — капканы, Уворот и автоогонь.
@@ -115,8 +116,7 @@ add("set_shot", "Наведённый выстрел", 1, 2, "card_h_marking", "
 add("cover_shot", "Ложная позиция", 1, 2, "card_h_brush", "vanish", "Прицел|Защита|Шаг",
     "cell_step", [op("block", 3), note("Оставь на прежней клетке мишень для рикошета.")], step=2)
 add("focus_ring", "Перекрестье", 2, 3, "card_h_czn_high_scope", "focus", "Прицел",
-    "self", [op("focus"), op("double_attacks", 1)], type="power", no_ballista=True,
-    power={"discipline": "Раз за ход получи Прицел за попадание по двум врагам одним выстрелом."})
+    "self", [op("focus"), op("double_attacks", 1)], no_ballista=True)
 add("big_scope", "На мушке", 1, 2, "card_h_ev_patience", "hunter_mark", "Прицел|Метка",
     "enemy", [op("mark", 2), note("До твоего хода при первом шаге цели выстрели на 5, если видишь её в пределах 6. Заменяет прошлую засаду.")], range=6, los=True)
 add("execute_shot", "Выстрел в голову", 3, 5, "card_h_dmg_execute", "headshot", "Прицел|Выстрел",
@@ -199,33 +199,28 @@ add("shadow_shot", "Выстрел из тени", 2, 3, "card_h_rapid", "aimed_
     "enemy", [op("damage", 3)], range=6, los=True, ranged=True,
     conds=[iff(when("evasion"), plus=8), iff(when("switch_target"), do=[op("root", 1)])])
 add("master_trap", "Ловчий капкан", 2, 4, "card_h_master_quiver", "bear_trap", "Засада|Ловушка",
-    "cell_any", [op("trap", 10)], range=6, type="power",
-    power={"discipline": "Раз за ход выстрели на 5 по видимой жертве ловушки в радиусе 6."})
+    "cell_any", [op("trap", 20)], range=6)
 
 add("watch", "Ночной дозор", 2, 3, "card_h_kneel", "focus", "Прицел|Защита",
     "self", [op("block", 4)], type="power",
     power={"discipline": "Если за свой ход не ходила, начни следующий с Прицелом."})
-add("quiver", "Запасная тетива", 2, 4, "card_h_quiver_echo", "focus", "Прицел|Засада",
-    "self", [op("draw", 1)], type="power",
-    power={"discipline": "Первый выстрел с Прицелом за ход возвращает ловушку из сброса."})
-add("bloodmoon", "Красная луна", 2, 3, "card_h_blood_moon", "blood_strike", "Гон|Кровь",
-    "self", [op("hunt", 1)], type="power",
-    power={"discipline": "Первый удар за ход по кровоточащему врагу оставляет 3 Метки и даёт 1 Преследование."})
-add("pack", "Смена добычи", 2, 4, "card_h_dmg_pack_mark", "hunting_horn", "Гон|Метка",
-    "self", [op("draw", 1)], type="power",
-    power={"discipline": "При первой смене цели за ход получи Прицел и верни Шаг из сброса."})
-add("tripwire", "Сигнальная нить", 1, 3, "card_h_pin", "bear_trap", "Засада|Метка",
-    "self", [], type="power",
-    power={"discipline": "Перед срабатыванием каждой ловушки наложи на жертву 2 Метки."})
-add("escape", "Запасной выход", 2, 4, "card_h_dark_reload", "vanish", "Засада|Шаг",
-    "self", [op("evasion", 1)], type="power",
-    power={"discipline": "Первый Уворот за ход оставляет капкан на 5 у ног нападающего и возвращает Шаг из сброса."})
+add("quiver", "Запасная тетива", 1, 4, "card_h_quiver_echo", "focus", "Прицел|Засада",
+    "self", [op("draw", 2), note("Верни Ловушку из сброса в руку.")])
+add("bloodmoon", "Красная луна", 1, 3, "card_h_blood_moon", "blood_strike", "Гон|Кровь|Метка|Преследование",
+    "enemy", [op("bleed", 2), op("mark", 2), op("hunt", 1)], range=5, los=True)
+add("pack", "Смена добычи", 1, 2, "card_h_dmg_pack_mark", "hunting_horn", "Гон|Метка|Шаг",
+    "self", [op("draw", 1), note("Верни Шаг из сброса в руку.")])
+add("tripwire", "Сигнальная нить", 1, 1, "card_h_pin", "hunter_mark", "Засада|Метка",
+    "enemy", [op("mark", 2), op("draw", 1)], range=6, los=True)
+add("escape", "Запасной выход", 1, 2, "card_h_dark_reload", "vanish", "Засада|Шаг|Защита",
+    "self", [op("evasion", 1), note("Верни Шаг из сброса в руку.")])
 add("sentry", "Пристрелка", 1, 3, "card_h_czn_sniper_domain", "focus", "Засада|Прицел",
     "self", [op("block", 3)], type="power",
     power={"discipline": "+1 стрела за выстрел, ловушку или Уворот с карты. В конце хода до 8 стрел по 2 урона в видимого врага с наибольшим HP."})
-add("gunner", "Наводчик", 2, 3, "card_h_arrow_well", "focus", "Прицел|Гон",
-    "self", [op("focus")], type="power", no_ballista=True,
-    power={"discipline": "Автоогонь. За выстрел 1 стрела, с Прицелом 3. В конце хода по 2 урона за стрелу плюс Преследование в видимого врага с наибольшим HP."})
+add("gunner", "Наводчик", 2, 3, "card_h_arrow_well", "aimed_shot", "Прицел|Гон|Метка|Выстрел",
+    "enemy", [op("damage", 5)], range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("focus"), plus=4, do=[op("hunt", 1)]),
+           iff(when("marked"), plus=3)])
 
 # Кровавый след. Один общий счётчик на бой, включая карты вне руки.
 add("moon", "Лунный серп", 2, 5, "blood_moon", "headshot", "Гон|Кровь|Выстрел",
@@ -251,9 +246,8 @@ add("lantern", "Следопыт", 1, 2, "blood_lantern", "hunter_mark", "Гон
 add("briar", "Терновая петля", 1, 3, "blood_briar", "bear_trap", "Засада|Кровь",
     "enemy", [op("root", 1)], range=5, los=True,
     conds=[iff(when("bleeding"), do=[op("weak", 2), op("evasion", 1)])])
-add("horn", "Рог загонщика", 2, 3, "blood_horn", "hunting_horn", "Гон|Кровь",
-    "self", [op("draw", 1)], type="power",
-    power={"discipline": "Раз в ход при смене цели выстрела на кровоточащего врага возьми карту и получи Уворот."})
+add("horn", "Рог загонщика", 1, 3, "blood_horn", "hunting_horn", "Гон|Кровь|Клич",
+    "enemy", [op("bleed", 3), op("draw", 1)], range=6, los=True)
 
 # ---------------------------------------------------------------- Цепочка и резонанс: возврат подархетипа
 add("echo_shot", "Эхо выстрела", 1, 3, "card_h_chain_mark", "aimed_shot",
@@ -308,6 +302,27 @@ add("evade_shot", "Ответный выстрел", 1, 3, "card_h_chain_guard",
     "Засада|Выстрел", "enemy", [op("damage", 5)],
     range=6, los=True, ranged=True, type="attack",
     conds=[iff(when("evasion"), plus=6, do=[op("clear_evasion"), op("stun")])])
+
+# ---------------------------------------------------------------- простые теги: Метка, Цепочка, Яд
+add("venom_shot", "Ядовитый наконечник", 1, 1, "card_h_poison", "aimed_shot", "Гон|Яд|Выстрел",
+    "enemy", [op("damage", 2), op("poison", 2)], range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("poisoned"), plus=2)])
+add("toxin", "Ядовитое жало", 1, 1, "card_h_toxic", "hunter_mark", "Гон|Яд",
+    "enemy", [op("poison", 3), op("draw", 1)], range=5, los=True)
+add("venom_volley", "Отравленный залп", 2, 2, "card_h_barrage", "rain_of_arrows", "Гон|Яд|Выстрел|Область",
+    "area", [op("damage", 2), op("poison", 2)], range=5, radius=1, ranged=True, type="attack")
+add("plague_shot", "Чумная стрела", 2, 4, "card_h_dmg_expose", "aimed_shot", "Гон|Яд|Выстрел",
+    "enemy", [op("damage", 4), op("poison", 3)], range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("poisoned"), plus=5, do=[op("poison", 2)])])
+add("chain_shot", "Цепной выстрел", 1, 1, "card_h_up_chain", "aimed_shot", "Гон|Выстрел|Резонанс|Цепочка",
+    "enemy", [op("damage", 3)], range=6, los=True, ranged=True, type="attack",
+    chain={"when": when("resonance", tag="Выстрел", n=2)})
+add("chain_mark", "Цепная метка", 1, 2, "card_h_up_mark", "hunter_mark", "Гон|Метка|Выстрел|Резонанс|Цепочка",
+    "enemy", [op("damage", 2), op("mark", 2)], range=6, los=True, ranged=True, type="attack",
+    chain={"when": when("resonance", tag="Метка", n=2)})
+add("chain_dodge", "Цепной уклон", 1, 2, "card_h_chain_draw", "vanish", "Засада|Защита|Резонанс|Цепочка",
+    "self", [op("block", 3), op("evasion", 1)],
+    chain={"when": when("resonance", tag="Засада", n=2)})
 
 # ---------------------------------------------------------------- печати
 # Хост: shot | attack | guard | move | trap | ambush | ambush_attack | huntcard | area.
@@ -534,7 +549,8 @@ def campaign():
         support = tuple("gh_" + k for k in (
             "aim", "steady", "snipe", "chase_shot", "hunt_final", "mark_shot", "trap", "slip",
             "echo_shot", "echo_chase", "echo_second", "echo_third", "echo_volley", "echo_final",
-            "pierce_line", "volley_fan", "final_verdict", "mark_heart", "bleed_shot", "evade_shot")
+            "pierce_line", "volley_fan", "final_verdict", "mark_heart", "bleed_shot", "evade_shot",
+            "venom_shot", "toxin", "venom_volley", "plague_shot", "chain_shot", "chain_mark", "chain_dodge")
             if "gh_" + k not in cards)
         lessons.append(replace(
             land, theme=theme, lesson=text, starter=base + cards[:5],
