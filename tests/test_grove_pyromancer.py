@@ -133,6 +133,14 @@ def test_ritual_hits_current_occupants_after_regen():
     assert not b.rituals
 
 
+def test_ritual_resolution_yields_typed_wait_not_float():
+    b = fight("eruption", heat=6)
+    play(b, "eruption", (2, 3))
+    steps = list(b.start_player_turn())
+    assert ("wait", .2) in steps
+    assert all(step is None or isinstance(step, tuple) for step in steps)
+
+
 def test_failed_ritual_never_retries_or_drains_remaining_heat():
     b = fight("eruption")
     play(b, "eruption", (2, 3))

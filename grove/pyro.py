@@ -159,7 +159,7 @@ def complete(b):
         b.zone_fx = (r.cells, .6)
         b.say(f"{c.name} · −{r.cost} жара", (255, 190, 90))
         b.vfx(h, c.d["main"]["vfx"], c.name, center=r.center, radius=1)
-        yield .2
+        yield ("wait", .2)
         previous = b.run_relics.active_card
         b.run_relics.active_card = c
         try:
