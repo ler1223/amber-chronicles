@@ -22,7 +22,7 @@ def test_series_art_matches_only_listed_positions():
                 assets.add(art[0])
             else:
                 assert art == default
-    assert len(assets) == 106
+    assert len(assets) == 205
     assert all((ROOT / "assets/illustrations/hd" / (name + ".png")).is_file() for name in assets)
 
 
@@ -36,7 +36,7 @@ def test_line_seals_once_and_redundant_seals():
     a, z = b.foes()
     put(b, z, (2, 3))
     play(b, "gh_line", a)
-    assert z.hp < 100 and b.hero.ds["hunt"] == 1 and len(b.hand) == 3
+    assert z.hp < 100 and b.hero.ds["hunt"] == 0 and len(b.hand) == 3
 
 
 def test_fracture_seal_before_consumption_and_once_per_area():
@@ -199,7 +199,7 @@ def test_gunner_attack_uses_focus_and_marks():
     b.hero.ds["focus"] = True
     a.max_hp = a.hp = 100
     play(b, "gh_gunner", a)
-    assert 100 - a.hp == 15 and b.hero.ds["hunt"] == 1 and not b.hero.ds["focus"]
+    assert 100 - a.hp == 14 and a.ds["mark"] == 2 and not b.hero.ds["focus"]
 
 
 def test_sentry_end_turn_switch_pays_next_turn():

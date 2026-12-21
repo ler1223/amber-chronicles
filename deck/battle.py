@@ -519,6 +519,8 @@ class Battle:
                     out[n] = out[p] + [n]
                     nxt.append(n)
             frontier = nxt
+            if not frontier:
+                break
         return out
 
     def knight_paths(self, limit):
@@ -1263,6 +1265,8 @@ class Battle:
                 base = COLLIDE * left * self.collide_k + (2 if self.has_mod("merc_press") and src is self.hero
                                                           and tgt is not self.hero else 0)
                 other = next((v for v in self.c.units if v.alive and v.cell == nxt and v is not tgt), None)
+                if other is None and getattr(self, "opposition", None):
+                    self.opposition.crack(tgt)
                 dmg, frac = self.collision_fracture(tgt, base)
                 dmg_other, frac_other = self.collision_fracture(other, base)
                 self.c.emit("collision", unit=tgt, amount=dmg)
@@ -1277,6 +1281,9 @@ class Battle:
                 self.hurt(tgt, dmg, src, "collision")
                 if other is not None and (not other.obj or self.objects_take_collision):
                     self.hurt(other, dmg_other, src, "collision")
+                    if (getattr(self, "company", None) and src is self.hero and left > 1
+                            and other.alive and other.team != src.team and not other.obj and not self.result):
+                        yield from self.push(src, other, left - 1, d=d)
                 if self.has_mod("fracture_collision") and tgt.team == ENEMY and tgt.alive:
                     tgt.ds["fracture"] = min(5, tgt.ds.get("fracture", 0) + 1)
                 if on_collide:
@@ -1287,6 +1294,8 @@ class Battle:
             self.c._place(tgt, nxt, STEP_T)
             yield ("wait", 0.0)
             self._enter(tgt, nxt)
+            if not tgt.alive:
+                return
             if getattr(self, "techniques", None) and tgt.alive and nxt in self.traps:
                 if (yield from self.trigger_trap(tgt, nxt, forced=True)):
                     return
@@ -1449,6 +1458,8 @@ class Battle:
                 continue
             c.manual = False
             self.receive_card(c)
+            if c in self.hand and getattr(self, "opposition", None):
+                self.opposition.bonus_draw()
             if (getattr(self, "techniques", None) and not getattr(self, "dealing_hand", False)
                     and c in self.hand and "inspiration" in c.tag_ids):
                 self.techniques.inspired.add(c.uid)
@@ -1579,7 +1590,14 @@ class Battle:
                 ds["burn"] -= 1
             self._icons(u)
             yield ("wait", 0.4)
-        if u.alive and ds["poison"]:
+        kit = getattr(self, "hunter_kit", None)
+        if kit and u.alive and u.team == ENEMY and not u.obj:
+            if u.cell in kit.clouds:
+                kit.add(u, 3)
+            if u.ds["poison"] and u.alive:
+                kit.activate(u, keep=hold)
+                yield ("wait", 0.4)
+        elif u.alive and ds["poison"]:
             n = ds["poison"]
             burst = n >= 5
             self.fx("dot", unit=u, el="poison", n=n)
@@ -1590,7 +1608,11 @@ class Battle:
                 ds["poison"] = max(0, n // 2 if burst else n - 1)
             self._icons(u)
             yield ("wait", 0.4)
-        if u.alive and ds["bleed"]:                                    # кровотечение: урон, затем вдвое меньше
+        if (u.alive and ds["bleed"] and u is self.hero and getattr(self, "company", None)
+                and self.techniques.active("gm_fervour")):
+            self.company.pulse(u)
+            self._icons(u)
+        elif u.alive and ds["bleed"]:
             self.fx("dot", unit=u, el="bleed", n=ds["bleed"])
             self.hurt(u, ds["bleed"], None, "bleed")
             if not hold and not (u.team == ENEMY and self.has_mod("bleed_keep")):  # Открытые раны: кровотечение не тает
@@ -1801,8 +1823,10 @@ class Battle:
         if t == "enemy":                                  # в тумане — только вплотную
             r = u.get("range", 1)
             foes = self.foes()
+            if getattr(self, "opposition", None):
+                foes.extend(self.opposition.object_targets(card, mode))
             if (getattr(self, "techniques", None) and u.get("ranged") and not self.line_only(u)
-                    and any(op["op"] == "damage" for op in u["do"])):
+                    and (any(op["op"] == "damage" for op in u["do"]) or u.get("status_arrow"))):
                 foes.extend(self.techniques.dummies)
             out = [f for f in foes if cheb(h.cell, f.cell) <= r and (r <= 1 or not u.get("los", r > 1)
                                                                             or self.los(h.cell, f.cell))
@@ -1814,7 +1838,10 @@ class Battle:
             return out
         if t == "reach":
             reach = self.paths(h, u.get("reach", 1))
-            return [f for f in self.foes() if any(cheb(p, f.cell) <= 1 for p in reach)]
+            foes = self.foes()
+            if getattr(self, "opposition", None):
+                foes.extend(self.opposition.object_targets(card, mode))
+            return [f for f in foes if any(cheb(p, f.cell) <= 1 and (not f.obj or f.cell != p) for p in reach)]
         if t == "cell_step":
             return [p for p in self.paths(h, self.move_value(u, "step", card)) if p != h.cell or u.get("allow_stay")]
         if t == "area":
@@ -1879,11 +1906,14 @@ class Battle:
         """«Подойти и ударить»: куда можно встать (клетка в досягаемости, рядом враг) → [враги рядом].
         Игрок выбирает клетку сам — можно обойти врага сзади (больше разгона, толчок в нужную сторону)."""
         u = card.d[mode]
-        if u["target"] != "reach" or not self.targets(card, mode):
+        if u["target"] != "reach":
+            return {}
+        targets = self.targets(card, mode)
+        if not targets:
             return {}
         out = {}
         for p in self.paths(self.hero, u.get("reach", 1)):
-            near = [f for f in self.foes() if cheb(p, f.cell) <= 1]
+            near = [f for f in targets if cheb(p, f.cell) <= 1 and (not f.obj or f.cell != p)]
             if near:
                 out[p] = near
         return out
@@ -2600,7 +2630,8 @@ class Battle:
             if self.is_spot(target):
                 best, target = target
             else:
-                best = min((p for p in reach if cheb(p, target.cell) <= 1), key=lambda p: len(reach[p]))
+                best = min((p for p in reach if cheb(p, target.cell) <= 1 and (not target.obj or target.cell != p)),
+                           key=lambda p: len(reach[p]))
             yield from self.walk(h, reach[best])
         elif move_path is not None:
             yield from self.walk(h, move_path)
@@ -2658,8 +2689,9 @@ class Battle:
             ctx["emp"] = 0 if shooter is not None else self.card_damage_buff(h, card, consume=True)
             ctx["temper"] = self.temper.get(card.uid, 0)
         ops = u.get("do", [])
-        redirected = False
-        if mode == "main":
+        redirected = bool(mode == "main" and getattr(self, "opposition", None)
+                          and self.opposition.begin_card(card))
+        if mode == "main" and not redirected:
             if t == "area":
                 yield from board.area(card, target, self.effect_radius(u))
             if shooter is None and tgt is not None and u.get("ranged"):
@@ -3064,7 +3096,8 @@ class Battle:
             n += mom * op.get("mom_k", 1)
             if mom >= 3:
                 ctx["push_bonus"] = 1
-            ds["momentum"] = 0
+            if not (getattr(self, "company", None) and self.techniques.active("gm_stride")):
+                ds["momentum"] = 0
             if mom >= 2:
                 self.fx("momentum_hit", unit=tgt, n=mom)
         d = cheb(h.cell, tgt.cell)
@@ -3512,9 +3545,11 @@ class Battle:
                 for f in [f for f in self.foes() if f.ds["burn"]]:
                     self.add_burn(f, n)
             elif k == "poison" and tgt is not None:
-                if not tgt.ds["poison"]:
-                    self.fx("status", unit=tgt, el="poison")
-                tgt.ds["poison"] += n
+                kit = getattr(self, "hunter_kit", None)
+                if kit and src is self.hero and tgt.team != src.team:
+                    kit.add(tgt, n, direct=True)
+                else:
+                    self.add_poison(tgt, n)
             elif k == "frost" and tgt is not None:
                 self.add_frost(tgt, n)
             elif k == "wet" and tgt is not None:
@@ -3762,10 +3797,17 @@ class Battle:
                     self.add_burn(f, over * 2)
                 over = 0
             if over > 0:
-                h.ds["heat"] = hd.get("overheat", 8)
-                self.say(f"Перегрев! −{over * hd.get('overheat_dmg', 2)} HP", (255, 140, 90))
+                if not hd.get("keep_excess"):
+                    h.ds["heat"] = hd.get("overheat", 8)
+                loss = over * hd.get("overheat_dmg", 2)
+                if hd.get("keep_excess") and any(c.cid == "gp_insulate" for c in self.powers):
+                    absorbed = min(h.shield, loss)
+                    loss -= absorbed
+                    h.shield -= absorbed
+                self.say(f"Перегрев! −{loss} HP", (255, 140, 90))
                 self.fx("overheat", unit=h, n=over)
-                self.hurt(h, over * hd.get("overheat_dmg", 2), None, "hp_cost")
+                if loss:
+                    self.hurt(h, loss, None, "hp_cost")
                 if self.result:
                     return
         for hero in self.living_heroes():
@@ -4335,7 +4377,10 @@ class Battle:
             self.zone_fx = (list(cells), 0.6)
             path, hit = [], None
             for p in cells:
-                victim = next((v for v in self.enemy_victims() if v.alive and v.cell == p), None)
+                victims = self.enemy_victims()
+                if it.get("friendly_fire"):
+                    victims = [*victims, *self.foes()]
+                victim = next((v for v in victims if v is not u and v.alive and v.cell == p), None)
                 if victim is not None:
                     hit = victim
                     break

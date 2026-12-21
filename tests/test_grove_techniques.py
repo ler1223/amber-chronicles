@@ -38,7 +38,8 @@ def test_spikes_keep_moving_and_catch_forced_step():
     assert b.traps == {(2, 3): 6, (3, 3): 6, (4, 3): 6}
     a = b.foes()[0]
     finish(b.push(b.hero, a, 2))
-    assert a.cell == (3, 3) and a.hp == 88 and a.ds["bleed"] == 4
+    # Две ловушки по 6 и шаг с двумя стаками после первой.
+    assert a.cell == (3, 3) and a.hp == 87 and a.ds["bleed"] == 4
     assert a.ds["mark"] == 0 and not a.ds["root"] and b.hero.shield == 10
 
 
@@ -61,11 +62,11 @@ def test_blood_and_transfer():
     assert "gh_alpha" in [x.cid for x in b.powers]
     play(b, "gh_bloodmoon", a)
     assert "gh_bloodmoon" not in [x.cid for x in b.powers]
-    assert (a.ds["bleed"], a.ds["mark"], b.hero.ds["hunt"]) == (2, 2, 1)
+    assert (a.ds["bleed"], a.ds["mark"], b.hero.ds["hunt"]) == (2, 2, 0)
     a.hp = 1
-    b.discard.append(Card("gh_stalk", b.run.defs))
+    b.discard.append(Card("gh_mark_shot", b.run.defs))
     play(b, "gh_shot", a)
-    assert not a.alive and c.ds["mark"] == 2 and held(b, "gh_stalk")
+    assert not a.alive and c.ds["mark"] == 2 and held(b, "gh_mark_shot")
 
 
 def test_hunt_switch_target_and_seal():
@@ -76,7 +77,7 @@ def test_hunt_switch_target_and_seal():
     play(b, "gh_pack")
     assert held(b, "gh_step") and "gh_pack" not in [x.cid for x in b.powers]
     play(b, "gh_shot", a)
-    assert b.hero.ds["hunt"] == 1
+    assert b.hero.ds["hunt"] == 0
     before = b.energy
     c.ds["mark"] = 2
     b.discard.append(Card("gh_aim", b.run.defs))
@@ -91,7 +92,7 @@ def test_watch_and_voluntary_movement():
     play(b, "gh_watch")
     play(b, "gh_big_scope", a)
     play(b, "gh_track")
-    assert b.techniques.track and b.hero.ds["hunt"] == 1
+    assert b.techniques.track and held(b, "arrow_signal")
     finish(b.push(b.hero, a, 1))
     assert a.hp == 100
     finish(b.walk(a, [(1, 3)]))

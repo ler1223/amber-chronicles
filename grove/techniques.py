@@ -15,9 +15,11 @@ class Techniques:
         self.rank = 0
         self.dummies = []
         self.links = []
+        self.order = self.snared = None
         self.serial = 0
         self.arrows = 0
         self.moon = 0
+        self.moon_returns = set()
         self.kills = 0
         self.inspired = set()
         self.metal_play = None
@@ -25,6 +27,8 @@ class Techniques:
 
     def reset(self):
         self.inspired.clear()
+        self.blood_trails = set()
+        self.crimson_targets = set()
         self.watch = self.decoy = None
         self.switches = 0
         self.ending = False
@@ -33,6 +37,12 @@ class Techniques:
     TYPES = {"attack": "Атака", "skill": "Способность", "power": "Сила"}
 
     def position(self, card):
+        company = getattr(self.b, "company", None)
+        if company:
+            if company.next_rank:
+                return company.next_rank
+            if company.bridge and self.rank < 3:
+                return self.rank + 1
         return self.rank + 1 if card.d["type"] == self.series_type and self.rank < 3 else 1
 
     def begin(self, card, ctx):
@@ -40,6 +50,9 @@ class Techniques:
         self.inspired.discard(card.uid)
         if self.b.journey.hero == "merc":
             ctx["series_rank"] = self.rank = self.position(card)
+            self.b.company.bridge = False
+            self.b.company.next_rank = 0
+            self.b.company.third |= self.rank == 3
             self.series_type = card.d["type"]
         else:
             ctx["previous_shot"] = self.last_shot
@@ -61,17 +74,94 @@ class Techniques:
                         self.preview_returns.append(c.name)
                     b.say(f"Возврат за убийство · {c.name}")
 
+    def moon_form(self, card):
+        """Меняем только боевое представление. Печати и источник карты остаются прежними."""
+        card._d = None
+        if self.moon < 3:
+            return
+        d = card.d
+        main = dict(d["main"])
+        if self.moon < 6:
+            main.update(line=True, pierce=True)
+        else:
+            main.update(target="self", los=False)
+            main.pop("range", None)
+            main["do"] = [dict(op="note", wound="moon",
+                               text="Активируй кровотечение всех врагов без расхода. При убийстве верни Серп в руку."),
+                          *[o for o in main["do"] if not o.get("new_moon")]]
+            full = next(c for c in main["if"] if c["when"] == {"k": "moon_phase", "n": 6})
+            main["if"] = [c for c in main["if"] if c["when"]["k"] != "moon_phase"]
+            d = dict(d, ill=full["ill"])
+        card._d = dict(d, main=main)
+
+    def bleed_hit(self, u, *, moving=False, spend=False):
+        n = u.ds.get("bleed", 0)
+        if not n or not u.alive:
+            return
+        damage = (n + 1) // 2 if moving else n
+        if spend:
+            u.ds["bleed"] //= 2
+        self.b.fx("dot", unit=u, el="bleed", n=damage)
+        self.b.hurt(u, damage, self.b.hero, "bleed")
+        self.b._icons(u)
+
+    def wound_effect(self, action, target, ctx):
+        b = self.b
+        if action == "moon":
+            for foe in list(b.foes()):
+                self.bleed_hit(foe)
+                if not foe.alive:
+                    self.moon_returns.add(ctx["card"].uid)
+        elif action == "harvest":
+            for foe in sorted(b.foes(), key=lambda u: cheb(u.cell, b.hero.cell)):
+                if foe.alive and foe.ds["bleed"] and not b.result:
+                    yield from b.push(b.hero, foe, 2, toward=True, card=ctx["card"])
+        elif target and target.alive:
+            if action == "pulse":
+                self.bleed_hit(target, spend=True)
+            elif action == "convert":
+                amount = target.ds["poison"] // 2
+                target.ds["poison"] -= amount
+                if ctx["card"].d["main"].get("preserve"):
+                    target.ds["poison"] += amount // 4
+                if amount:
+                    yield from b.apply(b.hero, [dict(op="bleed", n=2*amount)], target, ctx)
+                    b._icons(target)
+            elif action == "pack":
+                other = self.nearest(target, b.foes())
+                if other and target.ds["bleed"]:
+                    yield from b.apply(b.hero, [dict(op="bleed", n=target.ds["bleed"])], other, ctx)
+
     def finish_card(self, card, ctx):
         if "series_rank" in ctx:
+            order, self.order = self.order, card.d["main"].get("order")
+            kind = card.d["type"]
+            if order and self.TYPES[kind].casefold() == order[0].casefold():
+                b = self.b
+                if kind == "attack":
+                    b.hero.ds["momentum"] = min(5, b.hero.ds["momentum"] + 2)
+                    b.draw(1)
+                elif kind == "skill":
+                    b.gain_shield(b.hero, 6)
+                    b.hero.ds["counter"] += 1
+                else:
+                    b.energy += 1
+                    b.draw(2)
+                b.say("Приказ · " + order[1])
+                b.company.order()
             return
         if ctx["moon_progress"][0] and self.moon < 6:
             self.moon += 1
-            if self.moon in (3, 6) and any(c.cid == "gh_moon" for c in self.b.run.deck):
-                self.b.say(f"Лунный серп · Фаза {self.moon}", (255, 149, 149))
+            if self.moon in (3, 6):
+                for held in self.b.hand:
+                    if held.cid == "gh_moon":
+                        self.moon_form(held)
+                if any(c.cid == "gh_moon" for c in self.b.run.deck):
+                    self.b.say(f"Лунный серп · Фаза {self.moon}", (255, 149, 149))
         main = card.d["main"]
         if self.active("gh_sentry"):
-            gain = int(main.get("ranged", False)) + main.get("arrows", 0)
-            if any(o["op"] in ("trap", "evasion") for o in main["do"]):
+            gain = main.get("arrows", 0)
+            if main.get("ranged") or any(o["op"] in ("trap", "evasion") for o in main["do"]):
                 gain += 1
             self.arrows = min(8, self.arrows + gain)
 
@@ -99,7 +189,7 @@ class Techniques:
         self.ending = True
         if self.fire("gm_crystal"):
             b.gain_shield(b.hero, 4)
-        if self.arrows:
+        if self.active("gh_sentry") and self.arrows:
             target = self.sentry_target()
             if target:
                 amount = 2 * self.arrows
@@ -137,7 +227,12 @@ class Techniques:
         if hasattr(self, "preview_hits"):
             self.preview_hits.append(target)
         changed = self.switching(target, None)
+        previous = self.last_shot
         self.last_shot = target
+        if (changed and previous.alive and previous.ds.get("bleed")
+                and previous not in self.crimson_targets and self.fire("gh_field_25", once=False)):
+            self.crimson_targets.add(previous)
+            self.bleed_hit(previous)
         if not changed:
             return
         self.switches += 1
@@ -168,6 +263,8 @@ class Techniques:
             target = self.nearest(origin, b.foes())
             if not target:
                 return
+            if getattr(origin, "infected", False):
+                b.hunter_kit.add(target, 6)
             yield from self.bounce(origin, target)
             origin = target
         if origin in self.links:
@@ -238,7 +335,10 @@ class Techniques:
             self.recover("trap")
         elif cid in ("gh_pack", "gh_escape"):
             self.recover("step")
-        if cid == "gh_range_finder":
+        main = card.d["main"]
+        if main.get("trail_prey") and target in b.foes():
+            self.blood_trails.add(target)
+        if cid == "gh_range_finder" or main.get("dummy"):
             self.dummy(target)
         elif cid == "gh_hunt_call" and len(b.foes()) == 1:
             foe = b.foes()[0]
@@ -252,7 +352,7 @@ class Techniques:
         elif cid == "gh_mark_web":
             group = [u for u in b.foes() if cheb(u.cell, target) <= 1]
             self.links = group if len(group) > 1 else []
-        elif cid == "gh_drive":
+        elif cid == "gh_drive" or main.get("link_pair"):
             other = self.nearest(target, b.foes())
             self.links = [target, other] if other else []
         if cid == "gh_set_shot" and marked and b.once(cid, 0):
@@ -260,7 +360,7 @@ class Techniques:
         elif cid == "gh_big_scope":
             self.watch = target
         elif cid == "gh_track" and any(u.ds["mark"] for u in b.foes()):
-            h.ds["hunt"] = min(5, h.ds["hunt"] + 1)
+            b.hunter_kit.make("arrow_signal", card)
             self.track = True
         elif cid == "gh_shadow_step" and h.cell != old:
             self.decoy = old
@@ -319,7 +419,7 @@ class Techniques:
             prey = min(foes, key=lambda u: cheb(dead.cell, u.cell))
             prey.ds["mark"] += mark
             self.b._icons(prey)
-            self.recover("chase")
+            self.recover("mark")
 
     def collision(self, u, bonus):
         if bonus:
@@ -334,6 +434,8 @@ class Techniques:
     def place(self, cell, op):
         b = self.b
         self.traps.pop(cell, None)
+        if op.get("spores"):
+            self.traps[cell] = "spores"
         if op.get("pit"):
             self.traps[cell] = "pit"
         if op.get("spikes"):
@@ -365,7 +467,19 @@ class Techniques:
             kind = self.traps.pop(cell, None)
             if self.fire("gh_cover"):
                 b.gain_shield(h, 4)
-            if kind == "spikes":
+            if b.hunter_kit and cell in b.hunter_kit.soil:
+                b.hunter_kit.soil.discard(cell)
+                b.hunter_kit.trail.add(cell)
+            if kind == "spores":
+                damage = b.traps.pop(cell)
+                if damage:
+                    b.hurt(u, damage, h, "trap")
+                for other in b.foes():
+                    if cheb(other.cell, cell) <= 1:
+                        b.hunter_kit.add(other, 6)
+                b.queue.append(("trap", u))
+                yield from b.board_relics.trap_trigger(u, cell, damage)
+            elif kind == "spikes":
                 damage = b.traps.pop(cell)
                 b.hurt(u, damage, h, "trap")
                 u.ds["bleed"] += 2

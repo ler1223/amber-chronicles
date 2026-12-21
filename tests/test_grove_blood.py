@@ -7,7 +7,7 @@ from grove.elf_lobby import CardBook
 from grove.forecast import forecast_play
 from grove.panels import GroveInspector
 from grove.run import Journey
-from tests.test_grove_merc_hunter import ED, held, make_battle, play
+from tests.test_grove_merc_hunter import ED, finish, held, make_battle, play, put
 from tests.test_grove_fixes import paint, ready_pygame
 from tests.test_grove_faerie import fight as elf_fight
 
@@ -36,7 +36,10 @@ def test_book_all_heroes_and_draft_hub():
     book.activate("hunter")
     book.query = "вдохновение"
     book.refresh()
-    assert {c.cid for c, _ in book.cards} == {"gh_cross", "gh_lantern"}
+    assert {c.cid for c, _ in book.cards} == {
+        "gh_cross", "gh_lantern", "gh_septic_shot", "gh_field_rng_cobalt", "gh_field_rng_liberated",
+        "gh_field_sniper_fate", "gh_field_upgrade_quiver",
+    }
     esc = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE)
     book.handle(esc)
     assert game.scene is gallery and game.journey.hero == "elf"
@@ -148,15 +151,96 @@ def test_moon_thresholds_and_actual_bleed_only():
         assert b.techniques.moon == i
         art = cardface.active_illustration(moon, b.lit(moon))[0]
         assert art == ("blood_moon", "blood_moon_half", "blood_moon_full")[i//3]
-        assert b.damage_preview(moon, "main") == [[4], [8], [14]][i//3]
+        assert moon.d["main"]["target"] == ("self" if i == 6 else "enemy")
+        assert bool(moon.d["main"].get("line")) == (3 <= i < 6)
     target = b.foes()[0]
     before = target.ds["bleed"]
     effects = {}
-    preview = forecast_play(b, moon, "main", target, effects=effects)
+    preview = forecast_play(b, moon, "main", b.hero, effects=effects)
     assert effects["moon"] == 6 and target.ds["bleed"] == before
     hp = target.hp
-    play(b, "gh_moon", target)
-    assert target.ds["bleed"] == before + 5 and hp - target.hp == preview[b.c.units.index(target)][0]
+    play(b, "gh_moon")
+    assert target.ds["bleed"] == before == hp - target.hp == preview[b.c.units.index(target)][0]
+    assert moon not in b.hand
+
+
+def test_moon_line_counts_once_and_full_kill_returns():
+    _, b = make_battle("hunter", ["gh_moon", "gh_broadheads", "gh_barb"], energy=3)
+    a, z = b.foes()[:2]
+    put(b, b.hero, (1, 3))
+    put(b, a, (2, 3))
+    put(b, z, (3, 3))
+    play(b, "gh_broadheads")
+    play(b, "arrow_blood", a)
+    play(b, "arrow_blood", z)
+    play(b, "gh_barb", a)
+    assert b.techniques.moon == 3 and b.energy == 3
+    before = [f.ds["bleed"] for f in (a, z)]
+    play(b, "gh_moon", a)
+    assert b.techniques.moon == 4
+    assert [f.ds["bleed"] for f in (a, z)] == [n + 4 for n in before]
+    moon = next(c for c in b.used if c.cid == "gh_moon")
+    b.used.remove(moon)
+    b.techniques.moon = 6
+    b.receive_card(moon)
+    b.energy = 2
+    a.hp = 1
+    z.shield = 20
+    hp = z.hp
+    effects = {}
+    forecast_play(b, moon, "main", b.hero, effects=effects)
+    assert a.alive and moon.name in effects["returned"]
+    play(b, "gh_moon")
+    assert not a.alive and moon in b.hand and z.shield == 20
+    assert hp - z.hp == z.ds["bleed"] == before[1] + 4
+
+
+def test_enemy_movement_forced_or_voluntary_and_early_death():
+    _, b = make_battle("hunter", ["gh_field_9"])
+    a = b.foes()[0]
+    put(b, b.hero, (1, 3))
+    put(b, a, (2, 3))
+    for i, unit in enumerate(b.foes()[1:]):
+        put(b, unit, (6, 2+i))
+    a.shield = 30
+    forecast = forecast_play(b, held(b, "gh_field_9"), "main", a)
+    play(b, "gh_field_9", a)
+    assert a.cell == (4, 3) and a.ds["bleed"] == 3 and a.shield == 30
+    assert 100-a.hp == forecast[b.c.units.index(a)][0] == 4
+    finish(b.walk(a, [(3, 3)]))
+    assert a.hp == 94 and a.ds["bleed"] == 3
+    a.hp = 1
+    finish(b.push(b.hero, a, 3))
+    assert not a.alive and a.cell == (4, 3)
+
+
+def test_blood_trail_and_poison_conversion():
+    _, b = make_battle("hunter", ["gh_blood_scent", "gh_step", "gh_field_27", "gh_septic_shot"])
+    a = b.foes()[0]
+    play(b, "gh_blood_scent", a)
+    play(b, "gh_step")
+    assert a.ds["bleed"] == 2 + b.walked * 2
+    before = a.ds["bleed"]
+    a.ds["poison"] = 7
+    play(b, "gh_field_27", a)
+    assert (a.ds["bleed"], a.ds["poison"]) == (before + 6, 4)
+    play(b, "gh_septic_shot", a)
+    assert a.ds["poison"] == 10 + before
+
+
+def test_blood_chain_and_shared_wounds():
+    _, b = make_battle("hunter", ["gh_barb", "gh_barb", "gh_red_echo"], energy=3)
+    a = b.foes()[0]
+    play(b, "gh_barb", a)
+    play(b, "gh_barb", a)
+    assert b.energy == 1 and b.techniques.moon == 3
+    assert any(c.cid == "gh_red_echo" for c in b.used)
+    _, b = make_battle("hunter", ["gh_barb", "gh_field_29"], energy=3)
+    a, z = b.foes()[:2]
+    play(b, "gh_barb", a)
+    play(b, "gh_field_29", a)
+    assert b.techniques.links == [a, z] and b.techniques.moon == 2
+    assert a.ds["bleed"] == z.ds["bleed"] == 3
 
 
 @pytest.mark.parametrize("hero,cid", [("hunter", "gh_seeker"), ("merc", "gm_hatchet")])

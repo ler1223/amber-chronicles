@@ -25,7 +25,7 @@ class Hand:
         others = [c for c in battle.hand if c is not card]
         ordinary = [c for c in others if not c.d.get("token") and not c.d.get("x_cost")]
         heavy = sorted(ordinary, key=lambda c: c.cost, reverse=True)[:2]
-        spirits = sorted((c for c in others if c.cid in SPIRITS), key=lambda c: -c.rank)
+        spirits = sorted((c for c in others if c.cid.startswith("t_spirit_")), key=lambda c: -c.rank)
         h = battle.hero
         return cls(tuple(heavy), tuple(spirits), h.shield, h.ds["heat"], battle.played,
                    battle.fuel_spent, bool(battle.rituals), h.ds["thorns"])

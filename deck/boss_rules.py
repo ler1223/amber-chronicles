@@ -321,6 +321,9 @@ def _queen_setup(b, u):
 
 
 def _queen_turn(b, u):
+    if getattr(b, "opposition", None) and b.turn % 2 == 0:
+        b.boss_rule_data["decree"].clear()
+        return
     types = sorted({c.d.get("type") for c in b.run.deck
                     if c.d.get("type") in ("attack", "skill", "power")})
     if not types:
@@ -340,6 +343,8 @@ def _queen_card(b, u, card, mode):
         return
     if card.d.get("type") not in b.boss_rule_data.get("decree", ()):
         return
+    if getattr(b, "opposition", None):
+        b.boss_rule_data["decree"].clear()
     u.shield += 8
     b.c.emit("shield", unit=u, amount=8)
     heal = min(5, u.max_hp - u.hp)

@@ -160,10 +160,12 @@ class Journey:
                 *main["do"], {"op": "fae", "n": 2}]))
         if self.hero == "pyro":
             definitions.update(P.CARDS)
+            definitions.update(P.HYBRIDS)
             heroes = dict(data["heroes"]["heroes"])
             heroes["pyro"] = dict(heroes["pyro"], starter=list(P.campaign()[0][0].starter),
                                   rewards=list(P.CARDS), rewards_by_variant={}, starter_by_variant={}, passives={},
-                                  rule="4 жара в начале боя, затем +2 за ход. ПКМ — переворот. Выше 8 в конце хода теряешь 2 HP за единицу.")
+                                  heat_max=20, keep_excess=True,
+                                  rule="4 жара в начале боя, затем +2 за ход. ПКМ — переворот. Жар сохраняется до 20. За каждую единицу выше 8 в конце хода теряешь 2 HP.")
             data = dict(data, heroes=dict(data["heroes"], heroes=heroes))
         if self.hero == "merc":
             definitions.update(MC.CARDS)
@@ -177,15 +179,18 @@ class Journey:
             data = dict(data, heroes=dict(data["heroes"], heroes=heroes))
         if self.hero == "hunter":
             definitions.update(HC.CARDS)
+            definitions.update(HC.TOKENS)
             heroes = dict(data["heroes"]["heroes"])
             heroes["hunter"] = dict(
                 heroes["hunter"], starter=list(HC.campaign()[0][0].starter), rewards=list(HC.CARDS),
                 rewards_by_variant={}, starter_by_variant={}, passives={}, basic=dict(HC.BASIC),
                 about="Чередуй цели, ставь мишени и связывай добычу для рикошетов.",
                 rule="Первые две смены цели выстрела за ход дают по 1 энергии, первая ещё и карту. "
-                     "Рикошет тоже меняет цель. Прицел удваивает следующий дальний выстрел. Преследование даёт дополнительный залп.")
+                     "Рикошет тоже меняет цель. Прицел удваивает следующий дальний выстрел. Стрелы из руки изгоняются в конце хода.")
             data = dict(data, heroes=dict(data["heroes"], heroes=heroes))
-        self.data = dict(data, cards=dict(data["cards"], cards=definitions))
+        from .menagerie import register
+        self.data = dict(data, cards=dict(data["cards"], cards=definitions),
+                         enemies=register(data["enemies"]))
         self.seed_override = seed
         self.attempt = 0
         self.phase = "new"
@@ -482,6 +487,11 @@ class Journey:
             enemies = self.sortie.enemies[self.stage] if self.sortie.enemies else ()
         else:
             enemies = self.sortie.encounters[self.stage][2]
+            if self.level == 4 and kind != "boss" and not (self.voyage or {}).get("wild"):
+                from .menagerie import GROUPS, OPENING
+                enemies = GROUPS.get(name, enemies)
+                if self.stage == 0 and not self.cycle and kind == "battle":
+                    enemies = OPENING.get(name, enemies)
         if enemies:
             pool = dict(pool,enemies=list(enemies))
         rng = random.Random(self.seed + self.stage * 101)

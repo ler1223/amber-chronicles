@@ -17,7 +17,7 @@ def test_new_hunter_attacks_exist_and_have_roles():
     }
     assert expected <= set(HC.CARDS)
     assert all(HC.CARDS[cid]["type"] == "attack" for cid in expected)
-    assert len(HC.CARDS) == 91
+    assert len(HC.CARDS) == 174
     for cid in expected:
         c = M.Card(cid, HC.CARDS)
         assert c.cost >= 1 and c.base["ill"][0] and c.d["main"].get("vfx")
@@ -32,7 +32,6 @@ def test_echo_chain_auto_plays_from_hand():
 
     b = hunter_battle(["gh_mark_shot", "gh_chase_shot", "gh_echo_chase"])
     a, c = b.foes()[:2]
-    b.hero.ds["hunt"] = 2
     play(b, "gh_mark_shot", a)
     play(b, "gh_chase_shot", c)
     assert "gh_echo_chase" in [x.cid for x in b.used]
@@ -113,7 +112,7 @@ def test_finisher_mark_spend_bleed_and_evasion_roles():
         finish(b.play(held(b, "gh_mark_heart"), "main", a))
         assert 99 - a.hp == loss and a.ds["mark"] == 0
 
-    for bleed, loss, after in ((0, 3, 2), (2, 8, 4)):
+    for bleed, loss, after in ((0, 3, 2), (2, 5, 3), (10, 13, 7)):
         b = hunter_battle(["gh_bleed_shot"])
         h, a = b.hero, b.foes()[0]
         for f in b.foes()[1:]:

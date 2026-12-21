@@ -83,9 +83,9 @@ def test_silver_conditions_bridges_and_other_schools():
 
 def test_merc_roster_wave_distribution_and_veil_tag():
     cards = MC.CARDS
-    assert len(cards) == 87
-    assert Counter(d["type"] for d in cards.values()) == {"attack": 39, "skill": 35, "power": 13}
-    assert Counter(d["rarity"] for d in cards.values()) == {1: 17, 2: 31, 3: 24, 4: 13, 5: 2}
+    assert len(cards) == 174
+    assert Counter(d["type"] for d in cards.values()) == {"attack": 63, "skill": 91, "power": 20}
+    assert Counter(d["rarity"] for d in cards.values()) == {1: 33, 2: 59, 3: 46, 4: 28, 5: 8}
     veil_cards = [cid for cid, d in cards.items() if "Вуаль" in M.card_tags(d)]
     assert len(veil_cards) >= 16
     assert M.lookup("Вуаль") and M.lookup("Вуаль", "g")

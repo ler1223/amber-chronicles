@@ -126,7 +126,7 @@ class ShortBattle(GroveBattle):
                 self.break_prop(o, ignite=True)
 
     def hurt(self, u, v, src=None, kind="melee"):
-        if getattr(u, "obj", None) and u.alive:
+        if getattr(u, "obj", None) and u.alive and getattr(u, "eid", None) != "grove_prop":
             if v <= 0:
                 return
             if kind == "collision" and (u.obj.get("volatile") or u.obj.get("on_break")):

@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 from .content import card
-from . import pyro_seals, pyro_alloy
+from . import arsenal, doctrines, pyro_seals, pyro_alloy
 from .trails import SCHOOLS, FREE
 
 
@@ -93,6 +93,10 @@ SHAPES = {"band": "Три ряда", "row": "Ряд", "column": "Столбец"
 def ritual_text(main):
     extra = main.get("ritual_extra", "")
     prefix = "Всё поле. " if main["shape"] == "field" else ""
+    if main.get("charge"):
+        return f"Нажми на Ритуал в панели героя. За {main['balance']} жара нанеси {main['impact']} урона{extra}. Каждый ход +{main['charge']}."
+    if main.get("waiting"):
+        prefix = "Ждёт врага в зоне. "
     return (prefix + f"В начале следующего хода за {main['balance']} жара "
             f"нанести {main['impact']} урона{extra}. Нехватка жара сорвёт ритуал.")
 
@@ -280,10 +284,6 @@ spell("row", "Горизонт", 1, 1, "@forge_act_0", "e_meteor", "Ритуал
       [], "area", ritual=("row", 3, 14), reach=5)
 spell("bolt", "Громовая ось", 1, 2, "@drowned_bell", "geyser", "Ритуал",
       [], "area", ritual=("column", 4, 18), ritual_extra=" и 1 Слабость", reach=5)
-spell("gate", "Врата горна", 3, 3, "@forge_act_2", "flashover", "Ритуал",
-      [], "area", ritual=("band", 3, 16), ritual_extra=" и 3 Горения", reach=5)
-spell("mouth", "Жерло", 2, 3, "@molten_river", "e_meteor", "Ритуал",
-      [], "area", ritual=("circle", 4, 19), ritual_extra=" сквозь блок", reach=5)
 spell("rain", "Звёздный обвал", 2, 4, "@starsteel_vein", "_sun_core", "Ритуал|Вес",
       [], ritual=("field", 5, 9), ritual_extra=" + Вес при объявлении")
 spell("volcano", "Разбудить вулкан", 4, 5, "@lava_dam", "flashover", "Ритуал",
@@ -399,13 +399,17 @@ spell("tl_emberstorm", "Угольный ливень", 2, 3, "@sunken_caravan",
       [op("damage", 3, per={"what": "tlen_hand", "k": 2})], "area", reach=5, radius=1)
 
 
+arsenal.pyromancer(spell)
+doctrines.pyromancer(spell)
+HYBRIDS = doctrines.hybrids()
+
 SEALS = {
     "gp_draft": (4, "Обратная тяга", "Красное солнце тратит весь жар от 4. Урон равен 1,5 × жар, округление вниз."),
     "gp_advance": (2, "Аванс", "Заплати за объявление ритуала на 1 жар больше, за завершение на 1 меньше."),
     "gp_crucible": (3, "Тигель", "На карте ценой от 4 замени оборот на получение 3 жара."),
     "gp_fan": (1, "Поддувало", "Оборот с +1 жаром вместо этого даёт +2 жара."),
     "gp_early": (2, "Раннее кипение", "Порог Перегрева этой карты ниже на 1 жар."),
-    "gp_edge": (3, "Край горна", "При 12 жара до оплаты карта наносит на 50% больше базового урона."),
+    "gp_edge": (3, "Край горна", "При 12+ жара до оплаты карта наносит на 50% больше базового урона."),
     "gp_rift": (3, "Разлом", "Извержение накрывает один ряд с удвоенным уроном."),
     "gp_lens": (4, "Линза", "Красное солнце поражает одного выбранного врага с тройным уроном."),
     "gp_brick": (2, "Брикеты", "При сжигании в Топке цена этой карты считается равной как минимум 3."),
@@ -491,6 +495,14 @@ def campaign():
             "gp_tl_make", "gp_tl_blight", "gp_tl_taste", "gp_tl_rite", "gp_tl_nothing", "gp_tl_cleanse",
             "gp_tl_vein", "gp_tl_promise", "gp_tl_feast", "gp_tl_pyre", "gp_tl_smelt", "gp_tl_armor",
             "gp_tl_blast", "gp_tl_brand", "gp_tl_emberstorm") if k not in cards)
+        options = {
+            "Перегрев": "insulate firepath firepool wildfire inhale firewind detonate chime_7 chime_9 "
+                        "chime_6 cadence reverse",
+            "Топка": "salvage rekindle waste chime_25 chime_10 chime_11 core plate temper living_forge "
+                     "chime_19 chime_20 chime_21",
+            "Ритуал": "gate mouth migrate release confluence ember ash call_draft hybrid chime_16",
+        }[theme]
+        support += tuple("gp_" + k for k in options.split())
         lessons.append(replace(land, theme=theme, lesson=text, starter=base + cards[:5],
                                opening=(*cards[:3], "p_stride", "p_ward"), cards=cards,
                                support=support, neutral=(), seals=tuple("gp_" + k for k in seals.split()) +

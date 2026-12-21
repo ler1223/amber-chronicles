@@ -90,11 +90,15 @@ def test_all_spells_play_and_pay_heat(cid):
     c = held(b, key)
     assert c.text("main") and c.d["main"]["vfx"] and c.uses_heat
     play(b, key, (2, 3) if c.d["main"]["target"] == "area" else None)
-    assert 0 <= b.hero.ds["heat"] <= 12
+    assert 0 <= b.hero.ds["heat"] <= 20
     if "balance" in c.d["main"]:
         assert len(b.rituals) == 1
         assert [e.hp for e in b.foes()] == [100, 100]
         finish(b.start_player_turn())
+        if key == "mouth":
+            from grove import pyro
+            assert b.rituals[0].damage == 26
+            finish(pyro.trigger(b))
         assert not b.rituals and any(e.hp < 100 for e in b.foes())
 
 
@@ -237,6 +241,6 @@ def test_voyage_packs_isolation_and_seals(tmp_path):
     assert all(c.uses_heat for c in loaded.run.album)
     assert not (CARDS.keys() & Journey(None, 5, "elf").data["cards"]["cards"].keys())
     assert not (CARDS.keys() & M.load()["cards"]["cards"].keys())
-    assert len(CARDS) == len({tuple(d["ill"]) for d in CARDS.values()}) == 126
+    assert len(CARDS) == len({tuple(d["ill"]) for d in CARDS.values()}) == 171
     assert len(SEALS) == 76 and len(v.pool()) == 96
     assert VoyageBattle(ED, loaded).hero.ds["heat"] == 4

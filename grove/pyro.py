@@ -24,6 +24,12 @@ class Ritual:
     center: tuple
     cost: int
     damage: int
+    charge: int = 0
+    waiting: bool = False
+    sources: tuple = ()
+
+    def ready(self, b):
+        return not self.charge and (not self.waiting or any(u.cell in self.cells for u in b.foes()))
 
 
 def damage(b, c, n, heat):
@@ -35,13 +41,15 @@ def damage(b, c, n, heat):
         n += 3 * b.fuel_spent
     if c.cid == "gp_sun" and c.d.get("x_cost"):
         n = (heat * 3 // 2) * (3 if c.d["main"]["target"] == "enemy" else 1)
-    if heat == 12 and b.has(c, "gp_edge"):
+    if heat >= 12 and b.has(c, "gp_edge"):
         n = n * 3 // 2
     return n
 
 
 def scaled_ops(b, c, ops, hand, target=None, *, once=True):
     bonus, shield, pierce, before, after, personal = pyro_effects.modifiers(b, c, hand, target)
+    if b.forge and c.d["type"] == "attack":
+        bonus += b.forge.ashes
     if c.cid == "gp_sun" and c.d.get("x_cost"):
         ops = [op("damage", 0) if c.d["main"]["target"] == "enemy" else mass(0)]
 
@@ -67,6 +75,8 @@ def burn(b, source, victim):
     value = max(3 if b.has(victim, "gp_brick") else 0, b.effective_cost(victim))
     b.hand.remove(victim)
     b.fuel_spent += 1
+    if victim not in b.forge.fuel:
+        b.forge.fuel.append(victim)
     yield from b.exhaust_card(victim)
     effects = [op("heat", value)]
     if victim.d.get("fuel"):
@@ -82,7 +92,7 @@ def burn(b, source, victim):
 
 def forecast(b):
     ds, hd = b.hero.ds, b.hero_def
-    kept = min(hd["overheat"], ds["heat"])
+    kept = min(hd["overheat"], ds["heat"]) if b.items.mod("overheat_burn") else ds["heat"]
     gain = hd["heat_turn"] + ds["heat_regen"] + b.items.mod("energy") + b.next_energy + ds.get("next_heat", 0)
     return min(hd["heat_max"], kept + gain)
 
@@ -96,8 +106,9 @@ def resolve(b, c, ops, target, ctx):
             center = ctx.get("center") or b.hero.cell
             impact = main["impact"] + (b.pyro_hand.weight if c.cid == "gp_rain" else 0)
             b.rituals.append(Ritual(c, zone(b, main["shape"], center), center,
-                                    main["balance"], damage(b, c, impact, heat)))
-            b.say(f"{c.name} · в начале хода −{main['balance']} жара", (255, 180, 90))
+                                    main["balance"], damage(b, c, impact, heat) + b.forge.ashes,
+                                    main.get("charge", 0), main.get("waiting", False), (c.cid,)))
+            b.say(f"{c.name} · доплата {main['balance']} жара", (255, 180, 90))
         return
     once = not ctx.get("pyro_paid")
     if once:
@@ -130,12 +141,32 @@ def resolve(b, c, ops, target, ctx):
     yield from b.apply(b.hero, ops, target, child)
 
 
-def complete(b):
-    pending, b.rituals = b.rituals, []
+def trigger(b):
+    from .expansion import choose
+    options = [(f"{r.card.name} · {r.damage} урона за {r.cost} · {r.center}", r)
+               for r in b.rituals if r.charge and b.hero.ds["heat"] >= r.cost]
+    r = yield from choose("Какой Ритуал завершить?", options, required=True)
+    if r:
+        yield from complete(b, r)
+        yield from b.react()
+
+
+def complete(b, selected=None):
+    if selected is not None:
+        if selected not in b.rituals or b.hero.ds["heat"] < selected.cost:
+            return
+        b.rituals.remove(selected)
+        pending = [selected]
+    else:
+        pending, b.rituals = b.rituals, []
     for r in pending:
         if b.result:
             break
         c, h = r.card, b.hero
+        if selected is None and not r.ready(b):
+            r.damage += r.charge
+            b.rituals.append(r)
+            continue
         if h.ds["heat"] < r.cost:
             b.say(f"{c.name} · срыв! Нужно {r.cost} жара", (255, 110, 75))
             b.fx("grove_proc", key="", card=None, text=f"{c.name} · срыв ритуала")
@@ -146,15 +177,15 @@ def complete(b):
         if b.has(c, "gp_patience") and h.ds["heat"] >= 2:
             n = n * 3 // 2
         ops = [op("damage", n)]
-        if c.cid == "gp_vortex":
+        if "gp_vortex" in r.sources:
             ops.append(op("vulnerable", 1))
-        elif c.cid == "gp_bolt":
+        if "gp_bolt" in r.sources:
             ops.append(op("weak", 1))
-        elif c.cid == "gp_gate":
+        if "gp_gate" in r.sources:
             ops.append(op("burn", 3))
-        elif c.cid == "gp_volcano":
+        if "gp_volcano" in r.sources:
             ops.append(op("vulnerable", 2))
-        elif c.cid == "gp_mouth":
+        if "gp_mouth" in r.sources:
             ops[0]["ignore_shield"] = True
         b.zone_fx = (r.cells, .6)
         b.say(f"{c.name} · −{r.cost} жара", (255, 190, 90))

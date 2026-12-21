@@ -69,7 +69,7 @@ def test_draft_leave_requires_confirmation_with_basic_deck(tmp_path):
     paint(t)
     t.activate("leave_no")
     assert not t.confirm_leave and t.tab == "deck"
-    reserve = next(c for c in t.r.album if c not in t.r.deck)
+    reserve = next(c for c in t.r.album if c not in t.r.deck and c.category != "basic")
     t.activate(("card", reserve.uid))
     assert reserve in t.r.deck and len(t.r.deck) == 11 and not t.all_basic()
     t.activate("leave")

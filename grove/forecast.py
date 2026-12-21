@@ -40,6 +40,10 @@ def forecast_play(b, card, mode, target, *, resources=None, effects=None):
         resources.update(energy=trial.energy, switches=min(2, trial.techniques.switches),
                          arrows=trial.techniques.arrows)
     if effects is not None:
+        effects["hero_loss"] = max(0, b.hero.hp - trial.hero.hp)
+        if getattr(trial, "opposition", None):
+            effects["arcs"] = [line for _, lines in trial.opposition.arcs() for line in lines]
+            effects["devices"] = {p.id: p.cell for p in trial.opposition.pieces}
         effects.update(energy=trial.energy, shield=trial.hero.shield, links=trial.preview_links,
                        lost_lead=[c.name for c in b.hand if c is not card and c.uid in b.lead_discounts
                                   and c.uid not in trial.lead_discounts],
@@ -50,17 +54,17 @@ def forecast_play(b, card, mode, target, *, resources=None, effects=None):
             tech = trial.techniques
             indices = {u: i for i, (_, u) in enumerate(pairs)}
             effects["route"] = [indices[u] for u in tech.preview_hits if u in indices]
-            if card.cid in ("gh_mark_web", "gh_drive"):
+            if card.cid in ("gh_mark_web", "gh_drive") or card.d[mode].get("link_pair"):
                 effects["group"] = [indices[u] for u in tech.links if u in indices]
             effects["moon"] = tech.moon
-            if tech.arrows or tech.active("gh_sentry"):
+            if tech.active("gh_sentry") and tech.arrows:
                 effects["sentry"] = indices.get(tech.sentry_target())
         effects["status"] = [
             (i, label, after.ds.get(key, 0) - unit.ds.get(key, 0))
             for i, (unit, after) in enumerate(pairs)
             if unit.team != b.hero.team and after.alive and not unit.obj
             for key, label in (("bleed", "Кровотечение"), ("mark", "Метка"), ("poison", "Яд"), ("fracture", "Надлом"),
-                               ("weak", "Слабость"), ("root", "Корни"), ("stun", "Оглушение"))
+                               ("weak", "Слабость"), ("root", "Корни"), ("stun", "Оглушение"), ("burn", "Горение"))
             if after.ds.get(key, 0) != unit.ds.get(key, 0)]
     result = {}
     for i, (unit, after) in enumerate(pairs):

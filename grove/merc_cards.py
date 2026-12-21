@@ -11,6 +11,7 @@ from copy import deepcopy
 from dataclasses import replace
 
 from .content import card
+from . import arsenal, doctrines
 from .trails import SCHOOLS, FREE
 
 
@@ -306,9 +307,6 @@ add("veil_bulwark", "Зеркальная стойка", 2, 3, "shield_wall", "�
 add("veil_blessing", "Благословение вуали", 1, 3, "shield_wall", "Стойка|Защита|Вуаль",
     "self", [op("block", 0, per={"what": "silver", "k": 3}), {"op": "clear_silver"}, op("draw", 1)],
     art="card_m_stance_knight")
-add("crimson_rite", "Багровый обряд", 1, 3, "blood_strike", "Кровь|Натиск|Стойка|Вуаль",
-    "enemy", [op("bleed", 3), op("block", 3), op("momentum", 1)], range=1,
-    art="card_m_blood_rush")
 add("quake_ward", "Земляной оберег", 2, 3, "quake_strike", "Надлом|Стойка|Защита|Область|Вуаль",
     "self", [op("block", 5), {"op": "aoe_adjacent", "do": [op("fracture", 1)]}], art="card_m_quake")
 add("push_guard", "Таранный щит", 2, 3, "shield_bash", "Натиск|Стойка|Толчок|Вуаль",
@@ -334,6 +332,9 @@ add("iron_oath", "Железная клятва", 2, 4, "mountain_hold", "Сто
 add("silver_verdict", "Серебряный приговор", 3, 5, "quake_strike", "Стойка|Область|Вуаль|Удар",
     "self", [{"op": "aoe_adjacent", "do": [op("damage", 6, per={"what": "silver", "k": 6})]},
              {"op": "clear_silver"}], type="attack", art="card_m_blade_storm")
+
+arsenal.mercenary(add)
+doctrines.mercenary(CARDS, add)
 
 # ---------------------------------------------------------------- печати
 # (ключ, редкость, название, хост, [(условие, вид, значение)], текст)
@@ -418,11 +419,19 @@ SEAL_SPECS = [
     ("gm_s_ruin", 4, "Разрушение", "attack", [(when("fracture"), "do", [op("push", 1), op("block", 4)])],
      "По надломленной цели толкни ещё на 1 и получи 4 защиты."),
 ]
+SEAL_SPECS += [
+    ("gm_s_standard", 2, "Штандарт", "move", [(None, "flag", "standard")], "Заверши шаг рядом со знаменем, чтобы активировать его."),
+    ("gm_s_vow", 3, "Клятва", "guard", [(when("formation", 3), "do", [op("fort"), op("draw", 1)])], "Серия 3 · сохрани половину защиты и возьми карту."),
+    ("gm_s_gorge", 2, "Кровная месть", "attack", [(None, "flag", "revenge")], "Перенеси 2 своего Кровотечения на цель удара."),
+    ("gm_s_clamp", 2, "Тиски", "push", [(None, "flag", "clamp")], "Толчок по врагу с Надломом на 2 клетки дальше."),
+    ("gm_s_wedge", 3, "Остриё клина", "attack", [(when("run", 3), "do", [op("draw", 1), op("push", 1)])], "После 3 шагов толкни ещё на 1 и возьми карту."),
+    ("gm_s_circle", 4, "Последний редут", "guard", [(None, "flag", "challenge")], "Получи контратаку и спровоцируй одного соседнего врага."),
+]
 SEALS = {k: (r, name, text) for k, r, name, _host, _effects, text in SEAL_SPECS}
 DECOR = {k: effects for k, _r, _name, _host, effects, _text in SEAL_SPECS}
 HOST = {k: host for k, _r, _name, host, _effects, _text in SEAL_SPECS}
 SEAL_SCHOOL = {spec[0]: ("Натиск", "Стойка", "Надлом")[i // 12]
-               for i, spec in enumerate(SEAL_SPECS)}
+               for i, spec in enumerate(SEAL_SPECS[:36])}
 
 
 def is_card(cid):
@@ -461,6 +470,8 @@ def fits(c, key):
     if kind == "area":
         return main.get("target") == "area" or "aoe_adjacent" in ops or "aoe_radius" in ops
     if kind == "attack":
+        if key == "gm_s_gorge" and main["target"] != "enemy":
+            return False
         return "damage" in ops or "body_slam" in ops
     return False
 
@@ -490,7 +501,9 @@ def decorate(c, keys):
         main["show_power_conditions"] = True
     for key in keys:
         for cond, kind, value in DECOR[key]:
-            if kind == "plus":
+            if kind == "flag":
+                main[value] = True
+            elif kind == "plus":
                 if key in ("gm_s_bash", "gm_s_ram") and (
                         main["target"] == "area" or any(o["op"].startswith("aoe_") for o in main["do"])):
                     value = 2
@@ -550,6 +563,14 @@ def campaign():
             "silver_surge", "veil_bulwark", "veil_blessing", "crimson_rite", "quake_ward",
             "push_guard", "veil_ram", "veil_hammer", "red_tide", "avalanche", "iron_oath",
             "silver_verdict") if "gm_" + k not in cards)
+        options = {
+            "Натиск": "lance exchange return dance stride drill_acc_tread drill_acc_unstoppable drill_inertia",
+            "Стойка": "duel_law breakguard drill_duel drill_hit_back drill_rampart drill_riposte "
+                      "drill_3 drill_temper drill_unbreak standard vanguard drill_rally",
+            "Надлом": "barricade magnet drill_up_press drill_fr_ruin drill_flurry drill_butcher "
+                      "drill_limit drill_last_word drill_leech drill_frenzy fervour",
+        }[theme]
+        support += tuple("gm_" + k for k in ("bridge reprise deploy reserve veteran retrain " + options).split())
         lessons.append(replace(
             land, theme=theme, lesson=text, starter=base + cards[:5],
             opening=(*cards[:3], BASIC["movement"], BASIC["defense"]),

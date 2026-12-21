@@ -13,7 +13,7 @@ from .faerie import ForestBattle
 
 
 class VoyageBattle(ForestBattle, GroveBattle):
-    SIGN_START = frozenset(("merc_encircled", "pyro_choir", "elf_pact", "elf_pack", "elf_orchard"))
+    SIGN_START = frozenset(("merc_encircled", "merc_camp", "pyro_choir", "elf_pact", "elf_pack", "elf_orchard"))
 
     def __init__(self, gd, j):
         self.setup_forest()
@@ -129,6 +129,9 @@ class VoyageBattle(ForestBattle, GroveBattle):
         return True
 
     def start_signs(self):
+        if "hunter_serpent" in self.personal:
+            poisoned = sum(bool(u.ds["poison"]) for u in self.foes())
+            self.sign("hunter_serpent", poisoned, guard=2*poisoned)
         if "merc_encircled" in self.personal:
             nearby = sum(cheb(self.hero.cell, f.cell) == 1 for f in self.foes())
             self.sign("merc_encircled", nearby >= 2, guard=7, draw=1)
@@ -155,7 +158,7 @@ class VoyageBattle(ForestBattle, GroveBattle):
         if self.journey.hero == "merc":
             return t.rank, t.position(c), ds["momentum"], enemy.get("fracture"), enemy.get("bleed"), self.hero.shield
         if self.journey.hero == "hunter":
-            return (t.switches, t.serial, ds["hunt"], ds["focus"] and enemy.get("mark"),
+            return (t.switches, t.serial, self.hunter_kit.played, ds["focus"] and enemy.get("mark"),
                     enemy.get("bleed"), c.uid in t.inspired)
         if self.journey.hero == "pyro":
             return self.fuel_spent, ds["heat"], len(self.rituals)
@@ -178,22 +181,25 @@ class VoyageBattle(ForestBattle, GroveBattle):
             self.sign("merc_onslaught", attack and speed >= 3, resource=1)
             self.sign("merc_order", c.d["type"] == "power", draw=2)
         elif self.journey.hero == "hunter":
-            switches, serial, hunt, sight, bleeding, inspired = state
+            switches, serial, arrows, sight, bleeding, inspired = state
             shot = c.d["main"].get("ranged")
             if self.sign("hunter_crossfire", switches < 2 <= t.switches):
                 ds["focus"] = True
-                ds["hunt"] = min(5, ds["hunt"]+1)
+                self.hunter_kit.make("arrow")
             if self.sign("hunter_quarry", attack and bleeding, draw=1):
                 ds["evasion"] += 1
             self.sign("hunter_snare", isinstance(target, tuple) and target in self.traps and
                       any(op["op"] == "trap" for op in c.d["main"]["do"]), resource=1, guard=3)
             if self.sign("hunter_distance", shot and distance and distance >= 5):
-                t.arrows = min(8, t.arrows+2)
+                if t.active("gh_sentry"):
+                    t.arrows = min(8, t.arrows+2)
+                else:
+                    self.hunter_kit.make("arrow")
             self.sign("hunter_sight", shot and sight, draw=2)
             if self.sign("hunter_decoys", t.serial > serial):
                 ds["evasion"] += 1
                 ds["focus"] = True
-            self.sign("hunter_pursuit", attack and hunt >= 3, resource=1)
+            self.sign("hunter_pursuit", arrows < 3 <= self.hunter_kit.played, resource=1)
             if self.sign("hunter_instinct", inspired, draw=1):
                 ds["focus"] = True
         elif self.journey.hero == "pyro":
@@ -343,6 +349,8 @@ class VoyageBattle(ForestBattle, GroveBattle):
             self.draw(1)
 
     def effective_cost(self, c, price=None, *, consume=False):
+        if self.opposition and c.uid in self.opposition.free_cards:
+            return 0
         base = super().effective_cost(c, price, consume=consume)
         k = self.keys(c)
         if k & {"pay", "void"}:
@@ -469,7 +477,10 @@ class VoyageBattle(ForestBattle, GroveBattle):
             self.credit_card_kill()
         if unit is self.hero and unit.alive:
             if dodge > unit.ds.get("evasion", 0) and "hunter" in self.active:
-                self.add_tokens("arrow", 1)
+                if self.hunter_kit:
+                    self.hunter_kit.make("arrow")
+                else:
+                    self.add_tokens("arrow", 1)
             if unit.hp < hp:
                 if not self.enemy_phase and "blood" in self.active:
                     self.blood = True

@@ -1,4 +1,4 @@
-"""Охотница: Яд вскипает на 5+, растёт от выстрелов и активируется картами."""
+"""Яд Охотницы, пороги и активации."""
 from deck import model as M
 from grove import hunter_cards as HC
 from grove.forecast import forecast_play
@@ -15,31 +15,29 @@ def solo(b, pos=(4, 2)):
     return a
 
 
-def test_poison_bursts_at_five_and_shots_grow_it():
-    _, b = make_battle("hunter", ["gh_venom_shot", "gh_venom_shot"], energy=6)
+def test_ordinary_poison_and_shots_need_power_for_growth():
+    _, b = make_battle("hunter", ["gh_field_1", "gh_field_1"])
     a = solo(b)
-    play(b, "gh_venom_shot", a)
-    assert (100 - a.hp, a.ds["poison"]) == (2, 2)
-    play(b, "gh_venom_shot", a)
-    assert (100 - a.hp, a.ds["poison"]) == (6, 5)
+    play(b, "gh_field_1", a)
+    assert a.ds["poison"] == 2
+    play(b, "gh_field_1", a)
+    assert a.ds["poison"] == 7
 
-    # 5 стаков вскипают: двойной урон мимо защиты, затем половина стаков.
     a.hp, a.shield = 100, 10
     finish(b.tick_start(a))
-    assert (a.hp, a.shield, a.ds["poison"]) == (90, 10, 2)
+    assert (a.hp, a.shield, a.ds["poison"]) == (93, 10, 6)
 
     # До 5 стаков яд тикает обычно и теряет 1 стак.
     a.hp, a.shield, a.ds["poison"] = 100, 10, 4
     finish(b.tick_start(a))
     assert (a.hp, a.shield, a.ds["poison"]) == (96, 10, 3)
 
-    # Попадание выстрела по отравленному добавляет +1 Яд.
     _, b = make_battle("hunter", ["gh_shot"], energy=3)
     a = solo(b)
     a.ds["poison"] = 2
     hp = a.hp
     play(b, "gh_shot", a)
-    assert (hp - a.hp, a.ds["poison"]) == (5, 3)
+    assert (hp - a.hp, a.ds["poison"]) == (5, 2)
 
     # Вирулентность усиливает рост до +2 Яда за выстрел.
     _, b = make_battle("hunter", ["gh_virulence", "gh_shot"], energy=5)
@@ -76,15 +74,18 @@ def test_poison_catalysts_cleanse_and_mark_bridge():
 def test_poison_bleed_chain_and_area_bridges():
     _, b = make_battle("hunter", ["gh_septic_shot", "gh_septic_shot"], energy=6)
     a = solo(b)
+    a.ds["bleed"] = 5
     play(b, "gh_septic_shot", a)
-    assert (100 - a.hp, a.ds["bleed"], a.ds["poison"]) == (2, 1, 1)
+    assert (100 - a.hp, a.ds["bleed"], a.ds["poison"]) == (0, 5, 5)
+    b.techniques.inspired.add(held(b, "gh_septic_shot").uid)
     play(b, "gh_septic_shot", a)
-    assert (100 - a.hp, a.ds["bleed"], a.ds["poison"]) == (8, 2, 3)
+    assert (100 - a.hp, a.ds["bleed"], a.ds["poison"]) == (5, 2, 10)
 
     _, b = make_battle("hunter", ["gh_toxin", "gh_venom_shot", "gh_venom_chain"], energy=8)
     a, c = b.foes()
     play(b, "gh_toxin", a)
-    play(b, "gh_venom_shot", c)
+    play(b, "gh_venom_shot")
+    play(b, "arrow_venom", c)
     assert "gh_venom_chain" in [x.cid for x in b.used]
     assert a.ds["poison"] + c.ds["poison"] == 8
 
@@ -96,7 +97,9 @@ def test_poison_bleed_chain_and_area_bridges():
     put(b, a, (1, 2))
     put(b, c, (1, 3))
     play(b, "gh_plague_cloud", (1, 2))
-    assert (a.ds["poison"], a.ds["weak"], c.ds["poison"], c.ds["weak"]) == (2, 1, 2, 1)
+    finish(b.tick_start(a))
+    finish(b.tick_start(c))
+    assert (a.hp, a.ds["poison"], c.hp, c.ds["poison"]) == (97, 2, 97, 2)
 
     _, b = make_battle("hunter", ["gh_epidemic"], energy=4)
     a, c = b.foes()
@@ -106,7 +109,7 @@ def test_poison_bleed_chain_and_area_bridges():
     put(b, c, (2, 3))
     a.ds["poison"] = 5
     play(b, "gh_epidemic", a)
-    assert (a.ds["poison"], c.ds["poison"]) == (6, 2)
+    assert (a.ds["poison"], c.ds["poison"]) == (5, 5)
 
 
 def test_toxic_toll_and_poison_forecast():
@@ -114,7 +117,7 @@ def test_toxic_toll_and_poison_forecast():
     a = solo(b)
     a.ds["poison"] = 5
     play(b, "gh_toxic_toll", a)
-    assert (100 - a.hp, a.ds["poison"]) == (7, 6)
+    assert (100 - a.hp, a.ds["poison"]) == (5, 5)
 
     _, b = make_battle("hunter", ["gh_corrode"], energy=4)
     a = solo(b)
@@ -129,5 +132,5 @@ def test_poison_tag_and_new_cards_are_registered():
     assert "Яд" in M.card_tags(HC.CARDS["gh_corrode"])
     assert "Яд" in M.card_tags(HC.CARDS["gh_antidote"])
     assert "Цепочка" in M.card_tags(HC.CARDS["gh_venom_chain"])
-    assert len(HC.CARDS) == 91
+    assert len(HC.CARDS) == 174
     assert {"gh_corrode", "gh_epidemic", "gh_virulence", "gh_antidote"} <= set(HC.CARDS)

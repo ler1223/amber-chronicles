@@ -231,8 +231,7 @@ SHORT_BOSSES = ("slime_throne", "toad_court")
 # Роли/тактики для существ, которым их ещё не проставили в общем JSON,
 # и дружественный огонь зон для короткого забега (не меняет обычные режимы).
 SHORT_ENEMY_PATCH = {
-    "spore_shroom": {"role_name": "Контролёр", "tactic": "Споровая шапка",
-                     "about": "Споровик. Травит облаком по площади, при смерти лопается ядом и оставляет лужи. Уходи из облака и не стой рядом с грибом."},
+    "spore_shroom": {"role_name": "Контролёр"},
     "bog_croc": {"role_name": "Громила", "tactic": "Бросок из воды",
                  "about": "Крокодил. Бросается из воды по прямой, затем бьёт челюстями. Мокрый враг не горит; уводи линию рывка в стену или в бочку."},
 }
@@ -276,11 +275,22 @@ def short_plan(seed):
     rng = random.Random((int(seed) * 2654435761 + 97) & 0x7fffffff)
     regular = [SHORT_NODES[rng.choice(family)] for family in SHORT_FAMILIES]
     rng.shuffle(regular)
-    return tuple(deepcopy(node) for node in (
+    plan = tuple(deepcopy(node) for node in (
         *regular,
         SHORT_NODES[rng.choice(SHORT_ELITES)],
         SHORT_NODES[rng.choice(SHORT_BOSSES)],
     ))
+    variants = {
+        "rivals_patrol": ("powder_rat", "Подрывник ставит бомбы. Шагни на бомбу для толчка, ударь для взрыва."),
+        "poachers": ("mist_keeper", "Пастух двигает туман. Выйди из полосы и получи +4 к удару."),
+        "reed_watch": ("curse_scribe", "Сыграй карту с чернилами третьей для повтора. Не оставляй её в руке."),
+        "toxic_marsh": ("mana_tick", "Пятый дополнительный добор взрывает паразита. Подведи к нему других врагов."),
+    }
+    for node in plan:
+        if node["key"] in variants:
+            eid, node["hint"] = variants[node["key"]]
+            node["enemies"][1] = (eid, node["enemies"][1][1])
+    return plan
 
 
 def short_ideas(hero):

@@ -106,8 +106,8 @@ def test_tlen_power_engine_and_distribution():
     finish(b.start_player_turn())
     assert len([c for c in b.hand if c.cid == "t_tlen"]) == 1
     from grove import pyro_cards as PC
-    assert len(PC.CARDS) == 126
-    assert len({tuple(d["ill"]) for d in PC.CARDS.values()}) == 126
+    assert len(PC.CARDS) == 171
+    assert len({tuple(d["ill"]) for d in PC.CARDS.values()}) == 171
     assert "Тлен" in M.card_tags(PC.CARDS["gp_tl_make"])
     assert M.lookup("Тлен")
     for cid in ("gp_tl_make", "gp_tl_cleanse", "gp_tl_promise", "gp_tl_smelt"):

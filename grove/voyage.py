@@ -123,6 +123,11 @@ class Voyage:
             else:
                 for _ in range(3):
                     self.give_pack()
+        if self.j.phase == "draft" and not self.s.get("wild") and self.j.hero != "elf":
+            from .arsenal import opening_pairs
+            for pack, pair in zip(self.s["packs"], opening_pairs(self.j.hero, key, self.rng)):
+                if pair:
+                    pack["opening"] = list(pair)
         self.j.history.append("Знак героя · " + GLOBALS[key][0])
         self.refresh()
         self.j.save()
@@ -509,6 +514,12 @@ class Voyage:
                                       [k for k in pool if k not in opening])
             if planned:
                 cid = planned[i]
+            elif (i == 0 and self.j.hero in ("merc", "hunter", "pyro") and not opening
+                  and kind in ("plain", "old", "wax") and desired < 5):
+                from .arsenal import build_support
+                support = build_support(self.r.deck, self.r.defs, pool, desired)
+                if support:
+                    cid = self.rng.choice(support)
             elif (i == 0 and self.j.hero == "elf" and not self.s.get("wild") and not opening
                   and kind in ("plain", "old", "wax") and desired < 5):
                 # Сохраняем редкость слота. Первая карта помогает собрать сад или стаю.

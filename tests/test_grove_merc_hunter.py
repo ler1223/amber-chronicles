@@ -77,13 +77,13 @@ def play(b, cid, target=None, mode="main"):
 
 
 def test_cards_seals_art_and_text_are_complete():
-    assert len(MC.CARDS) == 87 and len(HC.CARDS) == 91
-    assert sum(bool(d["main"].get("power")) for d in MC.CARDS.values()) == 13
-    assert sum(bool(d["main"].get("power")) for d in HC.CARDS.values()) == 5
-    assert len(MC.SEALS) == 36 and len(HC.SEALS) == 36
+    assert len(MC.CARDS) == 174 and len(HC.CARDS) == 174
+    assert sum(bool(d["main"].get("power")) for d in MC.CARDS.values()) == 20
+    assert sum(bool(d["main"].get("power")) for d in HC.CARDS.values()) == 16
+    assert len(MC.SEALS) == 42 and len(HC.SEALS) == 51
     assert not (set(MC.CARDS) & set(MC.SEALS)) and not (set(HC.CARDS) & set(HC.SEALS))
     assert {"Натиск", "Стойка", "Надлом", "Вуаль"} <= {M.tag_label(t) for d in MC.CARDS.values() for t in d["tags"]}
-    assert {"Прицел", "Гон", "Засада", "Метка", "Цепочка", "Яд"} <= {
+    assert {"Прицел", "Колчан", "Засада", "Метка", "Цепочка", "Яд"} <= {
         M.tag_label(t) for d in HC.CARDS.values() for t in d["tags"]}
     assert "charge" in M.TAG_LABELS and M.tag_label("charge") == "Натиск"
     assert "aim" in M.TAG_LABELS and M.tag_label("aim") == "Прицел"
@@ -123,7 +123,7 @@ def test_cards_seals_art_and_text_are_complete():
 def test_campaign_schools_start_and_rewards(hero, module, tag, tmp_path):
     j = Journey(tmp_path / f"{hero}.json", 5, hero)
     assert len(j.trails) == 4
-    themes = ("Натиск", "Стойка", "Надлом") if hero == "merc" else ("Прицел", "Гон", "Засада")
+    themes = ("Натиск", "Стойка", "Надлом") if hero == "merc" else ("Прицел", "Колчан", "Засада")
     for level, expected in enumerate(themes, 1):
         j = Journey(None, 5, hero)
         j.cleared = {1, 2, 3}
@@ -132,7 +132,7 @@ def test_campaign_schools_start_and_rewards(hero, module, tag, tmp_path):
         assert school.theme == expected
         assert len(school.starter) == 10 and len(school.opening) == 5
         expected_size = {"Натиск": 18, "Стойка": 22, "Надлом": 20,
-                         "Прицел": 19, "Засада": 19, "Гон": 22}[expected]
+                         "Прицел": 19, "Засада": 19, "Колчан": 22}[expected]
         assert len(set(school.cards)) == expected_size and len(school.seals) == 12
         assert all(cid in j.data["cards"]["cards"] for cid in (*school.starter, *school.cards))
         b = GroveBattle(ED, j)
@@ -289,27 +289,17 @@ def test_hunter_focus_preview_and_consumption():
     assert hero.ds["focus"] and b.double_attacks == 1
 
 
-def test_hunter_hunt_marks_pursuit_and_cap():
-    j, b = make_battle("hunter", ["gh_hunt_call", "gh_chase_shot", "gh_hunt_final", "gh_scope"], energy=9)
-    hero, foe = b.hero, b.foes()[0]
-    play(b, "gh_hunt_call")
-    assert hero.ds["hunt"] == 2
-    b.energy = 9
-    play(b, "gh_chase_shot")
-    # 5 урона + преследование (2 от клича и ещё +1 от самой «Погони») после выстрела
-    assert foe.hp == 100 - 5 - 3 and hero.ds["hunt"] == 3
-    final = held(b, "gh_hunt_final")
-    finish(b.play(final, "main", foe))
-    # 6 + 2×3 = 12 урона и ещё 3 преследования
-    assert foe.hp == 92 - 12 - 3
-    finish(b.play(held(b, "gh_scope"), "main", foe))
-    assert foe.ds["mark"] == 3
-    # Преследование копится до 5 и не выше
-    j2, b2 = make_battle("hunter", ["gh_hunt_call", "gh_hunt_call"], energy=9, hunt=4)
-    finish(b2.play(held(b2, "gh_hunt_call"), "main", b2.hero))
-    assert b2.hero.ds["hunt"] == 5
-    finish(b2.play(held(b2, "gh_hunt_call"), "main", b2.hero))
-    assert b2.hero.ds["hunt"] == 5
+def test_quiver_finisher_counts_only_played_arrows():
+    _, b = make_battle("hunter", ["gh_field_7", "gh_chase_shot", "gh_hunt_final"])
+    foe = b.foes()[0]
+    play(b, "gh_field_7")
+    assert len([c for c in b.hand if c.cid == "arrow"]) == 3
+    play(b, "gh_chase_shot", foe)
+    play(b, "arrow", foe)
+    play(b, "arrow", foe)
+    play(b, "gh_hunt_final", foe)
+    assert foe.hp == 100 - 5 - 6 - 14
+    assert b.hero.ds["hunt"] == 0 and b.hunter_kit.played == 2
 
 
 def test_hunter_traps_evasion_line_and_chain():
@@ -346,10 +336,9 @@ def test_hunter_traps_evasion_line_and_chain():
         hp1, hp2 = foe.hp, other.hp
         finish(b.play(held(b, "gh_line"), "main", foe))
         assert foe.hp < hp1 and other.hp < hp2
-    # Цепочка: после трёх карт [Гон] за ход сама играется из руки
+    # Цепочка: после трёх карт [Колчан] за ход сама играется из руки
     j2, b2 = make_battle("hunter", ["gh_mark_shot", "gh_chase_shot", "gh_hunt_call", "gh_follow_echo"],
                          energy=20)
-    b2.hero.ds["hunt"] = 2
     for cid in ("gh_mark_shot", "gh_chase_shot", "gh_hunt_call"):
         play(b2, cid)
     assert "gh_follow_echo" in [c.cid for c in b2.used]
@@ -395,6 +384,8 @@ def test_all_new_cards_play_without_errors():
             j, b = make_battle(hero, [cid, module.BASIC["movement"]], energy=9, shield=10,
                                momentum=3, focus=True, hunt=3)
             c = next(x for x in b.hand if x.cid == cid)
+            if cid == "gh_field_2":
+                b.foes()[0].ds["poison"] = 4
             modes = [(mode, b.targets(c, mode)) for mode in ("main", "alt")]
             mode, targets = next((m, t) for m, t in modes if t)
             finish(b.play(c, mode, targets[0]))
@@ -431,14 +422,18 @@ def test_new_enemies_and_encounters_work():
 
 def test_new_tags_and_mechanics_have_in_game_descriptions():
     from grove.panels import GROVE_TAG_INFO, grove_lookup
-    words = ("Прицел", "Натиск", "Стойка", "Гон", "Засада", "Надлом", "Преследование",
+    for key in ("Гон", "Преследование", "Сокол"):
+        assert not grove_lookup(key) and not grove_lookup(key, "g")
+    for key in ("Колчан", "Стрела", "Пристрелка"):
+        assert grove_lookup(key) and grove_lookup(key, "g")
+    words = ("Прицел", "Натиск", "Стойка", "Засада", "Надлом",
              "Метка", "Цепочка", "Яд", "Вуаль", "Вскипание")
     for word in words:
         assert M.lookup(word), word
         assert M.lookup(word, "g"), word
         assert grove_lookup(word), word
         assert grove_lookup(word, "g"), word
-    for tag in ("Натиск", "Стойка", "Надлом", "Прицел", "Гон", "Засада",
+    for tag in ("Натиск", "Стойка", "Надлом", "Прицел", "Засада",
                 "Метка", "Цепочка", "Яд", "Резонанс", "Вуаль"):
         assert tag in M.TAG_INFO and tag in GROVE_TAG_INFO
 

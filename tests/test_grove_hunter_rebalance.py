@@ -10,12 +10,12 @@ from tests.test_grove_merc_hunter import finish, held, make_battle, play, put
 
 def test_hunter_roster_rebalanced_by_rarity_and_type():
     cards = HC.CARDS
-    assert len(cards) == 91
-    assert Counter(d["type"] for d in cards.values()) == {"attack": 47, "skill": 39, "power": 5}
+    assert len(cards) == 174
+    assert Counter(d["type"] for d in cards.values()) == {"attack": 59, "skill": 99, "power": 16}
     powers = {cid for cid, d in cards.items() if d["type"] == "power"}
-    assert powers == {"gh_cover", "gh_sentry", "gh_watch", "gh_alpha", "gh_virulence"}
-    assert sorted(cards[cid]["rarity"] for cid in powers) == [2, 3, 3, 3, 4]
-    assert Counter(d["rarity"] for d in cards.values()) == {1: 18, 2: 35, 3: 26, 4: 10, 5: 2}
+    assert {"gh_virulence", "gh_sentry", "gh_boil", "gh_neuro", "gh_tips", "gh_breath", "gh_plague"} <= powers
+    assert len(powers) == 16
+    assert Counter(d["rarity"] for d in cards.values()) == {1: 35, 2: 65, 3: 45, 4: 20, 5: 9}
     # На I ранге только активные карты, на II единственная Сила — ранняя «Укрытие».
     assert all(d["type"] != "power" for d in cards.values() if d["rarity"] == 1)
     assert [cid for cid, d in cards.items() if d["rarity"] <= 2 and d["type"] == "power"] == ["gh_cover"]
@@ -55,25 +55,29 @@ def test_low_rank_chain_cards_auto_play():
     assert b.hero.shield == 3 and b.hero.ds["evasion"] == 2
 
 
-def test_poison_cards_apply_and_grow():
+def test_venom_arrows_and_plague_line():
     _, b = make_battle("hunter", ["gh_venom_shot", "gh_venom_shot"], energy=6)
     a = b.foes()[0]
     for f in b.foes()[1:]:
         f.alive = False
     put(b, a, (4, 2))
     a.max_hp = a.hp = 100
-    play(b, "gh_venom_shot", a)
-    assert (100 - a.hp, a.ds["poison"]) == (2, 2)
-    play(b, "gh_venom_shot", a)
-    assert (100 - a.hp, a.ds["poison"]) == (6, 5)
+    play(b, "gh_venom_shot")
+    play(b, "arrow_venom", a)
+    assert (100 - a.hp, a.ds["poison"]) == (0, 3)
+    play(b, "arrow_venom", a)
+    assert (100 - a.hp, a.ds["poison"]) == (0, 6)
 
     _, b = make_battle("hunter", ["gh_plague_shot"], energy=3)
-    a = b.foes()[0]
+    a, z = b.foes()
+    put(b, b.hero, (3, 2))
+    put(b, z, (5, 2))
+    z.ds["poison"] = 4
     put(b, a, (4, 2))
     a.max_hp = a.hp = 100
     a.ds["poison"] = 2
     play(b, "gh_plague_shot", a)
-    assert (100 - a.hp, a.ds["poison"]) == (9, 8)
+    assert (a.hp, a.ds["poison"], z.ds["poison"]) == (100, 2, 6)
 
 
 def test_toxin_draws_and_poison_ignores_shield_on_tick():
@@ -99,13 +103,14 @@ def test_venom_volley_area_and_poison_forecast():
     put(b, c, (1, 3))
     a.max_hp = a.hp = c.max_hp = c.hp = 100
     play(b, "gh_venom_volley", (1, 2))
-    assert (a.hp, a.ds["poison"], c.hp, c.ds["poison"]) == (98, 2, 98, 2)
+    assert a.hp == c.hp == 100 and a.ds["poison"] + c.ds["poison"] == 15
 
     _, b = make_battle("hunter", ["gh_venom_shot"], energy=3)
     a = b.foes()[0]
+    play(b, "gh_venom_shot")
     effects = {}
-    forecast_play(b, held(b, "gh_venom_shot"), "main", a, effects=effects)
-    assert (b.c.units.index(a), "Яд", 2) in effects["status"]
+    forecast_play(b, held(b, "arrow_venom"), "main", a, effects=effects)
+    assert (b.c.units.index(a), "Яд", 3) in effects["status"]
 
 
 def test_tripwire_and_quiver_are_active_cards():

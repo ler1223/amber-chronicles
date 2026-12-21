@@ -11,7 +11,7 @@ from .run import SEALS
 from .roster import SIGILS
 from .trails import SCHOOLS
 from . import content as C
-from . import pyro, pyro_cards, pyro_hand
+from . import arsenal, pyro, pyro_cards, pyro_hand
 from .pyro_alloy import Alloy
 from .expansion import ExpansionBattle, ExpansionGarden, choose, is_part
 
@@ -231,8 +231,19 @@ class GroveBattle(ExpansionBattle, Battle):
 
     def __init__(self, gd, journey):
         self.journey = journey
+        from .opposition import Opposition
+        self.opposition = None if (getattr(journey, "puzzle", False) or getattr(journey, "trial_id", None)
+                                   or (journey.voyage or {}).get("wild")) else Opposition(self)
         self.techniques = Techniques(self) if journey.hero in ("hunter", "merc") else None
+        from .hunt_effects import HunterKit
+        self.hunter_kit = HunterKit(self) if journey.hero == "hunter" else None
+        from .merc_field import Company
+        self.company = Company(self) if journey.hero == "merc" else None
+        from .pyro_field import Forge
+        self.forge = Forge(self) if journey.hero == "pyro" else None
         self.rituals = []
+        self.field_tiles = {}
+        self.trail_turn = None
         self.fuel_spent = 0
         self.heat_before = None
         self.pyro_hand = None
@@ -330,6 +341,9 @@ class GroveBattle(ExpansionBattle, Battle):
             self.alloy_event("burn", 1)
 
     def strike(self, src, tgt, n, *args, **kw):
+        if self.opposition and getattr(tgt, "eid", None) == "grove_prop":
+            self.opposition.hit(tgt)
+            return
         hit = src is self.hero and tgt.alive and tgt.team != src.team
         kind = args[0] if args else kw.get("kind", "melee")
         poisoned = bool(tgt.alive and tgt.ds.get("poison", 0))
@@ -340,9 +354,10 @@ class GroveBattle(ExpansionBattle, Battle):
             snapshot = tgt.hp, tgt.shield, tgt.ds.get("bleed"), tgt.ds.get("mark")
         yield from super().strike(src, tgt, n, *args, **kw)
         if src is self.hero and kind == "shot" and poisoned and tgt.alive and not tgt.obj and not self.result:
-            gain = 1 + int(bool(self.techniques and self.techniques.active("gh_virulence")))
-            tgt.ds["poison"] = tgt.ds.get("poison", 0) + gain
-            self._icons(tgt)
+            if not self.hunter_kit:
+                super().add_poison(tgt, 1)
+            elif self.techniques.active("gh_virulence"):
+                self.hunter_kit.add(tgt, 2)
         if self.techniques and not self.result:
             yield from self.techniques.struck(src, tgt, kind, snapshot)
             if hit and kind == "shot" and self.journey.hero == "hunter" and not tgt.obj:
@@ -354,7 +369,15 @@ class GroveBattle(ExpansionBattle, Battle):
             self.alloy_event("hit", 1)
 
     def push(self, src, tgt, n, *args, **kw):
+        if self.opposition and getattr(tgt, "eid", None) == "grove_prop":
+            from .enemy_field import direction
+            d = direction(tgt.cell, src.cell) if kw.get("toward") else direction(src.cell, tgt.cell)
+            self.opposition.shift(tgt, kw.get("d") or d, n)
+            return
         moved = src is self.hero and tgt.alive and tgt.team != src.team and n > 0
+        card = kw.get("card")
+        if moved and self.company and card and card.d["main"].get("clamp") and tgt.ds["fracture"]:
+            n += 2
         old = tgt.cell
         yield from super().push(src, tgt, n, *args, **kw)
         if moved:
@@ -369,7 +392,42 @@ class GroveBattle(ExpansionBattle, Battle):
             self.techniques.collision(tgt, bonus)
         return damage, bonus
 
+    def add_poison(self, u, n):
+        if getattr(self, "hunter_kit", None) and u.team != self.hero.team and not u.obj:
+            self.hunter_kit.add(u, n)
+        else:
+            super().add_poison(u, n)
+
     def _enter(self, u, p):
+        if self.opposition:
+            self.opposition.enter(u, p)
+        if self.forge and u is self.hero and getattr(self.run_relics.active_card, "cid", "") == "gp_firepath":
+            self.forge.ignite(p)
+        if self.journey.hero == "hunter" and u.alive:
+            if u is self.hero and not self.enemy_phase:
+                if self.hunter_kit.card and self.hunter_kit.card.cid == "gh_trail":
+                    self.hunter_kit.trail.add(self.hunter_kit.last_cell)
+                    self.hunter_kit.last_cell = p
+                for prey in self.techniques.blood_trails:
+                    if prey.alive:
+                        prey.ds["bleed"] += 2
+                        self._icons(prey)
+            elif u.team != self.hero.team and not u.obj:
+                self.techniques.bleed_hit(u, moving=True)
+                if u.alive:
+                    self.hunter_kit.enter(u, p)
+                if not u.alive:
+                    return
+        if p in self.field_tiles and u.alive and (u is self.hero or u.team != self.hero.team):
+            kind, amount = self.field_tiles[p]
+            if kind == "flag" and self.company:
+                if not self.once(("flag", p), u.id):
+                    return super()._enter(u, p)
+            else:
+                del self.field_tiles[p]
+            arsenal.activate(self, u, kind, amount)
+            if kind == "lure" and u is not self.hero:
+                self.techniques.snared = u
         if self.techniques and self.techniques.dummies:
             self.techniques.clear_dummy(p)
         if self.techniques and u is self.hero:
@@ -378,12 +436,66 @@ class GroveBattle(ExpansionBattle, Battle):
 
     def trigger_trap(self, unit, cell, *, forced=False):
         if self.techniques and unit.alive and unit.team != self.hero.team:
-            return (yield from self.techniques.entered(unit, cell, forced, super().trigger_trap))
+            stopped = yield from self.techniques.entered(unit, cell, forced, super().trigger_trap)
+            if self.techniques.snared is unit:
+                self.techniques.snared = None
+                return True
+            return stopped
         return (yield from super().trigger_trap(unit, cell))
+
+    def choose_intent(self, u):
+        super().choose_intent(u)
+        if self.opposition and u.intent:
+            self.opposition.intent(u)
+
+    def attack_value(self, src, n):
+        if self.opposition and getattr(src, "eid", None) == "frost_wolf":
+            if any(f is not src and f.eid == "frost_wolf" and cheb(self.hero.cell, f.cell) == 1
+                   for f in self.foes()):
+                n += 3
+        return super().attack_value(src, n)
+
+    def intent_damage(self, u):
+        it = u.intent or {}
+        if self.opposition and it.get("kind") == "charge":
+            if u.ds["root"] and cheb(u.cell, self.hero.cell)>1:
+                return 0
+            for p in it.get("cells", ()):
+                unit = self.unit_at(p)
+                if unit is not None and unit is not u:
+                    return self.hit_value(u, unit, it["dmg"]) if unit is self.hero else 0
+                if not self.free(p, exclude=u):
+                    break
+            return 0
+        if self.opposition and it.get("ice_source") and not self.opposition.at(it["ice_source"]):
+            return 0
+        return super().intent_damage(u)
+
+    def in_fire_zone(self, u, it=None, cell=None):
+        if self.opposition and u.cell in self.opposition.mist and cheb(u.cell, cell or self.hero.cell) > 1:
+            return False
+        return super().in_fire_zone(u, it, cell)
+
+    def env_resolve(self):
+        if self.opposition:
+            yield from self.opposition.resolve()
+        if not self.result:
+            yield from super().env_resolve()
+
+    def enemy_move_to(self, u, goal_ok, score):
+        path = super().enemy_move_to(u, goal_ok, score)
+        if path or not self.opposition or u.ds["root"] or goal_ok(u.cell) or not u.speed:
+            return path
+        # У тупика ближайшая клетка может вести от цели. Ищем обход только при застревании.
+        reach = self.paths(u, len(self.c.grid.cells))
+        dest = min((p for p in reach if goal_ok(p)), key=lambda p: (len(reach[p]), score(p)), default=None)
+        return reach[dest][:u.speed] if dest is not None else []
 
     def act(self, u):
         if self.techniques and self.techniques.bait() is u:
             yield from self.techniques.distract(u)
+        elif self.opposition:
+            yield from self.opposition.act(u, super().act)
         else:
             yield from super().act(u)
 
@@ -393,6 +505,19 @@ class GroveBattle(ExpansionBattle, Battle):
             return (*ops, QUIETUS_PLAY)
         return ops
 
+    def effective_cost(self, card, price=None, *, consume=False):
+        if self.opposition and card.uid in self.opposition.free_cards:
+            return 0
+        n = super().effective_cost(card, price, consume=consume)
+        if self.forge:
+            n = max(0, n-self.forge.discount.get(card.uid, 0))
+        return n
+
+    def exhaust_card(self, card):
+        yield from super().exhaust_card(card)
+        if self.forge:
+            self.forge.exhausted(card)
+
     def can_afford(self, card):
         if card.cid == "gp_sun" and card.d.get("x_cost"):
             return self.hero.ds["heat"] >= 4
@@ -401,6 +526,8 @@ class GroveBattle(ExpansionBattle, Battle):
     def receive_card(self, card, *, relic_offer=True):
         if self.techniques:
             self.techniques.inspired.discard(card.uid)
+            if card.cid == "gh_moon":
+                self.techniques.moon_form(card)
         if self.elder_spirits:
             pyro_hand.empower_spirit(card)
         if card.base.get("alloy") and card in self.run.deck:
@@ -408,10 +535,14 @@ class GroveBattle(ExpansionBattle, Battle):
         super().receive_card(card, relic_offer=relic_offer)
 
     def finish_into_run(self):
+        if self.company:
+            self.company.restore()
         super().finish_into_run()
         for card, rules in self.alloy.originals.items():
             card.temporary_rules = rules
         for card in self.run.deck:
+            if card.cid == "gh_moon":
+                card._d = None
             if card.base.get("alloy"):
                 card.rank = 1
 
@@ -423,13 +554,28 @@ class GroveBattle(ExpansionBattle, Battle):
         return radius
 
     def start_player_turn(self):
+        if self.company:
+            self.company.before()
         focus = self.techniques and self.turn and self.techniques.before_turn()
+        expired = self.hero.shield - (self.hero.shield // 2 if self.hero.ds.get("fort") else 0)
         yield from super().start_player_turn()
+        if self.company:
+            self.company.begin_turn()
+        if self.forge:
+            self.forge.start(expired)
+        if self.hunter_kit:
+            self.hunter_kit.start()
+        for cell, (kind, amount) in self.field_tiles.items():
+            if kind == "kiln":
+                self.field_tiles[cell] = kind, min(5, amount + 1)
         if focus:
             self.hero.ds["focus"] = True
         if self.rituals:
             yield from pyro.complete(self)
         self.alloy.deliver(self)
+        if self.opposition and not self.result:
+            yield from self.opposition.release()
+            self.opposition.start()
 
     def damage_preview(self, card, mode):
         if mode == "main" and pyro_cards.is_spell(card) and card.d["type"] == "attack":
@@ -450,6 +596,28 @@ class GroveBattle(ExpansionBattle, Battle):
 
     def targets(self, card, mode, auto=False):
         targets = super().targets(card, mode, auto=auto)
+        if self.opposition:
+            use = card.d[mode]
+            if use["target"] in ("cell_any", "plant"):
+                targets = [p for p in targets if not self.opposition.at(p)]
+            if self.hero.cell in self.opposition.mist and use["target"] in ("enemy", "reach", "area"):
+                targets = [t for t in targets if cheb(self.hero.cell, getattr(t, "cell", t)) <= 1]
+        if self.company and mode == "main":
+            if card.cid in ("gm_lance", "gm_exchange", "gm_drill_acc_tread") and self.hero.ds["root"]:
+                return []
+            if card.cid == "gm_lance":
+                targets = [p for p in targets if self.company.can_cross(p)]
+            if card.cid == "gm_drill_acc_tread":
+                targets = [u for u in targets if self.free(self.company.landing(u))]
+        if mode == "main" and card.cid in ("gh_field_2", "gh_field_6"):
+            if len(self.foes()) < 2:
+                return []
+            if card.cid == "gh_field_2":
+                return [u for u in targets if u.ds["poison"]]
+        if card.d[mode]["target"] == "cell_any" and self.field_tiles:
+            targets = [p for p in targets if p not in self.field_tiles]
+        if card.d[mode].get("tile"):
+            targets = [p for p in targets if p not in self.traps]
         if self.techniques and self.techniques.dummies:
             use = card.d[mode]
             if use["target"] == "cell_any":
@@ -470,12 +638,47 @@ class GroveBattle(ExpansionBattle, Battle):
         yield from super().power_fire(ev, card, src)
 
     def end_turn(self, *, from_finale=False):
+        if self.opposition:
+            yield from self.opposition.end()
+            if self.result:
+                return
+        if self.forge:
+            self.forge.end()
+        if self.company:
+            self.company.restore()
+        if self.hunter_kit:
+            from .quiver import TOKENS
+            self.hunter_kit.pair = ()
+            for c in list(self.hand):
+                if c.cid in TOKENS and c in self.hand:
+                    self.hand.remove(c)
+                    yield from self.exhaust_card(c)
         for card in self.hand:
             if self.protect_from_link(card):
                 self.temporary_retain.setdefault(card.uid, 0)
         yield from super().end_turn(from_finale=from_finale)
 
+    def die(self, u, attacker=None):
+        was_alive = u.alive
+        super().die(u, attacker)
+        if self.opposition and was_alive and not u.alive and u.team != self.hero.team and not u.obj:
+            self.opposition.death(u)
+
     def hurt(self, unit, value, src=None, kind="melee"):
+        if not self.opposition or not unit.alive:
+            return self._grove_hurt(unit, value, src, kind)
+        if getattr(unit, "eid", None) == "grove_prop":
+            if value > 0:
+                self.opposition.hit(unit)
+            return
+        old = unit.hp
+        value = self.opposition.before_damage(unit, value, src, kind)
+        result = self._grove_hurt(unit, value, src, kind)
+        if unit.team != self.hero.team:
+            self.opposition.damage(unit, old, src, kind)
+        return result
+
+    def _grove_hurt(self, unit, value, src=None, kind="melee"):
         if value > 0 and self.sheltered.get(unit.id) == self.turn:
             return
         if self.garden and unit is self.hero and value > 0 and kind in ("melee", "shot", "spell", "collision"):
@@ -495,11 +698,20 @@ class GroveBattle(ExpansionBattle, Battle):
         if kind == "collision" and unit in self.techniques.broken_on_impact:
             self.techniques.broken_on_impact.remove(unit)
             broken = True
+        poison = unit.ds.get("poison", 0)
+        shield = unit.shield
         result = super().hurt(unit, value, src, kind)
+        if (self.company and unit is self.hero and shield and not unit.shield and unit.alive
+                and src and src.team != unit.team and self.techniques.active("gm_breakguard")):
+            if src.alive:
+                self.hurt(src, shield, unit, "spell")
+            self.draw(1)
         if not unit.alive and unit.team != self.hero.team and not unit.obj:
-            if src is self.hero:
+            if src is self.hero or (self.journey.hero == "hunter" and kind in ("bleed", "poison")):
                 self.techniques.kills += 1
                 self.techniques.recall()
+            if self.hunter_kit:
+                self.hunter_kit.death(unit, poison)
             if mark:
                 self.techniques.transfer(unit, mark)
             if broken and self.techniques.fire("gm_harvest"):
@@ -674,15 +886,52 @@ class GroveBattle(ExpansionBattle, Battle):
             self.pyro_hand = pyro_hand.Hand.before(self, card)
         self.moon_target = target if mode == "main" and self.has(card, "moon") else None
         self.card_target = target if mode == "main" else None
+        kit = self.hunter_kit
+        if kit:
+            saved = kit.card, kit.previous
+            kit.card, kit.previous = (card if mode == "main" else None), kit.t.last_shot
+            kit.last_cell = self.hero.cell
         try:
             before = self.played
             state = self.techniques.snapshot(card, target) if self.techniques and mode == "main" else None
             kills = self.techniques.kills if state else 0
+            start = self.hero.cell
+            trail = None
+            if self.trail_turn != self.turn and card.d[mode]["target"] in ("cell_step", "cell_dash"):
+                trail = next((c.d["main"]["trail"] for c in self.hand if c.d["main"].get("trail")), None)
             yield from super().play(card, mode, target, free=free, auto=auto)
+            if self.opposition and card.uid in self.opposition.swallowed:
+                yield from self.opposition.after_card(card, target, start, before+1)
+                return
+            if state and card.uid in self.techniques.moon_returns:
+                self.techniques.moon_returns.discard(card.uid)
+                if len(self.hand) < HAND_MAX:
+                    for pile in (self.used, self.discard):
+                        if card in pile:
+                            pile.remove(card)
+                            self.receive_card(card)
+                            if hasattr(self.techniques, "preview_returns"):
+                                self.techniques.preview_returns.append(card.name)
+                            break
+            if trail and self.hero.cell != start and self.trail_turn != self.turn and not self.result:
+                self.trail_turn = self.turn
+                if self.free(start) and start not in self.traps and start not in self.field_tiles:
+                    if trail == "flag" and self.company:
+                        self.company.plant(start, "temper")
+                    else:
+                        self.field_tiles[start] = trail, 2
+            if mode == "main" and self.played > before and not self.result:
+                arsenal.resolve_field(self, card.d["main"], target)
+                if self.forge and pyro_cards.is_spell(card):
+                    yield from self.forge.play(card, target, start, self.pyro_hand)
             if state and self.techniques.kills > kills and "kill_return" in card.tag_ids:
                 self.techniques.recall()
             if state and self.played > before and not self.result:
                 yield from self.techniques.played(card, target, state)
+                if self.company and not self.result:
+                    yield from self.company.play(card, target, start)
+                if kit and not self.result:
+                    yield from kit.played_card(card, target)
             self.alloy.deliver(self)
             if self.journey.hero != "elf" and mode == "main" and self.played > before and not self.result:
                 for mark in self.journey.slots(card):
@@ -698,7 +947,13 @@ class GroveBattle(ExpansionBattle, Battle):
                     if key == "echo":
                         self.energy += 1
                     self.notice(key, card=card)
+            if self.opposition and not self.result:
+                if mode == "main" and self.played > before:
+                    yield from self.opposition.after_card(card, target, start, before+1)
+                yield from self.opposition.moved(start)
         finally:
+            if kit:
+                kit.card, kit.previous = saved
             self.heat_at_play = previous_heat
             self.heat_before, self.pyro_hand = saved_heat, saved_hand
             self.moon_target, self.card_target = previous
@@ -728,7 +983,7 @@ class GroveBattle(ExpansionBattle, Battle):
 
     def cond_extras(self, ctx, tgt, area=False):
         card = ctx.get("card")
-        # У линии добор и Преследование идут один раз за выстрел.
+        # У линии добор идёт один раз за выстрел.
         # У Разрушения толчок нужен каждой цели, защита — один раз.
         if not area or not card or not (card.cid == "gh_line" or card.cid.startswith("gm_")):
             yield from super().cond_extras(ctx, tgt, area)
@@ -738,7 +993,7 @@ class GroveBattle(ExpansionBattle, Battle):
         for i, cond in enumerate(ctx.get("conds", ())):
             if not cond.get("do") or not self.play_condition(cond["when"], tgt, ctx):
                 continue
-            once = ONCE | {"hunt"} if card.cid == "gh_line" else ONCE
+            once = ONCE
             local = card.cid == "gh_line" or cond["when"]["k"] == "fracture"
             ops = [op for op in cond["do"] if op["op"] not in once or (local and i not in done)]
             done.add(i)
@@ -746,6 +1001,40 @@ class GroveBattle(ExpansionBattle, Battle):
 
     def apply(self, src, ops, tgt, ctx=None):
         card = (ctx or {}).get("card")
+        if card and card.cid == "gm_drill_last_word" and src is self.hero:
+            ops = [dict(o, n=o["n"] + src.max_hp - src.hp) if o["op"] == "damage" else o for o in ops]
+        kit = self.hunter_kit
+        if kit and card and tgt is not None and src is self.hero:
+            if card.cid == "gh_hunt_final":
+                ops = [dict(o, n=o["n"] + 4*kit.played) if o["op"] == "damage" else o for o in ops]
+            if card.cid in ("arrow_venom", "arrow_infect", "arrow_signal", "arrow_tear", "arrow_plague"):
+                seen = ctx.setdefault("status_shots", set())
+                if tgt not in seen:
+                    seen.add(tgt)
+                    poisoned = bool(tgt.ds["poison"])
+                    if tgt not in self.techniques.dummies:
+                        if card.cid == "arrow_tear":
+                            self.techniques.bleed_hit(tgt, spend=True)
+                            ops = [dict(op="bleed", n=4), *ops]
+                        yield from super().apply(src, ops, tgt, ctx)
+                    yield from kit.status_shot(tgt, poisoned)
+                    return
+            if card.d["main"].get("preserve") and any(o["op"] in ("clear_poison", "poison_burst") for o in ops):
+                saved = tgt.ds["poison"] // 4
+                yield from super().apply(src, ops, tgt, ctx)
+                if tgt.alive:
+                    tgt.ds["poison"] += saved
+                    self._icons(tgt)
+                return
+        if card and self.techniques and any("wound" in o for o in ops):
+            for o in ops:
+                if self.result:
+                    break
+                if "wound" in o:
+                    yield from self.techniques.wound_effect(o["wound"], tgt, ctx)
+                else:
+                    yield from self.apply(src, [o], tgt, ctx)
+            return
         track = (ctx or {}).get("moon_progress")
         blood = tgt.ds.get("bleed", 0) if track and hasattr(tgt, "ds") else None
         if card and card.cid.startswith("gm_") and hasattr(tgt, "ds"):
@@ -781,6 +1070,8 @@ class GroveBattle(ExpansionBattle, Battle):
             for op in ops:
                 if op["op"] == "trap":
                     yield from self.techniques.place(ctx["center"], op)
+                    if kit and card and card.d["main"].get("soil"):
+                        kit.soil.add(ctx["center"])
         if push and tgt.alive and not self.result:
             self.notice("moon")
             yield from self.push(src, tgt, 1, card=card)
