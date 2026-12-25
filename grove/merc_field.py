@@ -299,6 +299,8 @@ class Company:
 
     def play(self, card, target, old):
         b, h, k, t = self.b, self.b.hero, card.cid, self.t
+        if b.is_spot(target):
+            target = target[1]
         ds = h.ds
         if k == "gm_bridge":
             self.bridge = True

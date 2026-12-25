@@ -1063,6 +1063,7 @@ class GroveBattle(ExpansionBattle, Battle):
                            empowered=empowered, line=line, visual=look)
 
     def play(self, card, mode, target, free=False, auto=False):
+        resolved = target[1] if self.is_spot(target) else target
         previous = self.moon_target, self.card_target
         saved_heat, saved_hand = self.heat_before, self.pyro_hand
         previous_heat = self.heat_at_play
@@ -1074,8 +1075,8 @@ class GroveBattle(ExpansionBattle, Battle):
         if mode == "main" and pyro_cards.is_spell(card):
             self.heat_before = self.hero.ds["heat"]
             self.pyro_hand = pyro_hand.Hand.before(self, card)
-        self.moon_target = target if mode == "main" and self.has(card, "moon") else None
-        self.card_target = target if mode == "main" else None
+        self.moon_target = resolved if mode == "main" and self.has(card, "moon") else None
+        self.card_target = resolved if mode == "main" else None
         kit = self.hunter_kit
         if kit:
             hand_size = len(self.hand)
@@ -1084,13 +1085,14 @@ class GroveBattle(ExpansionBattle, Battle):
             kit.last_cell = self.hero.cell
         try:
             before = self.played
-            state = self.techniques.snapshot(card, target) if self.techniques and mode == "main" else None
+            state = self.techniques.snapshot(card, resolved) if self.techniques and mode == "main" else None
             kills = self.techniques.kills if state else 0
             start = self.hero.cell
             trail = None
             if self.trail_turn != self.turn and card.d[mode]["target"] in ("cell_step", "cell_dash"):
                 trail = next((c.d["main"]["trail"] for c in self.hand if c.d["main"].get("trail")), None)
             yield from super().play(card, mode, target, free=free, auto=auto)
+            target = resolved
             if self.opposition and card.uid in self.opposition.swallowed:
                 yield from self.opposition.after_card(card, target, start, before+1)
                 return
