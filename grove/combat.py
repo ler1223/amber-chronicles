@@ -1047,9 +1047,6 @@ class GroveBattle(ExpansionBattle, Battle):
         if self.journey.hero == "merc" and u is self.hero and card is not None and sid and not effect_only:
             from ui.grove_merc_spells import visual_for
             look = visual_for(card, sid)
-        elif u is not self.hero and sid and not effect_only and getattr(u, "team", None) != getattr(self.hero, "team", None):
-            from ui.grove_merc_spells import enemy_visual_for
-            look = enemy_visual_for(sid, name, target, center, radius, tag)
         elif card and u is self.hero:
             if card.cid in C.CLASSIC_CASTS and (name == card.name or card.cid == "e_link_break"):
                 look = card.cid

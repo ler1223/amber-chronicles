@@ -598,7 +598,7 @@ SUPPORT_CASTS = {"full_moon": (.32, full_moon), "shield_echo": (.17, shield_echo
 def cast(view, event):
     style = event["visual"]
     unit = event["unit"]
-    if style.startswith("m_") or style.startswith("mob_"):
+    if style.startswith("m_"):
         from ui import grove_merc_spells
         return grove_merc_spells.cast(view, event)
     if style.startswith("e_"):

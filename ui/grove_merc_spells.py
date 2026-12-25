@@ -1,12 +1,21 @@
-"""Боевые эффекты Наёмника и вражеских действий: пиксельные частицы поверх поля."""
+"""Пиксельные эффекты Наёмника и вражеских действий в языке эффектов Рощи.
+
+Наследуют `ui/grove_spells.py` и `ui/elf_spells.py`: те же частицы поля (`elf_particles`),
+росчерки, пиксельные глифы, пыль и обломки. Карты, у которых уже есть хороший родной эффект
+(«Мощный удар», стойка щитом, аура, лёд), не переопределяются — сюда попадают только те
+действия, которым нужен собственный читаемый рисунок: кровь, удар щитом, землетряс, крюк,
+сосредоточение и вражеские атаки без vfx-имени.
+"""
 import math
 
 import numpy as np
 
+from ui.elf_spells import _direction, _strike
 from ui.grove_spells import (
+    CHAIN_LINK,
+    HOOK,
     cell_point,
     debris,
-    direction,
     earth,
     glyph,
     pixels,
@@ -14,8 +23,10 @@ from ui.grove_spells import (
     samples,
     stroke,
 )
+from ui.pixsim import BOUNCE
 
 X = np.array((1.0, 0.0, 0.0))
+Y = np.array((0.0, 1.0, 0.0))
 Z = np.array((0.0, 0.0, 1.0))
 
 SHIELD = (
@@ -38,893 +49,560 @@ RETICLE = (
     "..#...#..",
     "....#....",
 )
-HOOK = (
-    ".....##.",
-    "....###.",
-    "...##o#.",
-    "..##o##.",
-    ".##o##..",
-    "##o##...",
-    "#o##....",
-    "##......",
-)
-CHAIN_LINK = (
-    ".++#.",
-    "o...+",
-    ".oo+.",
-)
 CROSS = (
-    "...#...",
     "...#...",
     "...#...",
     "###o###",
     "...#...",
     "...#...",
+)
+STAR = (
+    "...#...",
+    "...#...",
+    "..+#+..",
+    "##+#+##",
+    "..+#+..",
+    "...#...",
     "...#...",
 )
-HEART = (
-    ".##.##.",
-    "#######",
-    "#######",
-    ".#####.",
-    "..###..",
-    "...#...",
-)
 
-FX_STEEL = (225, 242, 255)
-FX_GOLD = (255, 211, 120)
-FX_BLOOD = (255, 88, 78)
-FX_RAGE = (255, 126, 76)
-FX_LIGHT = (170, 232, 255)
-FX_NATURE = (150, 245, 170)
-FX_FIRE = (255, 158, 72)
-FX_ICE = (168, 222, 255)
-FX_POISON = (165, 238, 112)
-FX_STORM = (255, 239, 126)
-FX_COLORS = {"fire": FX_FIRE, "ice": FX_ICE, "poison": FX_POISON, "storm": FX_STORM,
-             "steel": FX_STEEL, "brass": FX_GOLD, "blood": FX_BLOOD, "rage": FX_RAGE,
-             "light": FX_LIGHT, "nature": FX_NATURE, "dust": (210, 190, 150),
-             "stone": (210, 180, 140), "spirit": (190, 160, 255)}
-
-
-def _fx(view):
-    return getattr(view, "battle_fx", None)
-
+STYLES = {
+    "m_blood": .30,
+    "m_shield_bash": .28,
+    "m_quake": .42,
+    "m_guard": .40,
+    "m_hook": .34,
+    "m_focus": .34,
+}
 
 LAST_ERROR = None
 
 
-STYLE_INFO = {
-    "m_slash": (0.22, "steel"),
-    "m_heavy": (0.30, "brass"),
-    "m_lunge": (0.25, "steel"),
-    "m_shield_bash": (0.25, "brass"),
-    "m_blood": (0.23, "blood"),
-    "m_quake": (0.32, "stone"),
-    "m_guard": (0.42, "steel"),
-    "m_war_cry": (0.42, "brass"),
-    "m_haste": (0.32, "steel"),
-    "m_focus": (0.32, "light"),
-    "m_mark": (0.26, "rage"),
-    "m_power": (0.42, "brass"),
-    "m_hook": (0.32, "steel"),
-    "m_whirl": (0.32, "steel"),
-    "m_dash": (0.22, "dust"),
-    "m_heal": (0.34, "nature"),
-    "m_buff": (0.34, "steel"),
-    "mob_bolt": (0.28, "rage"),
-    "mob_volley": (0.33, "rage"),
-    "mob_zone": (0.34, "rage"),
-    "mob_buff": (0.38, "rage"),
-    "mob_guard": (0.38, "steel"),
-    "mob_heal": (0.36, "nature"),
-}
-
+# ---------- выбор стиля ----------
 
 def visual_for(card, sid):
-    """Выбрать визуальный стиль карты Наёмника (или нейтрала под его управлением)."""
+    """Вернуть собственный m_*-стиль только там, где родной эффект не подходит.
+
+    None означает «играть обычный эффект»: `power_strike` (росчерк клинка), `shield_wall`
+    не трогаем здесь, ауры `e_war_cry`/`haste`, `ram_collapse`, `rush`, `e_avalanche`
+    уже нарисованы пиксельным пилотом и выглядят в общем стиле.
+    """
     d = card.d
     main = d.get("main") or {}
-    ops = {o.get("op") for o in main.get("do", ()) if isinstance(o, dict)}
-    tags = set(card.tag_ids)
     target = main.get("target")
     kind = d.get("type")
-    if sid == "shield_bash" or sid == "shield_charge":
+    ops = {o.get("op") for o in main.get("do", ()) if isinstance(o, dict)}
+    if sid == "shield_bash":
         return "m_shield_bash"
-    if sid == "hook":
-        return "m_hook"
-    if sid == "blood_strike" or sid == "bloodlet":
+    if sid == "blood_strike" and kind == "attack":
         return "m_blood"
-    if "blood" in tags or "bleed" in ops or "bleed_spread" in ops:
-        if kind == "attack" or sid in ("blood_strike", "bloodlet"):
-            return "m_blood"
-    if sid in ("e_war_cry", "inspire"):
-        return "m_mark" if target == "enemy" and kind != "power" else "m_war_cry"
-    if sid == "mountain_hold":
-        return "m_guard"
-    if sid == "shield_wall":
-        if kind == "attack":
-            return "m_heavy"
-        return "m_guard"
-    if sid == "brace" or sid == "riposte" or sid == "undying_rage":
-        return "m_guard"
-    if sid == "focus":
-        return "m_focus" if kind != "power" else "m_power"
-    if sid == "haste":
-        return "m_haste"
-    if sid in ("rush", "charge"):
-        return "m_dash"
-    if sid == "whirlwind":
-        return "m_whirl"
-    if sid == "lunge":
-        return "m_lunge"
-    if sid == "e_heal":
-        return "m_heal"
     if sid == "quake_strike":
-        return "m_quake" if target in ("area", "self") or "area" in (main.get("target"),) else "m_heavy"
-    if sid == "ram_collapse":
-        return "m_heavy"
-    if sid == "e_avalanche":
-        return "m_quake"
-    if kind == "power":
-        return "m_mark" if target == "enemy" else "m_power"
-    if kind == "attack":
         if target == "area":
             return "m_quake"
-        if "body_slam" in ops or "shield_bash" in ops or ops & {"block", "fort"}:
-            return "m_shield_bash"
-        if ops & {"stun", "push", "pull", "fracture", "collide_x2", "aoe_target"} or card.cost >= 2:
-            return "m_heavy"
-        return "m_slash"
-    if target == "enemy":
-        if ops & {"fracture", "weak", "vulnerable", "strip_shield", "root", "push", "pull"}:
-            return "m_mark"
-        return "m_mark"
-    if target in ("cell_step", "cell_dash", "reach"):
-        return "m_dash"
-    if "heal" in ops:
-        return "m_heal"
-    if ops & {"block", "counter", "fort", "thorns", "cleanse"}:
+        if target == "self" and "aoe_adjacent" in ops:
+            return "m_quake"
+        return None
+    if sid == "shield_wall":
         return "m_guard"
-    if ops & {"strength", "momentum", "charge", "draw", "energy", "fetch_card", "discount"}:
+    if sid == "hook":
+        return "m_hook"
+    if sid == "focus" and kind != "attack":
         return "m_focus"
-    return "m_buff"
+    return None
 
 
-def enemy_visual_for(sid, name, target, center, radius, tag=None):
-    """Стиль для вражеского действия с vfx-именем."""
-    text = f"{sid or ''} {name or ''}".lower()
-    if any(word in text for word in ("леч", "heal", "молитв", "благослов")):
-        return "mob_heal"
-    if any(word in text for word in ("щит", "блок", "guard", "заслон", "стойк", "прикры")):
-        return "mob_guard"
-    if target is not None:
-        if any(word in text for word in ("volley", "залп", "arrow", "стрел", "лук", "выстрел")):
-            return "mob_volley"
-        return "mob_bolt"
-    if center is not None and (radius or 0) > 0:
-        if any(word in text for word in ("volley", "залп", "arrow", "стрел", "луч", "ливень")):
-            return "mob_volley"
-        return "mob_zone"
-    return "mob_buff"
+# ---------- общие помощники ----------
+
+def _is_cell(value):
+    return (isinstance(value, (tuple, list)) and len(value) == 2
+            and all(isinstance(v, (int, float)) for v in value))
 
 
-def _axis(start, end):
-    v = np.subtract(end, start)
-    v[2] = 0.0
-    n = float(np.linalg.norm(v))
-    return v / n if n > 1e-6 else X.copy()
+def _event_cell(event):
+    for key in ("center", "target"):
+        value = event.get(key)
+        if hasattr(value, "cell"):
+            return value.cell
+        if _is_cell(value):
+            return int(value[0]), int(value[1])
+    return None
 
 
-def _side(axis):
-    v = np.array((-axis[1], axis[0], 0.0))
-    n = float(np.linalg.norm(v))
-    return v / n if n > 1e-6 else np.array((0.0, 1.0, 0.0))
+def _event_spot(view, event, z):
+    """Точка цели (юнит или клетка) и точка земли под ней."""
+    target = event.get("target")
+    if hasattr(target, "cell"):
+        return point(view, target, z), point(view, target, .04)
+    if _is_cell(target):
+        return cell_point(target, z), cell_point(target, .04)
+    center = event.get("center")
+    if _is_cell(center):
+        return cell_point(center, z), cell_point(center, .04)
+    unit = event["unit"]
+    return point(view, unit, z), point(view, unit, .04)
 
 
-def _line(ps, pts, palette, **kw):
-    for a, b in zip(pts, pts[1:]):
-        stroke(ps, a, b, palette, **kw)
+def _active_card(view):
+    combat = getattr(view, "combat", None)
+    relics = getattr(combat, "run_relics", None)
+    return getattr(relics, "active_card", None)
 
 
-def _ring(ps, center, radius, palette, *, count=36, speed=1.3, life=.42, tilt=.62,
-          z=.06, size=1.25, up=.15):
-    ang = np.linspace(0.0, math.tau, count, endpoint=False)
-    pos = (center[0] + np.cos(ang) * radius,
-           center[1] + np.sin(ang) * radius * tilt,
-           np.full(count, center[2] + z))
-    vel = (np.cos(ang) * speed, np.sin(ang) * speed * tilt, np.full(count, up))
-    ps.spawn(count, pos, vel, life=life, pal=palette, smoke=None, size=size,
-             temp=.9, cool=.55, drag=2.1, jitter=.012, life_var=.2)
+def _area_radius(view, event):
+    r = int(event.get("radius") or 0)
+    if r > 0:
+        return r
+    card = _active_card(view)
+    main = card.d.get("main") if card is not None else {}
+    r = int(main.get("radius") or 0)
+    if r > 0:
+        return r
+    for op in main.get("do", ()) if isinstance(main, dict) else ():
+        if isinstance(op, dict) and op.get("op") == "aoe_adjacent":
+            return 1
+    return 1
 
 
-def _ground(view, unit=None, cell=None, center=None):
-    if unit is not None:
-        x, y = view.ground_pos(unit)
-        return np.array((x, y, 0.0))
-    if cell is not None:
-        return cell_point(cell, 0.0)
-    if center is not None:
-        return cell_point(center, 0.0)
-    return Z * 0.0
+def _cells_around(cell, radius):
+    cx, cy = cell
+    return [(cx + dx, cy + dy) for dx in range(-radius, radius + 1)
+            for dy in range(-radius, radius + 1) if max(abs(dx), abs(dy)) <= radius]
 
 
-def _arc_paint(ps, end, axis, side, radius, palette, t, *, lift=.58, sweep=2.3, width=1.5):
-    a0 = -sweep * 0.5
-    a = a0 + sweep * t
-    ca = end + Z * lift
-    p = ca + side * (math.sin(a) * radius) + Z * (math.cos(a) * radius * .72) + axis * (0.12 * math.sin(math.pi * t))
-    a_prev = a0 + sweep * max(0.0, t - 0.10)
-    q = ca + side * (math.sin(a_prev) * radius) + Z * (math.cos(a_prev) * radius * .72) + axis * (
-        0.12 * math.sin(math.pi * max(0.0, t - 0.10)))
-    stroke(ps, q, p, palette, life=.085, size=width, pitch=.03)
-    stroke(ps, q + axis * .035, p + axis * .035, "light", life=.055, size=width * .62, pitch=.04)
+def _lunge(view, unit, axis, power=.12):
+    anim = view.anim(unit)
+    anim.lunge_dir = (float(axis[0]), float(axis[1]))
+    anim.lunge = power
 
 
-def _slash(view, unit, target, style, event):
+def _ring(ps, center, radius, palette, *, n=72, life=.34, inner=.22, temp=.92, size=1.3):
+    """Расходящееся кольцо из пиксельных частиц по земле."""
+    ang = np.linspace(0.0, math.tau, n, endpoint=False)
+    r0 = radius * inner
+    speed = (radius - r0) / max(.05, life)
+    pos = (center[0] + np.cos(ang) * r0, center[1] + np.sin(ang) * r0, np.full(n, center[2] + .02))
+    vel = (np.cos(ang) * speed, np.sin(ang) * speed, np.full(n, .18))
+    ps.spawn(n, pos, vel, life=life, temp=temp, cool=1.4, drag=0.0, grav=.5,
+             pal=palette, smoke=None, size=size, life_var=0)
+
+
+def _slash_arc(ps, x, y, d, r, palette="steel", *, n=64, life=1.0, thick=1.35, tilt=1.0):
+    """Широкая дуга удара в вертикальной плоскости по направлению d (как у оружия пилота)."""
+    dx, dy = float(d[0]), float(d[1])
+    length = math.hypot(dx, dy) or 1.0
+    dx, dy = dx / length, dy / length
+    ang = np.linspace(math.radians(118), math.radians(-38), n)
+    lag = np.linspace(0.0, 1.0, n)
+    px = x + np.cos(ang) * r * .58 * dx - dx * .08
+    py = y + np.cos(ang) * r * .58 * dy + .02
+    pz = .52 + np.sin(ang) * r * tilt
+    duration = (.13 + .23 * lag) * life
+    vel = (np.full(n, dx * .55), np.full(n, dy * .55), np.zeros(n))
+    ps.spawn(n, (px, py, np.maximum(.06, pz)), vel, life=duration,
+             temp=np.linspace(.72, 1.0, n), cool=2.4, pal=palette, smoke=None,
+             size=thick, life_var=0, drag=3.4)
+    k = n // 2
+    ps.spawn(k, (px[::2] + dx * .035, py[::2] + dy * .035, np.maximum(.06, pz[::2] - .03)),
+             (0, 0, 0), life=duration[::2] * 1.12, temp=1.0, cool=3.1, pal=palette,
+             smoke=None, size=thick * 1.25, life_var=0)
+
+
+# ---------- карты Наёмника ----------
+
+def _blood(view, event):
     ps = pixels(view)
-    start = point(view, unit, .5)
-    end = point(view, target, .56) if target is not None and hasattr(target, "cell") else (
-        cell_point(event["center"], .56) if event.get("center") is not None else point(view, unit, .56))
-    ground = _ground(view, unit=target) if target is not None and hasattr(target, "cell") else (
-        _ground(view, center=event["center"]) if event.get("center") is not None else _ground(view, unit=unit))
-    axis = _axis(start, end)
-    side = _side(axis)
-    dur, pal = STYLE_INFO.get(style, (.22, "steel"))
-    heavy = style == "m_heavy"
-    fx = _fx(view)
-    if fx is not None:
-        fx.slash(unit, target, center=event.get("center"), color=FX_GOLD if heavy else FX_STEEL,
-                 heavy=heavy, dur=dur)
-    radius = .78 if heavy else .62
-    a = view.anim(unit)
-    a.lunge_dir = (float(axis[0]), float(axis[1]))
-    a.lunge = 0.12 if heavy else 0.09
-
-    def cut(t):
-        _arc_paint(ps, end, axis, side, radius * (.72 + .28 * t), pal, t, lift=.56, width=1.8 if heavy else 1.45)
-        if heavy and t > .35:
-            stroke(ps, end - side * .35 + Z * .25, end + side * .35 + Z * .85, "rage",
-                   life=.08, size=1.25, pitch=.04)
-
-    samples(view, dur, cut, rate=50)
-
-    def hit():
-        debris(ps, end, (axis[0] * 1.5, axis[1] * 1.5, .45), "steel" if not heavy else "brass",
-               30 if heavy else 17, spread=.9 if heavy else .72, life=.34)
-        ps.spawn(18 if heavy else 11, end, (axis[0] * .9, axis[1] * .9, .22), life=.28, pal="dust",
-                 smoke=None, temp=.6, cool=.9, size=1.18, spread=.55, jitter=.04, drag=2.4)
-        view.vfx.screen_fx(shake=3.2 if heavy else 1.7, hitstop=.025 if heavy else 0.0)
-        if heavy:
-            earth(ps, ground, 12)
-
-    view.vfx.after(dur, hit)
-    return dur
-
-
-def _shield_bash(view, unit, target, event):
-    ps = pixels(view)
-    start = point(view, unit, .5)
-    end = point(view, target, .55) if target is not None and hasattr(target, "cell") else (
-        cell_point(event["center"], .55) if event.get("center") is not None else point(view, unit, .55))
-    axis = _axis(start, end)
-    dur = .25
-    a = view.anim(unit)
-    a.lunge_dir = (float(axis[0]), float(axis[1]))
-    a.lunge = .16
-    fx = _fx(view)
-    if fx is not None:
-        fx.bash(unit, target, center=event.get("center"), color=FX_GOLD, dur=dur)
-
-    def raise_shield(t):
-        if .25 <= t <= .8:
-            p = end - axis * (.18 * (1 - t)) + Z * (.04 + .10 * math.sin(math.pi * t))
-            glyph(ps, p, X, SHIELD, "steel", pitch=.046, life=.075)
-            if t > .45:
-                glyph(ps, p + Z * .05, X, SHIELD, "brass", pitch=.055, life=.05)
-        if t > .3:
-            _ring(ps, end - Z * .55, .30 + .35 * t, "brass", count=28, speed=1.7, life=.25, z=.02, tilt=.58)
-
-    samples(view, dur, raise_shield, rate=48)
-
-    def hit():
-        debris(ps, end, (axis[0] * 1.7, axis[1] * 1.7, .48), "steel", 24, spread=.9, life=.36)
-        debris(ps, end - Z * .45, (0, 0, .65), "dust", 15, spread=.6, life=.38)
-        _ring(ps, end - Z * .5, .25, "brass", count=22, speed=2.4, life=.3, z=.03, tilt=.6)
-        view.vfx.screen_fx(shake=3.1, hitstop=.018)
-
-    view.vfx.after(dur, hit)
-    return dur
-
-
-def _blood_slash(view, unit, target, event):
-    ps = pixels(view)
-    start = point(view, unit, .5)
-    end = point(view, target, .56) if target is not None and hasattr(target, "cell") else (
-        cell_point(event["center"], .56) if event.get("center") is not None else point(view, unit, .56))
-    axis = _axis(start, end)
-    side = _side(axis)
-    dur = .23
-    a = view.anim(unit)
-    a.lunge_dir = (float(axis[0]), float(axis[1]))
-    a.lunge = .1
-    fx = _fx(view)
-    if fx is not None:
-        fx.slash(unit, target, center=event.get("center"), color=FX_BLOOD, heavy=False, dur=dur)
-
-    def cut(t):
-        _arc_paint(ps, end, axis, side, .65 * (.7 + .3 * t), "blood", t, lift=.55, sweep=2.5, width=1.5)
-        if t > .3:
-            _arc_paint(ps, end + axis * .04, -axis, side, .52 * t, "rage", 1 - t * .7, lift=.62, sweep=1.7, width=1.2)
-
-    samples(view, dur, cut, rate=50)
-
-    def hit():
-        debris(ps, end, (axis[0] * 1.4, axis[1] * 1.4, .4), "blood", 26, spread=.85, life=.4)
-        ps.spawn(16, end, (0, 0, .24), life=.32, pal="blood", smoke=None, temp=.8, cool=.8, size=1.1,
-                 spread=.55, jitter=.04, drag=2.6)
-        _ring(ps, end - Z * .55, .22, "blood", count=18, speed=1.5, life=.26, z=.02, tilt=.62)
-        view.vfx.screen_fx(shake=2.0)
-
-    view.vfx.after(dur, hit)
-    return dur
-
-
-def _quake(view, unit, target, event):
-    ps = pixels(view)
-    if target is not None and hasattr(target, "cell"):
-        end = _ground(view, unit=target)
-    elif event.get("center") is not None:
-        end = _ground(view, center=event["center"])
+    unit = event["unit"]
+    start = point(view, unit, .50)
+    end, ground = _event_spot(view, event, .50)
+    axis = _direction(start, end)
+    dur = STYLES["m_blood"]
+    _lunge(view, unit, axis, .12)
+    target = event.get("target")
+    if hasattr(target, "cell"):
+        spots = [ground]
+        radius = 0
     else:
-        end = _ground(view, unit=unit)
-    radius = max(1, int(event.get("radius") or 0) + 1) * .48
-    dur = .32
-    fx = _fx(view)
-    if fx is not None:
-        fx.quake(unit, target, event.get("center"), color=FX_GOLD, radius=max(1, int(event.get("radius") or 0) + 1),
-                 dur=dur)
+        cell = _event_cell(event) or unit.cell
+        radius = _area_radius(view, event)
+        spots = [cell_point(c, .04) for c in _cells_around(cell, radius)]
 
-    def gather(t):
-        if t < .58:
-            _ring(ps, end, radius * (.55 + .45 * t), "stone", count=24, speed=.5, life=.18, z=.03, tilt=.55)
-        elif int(t * 50) % 2 == 0:
-            earth(ps, end + (0, 0, .05), 10)
-            _ring(ps, end, radius * (.4 + 1.0 * (t - .58)), "dust", count=34, speed=1.8, life=.38, z=.03, tilt=.55)
+    # Красный росчерк от клинка к цели.
+    def streak(t):
+        front = start * (1 - t) + end * t + Z * (.18 * math.sin(math.pi * t))
+        stroke(ps, front - axis * .20, front, "blood", life=.085, pitch=.021, size=1.45, temp=.88)
+        if t > .45:
+            stroke(ps, front - axis * .10 + Z * .05, front + Z * .05, "steel",
+                   life=.060, pitch=.021, size=1.3, temp=.95)
 
-    samples(view, dur, gather, rate=52)
+    samples(view, dur * .62, streak, rate=48)
 
-    def hit():
-        earth(ps, end, 34)
-        debris(ps, end, (0, 0, 1.0), "stone", 34, spread=1.25, life=.48)
-        _ring(ps, end, radius * .8, "brass", count=28, speed=2.4, life=.34, z=.04, tilt=.56)
-        view.vfx.screen_fx(shake=4.6, hitstop=.025)
+    def cut():
+        d = (axis[0], axis[1])
+        _slash_arc(ps, ground[0], ground[1], d, .98, "blood", n=82, life=1.15, thick=1.7)
+        _slash_arc(ps, ground[0], ground[1], (-d[1], d[0]), .78, "blood", n=64, life=.95, thick=1.45)
+        _slash_arc(ps, ground[0], ground[1], d, .82, "steel", n=50, life=.85, thick=1.2)
+        for spot in spots:
+            debris(ps, spot + Z * .35, (d[0] * 1.35, d[1] * 1.35, .9), "blood", 18,
+                   spread=1.0, life=.44, size=1.35)
 
-    view.vfx.after(dur * .68, hit)
-    return dur
-
-
-def _guard(view, unit, event):
-    ps = pixels(view)
-    center = _ground(view, unit=unit)
-    dur = STYLE_INFO["m_guard"][0]
-    strong = True
-    fx = _fx(view)
-    if fx is not None:
-        fx.dome(unit, color=FX_STEEL, dur=dur)
-
-    def rise(t):
-        if t < .2:
-            _ring(ps, center, .45 * (1 - t * 2.5), "steel", count=24, speed=-.4, life=.2, z=.04, tilt=.6)
-        k = min(1.0, t / .65)
-        if t < .85:
-            p = center + Z * (.24 + .72 * k)
-            glyph(ps, p, X, SHIELD, "steel", pitch=.052 * (0.85 + k * .35), life=.095)
-            if t > .35:
-                glyph(ps, p + Z * .07, X, SHIELD, "brass", pitch=.048 * (0.85 + k * .4), life=.07)
-        if t > .2:
-            _ring(ps, center, .42 + .25 * math.sin(math.pi * t), "steel", count=30, speed=.9, life=.32,
-                  z=.06 + .34 * k, tilt=.62, up=.34)
-
-    samples(view, dur, rise, rate=48)
-
-    def flash():
-        _ring(ps, center, .55, "brass", count=30, speed=2.2, life=.28, z=.05, tilt=.6)
-        debris(ps, center + Z * .55, (0, 0, .45), "steel", 16, spread=.8, life=.34)
-        view.vfx.screen_fx(shake=1.2)
-
-    view.vfx.after(dur * .62, flash)
-    return dur
-
-
-def _war_cry(view, unit, event):
-    ps = pixels(view)
-    center = _ground(view, unit=unit)
-    dur = STYLE_INFO["m_war_cry"][0]
-    fx = _fx(view)
-    if fx is not None:
-        fx.aura(unit, color=FX_GOLD, kind="war", dur=dur)
-
-    def cry(t):
-        if t < .75:
-            _ring(ps, center, .25 + .75 * t, "brass", count=32, speed=1.25, life=.5, z=.05, tilt=.58, up=.24)
-            if t > .18:
-                ps.spawn(14, (center[0], center[1], .12), (0, 0, .9 + .6 * t), life=.55, pal="rage",
-                         smoke=None, temp=.85, cool=.8, size=1.2, spread=.42, jitter=.3, drag=2.2)
-        if t > .3 and t < .92:
-            glyph(ps, center + Z * (.62 + .28 * math.sin(math.pi * t)), X, BROAD, "brass",
-                  pitch=.05, life=.075)
-
-    samples(view, dur, cry, rate=46)
-
-    def flash():
-        debris(ps, center + Z * .55, (0, 0, .55), "brass", 20, spread=.9, life=.36)
-        view.vfx.screen_fx(shake=1.4, flash=0.035, color=(255, 195, 95))
-
-    view.vfx.after(dur * .5, flash)
-    return dur
-
-
-def _haste(view, unit, event):
-    ps = pixels(view)
-    center = _ground(view, unit=unit)
-    dur = STYLE_INFO["m_haste"][0]
-    fx = _fx(view)
-    if fx is not None:
-        fx.aura(unit, color=FX_STEEL, kind="haste", dur=dur)
-
-    def run(t):
-        ang = t * math.tau * 1.2
-        for i in range(7):
-            a = ang + i * math.tau / 7
-            p = center + (math.cos(a) * .42, math.sin(a) * .42 * .58, .18 + .35 * t)
-            q = p + (math.cos(a) * .25, math.sin(a) * .25 * .58, .24)
-            stroke(ps, p, q, "steel", life=.075, size=1.2, pitch=.035)
-        earth(ps, center, 3)
-
-    samples(view, dur, run, rate=48)
-    view.vfx.after(dur * .55, lambda: _ring(ps, center, .42, "brass", count=22, speed=1.7, life=.28))
-    return dur
-
-
-def _focus(view, unit, event):
-    ps = pixels(view)
-    center = _ground(view, unit=unit)
-    dur = STYLE_INFO["m_focus"][0]
-    fx = _fx(view)
-    if fx is not None:
-        fx.aura(unit, color=FX_LIGHT, kind="focus", dur=dur)
-
-    def focus(t):
-        if t < .72:
-            _ring(ps, center, .52 * (1 - t * .8), "light", count=26, speed=-.7, life=.24, z=.05 + .55 * t,
-                  tilt=.62)
-        if .22 < t < .86:
-            glyph(ps, center + Z * .62, X, RETICLE, "light", pitch=.056, life=.07)
-            glyph(ps, center + Z * .62, X, CROSS, "brass", pitch=.065, life=.055)
-
-    samples(view, dur, focus, rate=48)
-
-    def flash():
-        _ring(ps, center, .46, "light", count=24, speed=1.8, life=.25, z=.45, tilt=.64)
-        view.vfx.screen_fx(shake=1.0)
-
-    view.vfx.after(dur * .58, flash)
-    return dur
-
-
-def _mark(view, unit, target, event):
-    ps = pixels(view)
-    end = point(view, target, .54) if target is not None and hasattr(target, "cell") else (
-        cell_point(event["center"], .54) if event.get("center") is not None else point(view, unit, .54))
-    ground = _ground(view, unit=target) if target is not None and hasattr(target, "cell") else (
-        _ground(view, center=event.get("center")) if event.get("center") is not None else _ground(view, unit=unit))
-    dur = STYLE_INFO["m_mark"][0]
-    fx = _fx(view)
-    if fx is not None:
-        fx.aura(target if target is not None and hasattr(target, "cell") else unit, color=FX_RAGE, kind="mark", dur=dur)
-
-    def mark(t):
-        if t < .8:
-            _ring(ps, ground, .58 * (1 - t * .62), "rage", count=24, speed=-.6, life=.2, z=.05 + .52 * t, tilt=.62)
-        if .25 < t < .9:
-            glyph(ps, end, X, RETICLE, "rage", pitch=.052, life=.075)
-            glyph(ps, end, X, CROSS, "brass", pitch=.06, life=.06)
-
-    samples(view, dur, mark, rate=48)
+    view.vfx.after(dur * .55, cut)
 
     def hit():
-        debris(ps, end, (0, 0, .55), "rage", 14, spread=.7, life=.3)
-        view.vfx.screen_fx(shake=1.4)
+        _strike(view, end, axis, "blood", .95, weight=2.7)
+        debris(ps, end, (axis[0] * 1.3, axis[1] * 1.3, .62), "blood", 22, spread=.9, life=.44)
+        if radius:
+            _ring(ps, ground, radius + .55, "blood", n=56, life=.3, inner=.25, temp=.85)
 
-    view.vfx.after(dur * .7, hit)
+    view.vfx.after(dur, hit)
     return dur
 
 
-def _power(view, unit, event):
+def _shield_bash(view, event):
     ps = pixels(view)
-    center = _ground(view, unit=unit)
-    dur = STYLE_INFO["m_power"][0]
-    fx = _fx(view)
-    if fx is not None:
-        fx.aura(unit, color=FX_GOLD, kind="power", dur=dur)
+    unit = event["unit"]
+    start = point(view, unit, .50)
+    end, ground = _event_spot(view, event, .48)
+    axis = _direction(start, end)
+    side = np.array((-axis[1], axis[0], 0.0))
+    if float(np.linalg.norm(side)) < .01:
+        side = X.copy()
+    side /= float(np.linalg.norm(side))
+    dur = STYLES["m_shield_bash"]
+    _lunge(view, unit, axis, .17)
 
-    def rise(t):
-        if t < .9:
-            _ring(ps, center, .42 + .2 * t, "brass", count=28, speed=.8, life=.36, z=.05, tilt=.6, up=.32)
-            ps.spawn(14, (center[0], center[1], .08), (0, 0, .95), life=.55, pal="brass",
-                     smoke=None, temp=.85, cool=.65, size=1.25, spread=.38, jitter=.22, drag=2.0)
-        if .25 < t < .9:
-            glyph(ps, center + Z * (.38 + .58 * t), X, CROSS, "brass", pitch=.05, life=.07)
+    def plate(t):
+        # Щит летит от героя к цели, чуть поднимаясь в воздухе.
+        k = min(1.0, t / .82)
+        phase = k * k * (3 - 2 * k)
+        pos = start * (1 - phase) + end * phase + Z * (.12 * math.sin(math.pi * k)) + axis * .18
+        pitch = .072 + .042 * k
+        glyph(ps, pos, side, SHIELD, "steel", pitch=pitch, life=.080)
+        glyph(ps, pos + Z * .02, side, SHIELD, "brass", pitch=pitch * .56, life=.060)
+        # Дуга удара у цели, когда щит уже рядом.
+        if k > .45:
+            stroke(ps, pos - Z * .38 + side * .30, pos + Z * .42 - side * .26,
+                   "brass", life=.080, pitch=.020, size=1.45, temp=.94)
+        if k > .15:
+            ps.spawn(7, start * (1 - phase) + end * phase + Z * .06,
+                     (-axis[0] * .4, -axis[1] * .4, .35), life=.26, pal="steel", smoke=None,
+                     temp=.80, cool=1.2, size=1.2, spread=.32, jitter=.04)
 
-    samples(view, dur, rise, rate=46)
-    view.vfx.after(dur * .55, lambda: debris(ps, center + Z * .38, (0, 0, .8), "brass", 16, spread=.7, life=.36))
+    samples(view, dur * .90, plate, rate=46)
+
+    def hit():
+        _strike(view, end, axis, "brass", 1.08, weight=3.5)
+        _slash_arc(ps, ground[0], ground[1], (axis[0], axis[1]), .98, "brass", n=74, life=1.0, thick=1.65)
+        _slash_arc(ps, ground[0], ground[1], (axis[0], axis[1]), .74, "steel", n=50, life=.8, thick=1.25)
+        earth(ps, ground, 20)
+        debris(ps, end, (axis[0] * 1.5, axis[1] * 1.4, .66), "brass", 28, spread=1.0, life=.4)
+        _ring(ps, ground, .92, "steel", n=64, life=.3, inner=.25, temp=.92)
+
+    view.vfx.after(dur, hit)
     return dur
 
 
-def _hook(view, unit, target, event):
+def _quake(view, event):
     ps = pixels(view)
-    start = point(view, unit, .5)
-    end = point(view, target, .54) if target is not None and hasattr(target, "cell") else (
-        cell_point(event["center"], .54) if event.get("center") is not None else point(view, unit, .54))
-    axis = _axis(start, end)
-    dist = float(np.linalg.norm((end - start)[:2]))
-    dur = STYLE_INFO["m_hook"][0]
-    fx = _fx(view)
-    if fx is not None:
-        fx.hook(unit, target, center=event.get("center"), color=FX_STEEL, dur=dur)
+    unit = event["unit"]
+    cell = _event_cell(event) or unit.cell
+    radius = _area_radius(view, event)
+    center = cell_point(cell, .04)
+    dur = STYLES["m_quake"]
+    home = point(view, unit, .04)
+    caster_inside = max(abs(unit.cell[0] - cell[0]), abs(unit.cell[1] - cell[1])) <= radius
+
+    def rumble(t):
+        k = t / .62
+        if caster_inside:
+            earth(ps, home, 6 + int(6 * k))
+        for cx, cy in _cells_around(cell, radius):
+            if (cx + cy + int(t * 14)) % 2 == 0:
+                p = cell_point((cx, cy), .05)
+                ps.spawn(5, (p[0] + ps.rng.uniform(-.3, .3), p[1] + ps.rng.uniform(-.3, .3), .04),
+                         (0, 0, .55 + .8 * k), life=.34, pal="dust", smoke=None, temp=.72,
+                         cool=.85, size=1.25, grow=.7, spread=.3, jitter=.05, drag=2.4, grav=.6)
+        # Внутреннее кольцо пыли сходится к центру перед ударом.
+        if int(t * 44) % 2 == 0:
+            r = radius + .25 - .5 * k
+            ang = ps.rng.uniform(0, math.tau, 10)
+            pos = (center[0] + np.cos(ang) * r, center[1] + np.sin(ang) * r, np.full(10, .05))
+            vel = (-np.cos(ang) * .9, -np.sin(ang) * .9, np.full(10, .25))
+            ps.spawn(10, pos, vel, life=.28, pal="stone", smoke=None, temp=.8, cool=1.0,
+                     size=1.2, life_var=0)
+
+    samples(view, dur * .62, rumble, rate=40)
+
+    def wave():
+        _ring(ps, center, radius + .80, "stone", n=140, life=.42, inner=.2, temp=.98, size=1.65)
+        view.vfx.after(.04, lambda: _ring(ps, center, radius + .62, "dust", n=110, life=.44,
+                                          inner=.22, temp=.98, size=1.7))
+        view.vfx.after(.08, lambda: _ring(ps, center, radius + .42, "brass", n=64, life=.3,
+                                          inner=.28, temp=.98, size=1.35))
+        # Трещины-лучи по земле в клетках радиуса.
+        rays = 9
+        for i in range(rays):
+            a = math.tau * i / rays + .2
+            end = center + np.array((math.cos(a) * (radius + .45), math.sin(a) * (radius + .45), 0))
+            stroke(ps, center + Z * .02, end + Z * .02, "stone", life=.22, pitch=.036, size=1.45, temp=.9)
+
+    view.vfx.after(dur * .58, wave)
+
+    def hit():
+        cells = _cells_around(cell, radius)
+        for c in cells:
+            g = cell_point(c, .04)
+            earth(ps, g, 20 if c == cell else 12)
+            debris(ps, g + Z * .08, (0, 0, 1.2), "stone", 16 if c == cell else 10,
+                   spread=.9, life=.48, size=1.3)
+            if c == cell:
+                ps.spawn(28, g + Z * .06, (0, 0, 1.35), life=.55, pal="dust", smoke=None,
+                         temp=.85, cool=.8, size=1.55, grow=1.1, spread=.55, jitter=.08,
+                         drag=2.2, grav=.5, land=BOUNCE, bounce=.1)
+        debris(ps, center + Z * .10, (0, 0, 1.55), "stone", 52, spread=1.3, life=.55, size=1.4)
+        debris(ps, center + Z * .12, (0, 0, 1.3), "dust", 30, spread=1.05, life=.52, size=1.5)
+        _strike(view, center + Z * .12, X, "stone", 1.05, debris=False, weight=4.8)
+        _strike(view, center + Z * .18, Y, "brass", .32, debris=False, weight=0)
+
+    view.vfx.after(dur, hit)
+    return dur
+
+
+def _guard(view, event):
+    ps = pixels(view)
+    unit = event["unit"]
+    center = point(view, unit, .04)
+    dur = STYLES["m_guard"]
+    outline = ((-.32, .98), (.32, .98), (.28, .56), (0, .24), (-.28, .56), (-.32, .98))
+
+    def plate(offset, scale, palette, life):
+        pts = [center + (x * scale, offset, z * scale) for x, z in outline]
+        for a, b in zip(pts, pts[1:]):
+            stroke(ps, a, b, palette, life=life, pitch=.026, size=1.55, temp=.94)
+
+    # Три слоя крупного щита-контура поднимаются один за другим.
+    plate(.14, 1.0, "steel", .18)
+    view.vfx.after(.07, lambda: plate(.20, 1.18, "brass", .16))
+    view.vfx.after(.14, lambda: plate(.26, 1.36, "steel", .14))
+    x, y, _ = center
+    n = 48
+    ang = np.linspace(0, math.tau, n, endpoint=False)
+    rad = .46
+    ps.spawn(n, (x + np.cos(ang) * rad, y + np.sin(ang) * rad, np.full(n, .05)),
+             (-np.cos(ang) * .35, -np.sin(ang) * .35, np.full(n, 1.85)),
+             life=.55, grav=3.4, drag=1.5, temp=.92, cool=1.05, size=1.4,
+             pal="steel", smoke=None, land=BOUNCE, bounce=.2, streak=.02)
+    ps.spawn(14, (x, y + .05, .55), (0, 0, 1.5), life=.4, pal="brass", smoke=None,
+             temp=.94, cool=1.2, size=1.25, spread=.46, jitter=.12, drag=2.0)
+    ps.spawn(30, (x, y, .04), (0, 0, .3), life=.5, pal="dust", smoke=None, temp=.64, cool=.5,
+             size=1.35, grow=1.5, spread=.6, jitter=.08, drag=3.0, land=BOUNCE, bounce=.1)
+
+    def emblem(t):
+        if .10 < t < .92:
+            p = center + Z * (.50 + .28 * math.sin(math.pi * t))
+            glyph(ps, p, X, SHIELD, "steel", pitch=.082 + .020 * t, life=.085)
+            glyph(ps, p, X, SHIELD, "brass", pitch=.050 + .012 * t, life=.060)
+
+    samples(view, dur * .85, emblem, rate=38)
+    view.vfx.after(dur * .36, lambda: view.vfx.screen_fx(shake=1.2))
+    return dur
+
+
+def _hook(view, event):
+    ps = pixels(view)
+    unit = event["unit"]
+    target = event.get("target")
+    start = point(view, unit, .50)
+    end, ground = _event_spot(view, event, .46)
+    axis = _direction(start, end)
+    dur = STYLES["m_hook"]
+    _lunge(view, unit, axis, .08)
+    side = np.array((-axis[1], axis[0], 0.0))
+    if float(np.linalg.norm(side)) < .01:
+        side = X.copy()
+    side /= float(np.linalg.norm(side))
+
+    def chain(a, b, tip=False):
+        delta = np.subtract(b, a)
+        length = float(np.linalg.norm(delta))
+        links = max(1, round(length / .24))
+        heading = axis
+        for i in range(links):
+            t = (i + .5) / links
+            pos = a + delta * t + Z * (-.14 * math.sin(math.pi * t))
+            if i % 2:
+                stroke(ps, pos - heading * .10, pos + heading * .10, "brass",
+                       life=.065, pitch=.021, size=1.35, temp=.92)
+            else:
+                glyph(ps, pos, heading, CHAIN_LINK, "steel", pitch=.048, life=.060)
 
     def cast(t):
-        front = min(1.0, t / .65)
-        cur = start + (end - start) * front
-        if .08 < t < .9:
-            n = max(2, int(dist / .22))
-            for i in range(n + 1):
-                u = (i / n) * front
-                p = start + (end - start) * u + Z * (.05 * math.sin(math.pi * u))
-                if i % 2 == 0:
-                    glyph(ps, p, axis, CHAIN_LINK, "steel", pitch=.045, life=.045)
-        if .62 < t < .9:
-            glyph(ps, end, X, HOOK, "steel", pitch=.055, life=.06)
-        if t < .5:
-            stroke(ps, start, cur, "brass", life=.055, size=1.1, pitch=.05)
+        front = start * (1 - t) + end * t + Z * (.26 * math.sin(math.pi * t))
+        chain(start, front, True)
+        glyph(ps, front, axis, HOOK, "steel", pitch=.090, life=.065)
+        glyph(ps, front, axis, HOOK, "brass", pitch=.112, life=.045)
 
-    samples(view, dur, cast, rate=54)
+    samples(view, dur, cast, rate=48)
 
-    def hit():
-        debris(ps, end, (axis[0] * 1.1, axis[1] * 1.1, .45), "steel", 16, spread=.7, life=.32)
-        view.vfx.screen_fx(shake=2.0)
+    def catch():
+        _strike(view, end, axis, "brass", .78, weight=2.3)
+        debris(ps, end, (axis[0] * 1.25, axis[1] * 1.25, .78), "brass", 24, spread=.86, life=.4)
+        _ring(ps, ground, .75, "steel", n=56, life=.28, inner=.25, temp=.9)
+        # Натянутая цепь ещё мгновение держит цель.
+        if target is not None and hasattr(target, "alive") and target.alive:
+            samples(view, .22, lambda _t: chain(point(view, unit, .50),
+                                               point(view, target, .46), False), rate=44)
 
-    view.vfx.after(dur * .62, hit)
+    view.vfx.after(dur, catch)
     return dur
 
 
-def _whirl(view, unit, event):
+def _focus(view, event):
     ps = pixels(view)
-    center = _ground(view, unit=unit)
-    dur = STYLE_INFO["m_whirl"][0]
-    view.anim(unit).lunge = .08
-    fx = _fx(view)
-    if fx is not None:
-        fx.whirl(unit, color=FX_STEEL, dur=dur)
+    unit = event["unit"]
+    center = point(view, unit, .04)
+    dur = STYLES["m_focus"]
+    x, y, _ = center
+    n = 64
+    ang = ps.rng.uniform(0, math.tau, n)
+    dx, dy = np.cos(ang), np.sin(ang)
+    radius = ps.rng.uniform(.66, 1.0, n)
+    ps.spawn(n, (x + dx * radius, y + dy * radius, .10 + .25 * ps.rng.random(n)),
+             (-dx * 1.55, -dy * 1.55, 1.05 + .35 * ps.rng.random(n)),
+             life=.45, grav=1.5, drag=1.8, temp=.98, cool=1.2, size=1.35,
+             pal="light", smoke=None, jitter=.04, streak=.026)
+    ps.spawn(16, (x, y, .06), (0, 0, 1.3), life=.42, pal="brass", smoke=None,
+             temp=.96, cool=1.1, size=1.25, spread=.36, jitter=.1, drag=2.0)
 
-    def spin(t):
-        ang = t * math.tau * 1.6
-        for i in range(2):
-            p0 = center + (math.cos(ang + i * math.pi) * .58, math.sin(ang + i * math.pi) * .58, .58)
-            p1 = center + (math.cos(ang + i * math.pi + .55) * .58, math.sin(ang + i * math.pi + .55) * .58, .58)
-            stroke(ps, p0, p1, "steel", life=.08, size=1.5, pitch=.032)
-        if int(t * 30) % 2 == 0:
-            _ring(ps, center, .62, "steel", count=22, speed=-2.0, life=.22, z=.25, tilt=.58)
+    def mark(t):
+        if .10 < t < .92:
+            p = center + Z * (.82 + .22 * math.sin(math.pi * t))
+            glyph(ps, p, X, RETICLE, "light", pitch=.082, life=.090)
+            glyph(ps, p, X, CROSS, "brass", pitch=.076, life=.065)
+            if t > .42:
+                glyph(ps, p + Z * .03, X, STAR, "light", pitch=.090, life=.060)
 
-    samples(view, dur, spin, rate=52)
-    view.vfx.after(dur * .6, lambda: (debris(ps, center + Z * .5, (0, 0, .45), "steel", 18, spread=.9, life=.32),
-                                      view.vfx.screen_fx(shake=2.4)))
+    samples(view, dur, mark, rate=40)
+    _ring(ps, center, .82, "brass", n=72, life=.34, inner=.4, temp=.95, size=1.35)
+    _ring(ps, center, .62, "light", n=48, life=.28, inner=.45, temp=.98, size=1.2)
     return dur
 
-
-def _dash(view, unit, event):
-    ps = pixels(view)
-    start = _ground(view, unit=unit)
-    dest = _ground(view, center=event.get("center")) if event.get("center") is not None else start
-    dur = STYLE_INFO["m_dash"][0]
-    axis = _axis(start, dest)
-    fx = _fx(view)
-    if fx is not None:
-        fx.dash(unit, event.get("center"), color=FX_STEEL, dur=dur)
-
-    def run(t):
-        _ring(ps, start, .38 * (1 - t * .5), "dust", count=16, speed=.7, life=.26, z=.03, tilt=.55)
-        if dest is not start:
-            p = start + (dest - start) * min(1.0, t / .7)
-            debris(ps, p + Z * .06, (0, 0, .3), "dust", 6, spread=.35, life=.28)
-
-    samples(view, dur, run, rate=44)
-
-    def hit():
-        _ring(ps, dest, .35, "dust", count=18, speed=1.4, life=.26, z=.03, tilt=.55)
-        earth(ps, dest, 8)
-
-    view.vfx.after(dur * .65, hit)
-    return dur
-
-
-def _heal(view, unit, target, event):
-    ps = pixels(view)
-    center = _ground(view, unit=target) if target is not None and hasattr(target, "cell") else _ground(view, unit=unit)
-    dur = STYLE_INFO["m_heal"][0]
-    fx = _fx(view)
-    if fx is not None:
-        fx.aura(target if target is not None and hasattr(target, "cell") else unit, color=FX_NATURE, kind="heal", dur=dur)
-
-    def rise(t):
-        if t < .9:
-            _ring(ps, center, .38, "nature", count=20, speed=.55, life=.35, z=.05, tilt=.58, up=.32)
-            ps.spawn(12, (center[0], center[1], .08), (0, 0, .85), life=.5, pal="nature",
-                     smoke=None, temp=.8, cool=.7, size=1.15, spread=.3, jitter=.2, drag=2.0)
-            if .2 < t < .85:
-                glyph(ps, center + Z * (.45 + .32 * t), X, CROSS, "nature", pitch=.047, life=.065)
-
-    samples(view, dur, rise, rate=44)
-    view.vfx.after(dur * .6, lambda: view.vfx.screen_fx(flash=0.02, color=(155, 235, 165)))
-    return dur
-
-
-def _buff(view, unit, event):
-    ps = pixels(view)
-    center = _ground(view, unit=unit)
-    dur = STYLE_INFO["m_buff"][0]
-    fx = _fx(view)
-    if fx is not None:
-        fx.aura(unit, color=FX_STEEL, kind="buff", dur=dur)
-
-    def rise(t):
-        _ring(ps, center, .36 + .16 * t, "steel", count=22, speed=.65, life=.34, z=.05, tilt=.6, up=.25)
-        if .2 < t < .85:
-            glyph(ps, center + Z * (.38 + .32 * t), X, CROSS, "brass", pitch=.046, life=.07)
-
-    samples(view, dur, rise, rate=44)
-    return dur
-
-
-BROAD = (
-    "...###...",
-    "..#####..",
-    ".##o#o##.",
-    "###ooo###",
-    ".#oo#oo#.",
-    "..#ooo#..",
-    "...###...",
-)
 
 CASTS = {
-    "m_slash": lambda v, e: _slash(v, e["unit"], e.get("target"), "m_slash", e),
-    "m_heavy": lambda v, e: _slash(v, e["unit"], e.get("target"), "m_heavy", e),
-    "m_lunge": lambda v, e: _slash(v, e["unit"], e.get("target"), "m_heavy", e),
-    "m_shield_bash": lambda v, e: _shield_bash(v, e["unit"], e.get("target"), e),
-    "m_blood": lambda v, e: _blood_slash(v, e["unit"], e.get("target"), e),
-    "m_quake": lambda v, e: _quake(v, e["unit"], e.get("target"), e),
-    "m_guard": lambda v, e: _guard(v, e["unit"], e),
-    "m_war_cry": lambda v, e: _war_cry(v, e["unit"], e),
-    "m_haste": lambda v, e: _haste(v, e["unit"], e),
-    "m_focus": lambda v, e: _focus(v, e["unit"], e),
-    "m_mark": lambda v, e: _mark(v, e["unit"], e.get("target"), e),
-    "m_power": lambda v, e: _power(v, e["unit"], e),
-    "m_hook": lambda v, e: _hook(v, e["unit"], e.get("target"), e),
-    "m_whirl": lambda v, e: _whirl(v, e["unit"], e),
-    "m_dash": lambda v, e: _dash(v, e["unit"], e),
-    "m_heal": lambda v, e: _heal(v, e["unit"], e.get("target"), e),
-    "m_buff": lambda v, e: _buff(v, e["unit"], e),
+    "m_blood": _blood,
+    "m_shield_bash": _shield_bash,
+    "m_quake": _quake,
+    "m_guard": _guard,
+    "m_hook": _hook,
+    "m_focus": _focus,
 }
-
-
-def _mob_palette(event):
-    name = f"{event.get('skill') or ''} {getattr(event.get('unit'), 'skill_defs', {}).get(event.get('skill'), {}).get('name', '')}".lower()
-    if any(word in name for word in ("огн", "fire", "жар", "плам")):
-        return "fire"
-    if any(word in name for word in ("лёд", "лед", "ice", "мороз", "frost")):
-        return "ice"
-    if any(word in name for word in ("яд", "poison", "токсин")):
-        return "poison"
-    if any(word in name for word in ("гроз", "молн", "storm", "shock")):
-        return "storm"
-    if any(word in name for word in ("кров", "blood")):
-        return "blood"
-    return "rage"
-
-
-def _mob_target_point(view, event, default=None):
-    target = event.get("target")
-    if target is not None and hasattr(target, "cell"):
-        return point(view, target, .5)
-    if event.get("center") is not None:
-        return cell_point(event["center"], .5)
-    if default is not None:
-        return point(view, default, .5)
-    return cell_point(event.get("center") or (0, 0), .5)
-
-
-def _mob_bolt(view, event, style):
-    ps = pixels(view)
-    unit = event["unit"]
-    start = point(view, unit, .5)
-    end = _mob_target_point(view, event, unit)
-    pal = _mob_palette(event)
-    axis = _axis(start, end)
-    side = _side(axis)
-    dur = STYLE_INFO[style][0]
-    heavy = style == "mob_volley"
-    n = 4 if heavy else 1
-    fx = _fx(view)
-    if fx is not None:
-        color = FX_COLORS.get(pal, FX_RAGE)
-        dst = event.get("target") if event.get("target") is not None else event.get("center")
-        if dst is None:
-            dst = unit
-        fx.bolt(unit, dst, color=color, dur=dur, volley=heavy)
-
-    def fly(t):
-        k = min(1.0, t / .78)
-        for i in range(n):
-            off = (i - (n - 1) / 2) * .16 if heavy else 0.0
-            p = start + (end - start) * k + side * off + Z * (.08 * math.sin(math.pi * k))
-            q = start + (end - start) * max(0.0, k - .12) + side * off
-            stroke(ps, q, p, pal, life=.075, size=1.35 if heavy else 1.1, pitch=.03)
-            if k < .95:
-                ps.spawn(3, p, (0, 0, 0), life=.14, pal="light" if not heavy else pal, smoke=None,
-                         size=1.1, spread=.06, jitter=.015, cool=1.2)
-
-    samples(view, dur, fly, rate=56)
-
-    def hit():
-        debris(ps, end, (axis[0] * 1.1, axis[1] * 1.1, .45), pal, 28 if heavy else 15, spread=.8, life=.34)
-        _ring(ps, end - Z * .48, .25 if not heavy else .46, pal, count=24, speed=1.8, life=.28)
-        view.vfx.screen_fx(shake=3.0 if heavy else 1.8)
-
-    view.vfx.after(dur * .78, hit)
-    return dur
-
-
-def _mob_zone(view, event):
-    ps = pixels(view)
-    unit = event["unit"]
-    center = _ground(view, center=event.get("center")) if event.get("center") is not None else _ground(view, unit=unit)
-    pal = _mob_palette(event)
-    dur = STYLE_INFO["mob_zone"][0]
-    radius = max(1, int(event.get("radius") or 0) + 1) * .42
-    fx = _fx(view)
-    if fx is not None:
-        fx.zone(event.get("center"), unit=unit, color=FX_COLORS.get(pal, FX_RAGE),
-                radius=max(1.0, radius / .42), dur=dur)
-
-    def charge(t):
-        if t < .72:
-            _ring(ps, center, radius * (1.05 - .65 * t), pal, count=32, speed=-.6, life=.24, z=.03, tilt=.56)
-        else:
-            _ring(ps, center, radius * (.4 + (t - .72) * 2.4), pal, count=42, speed=2.5, life=.38, z=.04, tilt=.56)
-
-    samples(view, dur, charge, rate=54)
-
-    def burst():
-        earth(ps, center, 18)
-        debris(ps, center, (0, 0, .85), pal, 34, spread=1.15, life=.42)
-        _ring(ps, center, radius * .9, pal, count=34, speed=2.8, life=.36, z=.04, tilt=.56)
-        view.vfx.screen_fx(shake=3.8, hitstop=.02, flash=.04, color={"fire": (255, 150, 70), "ice": (160, 220, 255),
-                                                                   "poison": (160, 230, 110), "storm": (255, 235, 130)}.get(pal, (255, 130, 110)))
-
-    view.vfx.after(dur * .72, burst)
-    return dur
-
-
-def _mob_buff(view, event, style):
-    ps = pixels(view)
-    unit = event["unit"]
-    recipient = event.get("target") if style == "mob_heal" and hasattr(event.get("target"), "cell") else unit
-    center = _ground(view, unit=recipient)
-    pal = "nature" if style == "mob_heal" else ("steel" if style == "mob_guard" else _mob_palette(event))
-    dur = STYLE_INFO[style][0]
-    fx = _fx(view)
-    if fx is not None:
-        color = FX_COLORS.get(pal, FX_RAGE)
-        if style == "mob_heal":
-            fx.aura(recipient, color=FX_NATURE, kind="heal", dur=dur)
-        elif style == "mob_guard":
-            fx.dome(unit, color=FX_STEEL, dur=dur, shield=True)
-        else:
-            fx.aura(unit, color=color, kind="war", dur=dur)
-
-    def pulse(t):
-        if t < .85:
-            _ring(ps, center, .35 + .4 * t, pal, count=26, speed=.8, life=.38, z=.05, tilt=.6, up=.28)
-            if style == "mob_guard" and .2 < t < .85:
-                glyph(ps, center + Z * (.32 + .38 * t), X, SHIELD, "steel", pitch=.05, life=.08)
-            elif style == "mob_heal" and .2 < t < .85:
-                glyph(ps, center + Z * (.32 + .38 * t), X, CROSS, "nature", pitch=.048, life=.07)
-        if t > .3 and style == "mob_buff":
-            ps.spawn(8, (center[0], center[1], .1), (0, 0, .9), life=.45, pal="rage",
-                     smoke=None, temp=.8, cool=.8, size=1.15, spread=.3, jitter=.22, drag=2.2)
-
-    samples(view, dur, pulse, rate=44)
-    view.vfx.after(dur * .58, lambda: view.vfx.screen_fx(shake=1.2))
-    return dur
 
 
 def cast(view, event):
-    style = event.get("visual") or "m_buff"
-    if not style.startswith("mob_") and hasattr(view, "float_text"):
-        sk = getattr(event.get("unit"), "skill_defs", {}).get(event.get("skill"))
+    style = event.get("visual") or "m_focus"
+    unit = event.get("unit")
+    # Подпись навыка, как у обычных событий навыков (иначе кастомный путь её теряет).
+    if unit is not None and hasattr(view, "float_text"):
+        sk = getattr(unit, "skill_defs", {}).get(event.get("skill"))
         name = sk.get("name") if isinstance(sk, dict) else None
         if name:
             try:
-                view.float_text(event["unit"], name + (" ·авто" if event.get("auto") else ""),
+                view.float_text(unit, name + (" ·авто" if event.get("auto") else ""),
                                 (255, 235, 170), 14, ttl=1.0, dy=10, kind="skill")
             except Exception:
                 pass
-    if style.startswith("mob_"):
-        if style in ("mob_bolt", "mob_volley"):
-            return _mob_bolt(view, event, style)
-        if style == "mob_zone":
-            return _mob_zone(view, event)
-        return _mob_buff(view, event, style)
     fn = CASTS.get(style)
     if fn is None:
-        fn = CASTS["m_buff"]
+        return 0.0
     global LAST_ERROR
     try:
         LAST_ERROR = None
         return fn(view, event)
     except Exception as ex:
-        # Эффект никогда не должен ломать ход боя.
         LAST_ERROR = f"{style}: {type(ex).__name__}: {ex}"
-        return STYLE_INFO.get(style, (0.2, ""))[0]
+        return STYLES.get(style, .2)
+
+
+# ---------- вражеские действия без vfx-имени ----------
+
+def _palette_for(event, unit=None):
+    tag = event.get("tag")
+    if tag:
+        palette = {"fire": "fire", "ice": "ice", "poison": "poison", "storm": "storm",
+                   "blood": "blood", "rage": "rage", "shadow": "shadow"}.get(tag)
+        if palette:
+            return palette
+    name = f"{event.get('skill') or ''} {getattr(unit, 'skill', '') or ''}".lower()
+    for words, palette in (
+        (("огн", "fire", "жар", "плам", "пламени"), "fire"),
+        (("лёд", "лед", "ice", "мороз", "frost", "студ"), "ice"),
+        (("яд", "poison", "токсин", "зель"), "poison"),
+        (("гроз", "молн", "storm", "shock", "разряд"), "storm"),
+        (("кров", "blood"), "blood"),
+        (("тень", "shadow", "тьм"), "shadow"),
+    ):
+        if any(word in name for word in words):
+            return palette
+    if unit is not None:
+        proto = getattr(unit, "proto_id", "") or ""
+        for words, palette in (("pyro", "fire"), ("cryo", "ice"), ("alch", "poison")):
+            if words in proto:
+                return palette
+    return "rage"
 
 
 def _enemy_attack(view, event, wait):
     ps = pixels(view)
-    src, dst = event["src"], event["dst"]
+    src, dst = event.get("src"), event.get("dst")
+    if src is None or dst is None:
+        return
+    start = point(view, src, .48)
+    end = point(view, dst, .46)
+    axis = _direction(start, end)
+    palette = _palette_for(event, src)
     kind = event.get("kind", "melee")
-    tag = event.get("tag")
-    pal = "steel"
-    if tag == "fire":
-        pal = "fire"
-    elif tag == "ice":
-        pal = "ice"
-    elif tag == "poison":
-        pal = "poison"
-    elif kind == "ranged":
-        pal = "rage"
-    start = point(view, src, .5)
-    end = point(view, dst, .5)
-    axis = _axis(start, end)
-    side = _side(axis)
-    dur = max(.10, min(.42, wait or .18))
-    fx = _fx(view)
-    if fx is not None:
-        color = FX_COLORS.get(pal, FX_RAGE)
-        if kind == "melee":
-            fx.slash(src, dst, color=color, heavy=False, dur=dur)
-        else:
-            fx.bolt(src, dst, color=color, dur=dur)
     if kind == "melee":
-        def cut(t):
-            _arc_paint(ps, end, axis, side, .58 * (.7 + .3 * t), "rage", t, lift=.52, sweep=2.1, width=1.4)
-        samples(view, dur, cut, rate=46)
-        view.vfx.after(dur, lambda: (debris(ps, end, (axis[0] * 1.4, axis[1] * 1.4, .42), "rage", 18, spread=.8, life=.34),
-                                     _ring(ps, end - Z * .5, .22, "rage", count=18, speed=1.8, life=.24),
-                                     view.vfx.screen_fx(shake=2.2)))
+        ground = point(view, dst, .04)
+        _lunge(view, src, axis, .16)
+        delay = max(0.0, min(.3, (wait or .12) - .05))
+
+        def swing():
+            _slash_arc(ps, ground[0], ground[1], (axis[0], axis[1]), 1.02, palette,
+                       n=80, life=1.1, thick=1.65)
+            if palette != "steel":
+                _slash_arc(ps, ground[0], ground[1], (-axis[1], axis[0]), .72, "steel",
+                           n=48, life=.8, thick=1.25)
+            _slash_arc(ps, ground[0], ground[1], (axis[0], axis[1]), .78, palette,
+                       n=52, life=.85, thick=1.25)
+            ps.spawn(14, end, (axis[0] * .85, axis[1] * .85, .4), life=.24, pal=palette,
+                     smoke=None, temp=.9, cool=1.3, size=1.25, spread=.35, jitter=.04)
+            debris(ps, ground + Z * .06, (axis[0] * 1.1, axis[1] * 1.1, .55), palette, 10,
+                   spread=.7, life=.32, size=1.15)
+
+        view.vfx.after(delay, swing)
         return
 
-    def fly(t):
-        k = min(1.0, t / .86)
-        p = start + (end - start) * k + Z * (.08 * math.sin(math.pi * k))
-        q = start + (end - start) * max(0.0, k - .14)
-        stroke(ps, q, p, pal, life=.08, size=1.25, pitch=.03)
-        ps.spawn(2, p, (0, 0, 0), life=.12, pal=pal, smoke=None, size=1.05, spread=.05, jitter=.02, cool=1.2)
+    # Выстрел/снаряд: яркая голова с хвостом долетает ровно к урону.
+    dur = max(.10, min(.55, wait or .20))
+    arc = .14
 
-    samples(view, dur, fly, rate=52)
-    view.vfx.after(dur * .86, lambda: (debris(ps, end, (axis[0] * 1.1, axis[1] * 1.1, .42), pal, 16, spread=.72, life=.32),
-                                        _ring(ps, end - Z * .5, .22, pal, count=18, speed=1.7, life=.24),
-                                        view.vfx.screen_fx(shake=1.8)))
+    def fly(t):
+        q = start * (1 - t) + end * t + Z * (arc * math.sin(math.pi * t))
+        axis_step = max(.06, 0.24 * (1 - .35 * t))
+        stroke(ps, q - axis * axis_step, q, palette, life=.095, pitch=.019, size=1.5, temp=.98)
+        ps.spawn(7, q, (axis[0] * .5, axis[1] * .5, 0), life=.07, pal=palette, smoke=None,
+                 temp=1.0, cool=1.0, size=1.85, jitter=.022)
+        ps.spawn(3, q - axis * .06, (-axis[0] * .35, -axis[1] * .35, .25), life=.26,
+                 pal=palette, smoke=None, temp=.8, cool=1.4, size=1.15, spread=.18, drag=2.2)
+
+    samples(view, dur, fly, rate=56)
+
+    def land():
+        _strike(view, end, axis, palette, .62, debris=False, weight=1.5)
+        _ring(ps, point(view, dst, .04), .62, palette, n=44, life=.26, inner=.25, temp=.9)
+        ps.spawn(14, end, (0, 0, .7), life=.3, pal=palette, smoke=None, temp=.85, cool=1.3,
+                 size=1.25, spread=.75, jitter=.04)
+
+    view.vfx.after(dur, land)
 
 
 def _zone_hit(view, event):
@@ -932,22 +610,23 @@ def _zone_hit(view, event):
     unit = event.get("unit")
     if unit is None or not hasattr(unit, "cell"):
         return
-    end = point(view, unit, .5)
-    ground = _ground(view, unit=unit)
-    tag = event.get("tag")
-    pal = {"fire": "fire", "ice": "ice", "poison": "poison", "storm": "storm"}.get(tag, "rage")
+    point_hit = point(view, unit, .46)
+    ground = point(view, unit, .04)
+    palette = "steel" if event.get("absorbed") and not event.get("amount") else _palette_for(event, unit)
     heavy = (event.get("amount") or 0) >= 8 or bool(event.get("absorbed"))
-    debris(ps, end, (0, 0, .5), pal, 22 if heavy else 13, spread=.85, life=.34)
-    _ring(ps, ground, .46 if heavy else .28, pal, count=24 if heavy else 16, speed=1.9, life=.28, z=.03, tilt=.56)
-    fx = _fx(view)
-    if fx is not None:
-        fx.impact(unit, color=FX_COLORS.get(pal, FX_RAGE), heavy=heavy, dur=.28)
+    _ring(ps, ground, 1.0 if heavy else .82, palette, n=84 if heavy else 64,
+          life=.32, inner=.2, temp=.96, size=1.45)
+    _ring(ps, ground, .72 if heavy else .58, "dust", n=48, life=.3, inner=.25, temp=.9, size=1.35)
+    _strike(view, point_hit, Z, palette, 1.0 if heavy else .78, debris=False,
+            weight=3.4 if heavy else 1.7)
+    debris(ps, ground + Z * .08, (0, 0, .9), palette, 28 if heavy else 18,
+           spread=.9 if heavy else .7, life=.44, size=1.2)
     if heavy:
-        view.vfx.screen_fx(shake=3.2, hitstop=.02)
+        earth(ps, ground, 14)
 
 
 def record(view, battle, events, wait):
-    """Догнать визуалом вражеские атаки и урон без vfx-имени."""
+    """Догнать эффектом вражеские атаки и урон, у которых нет vfx-имени."""
     if not events:
         return
     hero = getattr(battle, "hero", None)

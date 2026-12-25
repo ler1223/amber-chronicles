@@ -1,4 +1,3 @@
-import pygame
 import pytest
 
 from deck import model as M
@@ -22,73 +21,85 @@ def screen_for(cards, *, volume=False):
     return j, b, g, s
 
 
-def test_every_mercenary_card_has_visual():
+def test_mercenary_custom_visuals_only_where_needed():
     j = Journey(None, 11, "merc")
     j.start(4)
-    seen = set()
+    expected = {
+        "gm_guard": "m_guard",
+        "gm_shoulder": "m_shield_bash",
+        "gm_frac_cut": "m_blood",
+        "gm_quake": "m_quake",
+        "gm_stamp": "m_quake",
+        "gm_hook": "m_hook",
+        "gm_bridge": "m_focus",
+    }
     for cid, d in MC.CARDS.items():
         card = M.Card(cid, j.run.defs)
         style = GMS.visual_for(card, d["main"].get("vfx"))
-        assert style.startswith("m_") and style in GMS.STYLE_INFO, (cid, style)
-        seen.add(style)
-    assert len(seen) >= 8
+        assert style is None or style in GMS.STYLES, (cid, style)
+        if cid in expected:
+            assert style == expected[cid], (cid, style)
+    # Родные эффекты (росчерк клинка, стойка щитом, ауры, лёд) не переопределяются.
+    for cid in ("gm_strike", "gm_hammerfall", "gm_windup", "gm_warmup", "gm_rampart",
+                "gm_frost_charge_iii", "gm_ram", "gm_step"):
+        card = M.Card(cid, j.run.defs)
+        assert GMS.visual_for(card, card.d["main"].get("vfx")) is None, cid
 
 
-def test_every_style_creates_particles_and_overlay():
+def test_every_custom_style_creates_particles():
     _, b, _, s = screen_for(["gm_strike"])
     hero, foe = b.hero, b.foes()[0]
-    for style in GMS.STYLE_INFO:
-        mob = style.startswith("mob_")
-        event = dict(
-            unit=foe if mob else hero,
-            target=hero if mob else foe,
-            center=hero.cell if mob else foe.cell,
-            skill="test",
-            visual=style,
-        )
+    for style in GMS.STYLES:
+        event = dict(unit=hero, target=foe, center=foe.cell, radius=1, skill="test", visual=style)
         GMS.LAST_ERROR = None
         duration = GMS.cast(s.view, event)
         assert duration > 0, style
         assert GMS.LAST_ERROR is None, style
-        assert s.battle_fx.effects, style
-        for _ in range(15):
+        if s.view.elf_particles is not None:
+            s.view.elf_particles.clear()
+        max_parts = 0
+        for _ in range(24):
             s.update(.02)
-        assert s.view.elf_particles is not None and s.view.elf_particles.n > 0, style
+            if s.view.elf_particles is not None:
+                max_parts = max(max_parts, s.view.elf_particles.n)
+        assert max_parts > 0, style
         paint(s)
-        s.view.elf_particles.clear()
-        s.battle_fx.effects.clear()
 
 
 @pytest.mark.parametrize("volume", [False, True])
 def test_live_mercenary_card_effects(volume):
-    cards = [("gm_strike", "m_slash"), ("gm_guard", "m_guard"), ("gm_windup", "m_war_cry"),
-             ("gm_shoulder", "m_shield_bash"), ("gm_quake", "m_quake")]
-    _, b, _, s = screen_for([cid for cid, _ in cards], volume=volume)
-    b.energy = 99
-    for cid, style in cards:
+    cards = ["gm_strike", "gm_guard", "gm_windup", "gm_shoulder", "gm_quake",
+             "gm_frac_cut", "gm_hook", "gm_bridge"]
+    custom = {"gm_guard", "gm_shoulder", "gm_quake", "gm_frac_cut", "gm_hook", "gm_bridge"}
+    for cid in cards:
+        _, b, _, s = screen_for([cid, "gm_strike"], volume=volume)
+        b.energy = 99
         card = held(b, cid)
-        assert GMS.visual_for(card, card.d["main"].get("vfx")) == style
+        ts = b.targets(card, "main")
+        target = ts[0]
+        if cid == "gm_quake":
+            from sim.grid import cheb
+            target = min(ts, key=lambda c: cheb(c, b.foes()[0].cell))
         if s.view.elf_particles is not None:
             s.view.elf_particles.clear()
-        s.battle_fx.effects.clear()
-        s.fire(card, "main", b.targets(card, "main")[0])
-        max_parts = max_overlay = 0
-        for _ in range(80):
+        s.fire(card, "main", target)
+        max_parts = 0
+        for _ in range(90):
             s.update(.025)
-            if not s.busy and max_parts and max_overlay:
+            if not s.busy and max_parts:
                 break
             if s.view.elf_particles is not None:
                 max_parts = max(max_parts, s.view.elf_particles.n)
-            max_overlay = max(max_overlay, len(s.battle_fx.effects))
-            if s.battle_fx.effects:
+            if max_parts:
                 paint(s)
-        assert max_parts > 0, cid
-        assert max_overlay > 0, cid
         assert not s.busy, cid
+        if cid in custom:
+            assert max_parts > 0, cid
+            assert GMS.LAST_ERROR is None, (cid, GMS.LAST_ERROR)
 
 
 @pytest.mark.parametrize("mode", ["melee", "zone", "shot"])
-def test_enemy_action_has_visual_effect(mode):
+def test_enemy_action_has_pixel_effect(mode):
     _, b, _, s = screen_for(["gm_strike"])
     foe = b.foes()[0]
     for other in b.foes()[1:]:
@@ -105,14 +116,12 @@ def test_enemy_action_has_visual_effect(mode):
         foe.intent = dict(kind="shot", name="Сгусток", dmg=5, range=6)
     hp = b.hero.hp
     s.run_job(b.end_turn())
-    max_parts = max_overlay = 0
-    for _ in range(140):
+    max_parts = 0
+    for _ in range(160):
         s.update(.025)
         if s.view.elf_particles is not None:
             max_parts = max(max_parts, s.view.elf_particles.n)
-        max_overlay = max(max_overlay, len(s.battle_fx.effects))
-        if s.battle_fx.effects:
+        if max_parts:
             paint(s)
     assert b.hero.hp < hp
     assert max_parts > 0
-    assert max_overlay > 0
