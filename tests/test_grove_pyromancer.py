@@ -241,6 +241,6 @@ def test_voyage_packs_isolation_and_seals(tmp_path):
     assert all(c.uses_heat for c in loaded.run.album)
     assert not (CARDS.keys() & Journey(None, 5, "elf").data["cards"]["cards"].keys())
     assert not (CARDS.keys() & M.load()["cards"]["cards"].keys())
-    assert len(CARDS) == len({tuple(d["ill"]) for d in CARDS.values()}) == 171
+    assert len(CARDS) == len({tuple(d["ill"]) for d in CARDS.values()}) == 177
     assert len(SEALS) == 76 and len(v.pool()) == 96
     assert VoyageBattle(ED, loaded).hero.ds["heat"] == 4

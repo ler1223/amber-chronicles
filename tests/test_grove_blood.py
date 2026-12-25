@@ -294,7 +294,7 @@ def test_bleed_control_into_counter():
     target = b.foes()[0]
     play(b, "gm_nick", target)
     play(b, "gm_chain", target)
-    assert target.ds["bleed"] == 4 and target.ds["fracture"] == 2
+    assert target.ds["bleed"] == 4 and target.ds["fracture"] == 3
     hp = target.hp
     play(b, "gm_saw", target)
     assert hp - target.hp == 10 and b.hero.ds["counter"] == 1

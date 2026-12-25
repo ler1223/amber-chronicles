@@ -32,10 +32,13 @@ STEP_T = 0.2                     # длительность шага фигур�
 COLLIDE = 3                      # урон столкновения за каждую невыполненную клетку толчка
 BALLISTA_DIRS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 ONCE = {"burn_all", "block", "heat", "draw", "energy", "heal", "lose_hp", "strength", "collide_x2", "thorns", "cleanse", "rage",
-        "keep_momentum", "momentum", "ranged_bonus", "focus", "heat_regen", "add_card", "ignite", "trap", "detonate",
+        "keep_momentum", "momentum", "ranged_bonus", "focus", "heat_regen", "add_card", "add_form", "converge_forms",
+        "choose_token", "select_draw", "redraw_hand", "scry_random", "proc", "discard_highest", "dice",
+        "fetch_card", "temper_named", "ignite", "trap", "detonate",
         "counter", "burn_card", "strength_x2", "fort", "double_next", "next_energy", "next_draw", "add_random", "resource",
         "fae", "spend_fae", "plant", "beast", "attach", "fae_ring", "wind_zone", "evasion", "blueprint",
-        "stance"}
+        "stance", "charge", "spend_charge", "clear_charge", "counter_aoe", "counter_fracture",
+        "free_order", "spike_charge"}
 HAND_MAX = 10
 COUNTER = 4                      # Контратака: ответный удар (+ Мощь)
 ADVANCE = {"block", "guard", "rally", "roar", "summon", "curse", "hex", "drown", "heal", "veil"}   # и шагают
@@ -157,6 +160,8 @@ class Battle:
         self.rhythm_card = None                           # последняя [Ритм]-карта за ход
         self.rhythm_repeat = False                        # следующая [Ритм]-карта повторяется
         self.rhythm_free = False                          # следующая [Ритм]-карта стоит 0
+        self.form_turn = -1                               # ход, в котором создавались Формы
+        self.form_count = 0                               # сколько Форм создано за этот ход
         self.walked = 0                                   # клеток героем за ход (С разбега)
         self.stance = None
         self.stance_uses = set()                          # сработавшие в этот ход бонусы стоек
@@ -187,6 +192,8 @@ class Battle:
         self.next_energy = self.next_draw = 0                 # предмет: прибавка к следующему ходу
         self.pending_discard = 0                              # Адажио: сколько карт игрок должен выбрать для сброса
         self.temporary_retain = {}
+        self.temp_linked = {}                                 # Связь до конца хода: uid -> (карта, прежние правила)
+        self.discount_tokens = []                             # скидки на следующие карты в этот ход
         self.double_attacks = 0                               # улучшение: сколько атак ещё удвоить
         self.powers = []                                      # сыгранные карты-Силы: действуют до конца боя
         self.ballista_power_targets = {}                     # uid Силы → выбранная установка
@@ -296,7 +303,8 @@ class Battle:
                 "strength": 0, "thorns": 0, "mark": 0, "aim": 1, "rage": 0, "root": 0,
                 "momentum": 0, "keep_mom": False, "heat": 0, "heat_regen": 0, "ranged_bonus": 0, "focus": False,
                 "veil": 0, "hex": 0, "fort": 0, "bleed": 0, "counter": 0, "hunt": 0, "fae": 0,
-                "evasion": 0, "sleep_weak": 0, "soul_link": 0, "fracture": 0, "silver": 0}
+                "evasion": 0, "sleep_weak": 0, "soul_link": 0, "fracture": 0, "silver": 0, "bind": 0,
+                "charge": 0}
         u.phase = 0                                           # фаза босса (0 — первая)
         u.eid = eid
         u.edef = d if eid else None
@@ -903,11 +911,13 @@ class Battle:
         if not tgt.alive:
             return
         if kind in ("melee", "shot") and anim:
+            multi = getattr(self, "_multi_hit", None)
+            extra = {"multi": multi} if multi else {}
             if visual:
                 style, origin = visual
-                self.c.emit("attack", src=src, dst=tgt, kind="ranged", tag=tag, visual=style, origin=origin)
+                self.c.emit("attack", src=src, dst=tgt, kind="ranged", tag=tag, visual=style, origin=origin, **extra)
             else:
-                self.c.emit("attack", src=src, dst=tgt, kind="melee" if kind == "melee" else "ranged", tag=tag)
+                self.c.emit("attack", src=src, dst=tgt, kind="melee" if kind == "melee" else "ranged", tag=tag, **extra)
             yield IMPACT
             if not tgt.alive or not src.alive:
                 return
@@ -988,6 +998,7 @@ class Battle:
         if hp_loss:
             if u.team == ENEMY:
                 self.battle_stats["damage"] += hp_loss
+                boss_rules.on_damage(self, u, hp_loss, src, kind)
             elif u is self.hero:
                 self.battle_stats["taken"] += hp_loss
         if u is self.hero and absorbed:
@@ -1015,13 +1026,15 @@ class Battle:
                 self.say(f"Зеркальный панцирь: {src.name} получает {back}", (200, 240, 210))
                 self.hurt(src, back, u, "reflect")
         rises = bool(getattr(u, "undying", None) and not getattr(u, "risen", False) and not u.ds.get("burn"))
-        if u.hp <= 0 and u.team == ENEMY and src is not None and getattr(src, "team", None) == PLAYER and not rises:
+        if (u.hp <= 0 and u.team == ENEMY and src is not None and getattr(src, "team", None) == PLAYER
+                and not rises and not boss_rules.immortal(u)):
             self.queue.append(("kill", u))
         self.c.emit("damage", unit=u, amount=v, absorbed=absorbed,
                     kind={"burn": "dot", "poison": "dot", "bleed": "dot"}.get(
                         kind, "melee" if kind in ("melee", "thorns", "collision") else "ranged" if kind == "shot"
                         else "spell"),
-                    tag={"burn": "fire", "poison": "poison", "bleed": "bleed"}.get(kind), cover=False, blocked=None)
+                    tag={"burn": "fire", "poison": "poison", "bleed": "bleed"}.get(kind), cover=False, blocked=None,
+                    multi=getattr(self, "_multi_hit", None) if kind in ("melee", "shot") else None)
         if u.hp <= 0:
             self.die(u, src)
         elif (u.edef or {}).get("phases"):
@@ -1081,6 +1094,9 @@ class Battle:
         self.say(f"{u.name}: {it['name']} — защита своим {it.get('n', 5)}", (200, 200, 230))
 
     def die(self, u, attacker=None):
+        if u is not self.hero and boss_rules.immortal(u):
+            boss_rules.revive(self, u)
+            return
         if u is self.hero and self.items.mod("revive") and not self.run.relic_state.get("revived"):
             self.run.relic_state["revived"] = True                  # предмет: раз за забег — встать
             u.hp = max(1, u.max_hp // 2)
@@ -1288,6 +1304,18 @@ class Battle:
                     tgt.ds["fracture"] = min(5, tgt.ds.get("fracture", 0) + 1)
                 if on_collide:
                     yield from self.apply(src, on_collide, tgt, {"card": card})
+                if card is not None and src is self.hero and not self.result:
+                    main = card.d["main"]
+                    if main.get("seal_crush_push"):
+                        if tgt.alive:
+                            yield from self.apply(src, [{"op": "fracture", "n": 2}], tgt, {"card": card})
+                        if (other is not None and other.alive and other.team != src.team
+                                and not other.obj and not self.result):
+                            yield from self.apply(src, [{"op": "fracture", "n": 1}], other, {"card": card})
+                    if main.get("seal_scatter"):
+                        for f in list(self.foes()):
+                            if f.alive and not self.result and cheb(f.cell, nxt) <= 1:
+                                self.hurt(f, 3, src, "collision")
                 if tgt.team == ENEMY:
                     board.break_pedestal(nxt)
                 return
@@ -1323,8 +1351,13 @@ class Battle:
         finish(self.start_player_turn())
 
     def start_player_turn(self):
+        self.discount_tokens = []
+        for card, rules in list(self.temp_linked.values()):
+            card.temporary_rules = rules
+        self.temp_linked.clear()
         self.lead_discounts.clear()
         self.turn += 1
+        self.form_turn, self.form_count = self.turn, 0
         for uid, (at, card) in list(self.seal_echo_return.items()):
             if at > self.turn:
                 continue
@@ -1637,7 +1670,7 @@ class Battle:
 
     # ---------- цели карт ----------
 
-    def add_tokens(self, cid, n, force=False, *, heat_payment=False):
+    def add_tokens(self, cid, n, force=False, *, heat_payment=False, _form_copy=False):
         """Создать карту: временные карты в руку (после розыгрыша — Изгнание)."""
         if self.run.defs.get(cid, {}).get("deck_unique"):
             return
@@ -1645,6 +1678,7 @@ class Battle:
             cid = "t_tlen_ember"
         for _ in range(n):
             c = self.run.attach_card(M.Card(cid, self.run.defs))
+            added = False
             if force or len(self.hand) < HAND_MAX or self.merge_partner(c) is not None:
                 if self.limits_unique_hand(c) and self.has_unique():
                     continue
@@ -1652,8 +1686,15 @@ class Battle:
                 c.heat_payment = (heat_payment or self.mech == "heat") and not c.levels and (
                     c.cost > 0 or bool(c.d.get("x_cost")))
                 self.receive_card(c)
+                added = True
                 self.fx("created", unit=self.hero, uid=c.uid)
                 self.queue.append(("create", c))
+            if added and not _form_copy and c.d.get("form_token"):
+                if self.form_turn != self.turn:
+                    self.form_turn, self.form_count = self.turn, 0
+                self.form_count += 1
+                if self.has_mod("form_duplicate") and self.form_count % 2 == 0:
+                    self.add_tokens(cid, 1, heat_payment=heat_payment, _form_copy=True)
 
     def spread_positions(self, size, count):
         """Случайные позиции вставки, разнесённые по полосам стопки."""
@@ -1722,6 +1763,29 @@ class Battle:
     def available_card_resource(self, card):
         return self.hero.ds["heat"] if self.pay_pool(card) == "heat" else self.energy
 
+    def _is_basic_card(self, card):
+        return (card.d.get("category") == "basic"
+                or card.cid in (self.hero_def.get("basic") or {}).values())
+
+    def _matching_discount(self, card):
+        """Первая активная скидка «следующая карта» этого хода, подходящая карте."""
+        for token in getattr(self, "discount_tokens", ()):
+            if token.get("uses", 0) <= 0:
+                continue
+            if token.get("tag") and M.tag_id(token["tag"]) not in card.tag_ids:
+                continue
+            if token.get("card_type") and card.d.get("type") != token["card_type"]:
+                continue
+            if token.get("basic") and not self._is_basic_card(card):
+                continue
+            return token
+        return None
+
+    def _consume_discount(self, token):
+        token["uses"] = token.get("uses", 1) - 1
+        if token["uses"] <= 0 and token in self.discount_tokens:
+            self.discount_tokens.remove(token)
+
     def effective_cost(self, card, price=None, *, consume=False):
         price = card.cost if price is None else price
         if card.d.get("x_cost"):
@@ -1741,6 +1805,11 @@ class Battle:
             price = max(0, price - discount)
             if consume:
                 del self.retained_card_discounts[card.uid]
+        token = self._matching_discount(card)
+        if token is not None and price > 0:
+            price = max(0, price - int(token.get("amount", 1)))
+            if consume:
+                self._consume_discount(token)
         price -= self.items.retained_discount(card, price, consume=consume)
         return self.run_relics.price(card, price, consume)
 
@@ -2019,6 +2088,10 @@ class Battle:
             return h.ds.get("hunt", 0) >= c.get("n", 1)
         if k == "silver":
             return h.ds.get("silver", 0) >= c.get("n", 1)
+        if k == "charge":
+            return h.ds.get("charge", 0) >= c.get("n", 1)
+        if k == "adjacent" and (tgt is None or not hasattr(tgt, "cell")):
+            return any(cheb(h.cell, f.cell) <= 1 for f in self.foes())
         if k in ("fae", "fae_min"):
             return h.ds.get("fae", 0) >= c["n"]
         if k == "hand_max":
@@ -2122,6 +2195,10 @@ class Battle:
             ts = ts or self.foes()
             for i, c in enumerate(conds):
                 w = c["when"]
+                pay = c.get("pay") or {}
+                if (self.hero.ds.get("charge", 0) < pay.get("charge", 0)
+                        or self.hero.ds.get("silver", 0) < pay.get("silver", 0)):
+                    continue
                 if (w["k"] in M.TARGET_CONDS and any(self.met(w, t, ctx=ctx) for t in ts)) or \
                         (w["k"] not in M.TARGET_CONDS and self.met(w, ctx=ctx)):
                     out.add(("if", i))
@@ -2248,6 +2325,8 @@ class Battle:
                 continue
             if kind in ("shuffle", "hp_low", "last_foe", "trap", "desecrated"):
                 yield from self.items.fire(kind, src=src)
+                if kind == "shuffle":
+                    yield from self.power_fire(kind, src=src)
                 continue
             if kind == "kill" and not self.enemy_phase:
                 self.items.kills_turn += 1
@@ -2263,19 +2342,55 @@ class Battle:
                     continue
                 yield from self.fire_echo(c, src)
 
+    def counter_damage(self):
+        """Базовый урон контратаки с постоянными бонусами карт и Сил."""
+        return COUNTER + self.mod_sum("counter_plus") + self.hero.ds.get("counter_plus", 0)
+
     def counter_strike(self, src):
-        """Контратака: враг ударил вплотную — ответный удар (4 + Мощь), стак тратится."""
+        """Контратака: враг ударил вплотную — ответный удар (4 + бонусы + Мощь), стак тратится."""
         h = self.hero
         if not h.alive or src is None or not src.alive or h.ds["counter"] <= 0 or cheb(src.cell, h.cell) > 1:
             return
         h.ds["counter"] -= 1
         self.say(f"Контратака: {h.name} отвечает — {src.name}", (255, 210, 150))
         self.fx("counter", unit=h, target=src)
-        yield from self.strike(h, src, COUNTER + self.mod_sum("counter_plus"))
+        yield from self.power_fire("counter_spent", src=src)
+        yield from self.strike(h, src, self.counter_damage())
         if src.alive and self.has_mod("counter_bleed"):
             src.ds["bleed"] += 2
+        vuln = self.mod_sum("counter_vulnerable")
+        if src.alive and vuln:
+            src.ds["vulnerable"] += vuln
+            self._icons(src)
+        aoe = h.ds.get("counter_aoe_turn") == self.turn
+        frac = h.ds.get("counter_fracture_n", 0) if h.ds.get("counter_fracture_turn") == self.turn else 0
+        if aoe or frac:
+            origin = src.cell
+            for foe in list(self.foes()):
+                if not foe.alive or self.result:
+                    continue
+                if aoe and foe is not src and cheb(foe.cell, origin) <= 1:
+                    yield from self.strike(h, foe, self.counter_damage())
+                if frac and cheb(foe.cell, origin) <= 1:
+                    foe.ds["fracture"] = min(5, foe.ds.get("fracture", 0) + frac)
+                    self._icons(foe)
+            if aoe:
+                av = h.ds.get("counter_vuln_turn", 0)
+                for foe in list(self.foes()):
+                    if foe.alive and cheb(foe.cell, origin) <= 1:
+                        foe.ds["vulnerable"] += av
+                        self._icons(foe)
+            if frac and self.once("counter_silver", 0):
+                h.ds["silver"] = min(3, h.ds.get("silver", 0) + 1)
+                self._icons(h)
         self._icons(h)
         yield from self.items.fire("counter", src=src)
+
+    def mark_temp_linked(self, card):
+        """Временно дать карте правило Связи до конца хода."""
+        if card.uid not in self.temp_linked:
+            self.temp_linked[card.uid] = (card, card.temporary_rules)
+        card.temporary_rules = card.temporary_rules | {"linked"}
 
     def power_fire(self, ev, card=None, src=None):
         """Силы до конца боя: событие ev (turn, play, step, kill, hit, exhaust, end) — их действия."""
@@ -2288,6 +2403,8 @@ class Battle:
                 if pw.get("when") and not self.met(pw["when"]):
                     continue
                 if pw.get("tag") and (card is None or M.tag_id(pw["tag"]) not in card.tag_ids):
+                    continue
+                if pw.get("card_type") and (card is None or card.d.get("type") != pw["card_type"]):
                     continue
                 if pw.get("once"):
                     key = (pc.uid, self.turn, ev)
@@ -2349,10 +2466,12 @@ class Battle:
             return sum(tag in c.tag_ids for c in self.hand)
         if w == "strength":
             return max(0, h.ds["strength"])
-        if w in ("bleed", "burn", "poison", "mark", "vulnerable", "weak", "fracture"):
-            return tgt.ds[w] if tgt is not None and hasattr(tgt, "ds") else 0
+        if w in ("bleed", "burn", "poison", "mark", "vulnerable", "weak", "fracture", "bind"):
+            return tgt.ds.get(w, 0) if tgt is not None and hasattr(tgt, "ds") else 0
         if w == "silver":
             return h.ds.get("silver", 0)
+        if w == "charge":
+            return h.ds.get("charge", 0)
         if w == "evasion":
             return h.ds.get("evasion", 0)
         if w == "tlen_hand":
@@ -2428,7 +2547,10 @@ class Battle:
         self.fx("echo", unit=h, uid=c.uid, target=tgt)
         if c.d.get("react") and c in self.hand:
             self.hand.remove(c)
-            self.used.append(c)                               # отклик — тоже использование карты
+            if c.d.get("token"):
+                yield from self.exhaust_card(c)
+            else:
+                self.used.append(c)                           # отклик — тоже использование карты
         if e.get("vfx"):
             self.vfx(h, e["vfx"], c.name, target=tgt)
             yield IMPACT
@@ -2612,7 +2734,9 @@ class Battle:
             self.say(f"{card.name}: {card.text('main')}", (255, 230, 160))
         else:
             self.say(f"{card.name} (просто): {card.text('alt')}", (200, 200, 180))
-        had_lead = card.uid in self.lead_discounts
+        had_lead = card.uid in self.lead_discounts or (
+            mode == "main" and not free and not card.d.get("x_cost") and paid < card.cost)
+        self.play_had_lead = had_lead
         self.hand_relics.lost_lead(card)
         self.lead_discounts.clear()
         self.hand_relics.played.add(card.uid)
@@ -2688,6 +2812,8 @@ class Battle:
             self._focus_before = bool(h.ds.get("focus"))
             ctx["emp"] = 0 if shooter is not None else self.card_damage_buff(h, card, consume=True)
             ctx["temper"] = self.temper.get(card.uid, 0)
+            if getattr(self, "techniques", None) and hasattr(self.techniques, "order_prepare"):
+                self.techniques.order_prepare(card, tgt, ctx)
         ops = u.get("do", [])
         redirected = bool(mode == "main" and getattr(self, "opposition", None)
                           and self.opposition.begin_card(card))
@@ -2827,7 +2953,10 @@ class Battle:
                 yield from self.power_fire("play", card=card)
             tp = card.d.get("temper")
             if tp and (not tp.get("when") or self.met(tp["when"], tgt, before)):
-                self.temper[card.uid] = self.temper.get(card.uid, 0) + tp.get("n", 1)
+                value = self.temper.get(card.uid, 0) + tp.get("n", 1)
+                if tp.get("cap") is not None:
+                    value = min(int(tp["cap"]), value)
+                self.temper[card.uid] = value
             back = bool(u.get("back")) and self.met(u["back"], tgt, before)
             self._mom = None
             yield from self.echoes()
@@ -2972,6 +3101,28 @@ class Battle:
             return ctx["surrounded"]
         return self.met(when, tgt, ctx.get("before"), ctx)
 
+    def pay_cond(self, c, ctx):
+        """Оплата условия печати (Вуаль/Заряд) один раз за розыгрыш карты. True — условие сработало."""
+        pay = c.get("pay")
+        if not pay:
+            return True
+        done = ctx.setdefault("paid_conds", set())
+        if id(c) in done:
+            return True
+        h = self.hero
+        charge, silver = int(pay.get("charge", 0)), int(pay.get("silver", 0))
+        if h.ds.get("charge", 0) < charge or h.ds.get("silver", 0) < silver:
+            return False
+        if charge:
+            h.ds["charge"] -= charge
+            self._icons(h)
+            yield from self.power_fire("charge_spent")
+        if silver:
+            h.ds["silver"] -= silver
+            self._icons(h)
+        done.add(id(c))
+        return True
+
     def cond_extras(self, ctx, tgt, area=False):
         """Усиление: действия условий («В окружении: защита 4») — после основных."""
         h = self.hero
@@ -2979,6 +3130,8 @@ class Battle:
             if c["when"].get("k") == "resonance":
                 continue                         # у резонанса нет отдельного эффекта
             if c.get("do") and self.play_condition(c["when"], tgt, ctx):
+                if not (yield from self.pay_cond(c, ctx)):
+                    continue
                 ops = [o for o in c["do"] if not area or o["op"] not in ONCE]
                 yield from self.apply(h, ops, tgt, dict(ctx, conds=[]))
 
@@ -3054,6 +3207,9 @@ class Battle:
                 for c in u.get("if", []):
                     if c["when"].get("k") == "resonance":
                         continue
+                    pay = c.get("pay") or {}
+                    if ds.get("charge", 0) < pay.get("charge", 0) or ds.get("silver", 0) < pay.get("silver", 0):
+                        continue
                     if self.met(c["when"], None, ctx["before"], ctx):
                         n = (n + c.get("plus", 0)) * c.get("mult", 1)
                 if fae_rates.get("damage"):
@@ -3085,6 +3241,14 @@ class Battle:
         pct = self.card_mult.get(card.uid, 0)
         if "spell" in card.tag_ids:
             pct += self.mod_sum("spell_damage_pct")
+        if card.d.get("type") == "attack":
+            pct += self.mod_sum("attack_pct")
+            for pc in self.powers:
+                base = pc.d["main"].get("power") or {}
+                for part in [base, *list(base.get("also") or ())]:
+                    if (part.get("mod") == "tag_damage_pct" and part.get("tag")
+                            and M.tag_id(part["tag"]) in card.tag_ids):
+                        pct += int(part.get("n", 0))
         return pct
 
     def hero_bonus(self, tgt, n, op, ctx):
@@ -3098,6 +3262,7 @@ class Battle:
                 ctx["push_bonus"] = 1
             if not (getattr(self, "company", None) and self.techniques.active("gm_stride")):
                 ds["momentum"] = 0
+                ds["mom_spent_turn"] = self.turn
             if mom >= 2:
                 self.fx("momentum_hit", unit=tgt, n=mom)
         d = cheb(h.cell, tgt.cell)
@@ -3137,6 +3302,22 @@ class Battle:
         yield from self.react_card_events()
         self.sync_levels()
 
+    def proc_card(self, c):
+        """Активировать карту из добора бесплатно, как обычный основной розыгрыш."""
+        if c not in self.hand:
+            self.hand.append(c)
+        old = self._free_cast, self._free_cast_card
+        self._free_cast, self._free_cast_card = True, c
+        try:
+            target = self.chain_target(c)
+            if target is not None:
+                yield from self.play(c, "main", target, free=True, auto=True)
+        finally:
+            self._free_cast, self._free_cast_card = old
+            if c in self.hand:
+                self.hand.remove(c)
+                self.discard.append(c)
+
     def apply(self, src, ops, tgt, ctx=None):
         ctx = ctx if ctx is not None else {}
         h = self.hero
@@ -3172,10 +3353,13 @@ class Battle:
                     if ctx.get("card") is not None and ctx["card"].d.get("type") == "attack" and self.garden is not None:
                         n += self.garden.ring_attack(h.cell)
                     n = self.hero_bonus(tgt, n, op, ctx)
+                    n += ctx.get("order_damage", 0)
                     for c in ctx.get("conds", []):            # Усиление: «ещё +N», «урон ×N»
                         if c["when"].get("k") == "resonance":
                             continue                          # резонанс только повторяет карту
                         if (c.get("plus") or c.get("mult")) and self.play_condition(c["when"], tgt, ctx):
+                            if not (yield from self.pay_cond(c, ctx)):
+                                continue
                             n = (n + c.get("plus", 0)) * c.get("mult", 1)
                     n += self.fae_bonus(ctx, "damage")
                     n += self.items.card_bonus(ctx.get("card"), "damage")   # предметы: карты тега сильнее
@@ -3191,29 +3375,54 @@ class Battle:
                         self.say("Двойной урон!", (255, 220, 120))
                     if tgt.shield > 0 and ctx.get("card") is not None and "pulverize" in ctx["card"].tag_ids:
                         n = n * 6 // 5
-                hp, shield = tgt.hp, tgt.shield
+                hits = max(1, int(op.get("hits", 1)))
+                extra = int(ctx.get("order_extra_hit", 0))
+                if src is h:
+                    for c in ctx.get("conds", []):
+                        if c.get("hits") and self.play_condition(c["when"], tgt, ctx):
+                            if not (yield from self.pay_cond(c, ctx)):
+                                continue
+                            extra += int(c["hits"])
+                if extra:
+                    done = ctx.setdefault("order_hit_targets", set())
+                    if id(tgt) not in done:
+                        done.add(id(tgt))
+                        hits += extra
                 saved_shield = tgt.shield
                 if op.get("ignore_shield"):
                     tgt.shield = 0
-                yield from self.strike(src, tgt, n, kind="shot" if ctx.get("ranged") else "melee",
-                                       el=op.get("el"), anim=not ctx.get("vfx"), tag=ctx.get("tag"), mult=dbl,
-                                       visual=op.get("visual") or ctx.get("damage_visual"))
+                for _hit in range(hits):
+                    if not tgt.alive or self.result:
+                        break
+                    hp, shield = tgt.hp, tgt.shield
+                    self._multi_hit = (_hit + 1, hits) if hits > 1 else None
+                    try:
+                        yield from self.strike(src, tgt, n, kind="shot" if ctx.get("ranged") else "melee",
+                                               el=op.get("el"), anim=not ctx.get("vfx"), tag=ctx.get("tag"), mult=dbl,
+                                               visual=op.get("visual") or ctx.get("damage_visual"))
+                    finally:
+                        self._multi_hit = None
+                    if src is h and not self.result:
+                        yield from self.board_relics.check_totem(ctx.get("card"), tgt)
+                    if src is h:
+                        yield from self.hand_relics.hit(ctx.get("card"), tgt, hp, shield)
+                    if _hit + 1 < hits and tgt.alive and not self.result:
+                        yield ("wait", 0.035)
                 if op.get("ignore_shield"):
                     tgt.shield = saved_shield
-                if src is h and not self.result:
-                    yield from self.board_relics.check_totem(ctx.get("card"), tgt)
-                if src is h:
-                    yield from self.hand_relics.hit(ctx.get("card"), tgt, hp, shield)
             elif k == "body_slam" and tgt is not None:
                 n += min(src.shield, op.get("shield_cap", src.shield))
                 if src is h:
                     if ctx.get("card") is not None and ctx["card"].d.get("type") == "attack" and self.garden is not None:
                         n += self.garden.ring_attack(h.cell)
                     n = self.hero_bonus(tgt, n, op, ctx)
+                    n += ctx.get("order_damage", 0)
                     for c in ctx.get("conds", []):
                         if c["when"].get("k") == "resonance":
                             continue
                         if (c.get("plus") or c.get("mult")) and self.play_condition(c["when"], tgt, ctx):
+                            if not (yield from self.pay_cond(c, ctx)):
+                                continue
                             n = (n + c.get("plus", 0)) * c.get("mult", 1)
                     n += self.items.card_bonus(ctx.get("card"), "damage")
                     pct = self.card_damage_pct(ctx.get("card"))
@@ -3228,11 +3437,33 @@ class Battle:
                         self.say("Двойной залп!", (255, 220, 120))
                     if ctx.get("double_done"):
                         dbl = 2
-                hp, shield = tgt.hp, tgt.shield
-                yield from self.strike(src, tgt, n, anim=not ctx.get("vfx"), mult=dbl,
-                                       visual=op.get("visual") or ctx.get("damage_visual"))
+                hits = max(1, int(op.get("hits", 1)))
+                extra = int(ctx.get("order_extra_hit", 0))
                 if src is h:
-                    yield from self.hand_relics.hit(ctx.get("card"), tgt, hp, shield)
+                    for c in ctx.get("conds", []):
+                        if c.get("hits") and self.play_condition(c["when"], tgt, ctx):
+                            if not (yield from self.pay_cond(c, ctx)):
+                                continue
+                            extra += int(c["hits"])
+                if extra:
+                    done = ctx.setdefault("order_hit_targets", set())
+                    if id(tgt) not in done:
+                        done.add(id(tgt))
+                        hits += extra
+                for _hit in range(hits):
+                    if not tgt.alive or self.result:
+                        break
+                    hp, shield = tgt.hp, tgt.shield
+                    self._multi_hit = (_hit + 1, hits) if hits > 1 else None
+                    try:
+                        yield from self.strike(src, tgt, n, anim=not ctx.get("vfx"), mult=dbl,
+                                               visual=op.get("visual") or ctx.get("damage_visual"))
+                    finally:
+                        self._multi_hit = None
+                    if src is h:
+                        yield from self.hand_relics.hit(ctx.get("card"), tgt, hp, shield)
+                    if _hit + 1 < hits and tgt.alive and not self.result:
+                        yield ("wait", 0.035)
             elif k == "double_next":
                 self.double_next = True
             elif k == "next_block":
@@ -3269,10 +3500,24 @@ class Battle:
                 if not tgt.ds["bleed"]:
                     self.fx("status", unit=tgt, el="bleed")
                 tgt.ds["bleed"] += n
+            elif k == "bleed_pulse" and tgt is not None and getattr(tgt, "alive", False):
+                tech = getattr(self, "techniques", None)
+                if tech is not None and tgt.ds.get("bleed"):
+                    tech.bleed_hit(tgt, spend=True)
+            elif k == "ruin_burst" and tgt is not None and hasattr(tgt, "cell"):
+                stacks = min(int(op.get("cap", 4)), int(tgt.ds.get("fracture", 0)))
+                if stacks:
+                    for f in list(self.foes()):
+                        if f.alive and not self.result and cheb(f.cell, tgt.cell) <= op.get("r", 1):
+                            self.hurt(f, n * stacks, src, "spell")
+                    self.say(f"Разрушение · Надлом ×{stacks}", (255, 210, 140))
             elif k == "counter":
                 if op.get("fae_spent_div"):
                     n += ctx.get("fae_spent", 0) // max(1, int(op["fae_spent_div"]))
                 src.ds["counter"] += n
+                self.fx("status", unit=src, el="counter")
+            elif k == "counter_plus":
+                src.ds["counter_plus"] = src.ds.get("counter_plus", 0) + n
                 self.fx("status", unit=src, el="counter")
             elif k == "strength_x2":
                 src.ds["strength"] *= 2
@@ -3285,6 +3530,16 @@ class Battle:
                         self.hand.remove(c)
                         self.place_discarded_card(c)
                         yield from self.card_event("discarded", c)
+            elif k == "redraw_hand":
+                count = 0
+                for c in list(self.hand):
+                    if "retain" in M.card_rules(c.d):
+                        continue
+                    self.hand.remove(c)
+                    self.place_discarded_card(c)
+                    count += 1
+                    yield from self.card_event("discarded", c)
+                self.draw(count + max(0, n or 0))
             elif k == "burn_card":                                         # Изгнать из руки N карт (случайно)
                 pool = [c for c in self.hand if not c.d.get("token")]
                 self.rng.shuffle(pool)
@@ -3310,6 +3565,8 @@ class Battle:
                         cur.ds["stun"] = True
             elif k == "block":
                 if op.get("mom_k") and src is h:                           # Резкая остановка: разгон — в защиту
+                    if src.ds["momentum"]:
+                        src.ds["mom_spent_turn"] = self.turn
                     n += src.ds["momentum"] * op["mom_k"]
                     src.ds["momentum"] = 0
                 if src is h:
@@ -3371,6 +3628,10 @@ class Battle:
             elif k == "add_card":
                 pool = op.get("pool")
                 force = bool(op.get("force"))
+                card = ctx.get("card")
+                if (src is h and card is not None and card.d["main"].get("seal_token_double")
+                        and op.get("card") in ("gm_tok_shield", "gm_tok_hit", "gm_tok_step")):
+                    n += 1
                 if pool and op.get("same"):
                     self.add_tokens(self.rng.choice(pool), n, force=force)
                 elif pool and op.get("distinct"):
@@ -3388,14 +3649,197 @@ class Battle:
                     self.add_tokens(op.get("card", "arrow"), n, force=force)
             elif k == "copy_hand" and ctx.get("copy_target") is not None:
                 self.copy_hand_card(ctx.pop("copy_target"))
+            elif k == "add_form":
+                pool = list(op.get("pool") or ())
+                if pool:
+                    choice = pool[0]
+                    if len(pool) > 1:
+                        from .relic_choice import RelicChoice
+                        options = [(self.run.defs.get(cid, {}).get("name", cid), cid) for cid in pool]
+                        answer = yield RelicChoice(op.get("prompt", "Выбери форму"), options, allow_skip=False)
+                        if answer in pool:
+                            choice = answer
+                    self.add_tokens(choice, max(1, n or 1), heat_payment=self.mech == "heat")
+            elif k == "converge_forms":
+                forms = [c for c in self.hand if c.d.get("form_token")]
+                if forms:
+                    cids = list(dict.fromkeys(c.cid for c in forms))
+                    chosen = cids[0]
+                    if len(cids) > 1:
+                        from .relic_choice import RelicChoice
+                        options = [(self.run.defs.get(cid, {}).get("name", cid), cid) for cid in cids]
+                        answer = yield RelicChoice(op.get("prompt", "Выбери форму"), options, allow_skip=False)
+                        if answer in cids:
+                            chosen = answer
+                    changed = 0
+                    for c in list(self.hand):
+                        if c in self.hand and c.d.get("form_token") and c.cid != chosen:
+                            idx = self.hand.index(c)
+                            self.hand.remove(c)
+                            new = self.run.attach_card(M.Card(chosen, self.run.defs))
+                            new.manual, new.heat_payment = False, False
+                            self.hand.insert(min(idx, len(self.hand)), new)
+                            changed += 1
+                            self.fx("created", unit=self.hero, uid=new.uid)
+                    if changed:
+                        self.say(f"Формы сведены: {changed}", (180, 220, 255))
+            elif k == "choose_token":
+                pool = list(op.get("pool") or ())
+                if pool:
+                    chosen = pool[0]
+                    if len(pool) > 1:
+                        from .relic_choice import RelicChoice
+                        options = [(self.run.defs.get(cid, {}).get("name", cid), cid) for cid in pool]
+                        answer = yield RelicChoice(op.get("prompt", "Выбери карту"), options, allow_skip=False)
+                        if answer in pool:
+                            chosen = answer
+                    self.add_tokens(chosen, max(1, n or 1), heat_payment=self.mech == "heat")
+            elif k == "select_draw":
+                look = max(1, int(op.get("look", n or 4)))
+                peek = list(self.draw_pile[-look:])              # снизу вверх внутри окна
+                if peek:
+                    top = list(reversed(peek))
+                    chosen = top[0]
+                    if len(top) > 1:
+                        from .relic_choice import RelicChoice
+                        options = [(f"{c.name} · {c.cost}", c) for c in top]
+                        answer = yield RelicChoice(op.get("prompt", "Выбери карту в доборе"), options, allow_skip=False)
+                        if answer in top:
+                            chosen = answer
+                    for c in peek:
+                        if c in self.draw_pile:
+                            self.draw_pile.remove(c)
+                    if len(self.hand) < HAND_MAX:
+                        self.receive_card(chosen)
+                    else:
+                        self.discard.append(chosen)
+                    rest = [c for c in peek if c is not chosen]
+                    self.draw_pile[0:0] = rest
+            elif k == "scry_random":
+                count = min(max(1, n or 1), len(self.draw_pile))
+                pool = self.rng.sample(self.draw_pile, count) if count else []
+                if pool:
+                    chosen = pool[0]
+                    if len(pool) > 1:
+                        from .relic_choice import RelicChoice
+                        answer = yield RelicChoice(op.get("prompt", "Выбери карту из добора"),
+                                                   [(c.name, c) for c in pool], allow_skip=False)
+                        if answer in pool:
+                            chosen = answer
+                    for c in pool:
+                        if c in self.draw_pile:
+                            self.draw_pile.remove(c)
+                    if len(self.hand) < HAND_MAX:
+                        self.receive_card(chosen)
+                    else:
+                        self.discard.append(chosen)
+                    for c in pool:
+                        if c is not chosen:
+                            self.discard.append(c)
+            elif k == "proc":
+                look = max(1, int(op.get("look", n or 1)))
+                max_cost = int(op.get("max_cost", 2))
+                top = list(reversed(self.draw_pile[-look:]))
+                eligible = [c for c in top if c.cost <= max_cost
+                            and "unactivatable" not in M.card_rules(c.d) and not c.d.get("x_cost")
+                            and c.d.get("main", {}).get("target") in (
+                                "self", "enemy", "reach", "area", "cell_step", "cell_dash", "cell_any")
+                            and not any(o.get("op") == "proc" for o in c.d["main"].get("do", ()))]
+                chosen = None
+                if eligible:
+                    chosen = eligible[0]
+                    if len(eligible) > 1:
+                        from .relic_choice import RelicChoice
+                        answer = yield RelicChoice(op.get("prompt", "Активировать карту"),
+                                                   [(f"{c.name} · {c.cost}", c) for c in eligible], allow_skip=False)
+                        if answer in eligible:
+                            chosen = answer
+                    if chosen in self.draw_pile:
+                        self.draw_pile.remove(chosen)
+                    yield from self.proc_card(chosen)
+            elif k == "discard_highest":
+                pool = [c for c in self.hand if not c.d.get("token")]
+                if pool:
+                    top_cost = max(c.cost for c in pool)
+                    candidates = [c for c in pool if c.cost == top_cost]
+                    chosen = candidates[0]
+                    if len(candidates) > 1:
+                        from .relic_choice import RelicChoice
+                        answer = yield RelicChoice(op.get("prompt", "Сбросить карту с наибольшей ценой"),
+                                                   [(c.name, c) for c in candidates], allow_skip=False)
+                        if answer in candidates:
+                            chosen = answer
+                    self.hand.remove(chosen)
+                    self.place_discarded_card(chosen)
+                    yield from self.card_event("discarded", chosen)
+                    amount = int(op.get("base", 0)) + int(op.get("per_cost", 0)) * chosen.cost
+                    if amount:
+                        yield from self.apply(src, [{"op": "damage_nearest", "n": amount}], None,
+                                              dict(ctx, conds=[]))
+            elif k == "dice":
+                faces = op.get("faces") or ()
+                if faces:
+                    face = self.rng.choice(faces)
+                    self.say("Кость: " + face.get("label", ""), (235, 220, 180))
+                    yield from self.apply(src, face.get("do", []), tgt, dict(ctx, conds=[]))
+            elif k == "fetch_card":
+                cid = op.get("card")
+                found = None
+                for pile in (self.draw_pile, self.discard, self.used):
+                    found = next((c for c in pile if c.cid == cid), None)
+                    if found is not None:
+                        pile.remove(found)
+                        break
+                if found is not None:
+                    if len(self.hand) < HAND_MAX:
+                        self.receive_card(found)
+                        self.say(f"Возврат: «{found.name}» в руке", (190, 240, 200))
+                    else:
+                        self.discard.append(found)
             elif k == "trigger_retain":
-                for c in ctx.get("hand_targets", ()):
-                    for _ in range(n):
+                if op.get("all"):
+                    targets = [c for c in list(self.hand)
+                               if c is not ctx.get("card") and M.card_reactions(c.d, "retained")]
+                else:
+                    targets = list(ctx.get("hand_targets", ()))
+                for c in targets:
+                    for _ in range(n or 1):
                         if c not in self.hand:
                             break
                         event = "retained" if M.card_reactions(c.d, "retained") else "hand_turn_end"
                         yield from self.card_event(event, c)
+                        if event == "retained":
+                            yield from self.power_fire("retained", card=c)
                         yield from self.react_card_events()
+            elif k == "discount":
+                amount = max(0, int(op.get("amount", 1)))
+                if amount:
+                    self.discount_tokens.append({
+                        "amount": amount, "uses": max(1, int(n or 1)),
+                        "tag": op.get("tag"), "card_type": op.get("card_type"),
+                        "basic": bool(op.get("basic")),
+                    })
+            elif k == "link_hand":
+                rule = op.get("filter", "quietus")
+                for c in list(self.hand):
+                    if c is ctx.get("card"):
+                        continue
+                    if rule and rule not in M.card_rules(c.d):
+                        continue
+                    self.mark_temp_linked(c)
+            elif k == "recycle":
+                for _ in range(max(0, int(n or 0))):
+                    pool = [c for c in self.discard if not c.d.get("token")]
+                    if not pool:
+                        break
+                    from .relic_choice import RelicChoice
+                    options = [(f"{c.name} · {c.cost}", c) for c in pool]
+                    answer = yield RelicChoice(op.get("prompt", "Верни карту из сброса наверх добора"),
+                                               options, allow_skip=bool(op.get("optional", True)))
+                    if answer is None or answer not in self.discard:
+                        break
+                    self.discard.remove(answer)
+                    self.draw_pile.append(answer)
             elif k == "grant_retain":
                 for c in ctx.get("hand_targets", ()):
                     self.temporary_retain[c.uid] = max(n, self.temporary_retain.get(c.uid, 0))
@@ -3499,7 +3943,8 @@ class Battle:
             elif k in ("aoe_target", "aoe_center"):
                 center = (ctx.get("center") if k == "aoe_center" else None) or \
                          (tgt.cell if tgt is not None else ctx.get("center") or h.cell)
-                for f in [f for f in self.foes() if cheb(f.cell, center) <= op.get("r", 1)]:
+                for f in [f for f in self.foes() if cheb(f.cell, center) <= op.get("r", 1)
+                          and not (op.get("exclude_target") and f is tgt)]:
                     yield from self.apply(src, op["do"], f, dict(ctx, center=None))
             elif k == "trap" and ctx.get("center"):
                 self.traps[ctx["center"]] = n
@@ -3602,11 +4047,24 @@ class Battle:
                 self.say(f"{tgt.name} оглушён — пропустит намерение", (255, 230, 140))
             elif k == "mark" and tgt is not None:
                 tgt.ds["mark"] += n
+            elif k == "bind" and tgt is not None:
+                tgt.ds["bind"] = min(10, tgt.ds.get("bind", 0) + n)
+                self.say(f"{tgt.name}: Путы {tgt.ds['bind']}", (190, 170, 255))
+                self.fx("status", unit=tgt, el="bind")
+                self._icons(tgt)
+            elif k == "clear_bind" and tgt is not None:
+                tgt.ds["bind"] = 0
+                self._icons(tgt)
             elif k == "hunt" and src is h:
                 src.ds["hunt"] = min(5, src.ds.get("hunt", 0) + n)
                 self.say(f"Преследование +{n}", (255, 220, 120))
             elif k == "draw":
-                self.draw(n + self.fae_bonus(ctx, "draw"))
+                before = set(self.hand)
+                self.draw(n + self.fae_bonus(ctx, "draw") + op.get("x", 0) * ctx.get("x", 0))
+                if op.get("link"):
+                    for drawn in self.hand:
+                        if drawn not in before:
+                            self.mark_temp_linked(drawn)
             elif k == "discard_choose":
                 if self.hand:
                     self.pending_discard += max(0, n)
@@ -3631,8 +4089,25 @@ class Battle:
                     self.c.emit("heal", unit=src, amount=n)
             elif k in ("temper_card", "temper_spirit"):
                 card = ctx["card"]
-                self.temper[card.uid] = self.temper.get(card.uid, 0) + n
+                value = self.temper.get(card.uid, 0) + n
+                if op.get("cap") is not None:
+                    value = min(int(op["cap"]), value)
+                self.temper[card.uid] = value
                 self.say(f"«{card.name}»: +{n} урона", (255, 220, 120))
+            elif k == "temper_named":
+                cid = op.get("card")
+                cap = op.get("cap")
+                seen = set()
+                for card in [*self.run.deck, *self.hand, *self.draw_pile, *self.discard, *self.used, *self.exhaust]:
+                    if card.cid != cid or card.uid in seen:
+                        continue
+                    seen.add(card.uid)
+                    value = self.temper.get(card.uid, 0) + max(0, n)
+                    if cap is not None:
+                        value = min(int(cap), value)
+                    self.temper[card.uid] = value
+                name = op.get("name") or self.run.defs.get(cid, {}).get("name", "карта")
+                self.say(f"«{name}»: +{n} урона до конца боя", (255, 220, 120))
             elif k in ("empower", "card_damage_buff", "next_fire_damage"):
                 # next_fire_damage встречается в прежних определениях карт из сохранений.
                 tag = M.tag_id(op.get("tag", "fire" if k == "next_fire_damage" else ""))
@@ -3658,6 +4133,8 @@ class Battle:
                 self.say(f"Следующие {self.double_attacks} атак — двойной урон", (255, 220, 120))
             elif k == "spend_momentum":
                 spend = min(max(0, n), src.ds.get("momentum", 0))
+                if spend:
+                    src.ds["mom_spent_turn"] = self.turn
                 src.ds["momentum"] -= spend
                 gain = spend * op.get("strength", 1)
                 if gain:
@@ -3705,6 +4182,58 @@ class Battle:
                     self.say(f"Яд расползается: {amount} соседям", (170, 220, 120))
             elif k == "clear_silver" and src is h:
                 src.ds["silver"] = 0
+            elif k == "silver" and src is h:
+                src.ds["silver"] = min(3, src.ds.get("silver", 0) + n)
+                self._icons(src)
+            elif k == "spend_silver" and src is h:
+                src.ds["silver"] = max(0, src.ds.get("silver", 0) - n)
+                self._icons(src)
+            elif k == "charge" and src is h:
+                src.ds["charge"] = min(3, src.ds.get("charge", 0) + n)
+                self._icons(src)
+                self.say(f"Заряд · {src.ds['charge']}/3", (255, 221, 150))
+            elif k == "spend_charge" and src is h:
+                spent = min(max(0, n), src.ds.get("charge", 0))
+                src.ds["charge"] -= spent
+                self._icons(src)
+                if spent:
+                    self.say(f"Потрачен заряд · {src.ds['charge']}/3", (255, 221, 150))
+                    yield from self.power_fire("charge_spent")
+            elif k == "clear_charge" and src is h:
+                spent = src.ds.get("charge", 0)
+                src.ds["charge"] = 0
+                self._icons(src)
+                if spent:
+                    yield from self.power_fire("charge_spent")
+            elif k == "counter_aoe" and src is h:
+                src.ds["counter_aoe_turn"] = self.turn
+                src.ds["counter_vuln_turn"] = max(src.ds.get("counter_vuln_turn", 0), n)
+                self._icons(src)
+            elif k == "counter_fracture" and src is h:
+                src.ds["counter_fracture_turn"] = self.turn
+                src.ds["counter_fracture_n"] = max(src.ds.get("counter_fracture_n", 0), n)
+                self._icons(src)
+            elif k == "strip_shield" and tgt is not None and getattr(tgt, "alive", False):
+                before = tgt.shield
+                tgt.shield = max(0, tgt.shield - max(0, n))
+                if before != tgt.shield:
+                    self.say(f"Снято защиты: {before - tgt.shield} · {tgt.name}", (220, 170, 130))
+                    self._icons(tgt)
+            elif k == "bleed_spread" and tgt is not None and hasattr(tgt, "cell"):
+                for f in list(self.foes()):
+                    if f is not tgt and f.alive and cheb(f.cell, tgt.cell) <= op.get("r", 1):
+                        if not f.ds["bleed"]:
+                            self.fx("status", unit=f, el="bleed")
+                        f.ds["bleed"] += n
+                        self._icons(f)
+                self.say(f"Кровотечение расползается: {n} соседям", (220, 130, 120))
+            elif k == "free_order":
+                company = getattr(self, "company", None)
+                if company is not None:
+                    company.free_order = True
+            elif k == "spike_charge":
+                src.ds["spike_charge_turn"] = self.turn
+                self._icons(src)
             elif k == "tlen_exhaust":
                 cards = [c for c in list(self.hand) if c.cid == "t_tlen"]
                 if n:
@@ -3745,7 +4274,10 @@ class Battle:
             elif k == "thorns":
                 src.ds["thorns"] += n
             elif k == "cleanse":
+                had = bool(src.ds["weak"] or src.ds["vulnerable"])
                 src.ds["weak"] = src.ds["vulnerable"] = 0
+                if had and op.get("reward"):
+                    yield from self.apply(src, op["reward"], tgt, ctx)
             elif k == "rage":
                 src.ds["rage"] += 1
             elif k == "aoe_adjacent":
@@ -3856,6 +4388,11 @@ class Battle:
                     self.hand_relics.retained(c)
                     if discount := temporary.get(c.uid, 0):
                         self.retained_card_discounts[c.uid] = (self.turn + 1, discount)
+                    if self_reduction := c.d.get("retain_discount"):
+                        old = self.retained_card_discounts.get(c.uid)
+                        amount = int(self_reduction) + (old[1] if old and old[0] == self.turn else 0)
+                        self.retained_card_discounts[c.uid] = (self.turn + 1, amount)
+                    yield from self.power_fire("retained", card=c)
                     yield from self.board_relics.retained(c)
                     yield from self.items.fire("retained", card=c)
         rewards = h.ds.pop("retain_rewards", {})
@@ -3867,6 +4404,9 @@ class Battle:
         for c in discarded:
             yield from self.card_event("discarded", c)
         yield from self.react_card_events()
+        for card, rules in list(self.temp_linked.values()):
+            card.temporary_rules = rules
+        self.temp_linked.clear()
         if self.garden is not None:
             yield from self.garden.end_turn()
             if self.result:
@@ -4349,6 +4889,8 @@ class Battle:
             if it.get("hazard"):                             # лужи яда, расплав, масло, туман, тернии
                 for p in cells:
                     self.set_surface(p, it["hazard"])
+        elif k == "idle":
+            pass                                            # манекен Полигона: ничего не делает
         elif k == "block":
             if self.vfx(u, it.get("vfx"), it["name"]):
                 yield IMPACT

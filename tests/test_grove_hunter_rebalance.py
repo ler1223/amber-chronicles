@@ -10,12 +10,12 @@ from tests.test_grove_merc_hunter import finish, held, make_battle, play, put
 
 def test_hunter_roster_rebalanced_by_rarity_and_type():
     cards = HC.CARDS
-    assert len(cards) == 174
-    assert Counter(d["type"] for d in cards.values()) == {"attack": 59, "skill": 99, "power": 16}
+    assert len(cards) == 212
+    assert Counter(d["type"] for d in cards.values()) == {"attack": 77, "skill": 111, "power": 24}
     powers = {cid for cid, d in cards.items() if d["type"] == "power"}
     assert {"gh_virulence", "gh_sentry", "gh_boil", "gh_neuro", "gh_tips", "gh_breath", "gh_plague"} <= powers
-    assert len(powers) == 16
-    assert Counter(d["rarity"] for d in cards.values()) == {1: 35, 2: 65, 3: 45, 4: 20, 5: 9}
+    assert len(powers) == 24
+    assert Counter(d["rarity"] for d in cards.values()) == {1: 35, 2: 72, 3: 58, 4: 36, 5: 11}
     # На I ранге только активные карты, на II единственная Сила — ранняя «Укрытие».
     assert all(d["type"] != "power" for d in cards.values() if d["rarity"] == 1)
     assert [cid for cid, d in cards.items() if d["rarity"] <= 2 and d["type"] == "power"] == ["gh_cover"]

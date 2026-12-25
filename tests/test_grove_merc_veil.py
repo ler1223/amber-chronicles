@@ -18,12 +18,12 @@ def solo(b, pos=None):
 
 
 def test_silver_veil_stacks_and_boosts_shield_attacks():
-    _, b = make_battle("merc", ["gm_veil_guard", "gm_veil_guard", "gm_veil_guard",
-                                "gm_veil_guard", "gm_slam"], energy=12)
+    _, b = make_battle("merc", ["gm_guard", "gm_guard", "gm_guard",
+                                "gm_guard", "gm_slam"], energy=12)
     hero, a = b.hero, solo(b)
     assert hero.ds["silver"] == 0
     for i in range(1, 5):
-        play(b, "gm_veil_guard")
+        play(b, "gm_guard")
         assert hero.ds["silver"] == min(3, i)
     assert hero.shield == 20
     # body_slam: 3 + до 16 защиты = 19; Вуаль 3 даёт +60% = 30.
@@ -31,6 +31,15 @@ def test_silver_veil_stacks_and_boosts_shield_attacks():
     assert slam_preview == [30]
     play(b, "gm_slam", a)
     assert 100 - a.hp == slam_preview[0]
+
+
+def test_veil_guard_spends_existing_veil_for_counter():
+    _, b = make_battle("merc", ["gm_veil_guard", "gm_veil_guard"], energy=4)
+    hero = b.hero
+    play(b, "gm_veil_guard")
+    assert (hero.shield, hero.ds["silver"], hero.ds["counter"]) == (4, 1, 0)
+    play(b, "gm_veil_guard")
+    assert (hero.shield, hero.ds["silver"], hero.ds["counter"]) == (12, 1, 1)
 
 
 def test_silver_surge_and_blessing_consume_veil():
@@ -47,45 +56,62 @@ def test_silver_surge_and_blessing_consume_veil():
 
 
 def test_silver_conditions_bridges_and_other_schools():
-    _, b = make_battle("merc", ["gm_silver_edge", "gm_slam"], energy=6)
+    _, b = make_battle("merc", ["gm_silver_edge"], energy=4)
     hero, a = b.hero, solo(b)
-    edge = held(b, "gm_silver_edge")
     hero.ds["silver"] = 1
-    assert b.damage_preview(edge, "main") == [5]
-    hero.ds["silver"] = 3
-    assert b.damage_preview(edge, "main") == [11]
     play(b, "gm_silver_edge", a)
-    assert (100 - a.hp, hero.ds["silver"]) == (11, 3)
+    assert (100 - a.hp, a.ds["fracture"], hero.ds["silver"]) == (4, 1, 0)
 
     _, b = make_battle("merc", ["gm_blood_guard"], energy=4)
     hero, a = b.hero, solo(b)
+    hero.ds["silver"] = 1
     play(b, "gm_blood_guard", a)
-    assert (a.ds["bleed"], hero.shield, hero.ds["silver"]) == (2, 4, 1)
+    assert (a.ds["bleed"], hero.shield, hero.ds["counter"], hero.ds["silver"]) == (4, 4, 1, 1)
 
     _, b = make_battle("merc", ["gm_fracture_ward"], energy=4)
     hero, a = b.hero, solo(b)
     a.ds["fracture"] = 1
     play(b, "gm_fracture_ward", a)
-    assert (100 - a.hp, a.ds["fracture"], hero.shield, hero.ds["counter"], hero.ds["silver"]) == (3, 2, 4, 1, 1)
+    assert (100 - a.hp, a.ds["fracture"], hero.shield, hero.ds["counter"], hero.ds["silver"]) == (3, 3, 4, 1, 1)
 
     _, b = make_battle("merc", ["gm_veil_step"], energy=4)
     hero = b.hero
+    far = [(9, 5), (9, 4), (9, 3), (9, 2)]
+    for f, p in zip(b.foes(), far):
+        if b.free(p):
+            put(b, f, p)
+    adjacent = any(abs(f.cell[0] - hero.cell[0]) <= 1 and abs(f.cell[1] - hero.cell[1]) <= 1
+                   for f in b.foes() if f.alive)
     play(b, "gm_veil_step")
-    assert (hero.shield, hero.ds["silver"]) == (3, 1)
     assert hero.ds["momentum"] >= 1
+    assert hero.ds["silver"] == (1 if adjacent else 0)
 
     _, b = make_battle("merc", ["gm_push_wave"], energy=4)
     hero, a = b.hero, solo(b)
+    spot = None
+    for p, cell in b.c.grid.cells.items():
+        if not cell.passable:
+            continue
+        wall = b.c.grid.get((p[0] + 1, p[1]))
+        back = b.c.grid.get((p[0] - 1, p[1]))
+        if wall is not None and not wall.passable and back is not None and b.free((p[0] - 1, p[1])):
+            spot = (p, (p[0] - 1, p[1]))
+            break
+    assert spot
+    put(b, a, spot[0])
+    put(b, hero, spot[1])
+    a.hp = a.max_hp = 100
     hero.ds["silver"] = 1
     play(b, "gm_push_wave", a)
-    assert (100 - a.hp, hero.shield, hero.ds["silver"]) == (2, 3, 2)
+    # 2 урона + 3 от столкновения; блок 3 даёт защиту и ещё 1 Вуаль
+    assert (100 - a.hp, hero.shield, hero.ds["silver"]) == (5, 3, 2)
 
 
 def test_merc_roster_wave_distribution_and_veil_tag():
     cards = MC.CARDS
-    assert len(cards) == 174
-    assert Counter(d["type"] for d in cards.values()) == {"attack": 63, "skill": 91, "power": 20}
-    assert Counter(d["rarity"] for d in cards.values()) == {1: 33, 2: 59, 3: 46, 4: 28, 5: 8}
+    assert len(cards) == 196
+    assert Counter(d["type"] for d in cards.values()) == {"attack": 66, "skill": 105, "power": 25}
+    assert Counter(d["rarity"] for d in cards.values()) == {1: 33, 2: 62, 3: 52, 4: 40, 5: 9}
     veil_cards = [cid for cid, d in cards.items() if "Вуаль" in M.card_tags(d)]
     assert len(veil_cards) >= 16
     assert M.lookup("Вуаль") and M.lookup("Вуаль", "g")

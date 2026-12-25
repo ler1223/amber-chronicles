@@ -246,9 +246,9 @@ def test_puzzle_menu_layout_with_active_run(tmp_path):
     j = Journey(tmp_path / "active.json", 7, "elf")
     j.start(1)
     game = ElfGame(j, ED)
-    assert j.phase == "battle"  # активирует строку «Продолжить» -> шесть строк меню
+    assert j.phase == "battle"  # активирует строку «Продолжить» -> восемь строк меню
     game.home()
     home = game.scene
-    assert isinstance(home, ElfHome) and len(home.rows) == 7
+    assert isinstance(home, ElfHome) and len(home.rows) == 8
     paint(home)
     assert all(0 < home.boxes[i].bottom < 740 for i in range(len(home.rows)))

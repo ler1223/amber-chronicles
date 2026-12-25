@@ -280,7 +280,7 @@
     "do": [
      {
       "op": "damage",
-      "n": 4
+      "n": 5
      }
     ],
     "reach": 3,
@@ -301,7 +301,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 6
+          "n": 7
          }
         ],
         "reach": 3,
@@ -316,7 +316,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 4
+          "n": 5
          }
         ],
         "reach": 5,
@@ -354,7 +354,7 @@
          },
          {
           "op": "damage",
-          "n": 4
+          "n": 5
          }
         ],
         "reach": 3,
@@ -369,7 +369,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 4
+          "n": 5
          }
         ],
         "reach": 3,
@@ -546,7 +546,7 @@
     "do": [
      {
       "op": "damage",
-      "n": 5
+      "n": 6
      },
      {
       "op": "push",
@@ -571,7 +571,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 7
+          "n": 8
          },
          {
           "op": "push",
@@ -593,7 +593,7 @@
          },
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "push",
@@ -612,7 +612,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "push",
@@ -635,7 +635,7 @@
          },
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "push",
@@ -654,7 +654,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "push",
@@ -706,7 +706,7 @@
       "do": [
        {
         "op": "damage",
-        "n": 4
+        "n": 5
        },
        {
         "op": "push",
@@ -735,7 +735,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 6
+            "n": 7
            },
            {
             "op": "push",
@@ -758,7 +758,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 4
+            "n": 5
            },
            {
             "op": "push",
@@ -794,7 +794,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 3
+            "n": 4
            },
            {
             "op": "push",
@@ -817,7 +817,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 4
+            "n": 5
            },
            {
             "op": "push",
@@ -844,7 +844,7 @@
           "do": [
            {
             "op": "damage",
-            "n": 4
+            "n": 5
            },
            {
             "op": "push",
@@ -2121,7 +2121,7 @@
     "do": [
      {
       "op": "block",
-      "n": 5
+      "n": 6
      },
      {
       "op": "cleanse"
@@ -2161,7 +2161,7 @@
         "do": [
          {
           "op": "block",
-          "n": 5
+          "n": 6
          },
          {
           "op": "cleanse"
@@ -2191,7 +2191,7 @@
         "do": [
          {
           "op": "block",
-          "n": 5
+          "n": 6
          },
          {
           "op": "cleanse"
@@ -2212,7 +2212,7 @@
         "do": [
          {
           "op": "block",
-          "n": 4
+          "n": 5
          },
          {
           "op": "cleanse"
@@ -2233,7 +2233,7 @@
         "do": [
          {
           "op": "block",
-          "n": 5
+          "n": 6
          },
          {
           "op": "cleanse"
@@ -2284,7 +2284,7 @@
      },
      {
       "op": "damage",
-      "n": 3
+      "n": 4
      }
     ],
     "range": 4,
@@ -2330,7 +2330,7 @@
          },
          {
           "op": "damage",
-          "n": 3
+          "n": 4
          },
          {
           "op": "weak",
@@ -2354,7 +2354,7 @@
          },
          {
           "op": "damage",
-          "n": 3
+          "n": 4
          }
         ],
         "range": 6,
@@ -2374,7 +2374,7 @@
          },
          {
           "op": "damage",
-          "n": 3
+          "n": 4
          }
         ],
         "range": 4,
@@ -2406,7 +2406,7 @@
          },
          {
           "op": "damage",
-          "n": 3
+          "n": 4
          }
         ],
         "range": 4,
@@ -38079,7 +38079,7 @@
     "do": [
      {
       "op": "damage",
-      "n": 4
+      "n": 5
      },
      {
       "op": "draw",
@@ -38105,7 +38105,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 6
+          "n": 7
          },
          {
           "op": "draw",
@@ -38124,7 +38124,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 4
+          "n": 5
          },
          {
           "op": "draw",
@@ -38143,7 +38143,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 4
+          "n": 5
          },
          {
           "op": "draw",
@@ -38166,7 +38166,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 4
+          "n": 5
          },
          {
           "op": "draw",
@@ -38189,7 +38189,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 4
+          "n": 5
          },
          {
           "op": "draw",
@@ -38619,7 +38619,7 @@
     "do": [
      {
       "op": "damage",
-      "n": 5
+      "n": 6
      }
     ],
     "range": 6,
@@ -38641,7 +38641,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 7
+          "n": 8
          }
         ],
         "range": 6,
@@ -38656,7 +38656,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "draw",
@@ -38675,7 +38675,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "block",
@@ -38694,7 +38694,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "mark",
@@ -38713,7 +38713,7 @@
         "do": [
          {
           "op": "damage",
-          "n": 5
+          "n": 6
          },
          {
           "op": "resource",
@@ -80714,6 +80714,2349 @@
      ]
     }
    ]
+  },
+  "n_form_seed": {
+   "ill": [
+    "mirror_pool",
+    0.93,
+    0.559,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Семя форм",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "add_form",
+      "n": 2,
+      "pool": [
+       "n_form_circle",
+       "n_form_triangle",
+       "n_form_square"
+      ],
+      "prompt": "Выбери форму"
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 2,
+   "tags": [
+    "Форма",
+    "Создание"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Обильнее",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 3,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 2,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 2,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С лечением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 2,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         },
+         {
+          "op": "heal",
+          "n": 3
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 2,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         },
+         {
+          "op": "resource",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Tiphera",
+    "name": "Quantum Seed",
+    "effect": "Create 2 Archetype cards · Draw 1",
+    "game": "CZN"
+   }
+  },
+  "n_form_convergence": {
+   "ill": [
+    "mirror_pool",
+    0.764,
+    0.561,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Сведение форм",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "converge_forms"
+     },
+     {
+      "op": "draw",
+      "n": 1
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 2,
+   "tags": [
+    "Форма",
+    "Комбо",
+    "Сохранение"
+   ],
+   "rules": [
+    "retain"
+   ],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "converge_forms"
+         },
+         {
+          "op": "draw",
+          "n": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "converge_forms"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С лечением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "converge_forms"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "heal",
+          "n": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "converge_forms"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "resource",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С копией",
+       "name": "Сведение и копия",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "converge_forms"
+         },
+         {
+          "op": "add_form",
+          "n": 1,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         }
+        ],
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Tiphera",
+    "name": "Form Convergence",
+    "effect": "Retain · Change all Archetype cards in hand",
+    "game": "CZN"
+   }
+  },
+  "n_dual_form": {
+   "ill": [
+    "mirror_pool",
+    0.843,
+    0.521,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Двойное творение",
+   "cost": 1,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "add_form",
+      "n": 1,
+      "pool": [
+       "n_form_circle",
+       "n_form_triangle",
+       "n_form_square"
+      ],
+      "prompt": "Выбери форму"
+     }
+    ],
+    "power": {
+     "mod": "form_duplicate"
+    },
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 3,
+   "tags": [
+    "Форма",
+    "Создание"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Сильнее",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 2,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         }
+        ],
+        "power": {
+         "mod": "form_duplicate"
+        },
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 1,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "power": {
+         "mod": "form_duplicate"
+        },
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 1,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "power": {
+         "mod": "form_duplicate"
+        },
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С лечением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 1,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         },
+         {
+          "op": "heal",
+          "n": 2
+         }
+        ],
+        "power": {
+         "mod": "form_duplicate"
+        },
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "add_form",
+          "n": 1,
+          "pool": [
+           "n_form_circle",
+           "n_form_triangle",
+           "n_form_square"
+          ],
+          "prompt": "Выбери форму"
+         },
+         {
+          "op": "resource",
+          "n": 1
+         }
+        ],
+        "power": {
+         "mod": "form_duplicate"
+        },
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Tiphera",
+    "name": "Dual Creation",
+    "effect": "When 2 Archetype cards are created, create 1 identical card",
+    "game": "CZN"
+   }
+  },
+  "n_form_harmony": {
+   "ill": [
+    "archer_ambush",
+    0.888,
+    0.523,
+    0.45
+   ],
+   "art": "item_bow",
+   "name": "Гармония форм",
+   "cost": 2,
+   "type": "attack",
+   "main": {
+    "target": "enemy",
+    "range": 1,
+    "do": [
+     {
+      "op": "damage",
+      "n": 4
+     },
+     {
+      "op": "block",
+      "n": 3
+     },
+     {
+      "op": "heal",
+      "n": 2
+     },
+     {
+      "op": "draw",
+      "n": 1
+     }
+    ],
+    "if": [
+     {
+      "when": {
+       "k": "allin"
+      },
+      "repeat": 1
+     }
+    ],
+    "vfx": "power_strike"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "basic_role": "attack",
+   "rarity": 3,
+   "tags": [
+    "Форма",
+    "Удар",
+    "Защита",
+    "Комбо"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Острее",
+       "main": {
+        "target": "enemy",
+        "range": 1,
+        "do": [
+         {
+          "op": "damage",
+          "n": 6
+         },
+         {
+          "op": "block",
+          "n": 3
+         },
+         {
+          "op": "heal",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "if": [
+         {
+          "when": {
+           "k": "allin"
+          },
+          "repeat": 1
+         }
+        ],
+        "vfx": "power_strike"
+       }
+      },
+      {
+       "label": "Крепче",
+       "main": {
+        "target": "enemy",
+        "range": 1,
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "block",
+          "n": 5
+         },
+         {
+          "op": "heal",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "if": [
+         {
+          "when": {
+           "k": "allin"
+          },
+          "repeat": 1
+         }
+        ],
+        "vfx": "power_strike"
+       }
+      },
+      {
+       "label": "С меткой",
+       "main": {
+        "target": "enemy",
+        "range": 1,
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "block",
+          "n": 3
+         },
+         {
+          "op": "heal",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "mark",
+          "n": 1
+         }
+        ],
+        "if": [
+         {
+          "when": {
+           "k": "allin"
+          },
+          "repeat": 1
+         }
+        ],
+        "vfx": "power_strike"
+       }
+      },
+      {
+       "label": "С толчком",
+       "main": {
+        "target": "enemy",
+        "range": 1,
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "block",
+          "n": 3
+         },
+         {
+          "op": "heal",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "push",
+          "n": 1
+         }
+        ],
+        "if": [
+         {
+          "when": {
+           "k": "allin"
+          },
+          "repeat": 1
+         }
+        ],
+        "vfx": "power_strike"
+       }
+      },
+      {
+       "label": "С уязвимостью",
+       "main": {
+        "target": "enemy",
+        "range": 1,
+        "do": [
+         {
+          "op": "damage",
+          "n": 4
+         },
+         {
+          "op": "block",
+          "n": 3
+         },
+         {
+          "op": "heal",
+          "n": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         },
+         {
+          "op": "vulnerable",
+          "n": 1
+         }
+        ],
+        "if": [
+         {
+          "when": {
+           "k": "allin"
+          },
+          "repeat": 1
+         }
+        ],
+        "vfx": "power_strike"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Tiphera",
+    "name": "Creation and Destruction",
+    "effect": "Defense-Based Damage · Shield · Heal · Harmonization: double all effects",
+    "game": "CZN"
+   }
+  },
+  "n_form_circle": {
+   "ill": [
+    "card_e_moon_flower",
+    0.5,
+    0.5,
+    0.8
+   ],
+   "art": "gift_spellsurge",
+   "name": "Форма: Круг",
+   "cost": 0,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "resource",
+      "n": 1
+     },
+     {
+      "op": "heal",
+      "n": 1
+     }
+    ],
+    "vfx": "inspire"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Форма"
+   ],
+   "category": "token",
+   "rarity": 0,
+   "rules": [],
+   "token": true,
+   "exhaust": true,
+   "form_token": true
+  },
+  "n_form_triangle": {
+   "ill": [
+    "card_e_moon_shield",
+    0.5,
+    0.5,
+    0.8
+   ],
+   "art": "gift_deep_focus",
+   "name": "Форма: Треугольник",
+   "cost": 0,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "block",
+      "n": 2
+     },
+     {
+      "op": "empower",
+      "n": 2,
+      "type": "attack"
+     }
+    ],
+    "vfx": "brace"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Форма",
+    "Клич"
+   ],
+   "category": "token",
+   "rarity": 0,
+   "rules": [],
+   "token": true,
+   "exhaust": true,
+   "form_token": true
+  },
+  "n_form_square": {
+   "ill": [
+    "card_e_star_well",
+    0.5,
+    0.5,
+    0.8
+   ],
+   "art": "gift_elusive_step",
+   "name": "Форма: Квадрат",
+   "cost": 0,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "heal",
+      "n": 1
+     },
+     {
+      "op": "draw",
+      "n": 1
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Форма",
+    "Комбо"
+   ],
+   "category": "token",
+   "rarity": 0,
+   "rules": [],
+   "token": true,
+   "exhaust": true,
+   "form_token": true
+  },
+  "n_cassius_order": {
+   "ill": [
+    "mirror_pool",
+    0.797,
+    0.542,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Заказ",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "choose_token",
+      "n": 1,
+      "pool": [
+       "n_order_hunt",
+       "n_order_guard",
+       "n_order_flow"
+      ],
+      "prompt": "Какой заказ взять",
+      "text": "Выбрать заказ и вложить его в руку."
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 3,
+   "tags": [
+    "Комбо",
+    "Создание"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Щедрый заказ",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "choose_token",
+          "n": 2,
+          "pool": [
+           "n_order_hunt",
+           "n_order_guard",
+           "n_order_flow"
+          ],
+          "prompt": "Какой заказ взять",
+          "text": "Выбрать заказ и вложить его в руку."
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "choose_token",
+          "n": 1,
+          "pool": [
+           "n_order_hunt",
+           "n_order_guard",
+           "n_order_flow"
+          ],
+          "prompt": "Какой заказ взять",
+          "text": "Выбрать заказ и вложить его в руку."
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "choose_token",
+          "n": 1,
+          "pool": [
+           "n_order_hunt",
+           "n_order_guard",
+           "n_order_flow"
+          ],
+          "prompt": "Какой заказ взять",
+          "text": "Выбрать заказ и вложить его в руку."
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "choose_token",
+          "n": 1,
+          "pool": [
+           "n_order_hunt",
+           "n_order_guard",
+           "n_order_flow"
+          ],
+          "prompt": "Какой заказ взять",
+          "text": "Выбрать заказ и вложить его в руку."
+         },
+         {
+          "op": "resource",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С очищением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "choose_token",
+          "n": 1,
+          "pool": [
+           "n_order_hunt",
+           "n_order_guard",
+           "n_order_flow"
+          ],
+          "prompt": "Какой заказ взять",
+          "text": "Выбрать заказ и вложить его в руку."
+         },
+         {
+          "op": "cleanse"
+         }
+        ],
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Cassius",
+    "name": "Pop Eyed Popper",
+    "effect": "Start a random Quest",
+    "game": "CZN"
+   }
+  },
+  "n_cassius_shuffle": {
+   "ill": [
+    "mirror_pool",
+    0.916,
+    0.542,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Перетасовка",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "redraw_hand",
+      "n": 1
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 2,
+   "tags": [
+    "Комбо"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Щедрее",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "redraw_hand",
+          "n": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "Под защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "redraw_hand",
+          "n": 1
+         },
+         {
+          "op": "block",
+          "n": 4
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "redraw_hand",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "redraw_hand",
+          "n": 1
+         },
+         {
+          "op": "resource",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С лечением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "redraw_hand",
+          "n": 1
+         },
+         {
+          "op": "heal",
+          "n": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Cassius",
+    "name": "Shuffle",
+    "effect": "Discard all cards in hand · Draw for each discarded",
+    "game": "CZN"
+   }
+  },
+  "n_cassius_dice": {
+   "ill": [
+    "mirror_pool",
+    0.916,
+    0.542,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Кости судьбы",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "dice",
+      "faces": [
+       {
+        "label": "Энергия",
+        "do": [
+         {
+          "op": "resource",
+          "n": 1
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ]
+       },
+       {
+        "label": "Щит",
+        "do": [
+         {
+          "op": "block",
+          "n": 5
+         }
+        ]
+       },
+       {
+        "label": "Удар",
+        "do": [
+         {
+          "op": "damage_nearest",
+          "n": 5
+         }
+        ]
+       }
+      ],
+      "text": "Бросить кость (1–3): 1 энергия и карта / 5 защиты / 5 урона ближайшему врагу."
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 2,
+   "tags": [
+    "Комбо"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Точнее",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "dice",
+          "faces": [
+           {
+            "label": "Энергия",
+            "do": [
+             {
+              "op": "resource",
+              "n": 1
+             },
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
+           },
+           {
+            "label": "Щит",
+            "do": [
+             {
+              "op": "block",
+              "n": 6
+             }
+            ]
+           },
+           {
+            "label": "Удар",
+            "do": [
+             {
+              "op": "damage_nearest",
+              "n": 6
+             }
+            ]
+           }
+          ],
+          "text": "Бросить кость (1–3): 1 энергия и карта / 6 защиты / 6 урона ближайшему врагу."
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "dice",
+          "faces": [
+           {
+            "label": "Энергия",
+            "do": [
+             {
+              "op": "resource",
+              "n": 1
+             },
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
+           },
+           {
+            "label": "Щит",
+            "do": [
+             {
+              "op": "block",
+              "n": 5
+             }
+            ]
+           },
+           {
+            "label": "Удар",
+            "do": [
+             {
+              "op": "damage_nearest",
+              "n": 5
+             }
+            ]
+           }
+          ],
+          "text": "Бросить кость (1–3): 1 энергия и карта / 5 защиты / 5 урона ближайшему врагу."
+         },
+         {
+          "op": "block",
+          "n": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "dice",
+          "faces": [
+           {
+            "label": "Энергия",
+            "do": [
+             {
+              "op": "resource",
+              "n": 1
+             },
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
+           },
+           {
+            "label": "Щит",
+            "do": [
+             {
+              "op": "block",
+              "n": 5
+             }
+            ]
+           },
+           {
+            "label": "Удар",
+            "do": [
+             {
+              "op": "damage_nearest",
+              "n": 5
+             }
+            ]
+           }
+          ],
+          "text": "Бросить кость (1–3): 1 энергия и карта / 5 защиты / 5 урона ближайшему врагу."
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "dice",
+          "faces": [
+           {
+            "label": "Энергия",
+            "do": [
+             {
+              "op": "resource",
+              "n": 2
+             },
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
+           },
+           {
+            "label": "Щит",
+            "do": [
+             {
+              "op": "block",
+              "n": 5
+             }
+            ]
+           },
+           {
+            "label": "Удар",
+            "do": [
+             {
+              "op": "damage_nearest",
+              "n": 5
+             }
+            ]
+           }
+          ],
+          "text": "Бросить кость (1–3): 2 энергия и карта / 5 защиты / 5 урона ближайшему врагу."
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С лечением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "dice",
+          "faces": [
+           {
+            "label": "Энергия",
+            "do": [
+             {
+              "op": "resource",
+              "n": 1
+             },
+             {
+              "op": "draw",
+              "n": 1
+             }
+            ]
+           },
+           {
+            "label": "Щит",
+            "do": [
+             {
+              "op": "block",
+              "n": 5
+             }
+            ]
+           },
+           {
+            "label": "Удар",
+            "do": [
+             {
+              "op": "damage_nearest",
+              "n": 5
+             }
+            ]
+           }
+          ],
+          "text": "Бросить кость (1–3): 1 энергия и карта / 5 защиты / 5 урона ближайшему врагу."
+         },
+         {
+          "op": "heal",
+          "n": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Cassius",
+    "name": "Devil Dice",
+    "effect": "Damage · Draw 1",
+    "game": "CZN"
+   }
+  },
+  "n_cassius_joker": {
+   "ill": [
+    "mirror_pool",
+    0.797,
+    0.542,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Джокер",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "select_draw",
+      "look": 4
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 3,
+   "tags": [
+    "Комбо"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Шире",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "select_draw",
+          "look": 6
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "select_draw",
+          "look": 4
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "select_draw",
+          "look": 4
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "select_draw",
+          "look": 4
+         },
+         {
+          "op": "resource",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С лечением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "select_draw",
+          "look": 4
+         },
+         {
+          "op": "heal",
+          "n": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Cassius",
+    "name": "Joker",
+    "effect": "Select and Draw 1 card from Draw Pile",
+    "game": "CZN"
+   }
+  },
+  "n_order_hunt": {
+   "ill": [
+    "card_e_star_ash",
+    0.5,
+    0.5,
+    0.8
+   ],
+   "art": "gift_deep_focus",
+   "name": "Заказ: охота",
+   "cost": 0,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Комбо"
+   ],
+   "category": "token",
+   "rarity": 0,
+   "rules": [
+    "retain",
+    "unactivatable"
+   ],
+   "token": true,
+   "react": true,
+   "echo": {
+    "when": {
+     "k": "after",
+     "tag": "Удар"
+    },
+    "aim": "nearest",
+    "do": [
+     {
+      "op": "damage",
+      "n": 5
+     },
+     {
+      "op": "draw",
+      "n": 1
+     }
+    ]
+   }
+  },
+  "n_order_guard": {
+   "ill": [
+    "card_e_moon_shield",
+    0.5,
+    0.5,
+    0.8
+   ],
+   "art": "gift_spellsurge",
+   "name": "Заказ: стойка",
+   "cost": 0,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "brace"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Комбо",
+    "Защита"
+   ],
+   "category": "token",
+   "rarity": 0,
+   "rules": [
+    "retain",
+    "unactivatable"
+   ],
+   "token": true,
+   "react": true,
+   "echo": {
+    "when": {
+     "k": "after",
+     "tag": "Защита"
+    },
+    "aim": "self",
+    "do": [
+     {
+      "op": "block",
+      "n": 6
+     },
+     {
+      "op": "resource",
+      "n": 1
+     }
+    ]
+   }
+  },
+  "n_order_flow": {
+   "ill": [
+    "card_e_moon_flower",
+    0.5,
+    0.5,
+    0.8
+   ],
+   "art": "gift_elusive_step",
+   "name": "Заказ: серия",
+   "cost": 0,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "tags": [
+    "Комбо"
+   ],
+   "category": "token",
+   "rarity": 0,
+   "rules": [
+    "retain",
+    "unactivatable"
+   ],
+   "token": true,
+   "react": true,
+   "echo": {
+    "when": {
+     "k": "series",
+     "n": 3
+    },
+    "aim": "self",
+    "do": [
+     {
+      "op": "draw",
+      "n": 2
+     },
+     {
+      "op": "resource",
+      "n": 1
+     }
+    ]
+   }
+  },
+  "n_nia_proc": {
+   "ill": [
+    "mirror_pool",
+    0.797,
+    0.542,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Аккорд",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "proc",
+      "look": 2,
+      "max_cost": 2
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 3,
+   "tags": [
+    "Комбо"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Глубже",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "proc",
+          "look": 3,
+          "max_cost": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "proc",
+          "look": 2,
+          "max_cost": 2
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "proc",
+          "look": 2,
+          "max_cost": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "proc",
+          "look": 2,
+          "max_cost": 2
+         },
+         {
+          "op": "resource",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "Смелее",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "proc",
+          "look": 2,
+          "max_cost": 3
+         }
+        ],
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Nia",
+    "name": "G Chord",
+    "effect": "2 Decibel · Proc the top 1 card(s) in Draw Pile",
+    "game": "CZN"
+   }
+  },
+  "n_nia_curiosity": {
+   "ill": [
+    "mirror_pool",
+    0.797,
+    0.542,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Любопытство",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "scry_random",
+      "n": 3
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 3,
+   "tags": [
+    "Комбо"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Шире",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "scry_random",
+          "n": 4
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "scry_random",
+          "n": 3
+         },
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "scry_random",
+          "n": 3
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "scry_random",
+          "n": 3
+         },
+         {
+          "op": "resource",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С лечением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "scry_random",
+          "n": 3
+         },
+         {
+          "op": "heal",
+          "n": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Nia",
+    "name": "Nia's Curiosity",
+    "effect": "Check 3 random cards in Draw Pile · Select and Draw one · Discard the rest",
+    "game": "CZN"
+   }
+  },
+  "n_nia_mute": {
+   "ill": [
+    "mirror_pool",
+    0.916,
+    0.542,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Немой акцент",
+   "cost": 1,
+   "type": "skill",
+   "main": {
+    "target": "self",
+    "do": [
+     {
+      "op": "block",
+      "n": 3
+     },
+     {
+      "op": "discard_highest",
+      "base": 3,
+      "per_cost": 2
+     }
+    ],
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 2,
+   "tags": [
+    "Комбо",
+    "Защита"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Сильнее",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         },
+         {
+          "op": "discard_highest",
+          "base": 4,
+          "per_cost": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "Крепче",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 5
+         },
+         {
+          "op": "discard_highest",
+          "base": 3,
+          "per_cost": 2
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "Дороже",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         },
+         {
+          "op": "discard_highest",
+          "base": 3,
+          "per_cost": 3
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         },
+         {
+          "op": "discard_highest",
+          "base": 3,
+          "per_cost": 2
+         },
+         {
+          "op": "draw",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         },
+         {
+          "op": "discard_highest",
+          "base": 3,
+          "per_cost": 2
+         },
+         {
+          "op": "resource",
+          "n": 1
+         }
+        ],
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Nia",
+    "name": "Mute Accent",
+    "effect": "Discard 1 highest-Cost card · Extra Attack by its owner",
+    "game": "CZN"
+   }
+  },
+  "n_nia_decibel": {
+   "ill": [
+    "mirror_pool",
+    0.899,
+    0.542,
+    0.5
+   ],
+   "art": "gift_deep_focus",
+   "name": "Громкость",
+   "cost": 1,
+   "type": "power",
+   "main": {
+    "target": "self",
+    "do": [],
+    "power": {
+     "on": "shuffle",
+     "once": true,
+     "aim": "nearest",
+     "do": [
+      {
+       "op": "damage",
+       "n": 4
+      },
+      {
+       "op": "resource",
+       "n": 1
+      }
+     ]
+    },
+    "vfx": "focus"
+   },
+   "alt": {
+    "target": "none",
+    "do": []
+   },
+   "category": "neutral",
+   "rarity": 3,
+   "tags": [
+    "Комбо",
+    "Изгнание"
+   ],
+   "rules": [],
+   "growth": [
+    {
+     "uses": 3,
+     "options": [
+      {
+       "label": "Громче",
+       "main": {
+        "target": "self",
+        "do": [],
+        "power": {
+         "on": "shuffle",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "damage",
+           "n": 6
+          },
+          {
+           "op": "resource",
+           "n": 1
+          }
+         ]
+        },
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С добором",
+       "main": {
+        "target": "self",
+        "do": [],
+        "power": {
+         "on": "shuffle",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "damage",
+           "n": 4
+          },
+          {
+           "op": "resource",
+           "n": 1
+          },
+          {
+           "op": "draw",
+           "n": 1
+          }
+         ]
+        },
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С защитой",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "block",
+          "n": 3
+         }
+        ],
+        "power": {
+         "on": "shuffle",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "damage",
+           "n": 4
+          },
+          {
+           "op": "resource",
+           "n": 1
+          }
+         ]
+        },
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С лечением",
+       "main": {
+        "target": "self",
+        "do": [
+         {
+          "op": "heal",
+          "n": 2
+         }
+        ],
+        "power": {
+         "on": "shuffle",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "damage",
+           "n": 4
+          },
+          {
+           "op": "resource",
+           "n": 1
+          }
+         ]
+        },
+        "vfx": "focus"
+       }
+      },
+      {
+       "label": "С энергией",
+       "main": {
+        "target": "self",
+        "do": [],
+        "power": {
+         "on": "shuffle",
+         "once": true,
+         "aim": "nearest",
+         "do": [
+          {
+           "op": "damage",
+           "n": 4
+          },
+          {
+           "op": "resource",
+           "n": 2
+          }
+         ]
+        },
+        "vfx": "focus"
+       }
+      }
+     ]
+    }
+   ],
+   "source": {
+    "character": "Nia",
+    "name": "Decibel",
+    "effect": "On Shuffle: Extra Attack by an ally · Heal · Gain Decibel",
+    "game": "CZN"
+   }
   }
  },
  "neutral": [
@@ -80725,6 +83068,10 @@
   "hook",
   "lunge",
   "lunge_rush",
+  "n_cassius_dice",
+  "n_cassius_joker",
+  "n_cassius_order",
+  "n_cassius_shuffle",
   "n_czn_adagio",
   "n_czn_pierce",
   "n_czn_precision",
@@ -80734,7 +83081,15 @@
   "n_czn_rally",
   "n_czn_reorganize",
   "n_czn_soul_riff",
+  "n_dual_form",
+  "n_form_convergence",
+  "n_form_harmony",
+  "n_form_seed",
   "n_hand_copy",
+  "n_nia_curiosity",
+  "n_nia_decibel",
+  "n_nia_mute",
+  "n_nia_proc",
   "riposte",
   "shield_ram",
   "sweep",

@@ -218,6 +218,11 @@ def cue(view, event):
                 ],
                 "ice",
             )
+        elif k == "equinox":
+            path([m - X * 0.7 + Z * (0.24 * sin(phase)), m + X * 0.7 - Z * (0.24 * sin(phase))], "light", 2.2)
+            path([m - X * 0.52 - Z * (0.4 * cos(phase)), m + X * 0.52 + Z * (0.4 * cos(phase))], "gravity", 1.7)
+            for s in (-1, 1):
+                icon(m + X * s * (0.45 + 0.35 * t) + Z * (0.28 + 0.3 * pulse), STAR, "ice" if s < 0 else "fire", 0.09)
 
     samples(view, duration, paint, rate=24)
     view.vfx.after(duration * 0.78, lambda: debris(ps, b + Z * 0.5, (0, 0, 1.8), "light", 18))

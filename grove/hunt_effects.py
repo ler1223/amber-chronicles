@@ -69,10 +69,13 @@ class HunterKit:
                 self.make(cid, source, discount=discount)
         return arrow
 
-    def supply(self, card):
+    def supply(self, card, hand_size):
         b = self.b
         main = card.d["main"]
         kind, count, *place = main["quiver"]
+        if card.cid == "gh_field_11" and hand_size <= 2:
+            kind = "medium"
+            b.energy += 1
         where = place[0] if place else "hand"
         if kind == "heavy" and main.get("power"):
             return
@@ -106,7 +109,7 @@ class HunterKit:
             ids *= 2
         for cid in ids:
             self.make(cid, card, where, int(kind == "heavy"))
-        if card.cid in ("gh_snakes", "gh_field_11"):
+        if card.cid == "gh_snakes":
             b.draw(1)
 
     def activate(self, u, keep=False):
@@ -195,11 +198,11 @@ class HunterKit:
                 if old == u.cell:
                     break
 
-    def played_card(self, card, target):
+    def played_card(self, card, target, hand_size):
         b, t = self.b, self.t
         cid, main = card.cid, card.d["main"]
         if main.get("quiver"):
-            yield from self.supply(card)
+            yield from self.supply(card, hand_size)
         if cid == "gh_field_shoot_roll":
             arrows = [c for c in reversed(b.draw_pile) if c.cid in TOKENS]
             for c in arrows[:max(0, min(3, HAND_MAX-len(b.hand)))]:

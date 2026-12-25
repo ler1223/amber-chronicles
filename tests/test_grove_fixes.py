@@ -173,6 +173,7 @@ def test_host_and_row_seals_open_gallery_and_extract_button_works():
     j.marks[card.uid] = [{"key": "care", "partner": None}, {"key": "red", "partner": None}]
     v.refresh()
     v.s["stock"] = ["moon"]
+    v.r.gold = 40
     table = Table(GroveGame(j, ED, "oak"), "deck")
     table.relayout(1280, 800)
 

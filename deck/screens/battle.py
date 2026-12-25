@@ -50,6 +50,7 @@ class BattleScreen:
         self.view.simple = True
         self.view.hero_scale = 1.0
         self.view.num_boost, self.view.num_dy = 6, -34    # цифры урона крупнее и всплывают от фигурки, не под табличкой
+        self.view.poison_series = True                    # яд — серией из до 20 коротких ударов
         self.view.reset(self.combat, foreground=9)
         self.fit_board()
         self._light_props()
@@ -321,13 +322,21 @@ class BattleScreen:
         far = (-9999, -9999)                          # открыт крупный вид — рука не следит за мышью
         hand_mouse = far if self.inspect is not None else self.mouse
         hv.hover = None if (self.drag or self.busy or self.inspect is not None) else hv.hit(self.mouse)
+        hv.target = None
+        if self.sel and not self.busy and self.sel[0] in self.b.hand:
+            sel_card, sel_mode = self.sel
+            if sel_card.d[sel_mode].get("target") in M.HAND_TARGETS:
+                target_card = self.target_at(self.mouse)
+                if target_card is not None and target_card is not sel_card:
+                    hv.target = target_card.uid
         lift = self.sel and self.sel[0].d[self.sel[1]]["target"] != "self" and \
             (not self.drag or self.mouse[1] < self.hand_area.y)
         if self.drag and self.sel:                    # прицельная карта над рукой — встаёт, тянется стрелка
             hv.drag = None if lift else self.sel[0].uid
         hv.lifted = self.sel[0].uid if self.sel and (lift or not self.drag) else None
         aiming = (self.sel and self.sel[0].d[self.sel[1]]["target"] != "self") or self.prayer or self.pick
-        hv.sink = bool(aiming) and self.mouse[1] < self.hand_area.y + 40 and hv.hover is None
+        hand_aim = bool(self.sel and self.sel[0].d[self.sel[1]].get("target") in M.HAND_TARGETS)
+        hv.sink = bool(aiming) and not hand_aim and self.mouse[1] < self.hand_area.y + 40 and hv.hover is None
         hv.layout(self.hand_order(), self.hand_area, hand_mouse, effect_uid=self.b.hand_effect_uid)
         hv.update(dt, hand_mouse)
         if self.job is None and self.wait <= 0:      # во время розыгрыша лица не пересобираем — не крадём кадр
@@ -367,13 +376,15 @@ class BattleScreen:
 
     STATUS_FX = {"fire": "status_fire", "poison": "status_poison", "ice": "status_ice", "water": "status_water",
                  "weak": "curse_hit", "vulnerable": "curse_hit", "hex": "curse_hit", "rally": "buff_good",
-                 "veil": "reveal_fx", "bleed": "slash_hit", "counter": "parry_stance", "fae": "buff_good"}
+                 "veil": "reveal_fx", "bleed": "slash_hit", "counter": "parry_stance", "fae": "buff_good",
+                 "bind": "curse_hit"}
     STATUS_WORD = {"fire": ("Горит!", (255, 150, 70)), "poison": ("Отравлен", (150, 230, 90)),
                    "ice": ("Мороз", (170, 220, 255)), "water": ("Мокрый", (120, 180, 255)),
                    "weak": ("Слабость", (200, 160, 255)), "vulnerable": ("Уязвимость", (255, 140, 200)),
                    "hex": ("Сглаз", (200, 150, 255)), "rally": ("Сила!", (255, 170, 90)),
                    "veil": ("Туман", (200, 200, 230)), "bleed": ("Кровь!", (235, 70, 70)),
-                   "counter": ("Контратака", (255, 210, 150)), "fae": ("Феи!", (160, 240, 180))}
+                   "counter": ("Контратака", (255, 210, 150)), "fae": ("Феи!", (160, 240, 180)),
+                   "bind": ("Путы!", (190, 170, 255))}
 
     def shake(self, amount, stop=0.0):
         sc = self.view.vfx.screen
@@ -605,10 +616,9 @@ class BattleScreen:
                 vx.emit("embers", x, y - 10, count=8)
             elif e["el"] == "bleed":
                 vx.emit("red_splash", x, y, count=6 + min(10, e.get("n", 1)))
-            else:
+            else:                                          # яд: серию ударов ведёт поле (ui/battle_view.py)
                 vx.play("hit_poison", v._ctx(target=u))
-                vx.emit("poison_bubbles", x, y, count=6 + min(8, e.get("n", 1)))
-                vx.emit("toxic_puff", x, y - 6, count=3)
+                vx.emit("toxic_puff", x, y - 6, count=2)
         elif k == "status":                                # наложили состояние — короткий эффект и слово
             el = e.get("el")
             if el in self.STATUS_FX:
@@ -901,10 +911,13 @@ class BattleScreen:
         if ((ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3) or
                 (ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE)) and (
                 self.shot_pick or (self.sel and self.sel[0].d[self.sel[1]]["target"] in M.HAND_TARGETS)):
+            dragged = self.sel[0].uid if self.drag and self.sel else None
             self.sel = self.press = self.shot_pick = None
             self.hand_picks.clear()
             self.drag = False
             self.hv.drag = None
+            if dragged is not None:
+                self.hv.return_card(dragged)
             return
         if ev.type == pygame.MOUSEMOTION and self.inspect is not None and self.inspect.pinned:
             self.inspect.mouse = ev.pos                      # читают карту — мышь только для чтения,
@@ -941,11 +954,14 @@ class BattleScreen:
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3 and (self.drag or self.press):
             card = self.sel[0] if self.drag and self.sel else self.press[0] if self.press else None
             if card is None or card.d["alt"].get("target") == "none":    # нечего поворачивать (свиток) — отмена
+                dragged = card.uid if self.drag and card is not None else None
                 self.drag = False
                 self.hv.drag = None
                 self.press = None
                 self.sel = None
                 self.prayer = None
+                if dragged is not None:
+                    self.hv.return_card(dragged)
                 return
             self.hv.flip(card.uid)                           # тянут — повернуть её же
             if self.drag:
@@ -1029,6 +1045,8 @@ class BattleScreen:
                     if target is not None:
                         self.choose_hand_target(card, mode, target)
                     self.press = None
+                    if card.uid in self.hv.sprites:
+                        self.hv.return_card(card.uid)
                     return
                 if not self.b.targets(card, mode):
                     self.toast = (self.unplayable_reason(card, mode), 1.4)
@@ -1042,6 +1060,8 @@ class BattleScreen:
                     if self.ask_pick(card, mode, t):
                         self.drag = False
                         self.hv.drag = None
+                        if card.uid in self.hv.sprites:
+                            self.hv.return_card(card.uid)
                         return
                     if t is not None:
                         self.fire(card, mode, t)
@@ -1050,6 +1070,8 @@ class BattleScreen:
                 if self.sel and self.sel[0] is card:
                     self.sel = None
                     self.shot_pick = None
+                if card.uid in self.hv.sprites:
+                    self.hv.return_card(card.uid)
             elif self.press:                                 # клик: выбрать карту, цель — следующим кликом
                 card, button, _ = self.press
                 if self.sel and self.sel[0] is card:
@@ -1077,6 +1099,10 @@ class BattleScreen:
                 self.inspect = None
                 return
             if ev.key == pygame.K_ESCAPE:
+                if self.drag and self.sel:
+                    self.hv.return_card(self.sel[0].uid)
+                    self.drag = False
+                    self.hv.drag = None
                 self.sel = None
                 self.pick = None
                 self.prayer = None
@@ -1241,11 +1267,13 @@ class BattleScreen:
         for y in range(grid.h + 1):
             h.line((0, y), (grid.w, y), (223, 199, 144), alpha, 1.3, glow=False)
         if self.relic_choice is not None:
-            pointed = next((value for r, value in self.relic_choice_hits if r.collidepoint(self.mouse)), None)
-            hot_cell = self.relic_choice_cell(pointed)
-            for _, value in self.relic_choice.options:
-                cell = self.relic_choice_cell(value)
-                if cell is not None:
+            choice = self.relic_choice
+            values = [value for _, value in choice.options if value is not None]
+            if values and all(self.relic_choice_cell(value) is not None for value in values):
+                pointed = next((value for r, value in self.relic_choice_hits if r.collidepoint(self.mouse)), None)
+                hot_cell = self.relic_choice_cell(pointed)
+                for value in values:
+                    cell = self.relic_choice_cell(value)
                     h.cell(cell, T.SELECT, fill=65 if cell == hot_cell else 30, width=2.5, glow=True)
         c = lambda p: P.cell_ground(p)                    # noqa: E731 — центр клетки
         self.life.collect(h)                              # тени облаков и птиц, круги на воде
@@ -1524,6 +1552,7 @@ class BattleScreen:
         if self.b.pending_discard:
             self.draw_discard_choice(surf)
         self.draw_chain_show(surf)
+        self.draw_hand_target_link(surf)
         self.draw_eye(surf)
         if not self.ui_hidden:
             self.draw_tip(surf)
@@ -1867,7 +1896,7 @@ class BattleScreen:
     INTENT_ICON = {"melee": "i_melee", "shot": "i_shot", "zone": "i_zone", "block": "i_block", "aim": "i_aim",
                    "heal": "i_heal", "roar": "i_roar", "charge": "i_charge", "pull": "i_pull", "guard": "i_guard",
                    "rally": "i_rally", "veil": "i_veil", "curse": "i_curse", "hex": "i_hex", "drown": "i_drown",
-                   "summon": "i_summon"}
+                   "summon": "i_summon", "idle": "i_aim"}
     # состояния значками: ключ, значок, цвет, слово для словаря
     STATES = [("momentum", "s_momentum", (255, 180, 90), "Разгон"), ("strength", "s_strength", (255, 150, 90), "Мощь"),
               ("weak", "s_weak", (200, 160, 255), "Слабость"), ("vulnerable", "s_vulnerable", (255, 140, 200), "Уязвимость"),
@@ -1876,7 +1905,7 @@ class BattleScreen:
               ("rage", "s_rage", (255, 90, 70), "Раж"), ("frost", "s_frost", (170, 220, 255), "Мороз"),
               ("stun", "s_stun", (255, 230, 120), "Оглушение"), ("focus", "s_focus", (255, 220, 120), "Фокус"),
               ("aim", "s_mark", (255, 120, 90), "Прицел"), ("veil", "s_veil", (190, 190, 225), "Туман"),
-              ("mark", "s_mark", (255, 215, 110), "Метка"),
+              ("mark", "s_mark", (255, 215, 110), "Метка"), ("bind", "s_fracture", (190, 170, 255), "Путы"),
               ("bleed", "s_bleed", (235, 70, 70), "Кровотечение"), ("counter", "s_counter", (255, 210, 150), "Контратака"),
               ("fracture", "s_fracture", (230, 190, 140), "Надлом"),
               ("evasion", "s_evasion", (190, 225, 255), "Уворот"),
@@ -2506,6 +2535,8 @@ class BattleScreen:
                 return "Выберите карту в руке для копирования · ПКМ — отмена"
             if tg in M.HAND_TARGETS:
                 need = card.d[mode].get("count", 1)
+                if self.drag:
+                    return f"Отпустите на карте в руке ({len(self.hand_picks)}/{need}) · ПКМ — повернуть"
                 return f"Выберите карты в руке ({len(self.hand_picks)}/{need}) · ПКМ — отмена"
             if tg == "ballista_fire":
                 return "Выберите цель залпа на подсвеченной линии"
@@ -2562,6 +2593,42 @@ class BattleScreen:
     def hand_order(self):
         return self.b.hand
 
+    def draw_hand_target_link(self, surf):
+        """Золотая нить от выбранной карты к карте-цели в руке."""
+        if self.busy or self.relic_choice is not None or self.inspect is not None or not self.sel:
+            return
+        card, mode = self.sel
+        if card.d[mode].get("target") not in M.HAND_TARGETS or card not in self.b.hand:
+            return
+        dst_uid = getattr(self.hv, "target", None)
+        dst_card = next((c for c in self.b.hand if c.uid == dst_uid), None)
+        if dst_card is None or dst_card is card:
+            return
+        a, b = self.hv.top_of(card.uid), self.hv.top_of(dst_card.uid)
+        if a is None or b is None:
+            return
+        left, right = pygame.Vector2(a), pygame.Vector2(b)
+        span = right - left
+        if span.length() < 6:
+            return
+        ctrl = (left + right) * 0.5 + pygame.Vector2(0, -min(46.0, 16.0 + span.length() * 0.12))
+        points = []
+        for i in range(21):
+            t = i / 20.0
+            p = left * (1 - t) ** 2 + ctrl * (2 * t * (1 - t)) + right * t * t
+            points.append((round(p.x), round(p.y)))
+        pygame.draw.lines(surf, (36, 25, 10), False, points, 7)
+        pygame.draw.lines(surf, (196, 143, 47), False, points, 4)
+        pygame.draw.aalines(surf, (255, 226, 142), False, points)
+        phase = (self.hv.t * 0.85) % 1.0
+        pos = phase * (len(points) - 1)
+        i = min(len(points) - 2, int(pos))
+        f = pos - i
+        px = points[i][0] * (1 - f) + points[i + 1][0] * f
+        py = points[i][1] * (1 - f) + points[i + 1][1] * f
+        pygame.draw.circle(surf, (96, 60, 16), (round(px), round(py)), 7)
+        pygame.draw.circle(surf, (255, 236, 166), (round(px), round(py)), 4)
+
     def _draw_hand_cached(self, surf, skip=None, flying=True):
         """Рука рисуется прямо: пять карт дешевле, чем большой прозрачный слой с ними."""
         self.hv.draw(surf, self.state_of, skip=skip, flying=flying)
@@ -2612,17 +2679,17 @@ class BattleScreen:
             self.draw_attachment_label(surf)
             self._draw_hand_cached(surf, skip=skip, flying=flying)
             self.draw_attachment_reveal(surf)
-        if (self.sel and self.sel[0].d[self.sel[1]]["target"] in M.HAND_TARGETS
-                and not getattr(self.hv, "focus_fx", False)):
-            target = self.target_at(self.mouse)
+        if self.sel and self.sel[0].d[self.sel[1]]["target"] in M.HAND_TARGETS:
+            target_uid = getattr(self.hv, "target", None)
             native = surf.native if G.is_canvas(surf) else surf
             for card in b.targets(*self.sel):
                 sprite = self.hv.sprites.get(card.uid)
                 if sprite is not None:
-                    rect = self.hv.rect_of(sprite).inflate(4, 4)
+                    rect = self.hv.rect_of(sprite).inflate(7, 7)
                     rect = surf.rect(rect) if G.is_canvas(surf) else rect
-                    pygame.draw.rect(native, T.SELECT, rect,
-                                     width=3 if card is target or card in self.hand_picks else 1, border_radius=8)
+                    hot = card.uid == target_uid or card in self.hand_picks
+                    pygame.draw.rect(native, (255, 231, 166) if hot else T.SELECT, rect,
+                                     width=4 if hot else 2, border_radius=9)
         if not getattr(self.hv, "focus_fx", False) and self.sel and self.sel[0].d[self.sel[1]]["target"] != "self" and self.mouse[1] < self.hand_area.y + 20:
             t, auto = self.aim()                              # без стрелки: цель видна по подсветке на поле
             ok = t is not None

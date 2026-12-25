@@ -366,8 +366,10 @@ def test_big_expedition_stats_grow_every_fight_without_limit():
     assert all(hp > prev_hp and dmg > prev_dmg
                for (prev_hp, prev_dmg), (hp, dmg) in zip(factors, factors[1:]))
     assert factors[0] == (1.0, 1.0)
-    assert factors[14][0] > 2.0 and factors[14][1] > 1.7
-    assert factors[-1][0] > factors[14][0] * 4.5 and factors[-1][1] > factors[14][1] * 3
+    # HP растёт заметно быстрее урона: к концу первого круга враги крепче, а не стеклянные.
+    assert factors[14][0] > 3.2 and factors[14][1] > 1.9
+    assert factors[24][0] > 7.5 and factors[24][1] > 3.1
+    assert factors[-1][0] > factors[14][0] * 100 and factors[-1][1] > factors[14][1] * 15
     # Дальше кривая уходит в бесконечность: никакая конечная сборка не переживёт рост статов.
     j.cycle = 20
     assert GroveBattle.free_scale(j)[0] > 1000

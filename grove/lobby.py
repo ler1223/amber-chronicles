@@ -63,11 +63,15 @@ class Gallery(Page):
         self.puzzle_rect = pygame.Rect(self.tiles[-1].right-230, 38, 230, 42)
         self.short_rect = pygame.Rect(self.tiles[-1].right-458, 38, 218, 42)
         self.book_rect = pygame.Rect(self.tiles[0].left, 38, 232, 42)
+        self.lab_rect = pygame.Rect(self.book_rect.x, 88, self.book_rect.w, 34)
 
     def book(self, shortcut=""):
         from .elf_lobby import CardBook
         self.game.scene = CardBook(self.game, self.options[self.index], lambda: setattr(self.game, "scene", self),
                                    shortcut=shortcut)
+
+    def start_lab(self):
+        self.game.card_lab(hero=self.options[self.index])
 
     def hit(self, pos):
         if self.CONFIRM.collidepoint(pos):
@@ -78,6 +82,8 @@ class Gallery(Page):
             return "short"
         if self.book_rect.collidepoint(pos):
             return "book"
+        if self.lab_rect.collidepoint(pos):
+            return "lab"
         return next((i for i,r in enumerate(self.tiles) if r.collidepoint(pos)), None)
 
     def confirm(self):
@@ -99,6 +105,8 @@ class Gallery(Page):
                 self.start_puzzle()
             elif ev.key == pygame.K_b:
                 self.start_short()
+            elif ev.key == pygame.K_v:
+                self.start_lab()
             elif ev.key == pygame.K_c:
                 self.book(getattr(ev, "unicode", ""))
             elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB):
@@ -118,6 +126,8 @@ class Gallery(Page):
                     self.start_short()
                 elif key == "book":
                     self.book()
+                elif key == "lab":
+                    self.start_lab()
                 else:
                     self.select(key)
 
@@ -126,6 +136,7 @@ class Gallery(Page):
         small = compact_surface(surf)
         draw_backdrop(surf, "swamp", camp=True)
         button(surf, self.book_rect, "Карты героев · C", hot=self.hit(self.mouse) == "book", size=17)
+        button(surf, self.lab_rect, "Полигон карт · V", hot=self.hit(self.mouse) == "lab", size=16)
         T.text(surf, self.title, ((self.book_rect.right + self.short_rect.left)//2, 55), 36, PAPER, True, center=True, shadow=True)
         T.text(surf, "Три школы и Большая вылазка   ·   выбери героя", (self.mid, 100), 21 if not small else 22, GOLD, center=True)
         hot = self.hit(self.mouse)
@@ -155,7 +166,7 @@ class Gallery(Page):
         hero = j.data["heroes"]["heroes"][j.hero]
         lines(surf, hero.get("rule") or hero["about"], rect.x + 22, 623, rect.w - 300, 17 if not small else 18, PAPER)
         button(surf, self.CONFIRM, "К герою · Enter", hot == "confirm", size=19 if not small else 21)
-        T.text(surf, "1–4 — герой   ·   Enter — к герою   ·   B — Короткий забег   ·   P — Загадка Рощи",
+        T.text(surf, "1–4 — герой   ·   Enter — к герою   ·   B — Короткий забег   ·   P — Загадка   ·   V — полигон",
                (self.mid, 759), 15 if not small else 17, DIM, center=True)
 
 

@@ -157,6 +157,8 @@ class ForestBattle:
         self.stored_targets = None
         self.resolving = set()
         self.inherited = {}
+        self.equinox = False
+        self.equinox_uses = {"light": 0, "dark": 0}
 
     def flare(self, key, cell=None, start=None):
         self.fx("grove_spell", spell=key, cell=start or self.hero.cell, dest=cell or self.hero.cell)
@@ -183,7 +185,7 @@ class ForestBattle:
         return other
 
     def is_attack(self, card, mode):
-        if mode == "main" and card.cid in ("f_chase", "f_leaf", "f_surround"):
+        if mode == "main" and card.cid in ("f_chase", "f_leaf", "f_surround", "f_equinox_blade"):
             return True
         return super().is_attack(card, mode)
 
@@ -334,6 +336,7 @@ class ForestBattle:
         pending, self.seeds = self.seeds, []
         for c in pending:
             yield from self.cast_stored(c, manual=True)
+        yield from self.equinox_start()
 
     def advance(self):
         for c in self.hand:
@@ -418,6 +421,107 @@ class ForestBattle:
                 self.flare("f_twins" if trigger == "twins" else trigger)
                 yield from self.cast_stored(peer, power, manual=True)
         self.ages.pop(c.uid, None)
+        if self.equinox and not self.result:
+            yield from self.equinox_after(c)
+
+    # ---------- петля «Расколотого клинка» ----------
+
+    def equinox_sparks(self):
+        return sum(c.cid == "f_equinox_spark" for c in self.hand)
+
+    def equinox_give(self, cid):
+        if any(c.cid == cid for c in self.hand):
+            return None
+        card = self.token(cid)
+        if len(self.hand) < HAND_MAX:
+            self.receive_card(card)
+        else:
+            self.discard.append(card)
+        return card
+
+    def equinox_prune(self):
+        tokens = ("f_equinox_light", "f_equinox_dark", "f_equinox_spark", "f_equinox_blade")
+        for pile in (self.draw_pile, self.discard, self.used, self.exhaust):
+            for c in list(pile):
+                if c.cid in tokens:
+                    pile.remove(c)
+        for cid in ("f_equinox_light", "f_equinox_dark"):
+            extra = [c for c in self.hand if c.cid == cid]
+            for c in extra[1:]:
+                self.hand.remove(c)
+        sparks = [c for c in self.hand if c.cid == "f_equinox_spark"]
+        for c in sparks[5:]:
+            self.hand.remove(c)
+
+    def equinox_start(self):
+        self.equinox_uses = {"light": 0, "dark": 0}
+        if not self.equinox:
+            return
+        self.equinox_prune()
+        if not any(c.cid == "f_equinox_blade" for c in self.hand):
+            self.equinox_give("f_equinox_light")
+            self.equinox_give("f_equinox_dark")
+        yield from self.equinox_check()
+
+    def equinox_after(self, card):
+        kind = "light" if self.is_attack(card, "main") else "dark"
+        cid = "f_equinox_light" if kind == "light" else "f_equinox_dark"
+        half = next((c for c in self.hand if c.cid == cid), None)
+        if half is not None and self.equinox_uses[kind] < 2:
+            self.equinox_uses[kind] += 1
+            yield from self._show_hand_effect(half, self.equinox_trigger(half, kind))
+        yield from self.equinox_check()
+
+    def equinox_trigger(self, half, kind):
+        self.say("Грань " + ("Света" if kind == "light" else "Тени"), (220, 235, 255))
+        self.fx("echo", unit=self.hero, uid=half.uid)
+        if kind == "light":
+            foes = [f for f in self.foes() if f.alive and cheb(f.cell, self.hero.cell) <= 6
+                    and self.los(self.hero.cell, f.cell) and not f.ds.get("veil")]
+            if foes:
+                target = min(foes, key=lambda f: (cheb(f.cell, self.hero.cell), f.hp))
+                yield from self.strike(self.hero, target, 2, "spell", anim=False)
+        else:
+            self.gain_shield(self.hero, 2)
+        if self.equinox_sparks() < 5 and len(self.hand) < HAND_MAX:
+            spark = self.token("f_equinox_spark")
+            self.receive_card(spark)
+            self.fx("created", unit=self.hero, uid=spark.uid)
+            self.say("Звёздная пыльца: " + str(self.equinox_sparks()), (235, 225, 160))
+
+    def equinox_check(self):
+        if not self.equinox or self.result:
+            return
+        lights = [c for c in self.hand if c.cid == "f_equinox_light"]
+        darks = [c for c in self.hand if c.cid == "f_equinox_dark"]
+        if not lights or not darks:
+            return
+        if any(c.cid not in ("f_equinox_light", "f_equinox_dark", "f_equinox_spark") for c in self.hand):
+            return
+        sparks = [c for c in self.hand if c.cid == "f_equinox_spark"]
+        parts = [*lights, *darks, *sparks]
+        for c in parts:
+            self.hand.remove(c)
+        n = min(5, len(sparks))
+        blade = self.equinox_blade(n)
+        self.receive_card(blade)
+        self.fx("merge_weapon", unit=self.hero, parts=parts, weapon=blade, dur=0.6)
+        self.flare("f_equinox", self.hero.cell)
+        self.say(f"Клинок равноденствия собран · пыльца {n}", (220, 240, 180))
+        yield ("wait", 0.35)
+
+    def equinox_blade(self, n):
+        cid = "f_equinox_blade"
+        base = dict(self.run.defs[cid])
+        main = dict(base["main"])
+        main["do"] = [dict(o) for o in main["do"]]
+        for op in main["do"]:
+            if op.get("op") == "note":
+                op["text"] = f"Звёздной пыльцы: {n}. Нанести {4 + 3 * n} урона."
+        base["main"] = main
+        blade = M.Card(cid, {cid: base})
+        blade.equinox_sparks = n
+        return self.run.attach_card(blade)
 
     def has_mod(self, mod):
         if mod and mod.startswith("faerie_"):
@@ -509,10 +613,17 @@ class ForestBattle:
                         self.quietus_card = old
 
     def expanded_effect(self, key, tgt, ctx):
+        c = ctx["card"]
+        if key == "f_equinox_blade":
+            n = min(5, getattr(c, "equinox_sparks", 0))
+            self.flare("f_equinox", getattr(tgt, "cell", None))
+            yield ("wait", 0.15)
+            if tgt is not None and tgt.alive:
+                yield from self.strike(self.hero, tgt, 4 + 3 * n, "spell", anim=False)
+            return
         if key not in CARDS:
             yield from super().expanded_effect(key, tgt, ctx)
             return
-        c = ctx["card"]
         g = self.garden
         f = g.fae()
         h = self.hero
@@ -674,3 +785,9 @@ class ForestBattle:
                 yield from self.time_group((yield from choose("Повторить", groups, required=True)))
         elif key == "f_queen":
             yield from self.wish()
+        elif key == "f_equinox":
+            self.equinox = True
+            self.equinox_uses = {"light": 0, "dark": 0}
+            self.flare(key, h.cell)
+            self.equinox_give("f_equinox_light")
+            self.equinox_give("f_equinox_dark")

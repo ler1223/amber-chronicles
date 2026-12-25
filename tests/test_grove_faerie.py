@@ -243,7 +243,7 @@ def test_legendary_save(tmp_path):
     v.s["packs"] = []
     v.give_pack(4, "plain")
     pack = v.reveal(0)
-    i = next(i for i, row in enumerate(pack["items"]) if row["cid"] in ("f_twins", "f_queen"))
+    i = next(i for i, row in enumerate(pack["items"]) if row["cid"] in ("f_twins", "f_queen", "f_equinox"))
     v.collect(0, [i])
     card = v.r.album[-1]
     v.change(card)
@@ -305,3 +305,54 @@ def test_power_growth_does_not_loop():
     plants = [g.spawn_plant("world_tree", p) for p in [p for p in b.c.grid.cells if b.free(p)][:3]]
     finish(g.grow_plant(plants[0]))
     assert [p.growth for p in plants] == [1, 1, 1]
+
+
+def test_equinox_halves_assemble_blade_and_spend_sparks():
+    b = fight()
+    enemy = b.foes()[0]
+    spot = next(t for t in b.c.grid.cells if b.free(t)
+                and max(abs(x - y) for x, y in zip(t, b.hero.cell)) == 1)
+    b.c._place(enemy, spot, 0)
+    eq = b.token("f_equinox")
+    strike = b.token("strike")
+    b.hand = [eq, strike]
+    finish(b.play(eq, "main", b.targets(eq, "main")[0]))
+    assert b.equinox
+    assert {c.cid for c in b.hand if c.cid.startswith("f_equinox_")} == {
+        "f_equinox_light", "f_equinox_dark", "f_equinox_spark"}
+    assert b.hero.shield == 2
+    hp = enemy.hp
+    finish(b.play(strike, "main", enemy))
+    assert enemy.hp == hp - 6 - 2
+    blade = next(c for c in b.hand if c.cid == "f_equinox_blade")
+    assert blade.equinox_sparks == 2
+    assert not any(c.cid in ("f_equinox_light", "f_equinox_dark", "f_equinox_spark") for c in b.hand)
+    hp = enemy.hp
+    finish(b.play(blade, "main", enemy))
+    assert hp - enemy.hp == 4 + 3 * 2
+
+
+def test_forms_duplicate_in_voyage_battle():
+    b = fight()
+    dual = b.token("n_dual_form")
+    seed = b.token("n_form_seed")
+    b.hand = [dual, seed]
+    finish(b.play(dual, "main", b.hero))
+    finish(b.play(seed, "main", b.hero))
+    assert sum(c.cid == "n_form_circle" for c in b.hand) == 4
+
+
+def test_equinox_halves_cap_triggers_per_turn():
+    b = fight()
+    eq = b.token("f_equinox")
+    skills = [b.token("brace") for _ in range(3)]
+    b.hand = [eq, *skills]
+    finish(b.play(eq, "main", b.targets(eq, "main")[0]))
+    assert b.hero.shield == 2
+    assert sum(c.cid == "f_equinox_spark" for c in b.hand) == 1
+    finish(b.play(skills[0], "main", b.hero))
+    assert b.hero.shield == 10
+    assert sum(c.cid == "f_equinox_spark" for c in b.hand) == 2
+    finish(b.play(skills[1], "main", b.hero))
+    assert b.hero.shield == 16
+    assert sum(c.cid == "f_equinox_spark" for c in b.hand) == 2

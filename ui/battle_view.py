@@ -60,6 +60,17 @@ DELAYED = {"damage", "heal", "status", "reaction", "passive", "link", "line", "b
 ARENA_COLORS = {"eruption": (255, 120, 40), "lightning": (170, 180, 255), "avalanche": (200, 230, 255),
                 "tide": (90, 160, 255), "wind": (220, 230, 240), "sandstorm": (220, 190, 120),
                 "ladle": (255, 150, 50), "bellows": (255, 190, 140)}
+POISON_MAX_HITS = 20        # яд дробится на серию ударов: не больше 20 частей, каждая ≥ 1
+
+
+def poison_hits(total, limit=POISON_MAX_HITS):
+    """Разбить урон яда на части для серии ударов (сумма частей равна total)."""
+    total = int(total)
+    if total <= 0:
+        return []
+    count = min(max(1, int(limit)), total)
+    base, extra = divmod(total, count)
+    return [base + (1 if i < extra else 0) for i in range(count)]
 
 
 def buff_good(stat, value):
@@ -96,10 +107,11 @@ def _fit(s, size, width):
 class Fx:
     """Короткоживущий визуальный эффект; время — игровое, на паузе замирает."""
 
-    def __init__(self, kind, ttl, **kw):
+    def __init__(self, kind, ttl, delay=0.0, **kw):
         self.kind = kind
         self.ttl = ttl
         self.age = 0.0
+        self.delay = max(0.0, float(delay))
         self.__dict__.update(kw)
 
     @property
@@ -192,6 +204,8 @@ class BattleView:
         self.combat = None
         self._emit_acc = {}
         self.num_boost, self.num_dy = 0, 0     # цифры урона: прибавка к размеру и сдвиг (пошаговый «Спуск»)
+        self.poison_series = False             # «Спуск»/Роща: яд показывается серией из до 20 ударов
+        self.multi_strikes = False             # «Спуск»/Роща: мультиудар показывает отдельные попадания
         self._dim = {}
         self._fade_ids = set()        # кого приглушить из-за перекрытия активного юнита
         self._sil_plan = []           # [(юнит, активен)] — кому рисовать силуэт поверх
@@ -475,10 +489,62 @@ class BattleView:
             x, y = self.unit_pos(u_or_pos)
             y -= self.unit_h(u_or_pos) * 0.3
         # раскладываем одновременные надписи над юнитом, чтобы не слипались
-        busy = sum(1 for f in self.fx if f.kind == "text" and f.age < 0.25 and abs(f.x - x) < 30 and abs(f.y0 - y) < 60)
+        busy = sum(1 for f in self.fx if f.kind == "text" and not getattr(f, "series", None)
+                   and f.delay <= 0 and f.age < 0.25 and abs(f.x - x) < 30 and abs(f.y0 - y) < 60)
         f = Fx("text", ttl, x=x, y0=y - 20 - dy - busy * 16, s=s, color=color, size=size)
         self.fx.append(f)
         return f
+
+    def _poison_hit(self, u, x, y, amount):
+        """Один удар серии яда: короткая дрожь цели, брызги и пузырьки."""
+        if getattr(u, "alive", False):
+            a = self.anim(u)
+            if a.hit < HIT_T * 0.35:
+                a.hit = HIT_T * 0.35        # ниже порога белой вспышки — только дрожь
+        self.vfx.emit("acid_splash", x, y + 4, count=1, scale=0.55)
+        if amount >= 2 or self.vfx.prng.random() < 0.35:
+            self.vfx.emit("poison_bubbles", x, y, count=1, scale=0.85)
+
+    def _poison_series(self, u, total, col):
+        """CZN-подобная агония: урон яда делится на до 20 частей и вспыхивает быстрой серией."""
+        hits = poison_hits(total)
+        if not hits:
+            return False
+        from ui import settings
+        show_num = settings.SETTINGS.get("text_numbers", True)
+        count = len(hits)
+        step = 0.0 if count == 1 else min(0.045, 0.42 / (count - 1))
+        ttl = 0.75 if count == 1 else 0.42
+        bx, by = self.unit_pos(u)
+        cy = by - self.unit_h(u) * 0.18
+        spread = max(1.0, min(1.45, self.unit_h(u) / 95.0))
+        two_rings = count > 8
+        text_col = T.mix(col, (255, 255, 210), 0.42)
+        for i, amount in enumerate(hits):
+            if two_rings:                      # две встречные спирали вокруг цели — числа не слипаются
+                ring = i % 2
+                nring = (count - ring + 1) // 2
+                ang = -math.pi / 2 + (i // 2 + (0.5 if ring else 0.0)) * math.tau / nring
+                rx, ry = (65, 39) if ring else (44, 27)
+            else:                              # малый тик — дугой над целью
+                ang = -math.pi + (i + 1) * math.pi / (count + 1)
+                rx, ry = 46, 30
+            jx = (((i * 37) % 9) - 4) * 0.8 * spread
+            jy = (((i * 53) % 7) - 3) * 0.8 * spread
+            x = bx + math.cos(ang) * rx * spread + jx
+            y0 = cy + math.sin(ang) * ry * spread + jy
+            delay = i * step
+            if show_num:
+                size = (11 + (2 if amount >= 10 else 1 if amount >= 3 else 0)) + self.num_boost
+                f = Fx("text", ttl, delay=delay, x=x, y0=y0, s=f"-{amount}", color=text_col, size=size)
+                f.series = "poison"
+                f.rise = 12                   # почти на месте: серия остаётся собранной вокруг цели
+                self.fx.append(f)
+            if delay <= 0:
+                self._poison_hit(u, x, y0, amount)
+            else:
+                self.vfx.after(delay, lambda uu=u, px=x, py=y0, amt=amount: self._poison_hit(uu, px, py, amt))
+        return True
 
     def _face(self, u, target_x):
         x, _ = self.feet_pos(u)
@@ -725,23 +791,40 @@ class BattleView:
             col = T.DMG_TO_PLAYER if u.team == PLAYER else T.DMG_TO_ENEMY
             if e["kind"] in ("dot", "hazard"):
                 col = self.tag_color(e["tag"], (255, 150, 80))
-            s = f"-{e['amount']}" if e["amount"] or not e["absorbed"] else f"щит -{e['absorbed']}"
-            if e.get("blocked"):
-                s += " (блок)"
-            if e.get("cover"):
-                s += " (укр.)"
-            if not self._merge_damage(u, e, col):
-                f = self.float_text(u, s, col, (18 if e["amount"] >= 15 else 15) + self.num_boost,
-                                    dy=self.num_dy, kind="number")
-                if f is not None:
-                    f.dmg = (u, e["amount"], col)
+            poison_dot = (self.poison_series and e["kind"] == "dot" and e.get("tag") == "poison"
+                          and e["amount"] > 0 and not e.get("blocked") and not e.get("cover"))
+            if poison_dot:
+                self._poison_series(u, e["amount"], col)
+            else:
+                s = f"-{e['amount']}" if e["amount"] or not e["absorbed"] else f"щит -{e['absorbed']}"
+                if e.get("blocked"):
+                    s += " (блок)"
+                if e.get("cover"):
+                    s += " (укр.)"
+                multi = e.get("multi") if self.multi_strikes else None
+                if multi:
+                    index, total = multi
+                    x, y = self.unit_pos(u)
+                    spread = 24 if total <= 3 else 18
+                    px = x + (index - (total + 1) / 2) * spread
+                    py = y - self.unit_h(u) * .30 - 16 - (index % 2) * 10
+                    f = self.float_text((px, py), s, col, (17 if e["amount"] >= 15 else 14) + self.num_boost,
+                                        ttl=.85, kind="number")
+                    if f is not None:
+                        f.series = "multi"
+                        f.rise = 24
+                elif not self._merge_damage(u, e, col):
+                    f = self.float_text(u, s, col, (18 if e["amount"] >= 15 else 15) + self.num_boost,
+                                        dy=self.num_dy, kind="number")
+                    if f is not None:
+                        f.dmg = (u, e["amount"], col)
             if e["kind"] in ("melee", "ranged", "spell"):
                 self.anim(u).hit = HIT_T
                 if e["tag"] and not pix:
                     V.play(f"hit_{e['tag']}", self._ctx(target=u))
                 if e["amount"] >= 30 and not pix:
                     V.play("big_hit", self._ctx(target=u))
-            elif e["kind"] in ("dot", "hazard") and not pix:
+            elif e["kind"] in ("dot", "hazard") and not pix and not poison_dot:
                 V.emit("burn", *self.unit_pos(u), count=3)
         elif t == "heal" and e["amount"] > 0:
             self.float_text(e["unit"], f"+{e['amount']}", T.HEAL, 16, kind="number")
@@ -1500,6 +1583,10 @@ class BattleView:
         self._meteor_warn = max(0.0, self._meteor_warn - game_dt)
         self.clock += real_dt
         for f in self.fx:
+            if f.delay > 0:                   # отложенные эффекты (серия яда) ждут своей очереди
+                f.delay = max(0.0, f.delay - game_dt)
+                if f.delay > 0:
+                    continue
             f.age += game_dt  # на паузе эффекты замирают вместе с боем
         self.fx = [f for f in self.fx if f.age < f.ttl]
         for uid, a in self.anims.items():
@@ -2934,6 +3021,8 @@ class BattleView:
     def _draw_fx(self, surf):
         badges = {}
         for f in self.fx:
+            if f.delay > 0:
+                continue
             k = f.k
             if f.kind == "badge":
                 n = badges.get(f.unit.id, 0)
@@ -2960,7 +3049,7 @@ class BattleView:
                 col = T.mix(f.color, (0, 0, 0), 1 - a)
                 T.text(surf, f.s, (T.GRID_X + T.GRID_W // 2, T.GRID_Y + 14), 30, col, True, center=True, shadow=True)
             elif f.kind == "text":
-                y = f.y0 - 28 * k
+                y = f.y0 - getattr(f, "rise", 28) * k
                 col = f.color if k < 0.7 else T.mix(f.color, (0, 0, 0), (k - 0.7) / 0.3 * 0.8)
                 T.text(surf, f.s, self.cam((f.x, y)), f.size, col, True, center=True, shadow=True)
 

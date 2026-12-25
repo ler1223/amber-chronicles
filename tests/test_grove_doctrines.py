@@ -50,25 +50,28 @@ def test_provocation_does_not_spend_normal_intent():
     assert b.energy == 6 and enemy.hp == hp
 
 
-def test_bleed_becomes_a_cost_and_a_weapon():
+def test_crimson_rite_tokens_and_flurry_transfer():
     b = battle("gm_crimson_rite", "gm_drill_flurry", "gm_drill_leech")
-    enemy = b.foes()[0]
+    enemy, other = b.foes()[:2]
     b.hero.hp -= 10
     hp = b.hero.hp
     play(b, "gm_crimson_rite")
-    assert b.hero.ds["bleed"] == 4 and b.energy == 9
+    assert sum(c.cid == "gm_tok_hit" for c in b.hand) == 2
+    assert b.hero.ds["bleed"] == 0
     play(b, "gm_drill_flurry", enemy)
-    assert not b.hero.ds["bleed"] and enemy.ds["bleed"] == 11
-    play(b, "gm_drill_leech", enemy)
-    assert enemy.hp == 89 and b.hero.hp == hp + 5
+    assert enemy.ds["bleed"] == 0 and other.ds["bleed"] == 4
+    play(b, "gm_drill_leech", other)
+    assert other.hp == 96 and b.hero.hp == hp + 2
 
 
-def test_oath_redirects_own_bleed():
-    b = battle("gm_fervour", "gm_crimson_rite", "gm_drill_butcher")
-    hp = b.hero.hp
-    for cid in ("gm_fervour", "gm_crimson_rite", "gm_drill_butcher"):
-        play(b, cid)
-    assert b.hero.hp == hp and all(u.hp == 96 for u in b.foes())
+def test_oath_keeps_bleed_and_amplifies_it():
+    b = battle("gm_fervour", "gm_bind")
+    enemy = b.foes()[0]
+    play(b, "gm_fervour")
+    play(b, "gm_bind", enemy)
+    assert enemy.ds["bleed"] == 3
+    b.tick_start(enemy)
+    assert enemy.ds["bleed"] == 3
 
 
 def test_barrier_blocks_charge_until_next_turn():
@@ -200,9 +203,10 @@ def test_rhythm_repeats_once_for_free():
 def test_fire_seal_and_blood_seal_follow_current_state():
     from tests.test_grove_pyromancer import fight
     b = battle("gm_strike", marks={"gm_strike": ["gm_s_gorge"]})
-    b.hero.ds["bleed"] = 4
-    play(b, "gm_strike")
-    assert b.hero.ds["bleed"] == b.foes()[0].ds["bleed"] == 2
+    foe = b.foes()[0]
+    foe.ds["bleed"] = 4
+    play(b, "gm_strike", foe)
+    assert b.hero.ds["bleed"] == 0 and foe.ds["bleed"] == 6
     b = fight("chime_7", "firepool", heat=8, marks={"chime_7": ["waiting_power"]})
     play(b, "gp_firepool", b.hero.cell)
     play(b, "gp_chime_7")
@@ -220,7 +224,7 @@ def test_living_forge_merges_then_upgrades():
 
 
 @pytest.mark.parametrize("hero,sign,cid", [
-    ("merc", "merc_scar", "gm_crimson_rite"),
+    ("merc", "merc_scar", "gm_guard_up"),
     ("pyro", "pyro_cinders", "gp_firepool"),
 ])
 def test_voyage_signs_trigger_once(hero, sign, cid):
@@ -234,8 +238,11 @@ def test_voyage_signs_trigger_once(hero, sign, cid):
         play(b, cid, b.hero.cell)
         assert b.hero.ds["heat"] == 3
     else:
-        play(b, cid)
-        assert b.hero.shield == 5
+        guard = b.run.attach_card(Card("gm_guard", b.run.defs))
+        b.hand.insert(0, guard)
+        play(b, cid)          # создаёт «Жетон щита»
+        play(b, "gm_guard")   # получает защиту — жетон тратится, знак срабатывает
+        assert b.hero.shield == 14
     assert b.sign_status(sign)[1] == "used"
     assert not b.sign(sign, True, draw=1)
 

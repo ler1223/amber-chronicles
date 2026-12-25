@@ -7,6 +7,7 @@ from ui import theme as T
 from ui.sprites import SpriteBank
 from .imprints import GLOBALS, decorate
 from .lobby import fit_line, portrait
+from .notes import NoteEditor, draw_note_mark
 from .panels import (Page, GroveInspector, GREEN, GOLD, PAPER, DIM, button, card_grid,
                      draw_face, frame, lines, pixel_target, draw_backdrop)
 from .trials import TRIAL_ORDER, TRIAL_BOSSES, TRIAL_ENEMIES, chip_cards, record_text, medal_text
@@ -103,7 +104,8 @@ class ElfHome(Menu):
             ("Короткий забег", "5 боёв   ·   три семейства врагов   ·   элита и страж   ·   среда болота", self.short),
             ("Большая вылазка", "Пять глав   ·   Волны, элиты и стражи", self.start),
             ("Загадка Рощи", "5 выборов из 3 карт   ·   один сложный бой   ·   без меты", self.puzzle),
-            ("Испытания и сборки", f"Сохранено колод   {len(j.chips)}/3   ·   Три стража", self.hall),
+            ("Испытания и сборки", f"Сохранено колод   {len(j.chips)}/3   ·   {len(TRIAL_ORDER)} стражей", self.hall),
+            ("Полигон карт", "Любые карты героя и нейтралы в бою   ·   заметки для правок", self.lab),
             ("Карты героев", "Все редкости   ·   Поиск по имени и тегу", self.book),
             ("Учебные тропы", "Сад и феи   ·   Связь   ·   Сборка оружия", self.schools),
         ])
@@ -135,10 +137,15 @@ class ElfHome(Menu):
     def book(self):
         self.game.scene = CardBook(self.game)
 
+    def lab(self):
+        self.game.card_lab(self.j.hero)
+
     def relayout(self, width, height):
         super().relayout(width, height)
         n = len(self.rows)
-        if n > 6:
+        if n > 7:
+            top, gap, h = 148, 4, 64
+        elif n > 6:
             top, gap, h = 168, 5, 68
         elif n > 5:
             top, gap, h = 176, 7, 76
@@ -157,6 +164,8 @@ class ElfHome(Menu):
             self.activate(self.index)
         elif key == pygame.K_t:
             self.hall()
+        elif key == pygame.K_v:
+            self.lab()
 
     def draw(self, surf):
         self.header(surf, "Лунная роща")
@@ -178,7 +187,7 @@ class ElfHome(Menu):
             T.text(surf, info, (r.x+24, r.y + (32 if very else 40 if tight else 54)),
                    14 if very else 15 if tight else 17, GREEN)
             T.text(surf, "›", (r.right-35, r.centery), 36, GOLD, True, center=True)
-        T.text(surf, "↑ ↓   выбор      ·      Enter   открыть      ·      T   испытания", (x+600, 757),
+        T.text(surf, "↑ ↓   выбор   ·   Enter   открыть   ·   T   испытания   ·   V   полигон", (x+600, 757),
                17, PAPER, center=True, shadow=True)
 
 
@@ -210,8 +219,8 @@ class TrialHall(Menu):
         x = self.x
         for i in range(len(self.j.chips)):
             self.boxes["chip", i] = pygame.Rect(x+12, 161+112*i, 262, 100)
-        for i in range(3):
-            self.boxes["boss", i] = pygame.Rect(x+916, 161+111*i, 272, 100)
+        for i in range(len(TRIAL_ORDER)):
+            self.boxes["boss", i] = pygame.Rect(x+916, 148 + 60*i, 272, 56)
         self.boxes["start"] = pygame.Rect(x+913, 655, 278, 52)
         self.boxes["rename"] = pygame.Rect(x+12, 521, 262, 40)
         self.boxes["pin"] = pygame.Rect(x+12, 573, 262, 40)
@@ -253,7 +262,7 @@ class TrialHall(Menu):
         if key in (pygame.K_UP, pygame.K_DOWN):
             self.select(self.index + (1 if key == pygame.K_DOWN else -1))
         elif key in (pygame.K_LEFT, pygame.K_RIGHT):
-            self.boss = (self.boss + (1 if key == pygame.K_RIGHT else -1)) % 3
+            self.boss = (self.boss + (1 if key == pygame.K_RIGHT else -1)) % len(TRIAL_ORDER)
         elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             self.activate("start")
 
@@ -290,20 +299,18 @@ class TrialHall(Menu):
             r = self.boxes["boss", i]
             meta = TRIAL_BOSSES[bid]
             tile(surf, r, self.boss == i, hot == ("boss", i))
-            img = self.sprites.get([TRIAL_ENEMIES[meta["enemy"]]["sprite"]], "enemy", GOLD, boss=True, height=57)
-            surf.blit(img, img.get_rect(center=(r.x+34, r.centery)))
+            img = self.sprites.get([TRIAL_ENEMIES[meta["enemy"]]["sprite"]], "enemy", GOLD, boss=True, height=38)
+            surf.blit(img, img.get_rect(center=(r.x+26, r.centery)))
             rec = (self.chip or {}).get("records", {}).get(bid)
-            T.text(surf, meta["title"], (r.x+67, r.y+13), 16, PAPER, True)
-            T.text(surf, ("Темп", "Смена целей", "Урон за 12 ходов")[i], (r.x+67, r.y+40), 15, GOLD)
-            T.text(surf, record_text(bid, rec), (r.x+67, r.y+67), 14, GREEN if rec else DIM)
+            T.text(surf, meta["title"], (r.x+52, r.y+3), 15, PAPER, True)
+            T.text(surf, meta["tag"], (r.x+52, r.y+21), 12, GOLD)
+            T.text(surf, record_text(bid, rec), (r.x+52, r.y+38), 12, GREEN if rec else DIM)
         bid = TRIAL_ORDER[self.boss]
-        text = ("Каждая карта и конец хода тратят песчинку. На нуле Часовой бьёт и снова получает 8 песчинок.",
-                "Разбей три корня. Без них Сердце оглушено и получает полный урон.",
-                "Продержись 12 ходов. Страж крепнет через ход. Нанеси как можно больше урона.")[self.boss]
-        lines(surf, text, x+921, 501, 265, 16, PAPER)
+        meta = TRIAL_BOSSES[bid]
+        lines(surf, meta.get("hall", meta["about"]), x+921, 512, 265, 13, PAPER, bottom=620)
         rec = self.j.trial_records.get(bid)
         if rec:
-            lines(surf, "Общий рекорд · " + (medal_text(bid, rec) or record_text(bid, rec)), x+921, 599, 262, 15, GREEN)
+            lines(surf, "Общий рекорд · " + (medal_text(bid, rec) or record_text(bid, rec)), x+921, 628, 262, 13, GREEN)
         button(surf, self.boxes["start"], "Начать · Enter", hot == "start", on=bool(self.chip))
         T.text(surf, "Полное здоровье   ·   Без реликвий   ·   Испытание не меняет забег", (x+600, 762),
                16, PAPER, center=True, shadow=True)
@@ -319,7 +326,17 @@ class CardBook(Menu):
     def __init__(self, game, hero=None, back=None, *, shortcut=""):
         super().__init__(game, back or game.home)
         self.shortcut = shortcut
+        self.note_editor = None
         self.choose_hero(hero or self.j.hero)
+
+    def open_note(self, card):
+        if card is not None:
+            self.note_editor = NoteEditor(self.game.card_notes, card, self.hero)
+
+    def finish_note(self, result):
+        if result == "save" and self.note_editor is not None and self.note_editor.text.strip():
+            self.note_editor.save()
+        self.note_editor = None
 
     def choose_hero(self, hero):
         from .run import Journey
@@ -360,6 +377,22 @@ class CardBook(Menu):
         self.boxes["next"] = pygame.Rect(self.x+685, 702, 124, 42)
 
     def handle(self, ev):
+        if self.note_editor is not None:
+            result = self.note_editor.handle(ev)
+            if result in ("save", "cancel"):
+                self.finish_note(result)
+            return
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3:
+            card = None
+            if isinstance(self.reading, GroveInspector) and getattr(self.reading, "card", None) is not None:
+                card = self.reading.card
+            else:
+                hit = self.hit(ev.pos)
+                if isinstance(hit, tuple) and hit[0] == "face":
+                    card = self.cards[hit[1]][0]
+            if card is not None:
+                self.open_note(card)
+            return
         if self.reading:
             return super().handle(ev)
         # SDL следом за клавишей открытия присылает её же как ввод в поиск.
@@ -409,10 +442,17 @@ class CardBook(Menu):
         T.text(surf, self.query or "Имя, тег или эффект", (x+905, 110), 16, PAPER if self.query else DIM)
         button(surf, self.boxes["clear"], "×", hot == "clear")
         self.draw_cards(surf, pygame.Rect(x, 159, 1200, 523))
+        for i, (card, _marks) in enumerate(self.cards):
+            rect = self.boxes.get(("face", i))
+            if rect is not None and self.game.card_notes.has(card.cid):
+                draw_note_mark(surf, rect)
         if not self.cards:
             T.text(surf, "Карт не найдено", (x+600, 400), 24, PAPER, True, center=True)
         T.text(surf, f"Найдено карт   {self.total}", (x, 711), 17, GOLD, True)
         button(surf, self.boxes["prev"], "‹ Назад", hot == "prev")
         button(surf, self.boxes["next"], "Далее ›", hot == "next")
         T.text(surf, f"{self.page+1} / {self.pages}", (x+600, 724), 19, PAPER, True, center=True)
+        T.text(surf, "ПКМ по карте — заметка", (x+600, 762), 14, DIM, center=True)
         self.draw_reader(surf)
+        if self.note_editor is not None:
+            self.note_editor.draw(surf, surf.get_width(), surf.get_height(), self.mouse)

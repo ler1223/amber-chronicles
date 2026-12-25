@@ -136,7 +136,7 @@ def test_short_run_flow_reward_threat_and_result(tmp_path):
     j = Journey(path, 7, "elf")
     game = ElfGame(j, ED)
     assert isinstance(game.scene, ElfHome)
-    assert len(game.scene.rows) == 6
+    assert len(game.scene.rows) == 7
     row = next(i for i, r in enumerate(game.scene.rows) if r[0] == "Короткий забег")
     game.scene.activate(row)
     start = game.scene

@@ -29,6 +29,7 @@ def main(argv=None):
     parser.add_argument("--fullscreen", action="store_true")
     parser.add_argument("--camp", choices=("oak", "ferry"), help=argparse.SUPPRESS)
     parser.add_argument("--dungeon", action="store_true", help="Подземелья · изометрическая Большая вылазка")
+    parser.add_argument("--lab", action="store_true", help="Сразу открыть Полигон карт")
     parser.add_argument("--save", type=Path, help="Отдельный файл забега Рощи")
     args = parser.parse_args(argv)
     cardart.grove_frames = True
@@ -50,6 +51,8 @@ def main(argv=None):
         path = args.save or (SAVE.with_name("grove_dungeon.json") if args.dungeon else SAVE)
         game = game_type(Journey(path, args.seed), expedition.expedition_data(GameData()), "oak")
         game.heroes()
+        if args.lab:
+            game.card_lab()
         clock = pygame.time.Clock()
         book = None
         def close_book():

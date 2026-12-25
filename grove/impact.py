@@ -36,7 +36,8 @@ def draw_arrow(surf, view, shot):
 
 
 def draw_contact(surf, view, contact):
-    start, pos, steel, heavy = contact
+    start, pos, steel, heavy = contact[:4]
+    variant = contact[4] if len(contact) > 4 else 0
     k = (view.clock - start) / .2
     if not 0 <= k < 1:
         return
@@ -44,7 +45,7 @@ def draw_contact(surf, view, contact):
     rim = (123, 194, 242) if steel else (236, 136, 55)
     core = (222, 251, 255) if steel else (255, 239, 167)
     for i in range(10 if heavy else 7):
-        angle = i * 2.4 + .25
+        angle = i * 2.4 + .25 + (0.33 * variant if variant else 0.0)
         reach = (24 + (i * 13) % 22) * (1.3 if heavy else 1)
         end = reach * (1 - (1 - k) ** 3)
         tail = max(0, end - (1 - k) * reach * .68)

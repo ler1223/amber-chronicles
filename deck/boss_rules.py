@@ -7,8 +7,10 @@
   on_enemy_phase   — перед ходом врагов (лечение Квакса, новые рабы Гроха);
   on_phase         — при смене фазы (раскол Короля слизней);
   before_damage    — до брони и щита (живой щит, сердце, раскалённая броня);
+  on_damage        — после потери HP (счёт испытаний);
   on_card_played   — после розыгрыша карты (указ королевы, остывание клейма);
-  on_death         — при смерти босса или его части.
+  on_death         — при смерти босса или его части;
+  immortal         — страж испытания не умирает, а восстанавливается (см. revive).
 
 Тексты правил короткие: полное описание уходит в подсказку врага и в шапку боя.
 """
@@ -77,32 +79,69 @@ RULES = {
         "setup": "_forge_setup", "on_player_end": "_forge_end", "on_card_played": "_forge_card",
         "on_death": "_forge_death", "state": "_forge_state",
     },
-    # Испытания Рощи: три стража проверяют разные оси сборки.
+    # Испытания Рощи: бессмертные стражи проверяют разные оси сборки.
     "trial_clock": {
         "name": "Песочные часы",
-        "text": "Каждая сыгранная карта и конец хода тратят песчинки. Когда песчинки кончатся — "
+        "text": "Часовой бессмертен: испытание длится 10 ходов, счёт — нанесённый урон. "
+                "Каждая сыгранная карта и конец хода тратят песчинки. Когда песчинки кончатся — "
                 "«Бой часов»: 12 урона и сброс до 8. Во второй фазе максимум 10, конец хода тратит 2, "
                 "а «Бой часов» наносит 14 урона.",
-        "short": "карта −1, конец хода −1; 0 — Бой часов",
+        "short": "10 ходов; карта −1, конец хода −1; 0 — Бой часов; счёт — урон",
+        "immortal": True, "revive_text": "стрелки переводятся, бой продолжается",
         "setup": "_clock_setup", "on_phase": "_clock_phase",
-        "on_card_played": "_clock_card", "on_player_end": "_clock_end", "state": "_clock_state",
+        "on_card_played": "_clock_card", "on_player_end": "_clock_end",
+        "on_damage": "_trial_damage", "state": "_clock_state",
     },
     "trial_heart": {
         "name": "Якоря",
-        "text": "Пока живы корни-якоря, Сердце получает лишь четверть урона. Уничтожь все корни — "
-                "Сердце оглушается и получает полный урон до начала следующего хода, затем корни "
-                "отрастают снова.",
-        "short": "корни-якоря прикрывают Сердце; сбей все — откроется окно",
+        "text": "Сердце бессмертно: когда оно падает, то снова бьётся в полную силу. Испытание длится "
+                "12 ходов; счёт — урон Сердцу и сбитые корни (15 за корень). Пока живы корни-якоря, "
+                "Сердце получает лишь четверть урона. Уничтожь все корни — Сердце оглушается и "
+                "получает полный урон до начала следующего хода, затем корни отрастают снова.",
+        "short": "12 ходов; корни прикрывают Сердце; счёт — урон и сбитые корни",
+        "immortal": True, "revive_text": "Сердце снова бьётся в полную силу",
         "setup": "_heart_setup", "before_damage": "_heart_damage",
-        "on_player_turn": "_heart_turn", "on_other_death": "_heart_root_death",
-        "on_death": "_heart_death", "state": "_heart_state",
+        "on_player_turn": "_heart_turn", "on_player_end": "_heart_end",
+        "on_other_death": "_heart_root_death", "on_damage": "_trial_damage", "state": "_heart_state",
+    },
+    "trial_colossus": {
+        "name": "Неудержимый",
+        "text": "Колосс бессмертен и в конце каждого хода получает +1 силы. Испытание идёт, пока герой "
+                "стоит: когда он падает, результат — число пережитых ходов.",
+        "short": "бессмертен; +1 силы каждый ход; счёт — пережитые ходы",
+        "immortal": True, "revive_text": "каменная плоть срастается",
+        "setup": "_colossus_setup", "on_damage": "_trial_damage",
+        "on_player_end": "_colossus_end", "state": "_colossus_state",
+    },
+    "trial_herald": {
+        "name": "Указ",
+        "text": "Глашатай бессмертен: испытание длится 10 ходов, счёт — нанесённый урон. В начале хода "
+                "он запрещает один тип карт. Сыграть запрещённую можно, но Глашатай получит щит 8 и "
+                "+1 силы.",
+        "short": "10 ходов; запрещает тип карт; нарушишь — щит 8 и +1 силы; счёт — урон",
+        "immortal": True, "revive_text": "указ снова обретает силу",
+        "setup": "_herald_setup", "on_player_turn": "_herald_turn",
+        "on_card_played": "_herald_card", "on_player_end": "_herald_end",
+        "on_damage": "_trial_damage", "state": "_herald_state",
+    },
+    "trial_spinner": {
+        "name": "Коконы",
+        "text": "Прядильщик бессмертен: испытание длится 10 ходов, счёт — урон и разбитые Коконы "
+                "(15 за кокон). В начале каждого хода он создаёт Кокон. Если Кокон доживёт до конца "
+                "хода игрока, он даёт Прядильщику щит 8 и +1 силы.",
+        "short": "10 ходов; Кокон каждый ход; не разобьёшь — щит 8 и +1 силы; счёт — урон и коконы",
+        "immortal": True, "revive_text": "нити стягиваются заново",
+        "setup": "_spinner_setup", "on_player_turn": "_spinner_turn",
+        "on_player_end": "_spinner_end", "on_other_death": "_spinner_cocoon_death",
+        "on_damage": "_trial_damage", "state": "_spinner_state",
     },
     "trial_endless": {
         "name": "Вечность",
-        "text": "Испытание длится 12 ходов. Страж не падает от одного удара, а его удары постепенно "
-                "крепнут. Результат — урон, нанесённый Стражу.",
-        "short": "12 ходов; счёт — нанесённый урон",
-        "setup": "_endless_setup", "before_damage": "_endless_damage",
+        "text": "Испытание длится 12 ходов. Страж бессмертен и в конце каждого хода получает +1 силы. "
+                "Результат — урон, нанесённый Стражу.",
+        "short": "12 ходов; +1 силы каждый ход; счёт — урон",
+        "immortal": True, "revive_text": "песок осыпается — страж собирается заново",
+        "setup": "_endless_setup", "on_damage": "_trial_damage",
         "on_player_end": "_endless_end", "state": "_endless_state",
     },
 }
@@ -230,6 +269,31 @@ def refresh(b):
             if text:
                 states.append(f"{rule['name']}: {text}")
     b.boss_rule_state = " · ".join(states)
+
+
+def immortal(u):
+    rule = rule_for(u)
+    return bool(rule and rule.get("immortal"))
+
+
+def revive(b, u):
+    """Бессмертный страж испытания не погибает, а восстанавливается в полную силу."""
+    rule = rule_for(u)
+    u.hp = u.max_hp
+    u.alive = True
+    b.c.emit("heal", unit=u, amount=u.max_hp)
+    text = (rule or {}).get("revive_text") or "плоть восстанавливается"
+    b.say(f"{u.name}: бессмертие — {text}", (255, 220, 150))
+    if rule and (fn := rule.get("on_revive")):
+        globals()[fn](b, u)
+    refresh(b)
+
+
+def on_damage(b, u, n, src=None, kind=None):
+    rule = rule_for(u)
+    if rule and (fn := rule.get("on_damage")):
+        globals()[fn](b, u, n, src, kind)
+        refresh(b)
 
 
 # ---------- Король слизней: деление ----------
@@ -526,11 +590,28 @@ def _forge_state(b, u):
     return f"клеймо {b.hero.ds.get('brand', 0)}/3"
 
 
+# ---------- Испытания Рощи: общие помощники ----------
+
+def _trial_damage(b, u, n, src=None, kind=None):
+    u.trial_damage = getattr(u, "trial_damage", 0) + int(n)
+
+
+def _trial_finish(b, message):
+    if b.result == "defeat" or b.boss_rule_data.get("trial_done"):
+        return
+    b.boss_rule_data["trial_done"] = True
+    b.say(message, (200, 240, 170))
+    b.result = "victory"
+
+
 # ---------- Испытания Рощи: Часовой ----------
 
 def _clock_setup(b, u):
+    u.trial_damage = 0
     u.clock_max = 15
     b.boss_rule_data["clock"] = 15
+    b.boss_rule_data["trial_limit"] = 10
+    b.boss_rule_data["trial_done"] = False
 
 
 def _clock_phase(b, u, phase):
@@ -557,15 +638,27 @@ def _clock_tick(b, u, n=1):
 
 
 def _clock_card(b, u, card, mode):
+    if b.boss_rule_data.get("trial_done"):
+        return
     _clock_tick(b, u, 1)
 
 
 def _clock_end(b, u):
+    if not u.alive or b.boss_rule_data.get("trial_done") or b.result:
+        return
     _clock_tick(b, u, 2 if u.phase >= 1 else 1)
+    if b.result:
+        return
+    limit = int(b.boss_rule_data.get("trial_limit", 10))
+    if b.turn >= limit:
+        _trial_finish(b, "Десять ходов пройдено — Часовой остановлен")
 
 
 def _clock_state(b, u):
-    return f"песчинок {max(0, int(b.boss_rule_data.get('clock', 0)))}/{getattr(u, 'clock_max', 15)}"
+    limit = int(b.boss_rule_data.get("trial_limit", 10))
+    clock = max(0, int(b.boss_rule_data.get("clock", 0)))
+    return (f"песчинок {clock}/{getattr(u, 'clock_max', 15)}"
+            f" · урон {getattr(u, 'trial_damage', 0)} · ход {min(b.turn, limit)}/{limit}")
 
 
 # ---------- Испытания Рощи: Сердце с якорями ----------
@@ -587,7 +680,11 @@ def _heart_spawn_roots(b, u, n=3):
 
 
 def _heart_setup(b, u):
+    u.trial_damage = 0
+    b.boss_rule_data["trial_limit"] = 12
+    b.boss_rule_data["trial_done"] = False
     b.boss_rule_data["heart_open"] = False
+    b.boss_rule_data["heart_roots_felled"] = 0
     _heart_spawn_roots(b, u, 3)
 
 
@@ -605,6 +702,7 @@ def _heart_damage(b, u, v, src, kind):
 def _heart_root_death(b, u, dead, src=None):
     if getattr(dead, "eid", None) != "trial_root" or not u.alive:
         return
+    b.boss_rule_data["heart_roots_felled"] = b.boss_rule_data.get("heart_roots_felled", 0) + 1
     if _heart_roots(b):
         return
     b.boss_rule_data["heart_open"] = True
@@ -615,7 +713,7 @@ def _heart_root_death(b, u, dead, src=None):
 
 
 def _heart_turn(b, u):
-    if not u.alive:
+    if not u.alive or b.boss_rule_data.get("trial_done"):
         return
     if not _heart_roots(b) and b.boss_rule_data.get("heart_open"):
         b.boss_rule_data["heart_open"] = False
@@ -623,46 +721,188 @@ def _heart_turn(b, u):
         b.say("Корни снова смыкаются вокруг Сердца", (190, 230, 160))
 
 
-def _heart_death(b, u, src=None):
-    for root in list(_heart_roots(b)):
-        root.hp = 0
-        root.alive = False
-        b.c.emit("death", unit=root, expire=False, rises=False)
+def _heart_end(b, u):
+    if not u.alive or b.boss_rule_data.get("trial_done") or b.result:
+        return
+    limit = int(b.boss_rule_data.get("trial_limit", 12))
+    if b.turn >= limit:
+        _trial_finish(b, "Двенадцать ходов пройдено — Сердце утихло")
 
 
 def _heart_state(b, u):
     roots = _heart_roots(b)
-    if roots:
-        return f"корней {len(roots)}/3 · урон −75%"
-    return "корни пали — окно открыто"
+    limit = int(b.boss_rule_data.get("trial_limit", 12))
+    felled = int(b.boss_rule_data.get("heart_roots_felled", 0))
+    shield = f"корней {len(roots)}/3" if roots else "окно открыто"
+    return (f"{shield} · сбито {felled} · урон {getattr(u, 'trial_damage', 0)}"
+            f" · ход {min(b.turn, limit)}/{limit}")
+
+
+# ---------- Испытания Рощи: Колосс (выживание) ----------
+
+def _colossus_setup(b, u):
+    u.trial_damage = 0
+    b.boss_rule_data["trial_done"] = False
+
+
+def _colossus_end(b, u):
+    if not u.alive or b.boss_rule_data.get("trial_done") or b.result:
+        return
+    u.ds["strength"] += 1
+    b.say("Колосс набирает мощь: +1 силы", (255, 190, 140))
+    b._icons(u)
+
+
+def _colossus_state(b, u):
+    return (f"ход {b.turn} · сила +{u.ds.get('strength', 0)}"
+            f" · урон {getattr(u, 'trial_damage', 0)}")
+
+
+# ---------- Испытания Рощи: Глашатай (указ) ----------
+
+def _herald_setup(b, u):
+    u.trial_damage = 0
+    b.boss_rule_data["trial_limit"] = 10
+    b.boss_rule_data["trial_done"] = False
+    b.boss_rule_data["herald_decree"] = set()
+    b.boss_rule_data.pop("herald_prev", None)
+
+
+def _herald_turn(b, u):
+    if not u.alive or b.boss_rule_data.get("trial_done"):
+        return
+    types = sorted({c.d.get("type") for c in b.run.deck
+                    if c.d.get("type") in ("attack", "skill", "power")})
+    if not types:
+        b.boss_rule_data["herald_decree"] = set()
+        return
+    prev = b.boss_rule_data.get("herald_prev")
+    choices = [t for t in types if t != prev] or types
+    pick = b.rng.choice(choices)
+    b.boss_rule_data["herald_decree"] = {pick}
+    b.boss_rule_data["herald_prev"] = pick
+    b.say(f"{u.name}: указ — не играть {TYPE_NAMES.get(pick, pick)}", (210, 180, 240))
+
+
+def _herald_card(b, u, card, mode):
+    if mode != "main" or not u.alive or b.boss_rule_data.get("trial_done"):
+        return
+    if card.d.get("type") not in b.boss_rule_data.get("herald_decree", ()):
+        return
+    u.shield += 8
+    b.c.emit("shield", unit=u, amount=8)
+    u.ds["strength"] += 1
+    b.say(f"{u.name}: указ нарушен — щит 8 и +1 силы", (210, 180, 240))
+    b._icons(u)
+
+
+def _herald_end(b, u):
+    if not u.alive or b.boss_rule_data.get("trial_done") or b.result:
+        return
+    limit = int(b.boss_rule_data.get("trial_limit", 10))
+    if b.turn >= limit:
+        _trial_finish(b, "Десять ходов пройдено — указы Глашатая исчерпаны")
+
+
+def _herald_state(b, u):
+    decree = b.boss_rule_data.get("herald_decree") or set()
+    limit = int(b.boss_rule_data.get("trial_limit", 10))
+    names = ", ".join(TYPE_NAMES.get(t, t) for t in sorted(decree)) if decree else "нет"
+    return (f"запрет: {names} · урон {getattr(u, 'trial_damage', 0)}"
+            f" · ход {min(b.turn, limit)}/{limit}")
+
+
+# ---------- Испытания Рощи: Прядильщик (коконы) ----------
+
+def _spinner_cocoons(b):
+    return [x for x in b.foes() if getattr(x, "eid", None) == "trial_cocoon"]
+
+
+def _spinner_spawn(b, u, n=1):
+    edef = b.edefs.get("trial_cocoon") if getattr(b, "edefs", None) else None
+    if not edef:
+        return 0
+    spots = [p for p in free_near(b, u.cell, 3) if cheb(p, b.hero.cell) >= 2]
+    if len(spots) < n:
+        spots += [p for p in free_near(b, u.cell, 4)
+                  if cheb(p, b.hero.cell) >= 2 and p not in spots]
+    made = 0
+    for p in spots[:n]:
+        spawn(b, dict(edef), p, "trial_cocoon")
+        made += 1
+    if made:
+        b.say(f"{u.name} свивает Кокон", (230, 190, 240))
+    return made
+
+
+def _spinner_setup(b, u):
+    u.trial_damage = 0
+    b.boss_rule_data["trial_limit"] = 10
+    b.boss_rule_data["trial_done"] = False
+    b.boss_rule_data["spinner_cocoons"] = 0
+
+
+def _spinner_turn(b, u):
+    if not u.alive or b.boss_rule_data.get("trial_done"):
+        return
+    if not _spinner_cocoons(b):
+        _spinner_spawn(b, u, 1)
+
+
+def _spinner_cocoon_death(b, u, dead, src=None):
+    if getattr(dead, "eid", None) != "trial_cocoon" or not u.alive:
+        return
+    b.boss_rule_data["spinner_cocoons"] = b.boss_rule_data.get("spinner_cocoons", 0) + 1
+
+
+def _spinner_end(b, u):
+    if not u.alive or b.boss_rule_data.get("trial_done") or b.result:
+        return
+    for cocoon in list(_spinner_cocoons(b)):
+        if not cocoon.alive:
+            continue
+        cocoon.hp = 0
+        cocoon.alive = False
+        b.c.emit("death", unit=cocoon, expire=False, rises=False)
+        u.shield += 8
+        b.c.emit("shield", unit=u, amount=8)
+        u.ds["strength"] += 1
+        b.say(f"Кокон раскрылся: {u.name} получает щит 8 и +1 силы", (230, 190, 240))
+    b._icons(u)
+    limit = int(b.boss_rule_data.get("trial_limit", 10))
+    if b.turn >= limit:
+        _trial_finish(b, "Десять ходов пройдено — Прядильщик опутан")
+
+
+def _spinner_state(b, u):
+    limit = int(b.boss_rule_data.get("trial_limit", 10))
+    cocoons = len(_spinner_cocoons(b))
+    felled = int(b.boss_rule_data.get("spinner_cocoons", 0))
+    return (f"коконов {cocoons} · сбито {felled} · урон {getattr(u, 'trial_damage', 0)}"
+            f" · ход {min(b.turn, limit)}/{limit}")
 
 
 # ---------- Испытания Рощи: Бесконечный страж ----------
 
 def _endless_setup(b, u):
-    b.boss_rule_data["endless_limit"] = 12
-    b.boss_rule_data["endless_done"] = False
-
-
-def _endless_damage(b, u, v, src, kind):
-    return v
+    u.trial_damage = 0
+    b.boss_rule_data["trial_limit"] = 12
+    b.boss_rule_data["trial_done"] = False
 
 
 def _endless_end(b, u):
-    if not u.alive or b.boss_rule_data.get("endless_done"):
+    if not u.alive or b.boss_rule_data.get("trial_done") or b.result:
         return
-    limit = int(b.boss_rule_data.get("endless_limit", 12))
+    limit = int(b.boss_rule_data.get("trial_limit", 12))
     if b.turn >= limit:
-        b.boss_rule_data["endless_done"] = True
-        b.say("Двенадцать ходов пройдено — испытание завершено", (200, 240, 170))
-        b.result = "victory"
-    elif b.turn % 2 == 0:
-        u.ds["strength"] += 1
-        b.say("Бесконечный страж крепнет: +1 силы", (255, 190, 140))
-        b._icons(u)
+        _trial_finish(b, "Двенадцать ходов пройдено — испытание завершено")
+        return
+    u.ds["strength"] += 1
+    b.say("Бесконечный страж крепнет: +1 силы", (255, 190, 140))
+    b._icons(u)
 
 
 def _endless_state(b, u):
-    limit = int(b.boss_rule_data.get("endless_limit", 12))
-    damage = max(0, u.max_hp - u.hp)
-    return f"урон {damage} · ход {min(b.turn, limit)}/{limit}"
+    limit = int(b.boss_rule_data.get("trial_limit", 12))
+    return (f"урон {getattr(u, 'trial_damage', 0)} · ход {min(b.turn, limit)}/{limit}"
+            f" · сила +{u.ds.get('strength', 0)}")

@@ -10,8 +10,9 @@ from deck.floor import make_fight
 from . import content as C
 from . import pyro_cards as P
 from . import merc_cards as MC, hunter_cards as HC
+from . import czn_selected as CZN
 from .imprints import RUNES, compatible
-from .faerie_cards import CARDS as FAERIE_CARDS
+from .faerie_cards import CARDS as FAERIE_CARDS, TOKENS as FAERIE_TOKENS
 from .voyage import Voyage, fresh
 from .roster import campaign, NAMES, SIGILS
 from .trails import LANDS, TRAILS, SCHOOLS, STARTING_MARKS, FREE, free_plan
@@ -152,12 +153,19 @@ class Journey:
         definitions["e_star_ash"] = dict(ash, main=main)
         definitions.update({cid: dict(definition, ill=[f"card_{cid}", 0.5, C.ART_FOCUS_Y.get(cid, 0.5), 1.0])
                             for cid, definition in C.CARDS.items()})
+        definitions.update(CZN.NEUTRAL_CARDS)
         if self.hero == "elf":
             definitions.update(FAERIE_CARDS)
+            definitions.update(FAERIE_TOKENS)
+            definitions.update(CZN.ELF_CARDS)
+            definitions.update(CZN.ELF_TOKENS)
             eclipse = definitions["e_eclipse"]
             main = eclipse["main"]
             definitions["e_eclipse"] = dict(eclipse, cost=2, main=dict(main, do=[
                 *main["do"], {"op": "fae", "n": 2}]))
+            heroes = dict(data["heroes"]["heroes"])
+            heroes["elf"] = dict(heroes["elf"], rewards=[*heroes["elf"]["rewards"], *CZN.ELF_CARDS])
+            data = dict(data, heroes=dict(data["heroes"], heroes=heroes))
         if self.hero == "pyro":
             definitions.update(P.CARDS)
             definitions.update(P.HYBRIDS)
@@ -169,6 +177,7 @@ class Journey:
             data = dict(data, heroes=dict(data["heroes"], heroes=heroes))
         if self.hero == "merc":
             definitions.update(MC.CARDS)
+            definitions.update(MC.TOKENS)
             heroes = dict(data["heroes"]["heroes"])
             heroes["merc"] = dict(
                 heroes["merc"], starter=list(MC.campaign()[0][0].starter), rewards=list(MC.CARDS),
@@ -189,7 +198,8 @@ class Journey:
                      "Рикошет тоже меняет цель. Прицел удваивает следующий дальний выстрел. Стрелы из руки изгоняются в конце хода.")
             data = dict(data, heroes=dict(data["heroes"], heroes=heroes))
         from .menagerie import register
-        self.data = dict(data, cards=dict(data["cards"], cards=definitions),
+        neutral = [*data["cards"]["neutral"], *CZN.NEUTRAL_IDS]
+        self.data = dict(data, cards=dict(data["cards"], cards=definitions, neutral=neutral),
                          enemies=register(data["enemies"]))
         self.seed_override = seed
         self.attempt = 0

@@ -49,10 +49,64 @@ def test_pit_and_ambush():
     put(b, c, (4, 3))
     play(b, "gh_master_trap", (2, 4))
     play(b, "gh_pit", (2, 3))
-    assert b.traps[(2, 4)] == 20 and b.traps[(2, 3)] == 6
+    assert b.traps[(2, 4)] == 12 and b.traps[(2, 3)] == 6
     assert "gh_master_trap" not in [x.cid for x in b.powers]
     finish(b.push(b.hero, a, 2))
     assert a.hp == 94 and a.ds["root"] and c.cell == (3, 3)
+
+
+def test_snare_pulls_through_trap_and_master_hits_only_rooted():
+    b = fight("gh_trap", "gh_snare_shot", "gh_master_trap")
+    a, c = b.foes()
+    put(b, a, (4, 3))
+    play(b, "gh_trap", (2, 3))
+    play(b, "gh_snare_shot", a)
+    assert a.cell == (2, 3) and a.hp == 92 and a.ds["root"] == 1
+    assert not b.traps
+    forecast = forecast_play(b, held(b, "gh_master_trap"), "main", (2, 4))
+    assert forecast[b.c.units.index(a)][0] == 6 and a.hp == 92
+    play(b, "gh_master_trap", (2, 4))
+    assert (a.hp, c.hp) == (86, 100) and b.traps[(2, 4)] == 12
+
+
+def test_charged_shot_repeats_only_on_last_energy():
+    for energy, loss in ((2, 16), (3, 8)):
+        b = fight("gh_field_rng_charged")
+        b.energy = energy
+        a = b.foes()[0]
+        play(b, "gh_field_rng_charged", a)
+        assert 100 - a.hp == loss and b.energy == energy - 2
+
+
+def test_echo_marks_whole_line_when_triggered():
+    b = fight("gh_shot", "gh_shot", "gh_echo_chase")
+    a, c = b.foes()
+    put(b, c, (3, 3))
+    play(b, "gh_shot", a)
+    assert held(b, "gh_echo_chase")
+    play(b, "gh_shot", a)
+    assert (a.hp, c.hp) == (87, 97)
+    assert a.ds["mark"] == c.ds["mark"] == 2
+    assert b.energy == 29  # Цепочка бесплатна, переход ко второму врагу даёт энергию.
+
+
+def test_quiver_bottom_counts_itself_before_play():
+    b = fight("gh_field_11", "gh_step", "gh_shot")
+    play(b, "gh_field_11")
+    assert sorted(c.cid for c in b.hand) == ["arrow", "gh_shot", "gh_step"]
+    assert b.energy == 29
+    b = fight("gh_field_11", "gh_step")
+    b.energy = 1
+    job = b.play(held(b, "gh_field_11"), "main", b.hero)
+    choice = next(event for event in job if isinstance(event, RelicChoice))
+    assert {cid for _, cid in choice.options} == {
+        cid for cid, d in hunter_cards.TOKENS.items() if d["cost"] == 1}
+    try:
+        job.send("arrow_hook")
+    except StopIteration:
+        pass
+    finish(job)
+    assert len(b.hand) == 2 and held(b, "arrow_hook").cost == b.energy == 1
 
 
 def test_blood_and_transfer():
@@ -124,12 +178,18 @@ def test_counter_and_anvil():
     for cid in ("gm_counter_stance", "gm_anvil", "gm_rampart"):
         play(b, cid)
     a, c = b.foes()
+    start_a, start_c = a.cell, c.cell
     finish(b.strike(a, b.hero, 2))
+    finish(b.react())
+    # Наковальня срабатывает раз за ход: Надлом 2 и 3 урона первому ударившему
+    assert a.ds["fracture"] == 2 and a.hp == 97 and c.ds["fracture"] == 0
+    # Ответная стойка отталкивает первого полностью закрытого на 2 и даёт контратаку
+    assert a.cell != start_a and c.cell == start_c and b.hero.ds["counter"] == 1
     finish(b.strike(c, b.hero, 2))
-    assert a.ds["fracture"] == c.ds["fracture"] == 1
-    assert a.cell == (2, 3) and c.cell == (0, 4)
+    finish(b.react())
+    assert c.hp == 96 and b.hero.ds["counter"] == 0
     finish(b.start_player_turn())
-    assert b.hero.shield == 10
+    assert b.hero.shield == 11 and b.hero.ds["counter"] == 1
 
 
 def test_collision_and_salvage():
@@ -144,7 +204,7 @@ def test_collision_and_salvage():
     a.ds["fracture"] = 1
     a.hp = 1
     finish(b.push(b.hero, a, 1))
-    assert not a.alive and c.hp <= 94 and b.energy == energy + 1
+    assert not a.alive and c.hp <= 94 and b.energy == energy + 2
     assert held(b, "gm_step") and held(b, "gm_strike")
 
 

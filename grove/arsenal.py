@@ -9,6 +9,9 @@ TILES = {
     "flag": ("Знамя", "при входе тебе 6 защиты и контратака, врагу 3 Надлома. До двух знамён.", (255, 201, 88)),
     "lure": ("Приманка", "встань на неё → Прицел и добор. Враг получит 3 Метки и Корни.", (118, 228, 172)),
     "kiln": ("Горн", "встань на него → 2–5 жара. Врагу столько же Горения. +1 каждый ход.", (255, 120, 53)),
+    "post": ("Тренировочный столб", "Разыгрывая [Удар] вплотную к столбу, можно скормить ему карту из руки: "
+             "изгнать её, получить 1 Заряд, столбу +1 Закалку (до 3). На 3 Закалке столб разлетается: "
+             "5 урона и Надлом 2 врагам рядом, тебе 2 Заряда и карта.", (214, 178, 124)),
 }
 BURSTS = {
     "rally": ("flag", "Активируй все знамёна. Радиус 1 · тебе щит и ответ, врагам Надлом."),
@@ -113,7 +116,11 @@ root = partial(effect, "root")
 
 
 def mercenary(add):
-    def card(art, name, cost, rarity, tags, ops, *conditions, step=0, reach=0, order=None, ranged=0, tile=None):
+    def order_spec(kind, text, *, pre=None, post=None):
+        return {"kind": kind, "text": text, "pre": dict(pre or {}), "post": list(post or [])}
+
+    def card(art, name, cost, rarity, tags, ops, *conditions, step=0, reach=0, order=None, ranged=0, tile=None,
+             **extra):
         target = "self"
         fields = {}
         if tile:
@@ -126,10 +133,11 @@ def mercenary(add):
         elif ranged or any(o["op"] == "damage" for o in ops):
             target, fields = "enemy", {"range": ranged or 1}
         if order:
-            kind, reward = order
-            fields["order"] = order
-            ops.append(dict(op="note", text=f"Приказ · {kind} → {reward}."))
+            spec = order if isinstance(order, dict) else order_spec(order[0], order[1])
+            fields["order"] = spec
+            ops.append(dict(op="note", text=f"Приказ · {spec['kind']} → {spec['text']}."))
             tags += "|Приказ"
+        fields.update(extra)
         art_id = f"moon_iron_{art:02}" if isinstance(art, int) else "card_m_" + art
         vfx = "haste" if step else "shield_wall" if target == "self" else "power_strike"
         art_id = {13: "card_m_czn_frost_charge", 16: "card_m_drill",
@@ -141,73 +149,140 @@ def mercenary(add):
                 if cond["when"]["k"] == "formation":
                     cond["ill"] = [f"moon_iron_{art}_{cond['when']['n']}", .5, .5, 1.]
 
-    assault = ("атака", "+2 Разгона и добор 1")
-    defend = ("способность", "6 защиты и контратака 1")
-    rally = ("Сила", "+1 энергия и добор 2")
-    card(1, "Сигнал к атаке", 1, 1, "Натиск", [draw()], order=assault)
-    card(2, "Сомкнуть строй", 1, 1, "Стойка", [damage(3)], order=defend)
-    card(3, "Поднять знамя", 1, 2, "Стойка", [block(5)], order=rally, tile="flag")
-    card(4, "Гамбит капитана", 1, 3, "Надлом", [effect("lose_hp", 2), draw(2)], order=assault)
-    card(5, "Барабанный бой", 2, 4, "Натиск", [speed(3), draw()], bonus("run", energy(), n=3), order=assault)
-    card(6, "Смена плана", 1, 2, "Натиск", [block(2)], step=2, order=defend)
-    card(7, "Щит герольда", 1, 2, "Стойка|Вуаль", [block(3)], bonus("silver", draw(), n=2), order=assault)
-    card(8, "Ряд копий", 2, 3, "Стойка", [block(6), effect("thorns", 3)], bonus("surrounded", draw(2)), order=defend)
-    card(9, "Черепаха", 2, 4, "Стойка", [block(9)], bonus("back_wall", effect("fort")), order=rally)
-    card(10, "Сломать клинок", 1, 2, "Надлом", [fracture(2), weak()], ranged=2, order=assault)
-    card(11, "Кровавая дань", 1, 3, "Кровь", [damage(2), bleed(3)], bonus("wounded", draw()), order=defend)
-    card(12, "Удар по строю", 2, 3, "Надлом|Толчок", [damage(4), push(2)], bonus("fracture", energy()), order=assault)
+    card(1, "Сигнал к атаке", 1, 1, "Натиск|Заряд", [draw(), effect("charge", 1)],
+         order=order_spec("атака", "+2 урона", pre={"damage": 2}))
+    card(2, "Сомкнуть строй", 1, 1, "Стойка", [damage(4), block(3)],
+         order=order_spec("способность", "+1 контратака", post=[{"op": "counter", "n": 1}]))
+    card(3, "Поднять знамя", 1, 2, "Стойка", [block(5)],
+         order=order_spec("Сила", "+1 энергия", post=[{"op": "energy", "n": 1}]), tile="flag")
+    card(4, "Гамбит капитана", 1, 3, "Надлом|Кровь|Заряд",
+         [dict(op="note", text="Выбери: потеряй 2 HP и возьми 2 карты — или потеряй 1 HP, получи 1 Заряд и добор 1.")],
+         order=order_spec("атака", "+1 Заряд и добор 1",
+                          post=[{"op": "charge", "n": 1}, {"op": "draw", "n": 1}]))
+    card(5, "Барабанный бой", 2, 4, "Натиск",
+         [speed(3), draw(), effect("strength", 1)],
+         order=order_spec("атака", "+1 удар", pre={"hits": 1}), no_ballista=True)
+    card(6, "Смена плана", 1, 2, "Натиск|Защита|Заряд",
+         [dict(op="note", text="Вплотную к врагу после шага — получи 1 Заряд, иначе 4 защиты.")],
+         step=2, order=order_spec("перемещение", "+1 к шагу и +1 Разгон",
+                                  pre={"move": 1}, post=[{"op": "momentum", "n": 1}]))
+    card(7, "Щит герольда", 1, 2, "Стойка|Вуаль|Заряд", [block(4)],
+         bonus("silver_before", effect("spend_silver", 1), block(4), effect("charge", 1), n=1),
+         order=order_spec("атака", "+1 Вуаль", post=[{"op": "silver", "n": 1}]))
+    card(8, "Ряд копий", 2, 3, "Стойка|Шипы|Защита|Заряд",
+         [dict(op="note", text="Выбери: 8 защиты и Шипы 3 — или 4 защиты, 1 Заряд и добор 1.")],
+         order=order_spec("способность", "+4 защиты", post=[{"op": "block", "n": 4}]))
+    card(9, "Черепаха", 2, 4, "Стойка|Защита|Шипы|Заряд",
+         [dict(op="note", text="Выбери: 10 защиты и Оборона — или 6 защиты, Шипы 3 и 1 Заряд.")],
+         order=order_spec("атака", "+1 Мощь и +1 Заряд",
+                          post=[{"op": "strength", "n": 1}, {"op": "charge", "n": 1}]))
+    card(10, "Сломать клинок", 1, 2, "Надлом", [effect("strip_shield", 3), weak(2)], ranged=2,
+         order=order_spec("атака", "+2 Разгона", post=[{"op": "momentum", "n": 2}]))
+    card(11, "Кровавая дань", 1, 3, "Кровь|Заряд",
+         [damage(2, hits=2), dict(op="note", text="Потрать до 3 Кровотечения цели: за каждый стак 2 защиты и 1 Заряд.")],
+         order=order_spec("способность", "добор 1", post=[{"op": "draw", "n": 1}]))
+    card(12, "Удар по строю", 2, 3, "Надлом", [damage(2, hits=2), effect("splash", 2, r=1)],
+         order=order_spec("атака", "+2 урона и +1 Разгон",
+                          pre={"damage": 2}, post=[{"op": "momentum", "n": 1}]))
     # У каждого приёма отдельная обложка и три рисунка для позиций серии.
     card(13, "Три длины копья", 1, 4, "Натиск|Удар", [damage(3)],
          bonus("formation", fracture(2), n=1), bonus("formation", push(2), n=2),
          bonus("formation", draw(), n=3, plus=6), ranged=3)
-    card(16, "Танец стали", 1, 4, "Кровь|Удар", [damage(2)],
+    card(16, "Танец стали", 1, 4, "Кровь|Удар", [damage(1, hits=2)],
          bonus("formation", bleed(4), n=1), bonus("formation", counter(), n=2),
          bonus("formation", energy(), draw(), n=3))
-    card(19, "Три луны", 1, 4, "Стойка|Вуаль", [block(4)],
-         bonus("formation", speed(2), n=1), bonus("formation", effect("thorns", 3), n=2),
-         bonus("formation", effect("fort"), n=3))
+    card(19, "Три луны", 1, 4, "Стойка|Вуаль|Токен",
+         [block(4), effect("silver", 1)],
+         bonus("formation", effect("add_card", 1, card="gm_tok_shield", text="Создай «Жетон щита»."), n=1),
+         bonus("formation", effect("add_card", 1, card="gm_tok_hit", text="Создай «Жетон удара»."), n=2),
+         bonus("formation", effect("add_card", 1, card="gm_tok_step", text="Создай «Жетон шага»."), n=3))
     card(22, "Рука великана", 2, 5, "Надлом|Удар", [damage(5)],
          bonus("formation", effect("pull", 3), n=1), bonus("formation", fracture(4), n=2),
          bonus("formation", push(4), n=3, plus=7), ranged=4)
-    card(25, "Разорвать оковы", 1, 2, "Натиск", [speed(2)], bonus("surrounded", energy(), draw()), step=2)
-    card(26, "Полевой шов", 1, 3, "Кровь|Стойка", [block(5)], bonus("hurt", effect("heal", 3)), order=defend)
-    card(27, "Серебряное зеркало", 2, 5, "Вуаль|Стойка", [counter(2)], bonus("silver", effect("fort"), block(12), n=3))
-    card(28, "Прокалить рану", 1, 3, "Кровь|Надлом", [damage(2)], bonus("bleeding", fracture(3), draw()))
-    card(29, "Зов стаи", 1, 3, "Кровь", [block(2, per={"what":"foes_bleeding","k":3})], order=assault)
-    card(30, "Право сильного", 2, 4, "Натиск", [damage(6)], bonus("duel", energy(), counter()), reach=3, order=rally)
+    card(25, "Разорвать оковы", 1, 2, "Натиск",
+         [dict(op="note", text="Врагам, бывшим вплотную до или после шага: толчок 1 и Надлом 1.")], step=2)
+    card(26, "Полевой шов", 1, 3, "Кровь|Стойка|Заряд",
+         [block(4), dict(op="note", text="Сними своё Кровотечение: за каждый стак вылечись на 2 и получи 1 защиту.")],
+         order=order_spec("способность", "добор 1 и +4 защиты",
+                          post=[{"op": "draw", "n": 1}, {"op": "block", "n": 4}]))
+    card(27, "Серебряное зеркало", 2, 5, "Вуаль|Стойка|Шипы|Защита",
+         [dict(op="note", text="Получи 5 защиты и 2 контратаки. Потрать всю Вуаль: за каждый стак ещё 3 защиты и 1 контратака.")],
+         order=order_spec("любая", "следующая карта срабатывает дважды", pre={"repeat": 1}))
+    card(28, "Прокалить рану", 1, 3, "Кровь|Надлом",
+         [damage(2), dict(op="note", text="Потрать до 3 Кровотечения цели: столько же Надлома и 1 Заряд.")])
+    card(29, "Зов стаи", 1, 3, "Кровь|Заряд",
+         [{"op": "aoe_adjacent", "do": [bleed(2)]}, effect("charge", 1)],
+         order=order_spec("атака", "+1 Разгон и +1 Заряд",
+                          post=[{"op": "momentum", "n": 1}, {"op": "charge", "n": 1}]))
+    card(30, "Право сильного", 2, 4, "Натиск|Заряд", [damage(3, hits=2)],
+         bonus("duel", effect("charge", 2), counter()), reach=3,
+         order=order_spec("Сила", "+1 энергия и +1 Мощь",
+                          post=[{"op": "energy", "n": 1}, {"op": "strength", "n": 1}]))
 
     # Наступление, короткие перемещения и точный расход Разгона.
     card("acc_breath", "Ровное дыхание", 1, 1, "Натиск", [speed()], tile="flag")
-    card("acc_convert", "Перенос веса", 1, 2, "Натиск|Стойка", [block(3)], bonus("momentum", counter(), draw(), n=3))
-    card("acc_heavy_step", "Тяжёлая поступь", 1, 1, "Натиск", [block(4)], bonus("back_wall", speed(2)), step=1)
-    card("run", "Длинная дуга", 1, 2, "Натиск", [speed()], bonus("no_adjacent", draw()), step=4)
-    card("runner", "Вестовой", 1, 3, "Натиск", [draw()], step=2, order=rally)
-    card("ram", "Подсечка с разбега", 1, 1, "Толчок|Натиск", [damage(2), push()], bonus("run", push(2), n=2))
-    card("kegel", "Сбить ряд", 2, 3, "Толчок|Надлом", [damage(3), fracture(2), push(3)], bonus("wall", draw()))
-    card("halt", "Искры из-под пяток", 1, 2, "Вуаль|Натиск", [block(3)], bonus("run", block(5), draw(), n=3))
-    card("rising", "Подхват", 1, 1, "Натиск", [damage(3)], bonus("adjacent", speed(2)), reach=2)
-    card("stomp", "Раскол плит", 1, 2, "Надлом", [fracture(), root()], bonus("run", weak(2), n=2), ranged=2)
-    card("trophy", "Плата за голову", 1, 4, "Трофей|Натиск", [damage(3), dict(op="note", text="Убийство возвращает в руку.")], bonus("wounded", speed(2), plus=5))
+    card("acc_convert", "Перенос веса", 1, 2, "Натиск|Стойка|Защита",
+         [block(3), effect("spend_momentum", 3, strength=1)])
+    card("acc_heavy_step", "Тяжёлая поступь", 1, 1, "Натиск",
+         [block(4), dict(op="note", text="Врагам вплотную после шага: Надлом 1 и Слабость 1.")], step=1)
+    card("run", "Длинная дуга", 1, 2, "Натиск|Заряд",
+         [speed(), dict(op="note", text="Если прошёл 3+ клетки — получи 1 Заряд и добери 1 карту.")], step=4)
+    card("runner", "Вестовой", 1, 3, "Натиск|Заряд", [draw(), effect("charge", 1)], step=2,
+         order=order_spec("перемещение", "+1 к шагу и +1 Заряд",
+                          pre={"move": 1}, post=[{"op": "charge", "n": 1}]))
+    card("ram", "Подсечка с разбега", 1, 1, "Толчок|Натиск|Заряд",
+         [damage(1, hits=2), push(1, on_collide=[effect("fracture", 1), effect("momentum", 1)]),
+          dict(op="note", text="При столкновении: Надлом 1 и 1 Разгон.")],
+         bonus("run", push(1), n=2))
+    card("kegel", "Сбить ряд", 2, 3, "Толчок|Надлом",
+         [{"op": "aoe_adjacent", "do": [damage(3), push(2, on_collide=[fracture(2)])]},
+          dict(op="note", text="Столкнувшиеся враги получают Надлом 2.")], type="attack")
+    card("halt", "Искры из-под пяток", 1, 2, "Вуаль|Натиск", [block(3)],
+         bonus("run", {"op": "aoe_adjacent", "do": [push(1)]}, effect("silver", 1), n=3))
+    card("rising", "Подхват", 1, 1, "Натиск|Заряд", [damage(3)],
+         bonus("adjacent", push(1), effect("charge", 1)), reach=2)
+    card("stomp", "Раскол плит", 1, 2, "Надлом|Заряд",
+         [damage(2), {"op": "aoe_target", "r": 1, "do": [fracture(1), root(1)]}],
+         bonus("rooted", effect("charge", 1)), ranged=2, type="skill")
+    card("trophy", "Плата за голову", 1, 4, "Натиск|Заряд|Удар",
+         [damage(2, hits=2), dict(op="note", text="Если цель погибла — получи 1 Заряд и 2 Разгона; иначе добери 1 карту.")])
     # Надлом, стена, контроль позиции.
-    card("fr_brittle", "Волосная трещина", 1, 1, "Надлом", [fracture(2)], bonus("guarded", draw(), weak()), ranged=4)
-    card("fr_collapse", "Камнепад", 2, 3, "Надлом", [damage(4)], bonus("wall", effect("stun"), plus=5), ranged=3)
-    card("fr_corner", "Запереть в углу", 1, 2, "Надлом", [damage(2), push()], bonus("wall", root(), fracture(2)))
-    card("fr_hammerer", "Расшатать доспех", 1, 2, "Надлом", [damage(3)], bonus("guarded", fracture(3), draw()))
-    card("fr_sledge", "Длинная кувалда", 2, 2, "Надлом", [damage(4), push(2)], bonus("fracture", effect("vulnerable", 2)), ranged=2)
-    card("fr_split", "Клин в щели", 1, 2, "Надлом", [damage(2)], bonus("fracture", bleed(4), draw()))
-    card("grapple", "Бросок аркана", 1, 1, "Толчок", [effect("pull", 2)], bonus("bleeding", weak(2)), ranged=4)
-    card("pin", "Прибить к стене", 1, 3, "Толчок", [damage(2)], bonus("wall", effect("stun"), draw()), ranged=2)
-    card("hammer", "Работа молотом", 1, 1, "Надлом", [damage(3), fracture()], bonus("weakened", push(2)))
+    card("fr_brittle", "Волосная трещина", 1, 1, "Надлом|Заряд",
+         [effect("strip_shield", 2), fracture(2)], bonus("guarded", fracture(2), effect("charge", 1)), ranged=4)
+    card("fr_collapse", "Камнепад", 2, 3, "Надлом|Заряд",
+         [{"op": "aoe_adjacent", "do": [damage(4), fracture(2)]}],
+         bonus("back_wall", effect("charge", 1), {"op": "aoe_adjacent", "do": [effect("stun")]}), type="attack")
+    card("fr_corner", "Запереть в углу", 1, 2, "Надлом|Толчок|Заряд",
+         [damage(2), push(2, on_collide=[effect("root", 1), effect("fracture", 2), effect("charge", 1)]),
+          dict(op="note", text="При столкновении: Корни 1, Надлом 2 и 1 Заряд.")])
+    card("fr_hammerer", "Расшатать доспех", 1, 2, "Надлом|Заряд",
+         [effect("strip_shield", 2), damage(2, hits=2)], bonus("guarded", fracture(2), effect("charge", 1)))
+    card("fr_sledge", "Длинная кувалда", 2, 2, "Надлом",
+         [damage(2, hits=2), push(2, on_collide=[effect("vulnerable", 2), effect("fracture", 2)]),
+          dict(op="note", text="При столкновении: Уязвимость 2 и Надлом 2.")], ranged=2)
+    card("fr_split", "Клин в щели", 1, 2, "Надлом|Кровь",
+         [damage(2), dict(op="note", text="Потрать до 2 Надлома цели: наложи Кровотечение 2 за каждый потраченный стак.")])
+    card("grapple", "Бросок аркана", 1, 1, "Толчок|Заряд", [effect("pull", 2)],
+         bonus("adjacent", weak(2), effect("charge", 1)), ranged=4)
+    card("pin", "Прибить к стене", 1, 3, "Толчок|Заряд",
+         [damage(2), push(2, on_collide=[effect("stun"), effect("charge", 1)]),
+          dict(op="note", text="При столкновении: оглушение и 1 Заряд.")], ranged=2)
+    card("hammer", "Работа молотом", 1, 1, "Надлом|Толчок", [damage(2, hits=2), fracture(1)],
+         bonus("weakened", fracture(2), push(2)))
     card("crush", "Раздавить щит", 2, 3, "Надлом", [damage(5, ignore_shield=True)], bonus("guarded", energy(), fracture(2)))
-    card("break", "Подсечка", 1, 2, "Надлом", [weak(2), fracture()], bonus("rooted", draw(2)), ranged=2)
-    card("open", "Найти прореху", 1, 2, "Кровь", [effect("vulnerable"), bleed(2)], bonus("fracture", energy()), ranged=2)
+    card("break", "Подсечка", 1, 2, "Надлом|Заряд", [effect("root"), fracture(1)],
+         bonus("rooted", fracture(2), effect("charge", 1)), ranged=2)
+    card("open", "Найти прореху", 1, 2, "Кровь", [effect("vulnerable"), bleed(2), effect("bleed_spread", 1, r=1)], ranged=2)
     # Дуэли, раны и оборона.
-    card("ambush", "Упреждение", 1, 2, "Стойка", [damage(3)], bonus("first", counter(), block(3)))
-    card("knives", "Метательный нож", 1, 1, "Кровь", [damage(2), bleed(2)], bonus("far", draw(), n=3), ranged=4)
-    card("bastion", "Неприступный фланг", 1, 1, "Стойка", [block(4)], bonus("back_wall", counter()))
+    card("ambush", "Упреждение", 1, 2, "Стойка", [damage(4)],
+         bonus("first", counter(), effect("silver", 1), block(3)))
+    card("knives", "Метательный нож", 1, 1, "Кровь", [damage(2, hits=2), bleed(2), effect("bleed_spread", 2, r=1)], ranged=4)
+    card("bastion", "Неприступный фланг", 1, 1, "Стойка", [block(4)],
+         bonus("surrounded", counter(), effect("charge", 1)))
     card("battle_plan", "Разбор боя", 1, 2, "Стойка", [draw()], tile="rally")
-    card("rally", "Сбор у знамени", 1, 3, "Стойка", [block(3)], tile="rally")
-    card("receive", "Шипастый наруч", 1, 1, "Стойка", [block(3), effect("thorns", 2)], bonus("duel", block(3)))
+    card("rally", "Сбор у знамени", 1, 3, "Стойка",
+         [block(3), dict(op="note", text="За каждое знамя на поле: 3 защиты и 1 Заряд.")], tile="rally")
+    card("receive", "Шипастый наруч", 1, 1, "Стойка", [block(3), effect("thorns", 2), effect("spike_charge")])
     card("stand", "Походное знамя", 2, 3, "Стойка", [block(6)], tile="trail_rally")
     card("temper", "Холодная ковка", 1, 3, "Вуаль", [block(3)], tile="flag")
     card("unbreak", "Стальной обет", 2, 4, "Вуаль|Стойка", [counter(), block(5)], tile="flag")
@@ -279,7 +354,7 @@ def hunter(add):
     card("kick", "Сбить с тропы", 1, 1, "Засада", [push(3)], bonus("adjacent", dodge()), reach=2)
     card("last", "Один в запасе", 1, 2, "Прицел", [damage(3)], bonus("hand_max", draw(2), n=2))
     card("patience", "Затаиться", 1, 1, "Прицел", [block(3)], tile="spring")
-    card("rng_charged", "Натяжение", 2, 2, "Прицел", [damage(3)], bonus("far", plus=7, n=5), bonus("focus", draw()), reach=8)
+    card("rng_charged", "Натяжение", 2, 2, "Прицел", [damage(8)], dict(bonus("allin"), repeat=1), reach=8)
     card("rng_cobalt", "Синяя искра", 1, 2, "Метка", [mark(2)], bonus("inspiration", draw(), focus()), link=True)
     card("rng_final_shot", "Точка невозврата", 2, 4, "Трофей", [damage(4)], bonus("switch_target", plus=5), bonus("wounded", plus=7))
     card("rng_finisher", "Разрыв сухожилия", 1, 2, "Кровь", [damage(3)], bonus("rooted", bleed(5)))

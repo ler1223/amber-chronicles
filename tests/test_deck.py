@@ -127,8 +127,8 @@ def test_step_reach_and_push_collision():
     ram = card(b, "shield_ram")
     b.energy = 3
     hp = foe.hp
-    finish(b.play(ram, "main", foe))                                           # 5 урона + толчок 1 в край
-    assert foe.hp == hp - 5 - 1 * 3 - 2        # Натиск: столкновение +2
+    finish(b.play(ram, "main", foe))                                           # 6 урона + толчок 1 в край
+    assert foe.hp == hp - 6 - 1 * 3 - 2        # Натиск: столкновение +2
 
 
 def test_enemy_intents_melee_zone_shot_los():
@@ -586,7 +586,7 @@ def test_card_faces_differ_and_have_art():
     s = M.Card("strike", run.defs)
     assert CF.chips(s.d["main"]) == [("damage", "6")]
     assert CF.phrase(s.d["main"]) == "Нанести {6} урона."                      # текст как в StS: число крупно
-    assert CF.phrase(M.Card("shield_ram", run.defs).d["main"]) == "Нанести {5} урона. *Толчок* {1}."
+    assert CF.phrase(M.Card("shield_ram", run.defs).d["main"]) == "Нанести {6} урона. *Толчок* {1}."
     assert CF.chips(M.Card("defend", run.defs).d["alt"]) == [("step", "2")]
 
 

@@ -17,7 +17,7 @@ def test_new_hunter_attacks_exist_and_have_roles():
     }
     assert expected <= set(HC.CARDS)
     assert all(HC.CARDS[cid]["type"] == "attack" for cid in expected)
-    assert len(HC.CARDS) == 174
+    assert len(HC.CARDS) == 212
     for cid in expected:
         c = M.Card(cid, HC.CARDS)
         assert c.cost >= 1 and c.base["ill"][0] and c.d["main"].get("vfx")

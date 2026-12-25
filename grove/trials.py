@@ -1,4 +1,4 @@
-"""Стражи-испытания Рощи: сохранённые сборки-«чипы» и три босса-проверки."""
+"""Стражи-испытания Рощи: сохранённые сборки-«чипы» и бессмертные боссы-проверки."""
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -28,7 +28,7 @@ TRIAL_ENEMIES = {
                 dict(kind="charge", name="Прыжок стрелки", dmg=10, range=5, push=1),
             ],
         }],
-        "about": "Страж-испытание темпа. Песочные часы тикают от каждой карты и конца хода.",
+        "about": "Страж-испытание темпа. Бессмертен; песочные часы тикают от каждой карты и конца хода. 10 ходов, счёт — урон.",
     },
     "trial_heart": {
         "name": "Сердце чащи", "sprite": "kvaks", "hp": 170, "speed": 2,
@@ -38,13 +38,52 @@ TRIAL_ENEMIES = {
             dict(kind="zone", name="Удар корней", dmg=8, shape="row"),
             dict(kind="block", name="Смолистая кора", n=10),
         ],
-        "about": "Страж-испытание приоритета целей. Пока живы корни-якоря, Сердце почти не уязвимо.",
+        "about": "Страж-испытание приоритета целей. Бессмертен; пока живы корни-якоря, Сердце почти не уязвимо.",
     },
     "trial_root": {
         "name": "Корень-якорь", "sprite": "thorn_beast", "hp": 24, "speed": 0,
         "boss": False, "elite": False,
         "cycle": [dict(kind="block", name="Сдерживает", n=2)],
         "about": "Корень-якорь держит Сердце закрытым. Уничтожь все три, чтобы открыть окно.",
+    },
+    "trial_colossus": {
+        "name": "Колосс", "sprite": "crucible_titan", "hp": 260, "speed": 2,
+        "boss": True,
+        "cycle": [
+            dict(kind="melee", name="Сокрушение", dmg=12),
+            dict(kind="zone", name="Удар по ряду", dmg=10, shape="row"),
+            dict(kind="block", name="Каменная кожа", n=12),
+            dict(kind="charge", name="Таран", dmg=11, range=5, push=1),
+        ],
+        "about": "Страж-испытание выживания. Бессмертен и каждый ход получает +1 силы. Продержись как можно дольше.",
+    },
+    "trial_herald": {
+        "name": "Глашатай", "sprite": "toad_queen", "hp": 200, "speed": 2,
+        "boss": True,
+        "cycle": [
+            dict(kind="melee", name="Приговор", dmg=9),
+            dict(kind="zone", name="Оглашение", dmg=8, shape="row"),
+            dict(kind="block", name="Печать указа", n=10),
+            dict(kind="shot", name="Окрик", dmg=8, range=6),
+        ],
+        "about": "Страж-испытание гибкости колоды. Бессмертен, каждый ход запрещает тип карт. 10 ходов, счёт — урон.",
+    },
+    "trial_spinner": {
+        "name": "Прядильщик", "sprite": "fae_knight", "hp": 200, "speed": 2,
+        "boss": True,
+        "cycle": [
+            dict(kind="melee", name="Укол нитью", dmg=8),
+            dict(kind="zone", name="Сеть", dmg=7, r=1, shape="target"),
+            dict(kind="block", name="Плотная паутина", n=8),
+            dict(kind="shot", name="Стянуть нить", dmg=8, range=6),
+        ],
+        "about": "Страж-испытание приоритета целей. Бессмертен; каждый ход создаёт Кокон. 10 ходов, счёт — урон и коконы.",
+    },
+    "trial_cocoon": {
+        "name": "Кокон", "sprite": "spore_shroom", "hp": 18, "speed": 0,
+        "boss": False, "elite": False,
+        "cycle": [dict(kind="block", name="Сжаться", n=2)],
+        "about": "Кокон Прядильщика. Разбей его до конца хода — иначе он даст стражу щит 8 и +1 силы.",
     },
     "trial_endless": {
         "name": "Бесконечный страж", "sprite": "slime_king", "hp": 3600, "speed": 3,
@@ -55,7 +94,7 @@ TRIAL_ENEMIES = {
             dict(kind="block", name="Песочный панцирь", n=10),
             dict(kind="zone", name="Разлом", dmg=8, shape="row"),
         ],
-        "about": "Страж-испытание скейлинга. Двенадцать ходов, счёт — нанесённый ему урон.",
+        "about": "Страж-испытание скейлинга. Бессмертен, 12 ходов, каждый ход +1 силы. Счёт — нанесённый ему урон.",
     },
 }
 
@@ -64,28 +103,81 @@ TRIAL_BOSSES = {
         "id": "clock",
         "title": "Часовой",
         "enemy": "trial_clock",
-        "tag": "Vanguard · темп",
-        "about": "Песочные часы: карта и конец хода тратят песчинки. На нуле — «Бой часов»: "
-                 "сильный удар и сброс до 8. Проверяет быстрые и дешёвые сборки.",
+        "tag": "Темп · песочные часы",
+        "about": "Песочные часы: каждая карта и конец хода тратят песчинки. На нуле — «Бой часов»: "
+                 "сильный удар и сброс до 8. Страж бессмертен: 10 ходов, счёт — нанесённый урон. "
+                 "Проверяет быстрые и дешёвые сборки.",
+        "hall": "Каждая карта и конец хода тратят песчинку. На нуле — «Бой часов» и сброс до 8. "
+                "Бессмертен, 10 ходов, счёт — урон.",
+        "metric": "damage",
+        "medals": (200, 130, 70),
     },
     "heart": {
         "id": "heart",
         "title": "Сердце с якорями",
         "enemy": "trial_heart",
-        "tag": "Фазы · приоритет целей",
+        "tag": "Цели · корни-якоря",
         "about": "Три корня-якоря прикрывают Сердце: пока они живы, оно получает лишь четверть "
-                 "урона. Сбей все корни, чтобы оглушить Сердце и ударить в полную силу.",
+                 "урона. Сбей все корни, чтобы оглушить Сердце и ударить в полную силу. Сердце "
+                 "бессмертно: 12 ходов, счёт — урон Сердцу и сбитые корни (+15 за корень).",
+        "hall": "Пока корни живы, Сердце берёт лишь четверть урона. Сбей все — откроется окно. "
+                "Бессмертно, 12 ходов, счёт — урон и корни.",
+        "metric": "score",
+        "medals": (260, 170, 90),
+    },
+    "colossus": {
+        "id": "colossus",
+        "title": "Колосс",
+        "enemy": "trial_colossus",
+        "tag": "Выживание · растущая мощь",
+        "about": "Бессмертный страж выживания: каждый ход получает +1 силы и бьёт всё больнее. "
+                 "Бой идёт, пока герой стоит; результат — число пережитых ходов. Проверяет защиту, "
+                 "лечение и уворот.",
+        "hall": "Каждый ход +1 силы. Бой идёт, пока герой стоит; счёт — пережитые ходы.",
+        "metric": "turns",
+        "survival": True,
+        "medals": (12, 9, 6),
+    },
+    "herald": {
+        "id": "herald",
+        "title": "Глашатай",
+        "enemy": "trial_herald",
+        "tag": "Гибкость · указ типов",
+        "about": "Каждый ход запрещает один тип карт. Сыграть запрещённую можно, но Глашатай "
+                 "получит щит 8 и +1 силы. Бессмертен: 10 ходов, счёт — нанесённый урон. "
+                 "Проверяет умение играть разными типами карт.",
+        "hall": "Каждый ход запрещает тип карт. Нарушишь — щит 8 и +1 силы. Бессмертен, 10 ходов, "
+                "счёт — урон.",
+        "metric": "damage",
+        "medals": (200, 130, 70),
+    },
+    "spinner": {
+        "id": "spinner",
+        "title": "Прядильщик",
+        "enemy": "trial_spinner",
+        "tag": "Цели · коконы",
+        "about": "В начале каждого хода создаёт Кокон. Если Кокон доживёт до конца хода игрока, "
+                 "он даст Прядильщику щит 8 и +1 силы. Разбитые Коконы дают +15 к счёту. "
+                 "Прядильщик бессмертен: 10 ходов, счёт — урон и коконы.",
+        "hall": "Каждый ход растит Кокон. Не разобьёшь до конца хода — щит 8 и +1 силы. "
+                "Бессмертен, 10 ходов, счёт — урон и коконы.",
+        "metric": "score",
+        "medals": (280, 180, 90),
     },
     "endless": {
         "id": "endless",
         "title": "Бесконечный страж",
         "enemy": "trial_endless",
-        "tag": "Rearguard · скейлинг",
-        "about": "Испытание на 12 ходов: страж крепнет каждый второй ход, а результат — "
+        "tag": "Скейлинг · долгий бой",
+        "about": "Испытание на 12 ходов: бессмертный страж каждый ход получает +1 силы, а результат — "
                  "нанесённый ему урон. Проверяет долгий скейлинг сборки.",
+        "hall": "Бессмертен, 12 ходов, каждый ход +1 силы. Счёт — нанесённый урон.",
+        "metric": "damage",
+        "medals": (300, 200, 100),
     },
 }
-TRIAL_ORDER = ("clock", "heart", "endless")
+# Бесконечный страж остаётся последним: К-влево с первого стража выбирает его.
+TRIAL_ORDER = ("clock", "heart", "colossus", "herald", "spinner", "endless")
 
 
 def trial_fight(boss_id):
@@ -228,34 +320,72 @@ class TrialJourney(Journey):
         return None
 
 
+OBJECTIVE_BONUS = 15
+
+
 def evaluate_trial(boss_id, battle):
     meta = TRIAL_BOSSES[boss_id]
     boss = next((u for u in battle.c.units if getattr(u, "eid", None) == meta["enemy"]), None)
-    damage = max(0, boss.max_hp - boss.hp) if boss is not None else 0
+    damage = int(getattr(boss, "trial_damage", 0) or 0) if boss is not None else 0
+    if boss is not None and damage == 0 and boss.hp < boss.max_hp:
+        damage = max(0, boss.max_hp - boss.hp)
+    objectives = 0
+    if boss_id == "heart":
+        objectives = int(battle.boss_rule_data.get("heart_roots_felled", 0))
+    elif boss_id == "spinner":
+        objectives = int(battle.boss_rule_data.get("spinner_cocoons", 0))
+    bonus = OBJECTIVE_BONUS if boss_id in ("heart", "spinner") else 0
+    completed = battle.result == "victory" or (
+        bool(meta.get("survival")) and battle.result == "defeat")
     return {
         "victory": battle.result == "victory",
+        "completed": completed,
         "turns": battle.turn,
         "damage": damage,
+        "objectives": objectives,
+        "score": damage + objectives * bonus,
     }
 
 
+def _score_value(boss_id, result):
+    meta = TRIAL_BOSSES[boss_id]
+    if meta.get("metric") == "turns":
+        return int(result.get("turns", 0))
+    return int(result.get(meta.get("metric", "damage"), result.get("damage", 0)))
+
+
+def _stored_value(boss_id, rec):
+    if not rec:
+        return None
+    if "best_score" in rec:
+        return int(rec["best_score"])
+    metric = TRIAL_BOSSES[boss_id].get("metric", "damage")
+    if metric == "turns":
+        return rec.get("best_turns")
+    return rec.get("best_damage")
+
+
 def update_trial_record(records, boss_id, result):
+    meta = TRIAL_BOSSES[boss_id]
     rec = dict(records.get(boss_id) or {})
     rec["attempts"] = rec.get("attempts", 0) + 1
     fresh_best = False
-    if boss_id == "endless":
-        if result["damage"] > rec.get("best_damage", 0):
-            rec["best_damage"] = result["damage"]
-            fresh_best = True
-        if result["victory"]:
-            rec["cleared"] = True
-    elif result["victory"]:
+    value = _score_value(boss_id, result)
+    prev = _stored_value(boss_id, rec)
+    if prev is None or value > prev:
+        rec["best_score"] = value
+        fresh_best = True
+    elif "best_score" not in rec:
+        rec["best_score"] = prev
+    rec["best_damage"] = max(int(rec.get("best_damage", 0)), int(result.get("damage", 0)))
+    if result.get("completed", result.get("victory")):
         rec["cleared"] = True
-        prev = rec.get("best_turns")
-        if prev is None or result["turns"] < prev:
-            rec["best_turns"] = result["turns"]
-            fresh_best = True
-        rec["best_damage"] = max(rec.get("best_damage", 0), result["damage"])
+        turns = int(result.get("turns", 0))
+        if meta.get("metric") == "turns":
+            rec["best_turns"] = rec.get("best_score", turns)
+        else:
+            old = rec.get("best_turns")
+            rec["best_turns"] = turns if old is None else min(old, turns)
     records[boss_id] = rec
     return rec, fresh_best
 
@@ -263,33 +393,28 @@ def update_trial_record(records, boss_id, result):
 def record_text(boss_id, rec):
     if not rec:
         return "Рекорда пока нет"
-    if boss_id == "endless":
-        return f"Лучший урон: {rec.get('best_damage', 0)}"
-    if rec.get("cleared"):
-        return f"Лучшее время: {rec.get('best_turns')} ход(ов)"
-    return "Пока не пройден"
+    metric = TRIAL_BOSSES[boss_id].get("metric", "damage")
+    value = _stored_value(boss_id, rec)
+    if value is None:
+        value = 0
+    if metric == "turns":
+        return f"Лучшее время: {value} ход(ов)"
+    if metric == "score":
+        return f"Лучший счёт: {value}"
+    return f"Лучший урон: {value}"
 
 
 def medal_text(boss_id, rec):
     if not rec:
         return ""
-    if boss_id == "endless":
-        damage = int(rec.get("best_damage", 0))
-        if damage >= 300:
-            return "Золото"
-        if damage >= 200:
-            return "Серебро"
-        if damage >= 100:
-            return "Бронза"
+    value = _stored_value(boss_id, rec)
+    if value is None:
         return ""
-    if not rec.get("cleared"):
-        return ""
-    turns = rec.get("best_turns")
-    if turns is None:
-        return ""
-    gold, silver = {"clock": (8, 11), "heart": (10, 14)}.get(boss_id, (10, 14))
-    if turns <= gold:
+    gold, silver, bronze = TRIAL_BOSSES[boss_id]["medals"]
+    if value >= gold:
         return "Золото"
-    if turns <= silver:
+    if value >= silver:
         return "Серебро"
-    return "Бронза"
+    if value >= bronze:
+        return "Бронза"
+    return ""

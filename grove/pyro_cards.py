@@ -399,6 +399,41 @@ spell("tl_emberstorm", "Угольный ливень", 2, 3, "@sunken_caravan",
       [op("damage", 3, per={"what": "tlen_hand", "k": 2})], "area", reach=5, radius=1)
 
 
+# ---------------------------------------------------------------- Волна CZN: Фэй и Мэй Линь
+spell("czn_exorcist", "Изгнание бесов", 1, 3, "@card_p_czn_brand", "fan_flames", "Перегрев|Сила",
+      [dict(op("empower", 3, tag="Огонь"), text="Следующая атака [Огонь] в этот ход: ещё +3 урона.")],
+      "self", power={"on": "play", "card_type": "attack", "aim": "nearest", "once": True,
+                     "do": [op("vulnerable", 1)]})
+spell("czn_soliloquy_ii", "Монолог · II", 1, 3, "@card_p_czn_soliloquy", "fuse", "Ритм",
+      [op("draw", 2), dict(op("discount", 1), text="Следующая карта в этот ход стоит на 1 меньше.")],
+      "self")
+spell("czn_soulfire", "Танец души", 2, 4, "@card_p_czn_soulfire", "e_fireball", "Ритм|Перегрев",
+      [dict(op("damage", 2, x=1), text="Нанести 2 урона, ещё +1 за каждую потраченную единицу жара."),
+       dict(op("draw", 0, x=1), text="Взять карту за каждую потраченную единицу жара.")],
+      "enemy", reach=6)
+CARDS["gp_czn_soulfire"]["x_cost"] = True
+spell("czn_soulfire_v", "Танец души · V", 2, 4, "@card_p_czn_encore", "phoenix", "Перегрев|Сила",
+      [dict(op("empower", 3, tag="Огонь"), text="Следующая атака [Огонь] в этот ход: ещё +3 урона.")],
+      "self", power={"on": "turn", "do": [
+          dict(op("empower", 4, tag="Огонь"), text="Следующая атака [Огонь] в этот ход: ещё +4 урона.")]})
+spell("czn_dragon_jewel", "Самоцвет огненного дракона", 2, 4, "@card_p_czn_unity", "powder_plate",
+      "Перегрев|Сила",
+      [dict(op("strength", 1), text="Получить +1 к урону всех атак до конца боя.")],
+      "self", power={"on": "play", "card_type": "attack", "aim": "nearest",
+                     "do": [op("vulnerable", 1)]})
+spell("czn_rising_dragon_v", "Восходящий дракон · V", 2, 4, "@card_p_czn_rising_dragon",
+      "e_flame_breath", "Перегрев|Удар",
+      [dict(op("damage", 5, per={"what": "tag:Огонь", "k": 2}),
+            text="Нанести 5 урона, ещё +2 за каждую карту [Огонь], сыгранную до неё в этот ход.")],
+      "enemy", reach=6)
+
+_CZN_PYRO = {
+    "gp_czn_exorcist": .44, "gp_czn_soliloquy_ii": .46, "gp_czn_soulfire": .47,
+    "gp_czn_soulfire_v": .48, "gp_czn_dragon_jewel": .49, "gp_czn_rising_dragon_v": .52,
+}
+for _cid, _x in _CZN_PYRO.items():
+    CARDS[_cid]["ill"] = [CARDS[_cid]["ill"][0], _x, .5, 1.0]
+
 arsenal.pyromancer(spell)
 doctrines.pyromancer(spell)
 HYBRIDS = doctrines.hybrids()

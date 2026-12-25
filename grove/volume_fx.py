@@ -68,12 +68,15 @@ class VolumeFX:
                     color = EMBER if (outgoing and school == "pyro") or e.get("tag") == "fire" else MOON
                 if e["absorbed"]:
                     color = STEEL
+                multi = e.get("multi")
+                variant = multi[0] if multi else 0
                 if e["kind"] == "melee" and not magic:
                     direction = 1 if pos[0] >= self.view.ground_pos(hero)[0] else -1
-                    self.add(self.slash, .24, pos, direction)
+                    self.add(self.slash, .17 if multi else .24, pos, direction, variant)
                 elif outgoing and school == "elf" and e["kind"] == "spell":
                     self.add(self.spiral, .38, pos, LEAF, .55)
-                self.add(self.burst, .39, pos, color, e["amount"] >= 12)
+                last_hit = not multi or multi[0] >= multi[1]
+                self.add(self.burst, .33 if multi else .39, pos, color, e["amount"] >= 12 and last_hit)
             elif action == "deck_fx" and e.get("kind") == "grove_spell":
                 pos = P.cell_ground(e["cell"]) if e.get("cell") else self.view.ground_pos(e.get("unit") or hero)
                 self.add(self.spiral, .58, pos, LEAF, .58)
@@ -158,12 +161,14 @@ class VolumeFX:
     def beam(self, surf, k, a, b, color):
         self.trail(surf, k, (*a, .55), (*b, .46), color)
 
-    def slash(self, surf, k, pos, direction):
+    def slash(self, surf, k, pos, direction, variant=0):
         x, y = pos
+        side = direction if variant == 0 or variant % 2 else -direction
+        twist = 0.0 if not variant else 0.22 + 0.13 * (variant - 1)
         def edge(u):
-            angle = -1.65 + 2.65*k + u*1.95*(1-k*k)
+            angle = -1.65 + twist + 2.65*k + u*1.95*(1-k*k)
             def point(r):
-                return (x + direction*r*sin(angle), y + r*cos(angle), .54 - .39*r*sin(angle))
+                return (x + side*r*sin(angle), y + r*cos(angle), .54 - .39*r*sin(angle))
             return point(.81 - .17*(1-k)*sin(pi*u)), point(.81)
         if k < .9:
             self.strip(surf, edge, STEEL, 24)

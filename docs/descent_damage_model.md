@@ -100,4 +100,3 @@
 - `docs/descent_tactics.md` — тактические теги.
 - `docs/czn_cards.md` — каталог CZN.
 - `docs/descent_builds.md` — школы и колоды.
-- Скилл проектирования карт: `~/.claude/skills/descent-card-design/SKILL.md`.

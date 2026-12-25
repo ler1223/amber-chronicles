@@ -194,13 +194,12 @@ add("cover", "Укрытие", 2, 2, "card_h_second_wind", "shield_wall", "За�
     "self", [op("block", 6)], type="power",
     power={"discipline": "Первая сработавшая за ход ловушка даёт 4 защиты."})
 add("snare_shot", "Опутывающий выстрел", 1, 2, "card_h_tendon", "aimed_shot", "Засада|Выстрел|Ловушка",
-    "enemy", [op("damage", 1), op("root", 1)], range=6, los=True, ranged=True,
-    conds=[iff(when("switch_target"), do=[op("weak", 2), op("draw", 1)])])
+    "enemy", [op("pull", 2), op("root", 1)], range=6, los=True, ranged=True, type="attack")
 add("shadow_shot", "Выстрел из тени", 2, 3, "card_h_rapid", "aimed_shot", "Засада|Выстрел",
     "enemy", [op("damage", 3)], range=6, los=True, ranged=True,
     conds=[iff(when("evasion"), plus=8), iff(when("switch_target"), do=[op("root", 1)])])
 add("master_trap", "Ловчий капкан", 2, 4, "archer_ambush", "bear_trap", "Засада|Ловушка",
-    "cell_any", [op("trap", 20)], range=6)
+    "cell_any", [op("trap", 12), op("damage_rooted", 6)], range=6)
 
 add("watch", "Ночной дозор", 2, 3, "card_h_kneel", "focus", "Прицел|Защита",
     "self", [op("block", 4)], type="power",
@@ -257,8 +256,8 @@ add("echo_shot", "Эхо выстрела", 1, 3, "card_h_chain_mark", "aimed_sh
     range=6, los=True, ranged=True, type="attack",
     chain={"when": when("resonance", tag="Выстрел", n=2)})
 add("echo_chase", "Звонкая метка", 1, 3, "card_h_chain_1", "aimed_shot",
-    "Колчан|Выстрел|Резонанс|Цепочка", "enemy", [op("damage", 4), op("mark", 1)],
-    range=6, los=True, ranged=True, type="attack",
+    "Колчан|Выстрел|Резонанс|Цепочка", "enemy", [op("damage", 3), op("mark", 2)],
+    range=6, los=True, ranged=True, line=True, pierce=True, type="attack",
     chain={"when": when("resonance", tag="Выстрел", n=2)})
 add("echo_second", "Второе эхо", 1, 3, "card_h_chain_2", "aimed_shot",
     "Колчан|Метка|Выстрел|Резонанс|Цепочка", "enemy", [op("damage", 4)],
@@ -353,12 +352,200 @@ add("red_echo", "Зов крови", 1, 3, "blood_chain", "blood_strike", "Кр�
 add("red_harvest", "Багровая жатва", 2, 4, "card_blood_sweep", "blood_strike", "Кровь|Область",
     "self", [arsenal.wound("harvest", "Притяни всех кровоточащих врагов на 2 клетки."), op("evasion", 1)])
 
+# ---------------------------------------------------------------- Путы (по мотивам Chizuru)
+add("chizuru_shackles", "Оковы тени", 1, 2, "card_h_chizuru_shackles", "hunter_mark", "Колчан|Выстрел|Путы",
+    "enemy", [op("damage", 3), op("bind", 2)], range=6, los=True, ranged=True, type="attack")
+add("chizuru_oni", "Охота на они", 1, 2, "card_h_chizuru_oni", "aimed_shot", "Колчан|Выстрел|Путы",
+    "enemy", [op("damage", 4), op("bind", 1), op("empower", 4, tag="Путы")],
+    range=6, los=True, ranged=True, type="attack")
+add("chizuru_shadow", "Тень луны", 1, 4, "card_h_chizuru_shadow", "headshot", "Прицел|Выстрел|Путы",
+    "enemy", [op("damage", 2, per={"what": "bind", "k": 2}), {"op": "clear_bind"}],
+    range=6, los=True, ranged=True, type="attack")
+add("chizuru_eclipse", "Затмение", 2, 3, "card_h_chizuru_eclipse", "rain_of_arrows", "Засада|Область|Выстрел|Путы",
+    "area", [op("damage", 3), op("bind", 2)], range=5, radius=1, ranged=True, type="attack")
+
+# ---------------------------------------------------------------- Волна CZN: Берел, Хильда, Лукас, Люк, Диана, Арабелла, Ольга
+# Выбранные базовые карты и эпифании — отдельные карты: прозрения в «Спуске»
+# не удешевляют карту. «Фрактура» и «Агония» переведены в Кровотечение и Яд
+# с активацией существующими операциями `wound`/`poison_burst`.
+add("opening_found", "Открытая брешь", 1, 2, "card_h_rng_charged", "aimed_shot",
+    "Колчан|Выстрел|Сохранение", "enemy", [op("damage", 4)],
+    range=6, los=True, ranged=True, rules=("retain",))
+CARDS["gh_opening_found"]["reactions"] = {
+    "retained": [op("card_damage_buff", 3, tag="Выстрел", type="attack", delay=1)]}
+add("opening_found_v", "Открытая брешь · V", 1, 4, "card_h_rng_charged", "hunter_mark",
+    "Колчан|Выстрел", "self", [], type="power",
+    power={"on": "retained", "aim": "nearest", "do": [op("damage", 5)]})
+add("charged_shot", "Заряженный выстрел", 2, 3, "card_h_rng_charged", "aimed_shot",
+    "Прицел|Выстрел|Сохранение", "enemy", [op("damage", 7)],
+    range=6, los=True, ranged=True, rules=("retain",))
+CARDS["gh_charged_shot"]["reactions"] = {"retained": [op("temper_card", 3)]}
+add("charged_shot_iii", "Заряженный выстрел · III", 3, 3, "card_h_rng_charged", "aimed_shot",
+    "Прицел|Выстрел|Сохранение", "enemy", [op("damage", 10)],
+    range=6, los=True, ranged=True, rules=("retain",))
+CARDS["gh_charged_shot_iii"]["retain_discount"] = 1
+CARDS["gh_charged_shot_iii"]["reactions"] = {
+    "retained": [note("Цена снижается на 1 до розыгрыша.")]}
+add("guilty_pleasure_i", "Тайное удовольствие · I", 1, 2, "card_h_rng_blooming", "focus",
+    "Колчан|Комбо", "self", [op("draw", 3), op("empower", 2)],
+    type="skill", rules=("exhaust",))
+add("guilty_pleasure_iv", "Тайное удовольствие · IV", 1, 3, "card_h_czn_draw_release", "focus",
+    "Колчан|Сохранение|Комбо", "self",
+    [op("draw", 1), dict(op("trigger_retain", 1, all=True),
+                         text="Активировать Сохранение всех карт в руке.")], type="skill")
+add("unlimited_firepower_v", "Неограниченная мощь · V", 1, 4, "card_h_rng_unlimited", "focus",
+    "Прицел|Выстрел", "self", [], type="power", power={"mod": "attack_pct", "n": 30})
+add("quiver_reload", "Перезарядка колчана", 1, 2, "card_h_rng_final_shot", "fletching",
+    "Колчан|Стрела", "self", [note("Создай 3 «Самонаводящиеся стрелы» в доборе.")],
+    rules=("lead",), quiver=("arrow_homing", 3, "deck"))
+add("draw_release", "Натянуть и отпустить", 1, 3, "card_h_czn_draw_release", "fletching",
+    "Колчан|Выстрел|Комбо", "self", [op("draw", 2), op("empower", 3, tag="Выстрел")],
+    type="skill")
+add("draw_release_ii", "Натянуть и отпустить · II", 1, 4, "card_h_czn_draw_release", "fletching",
+    "Колчан|Кровь|Наведение", "self",
+    [op("draw", 2), {"op": "all_foes", "do": [op("bleed", 2)]}],
+    type="skill", rules=("lead",))
+add("extended_magazine", "Увеличенный магазин", 1, 3, "card_h_czn_high_scope", "focus",
+    "Колчан|Наведение", "self", [], type="power", rules=("lead",),
+    power={"on": "turn", "do": [op("add_card", 1, card="arrow_launcher", cname="Снаряд гранатомёта")]})
+add("flashbang", "Светошумовая", 1, 4, "card_h_rng_flashbang", "rain_of_arrows",
+    "Выстрел|Область|Клич", "self",
+    [{"op": "all_foes", "do": [op("damage", 4), op("weak", 2)]}],
+    type="attack", conds=[iff(when("guarded"), plus=2)])
+add("rpg7", "Р.П.Г-7", 1, 4, "card_h_czn_drone_bomb", "focus", "Колчан", "self", [],
+    type="power", power={"on": "play", "tag": "Пуля", "aim": "nearest", "do": [op("damage", 4)]})
+add("chain_fire", "Цепной огонь", 1, 2, "card_h_rng_demon_dance", "barrage",
+    "Колчан|Выстрел", "enemy", [op("damage", 2), op("damage", 2)],
+    range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("marked"), do=[op("add_card", 1, card="arrow_handgun", cname="Пистолетная пуля")])])
+add("chain_fire_v", "Цепной огонь · V", 1, 4, "card_h_rng_demon_dance", "barrage",
+    "Колчан|Выстрел", "enemy", [op("damage", 3), op("damage", 3)],
+    range=6, los=True, ranged=True, type="attack",
+    conds=[iff(when("marked"), do=[op("draw", 1),
+                                    op("add_card", 1, card="arrow_handgun", cname="Пистолетная пуля")])])
+add("lethal_design", "Смертельный замысел", 3, 5, "card_h_rng_lethal_design", "headshot",
+    "Прицел|Выстрел|Колчан", "enemy",
+    [op("damage", 8, per={"what": "hand", "k": 2})],
+    range=6, los=True, ranged=True, type="attack", rules=("exhaust",))
+add("demon_dance", "Танец демона", 1, 4, "card_h_rng_demon_dance", "barrage",
+    "Колчан|Выстрел", "enemy",
+    [op("damage", 4, per={"what": "tag:Пуля", "k": 2})],
+    range=6, los=True, ranged=True, type="attack")
+add("demon_dance_v", "Танец демона · V", 2, 4, "card_h_rng_demon_dance", "barrage",
+    "Колчан|Выстрел", "enemy", [op("damage", 2) for _ in range(6)],
+    range=6, los=True, ranged=True, type="attack")
+add("seize_opportunity_v", "Воспользоваться шансом · V", 1, 3, "card_h_czn_high_scope", "focus",
+    "Колчан|Наведение", "self", [], type="power", rules=("lead",),
+    power={"mod": "tag_damage_pct", "n": 30, "tag": "Пуля"})
+add("stealth_reload", "Скрытая перезарядка", 1, 2, "card_h_rng_demon_dance", "fletching",
+    "Колчан|Комбо", "self",
+    [op("add_card", 3, card="arrow_handgun", cname="Пистолетная пуля")], type="skill")
+add("stealth_reload_iv", "Скрытая перезарядка · IV", 1, 4, "card_h_rng_demon_dance", "focus",
+    "Колчан", "self", [], type="power",
+    power={"on": "turn", "do": [op("add_card", 1, card="arrow_handgun", cname="Пистолетная пуля")]})
+add("with_all_my_heart", "Всем сердцем!", 1, 3, "card_h_rng_blooming", "aimed_shot",
+    "Колчан|Выстрел|Тишина", "enemy",
+    [op("damage", 4), op("add_card", 2, card="arrow_heart", cname="Сердечная стрела")],
+    range=6, los=True, ranged=True, type="attack", rules=("quietus",))
+add("with_all_my_heart_v", "Всем сердцем! · V", 3, 4, "card_h_rng_blooming", "focus",
+    "Колчан|Тишина", "self", [], type="power", rules=("quietus",),
+    power={"on": "turn", "do": [op("add_card", 2, card="arrow_heart", cname="Сердечная стрела")]})
+add("radiant_smile", "Сияющая улыбка", 3, 5, "card_h_rng_liberated", "focus",
+    "Колчан|Комбо", "self",
+    [op("add_card", 1, card="arrow_cupid", cname="Стрела купидона"),
+     op("add_card", 2, card="arrow_heart", cname="Сердечная стрела")],
+    type="skill", rules=("exhaust",))
+add("blooming_love", "Цветущая любовь", 1, 4, "card_h_rng_blooming", "focus",
+    "Колчан|Тишина|Комбо", "self", [op("draw", 1), op("discard_choose", 2)], type="skill")
+add("blooming_love_ii", "Цветущая любовь · II", 1, 4, "card_h_rng_blooming", "focus",
+    "Колчан|Тишина|Комбо", "self",
+    [op("draw", 1), op("discard_highest", base=2, per_cost=1)], type="skill")
+add("cmere_i", "Сюда, молоко и понг! · I", 1, 3, "card_h_rng_liberated", "focus",
+    "Колчан|Комбо", "self",
+    [op("add_card", 2, card="arrow_shaker", cname="Сердечный коктейль"),
+     op("empower", 3, tag="Выстрел")], type="skill")
+add("cmere_iii", "Сюда, молоко и понг! · III", 1, 3, "card_h_rng_liberated", "fletching",
+    "Колчан|Создание", "self",
+    [dict(op("add_card", 1, per={"what": "hand_tag:Стрела", "k": 1}, min=1,
+             pool=["arrow_heart", "arrow_shaker", "arrow_handgun"], cname="Случайная пуля"),
+          text="Создать случайную Пулю за каждую Стрелу в руке (минимум 1).")],
+    type="skill")
+add("cmere_v", "Сюда, молоко и понг! · V", 1, 4, "card_h_rng_liberated", "focus",
+    "Колчан|Сохранение", "self",
+    [op("add_card", 1, card="arrow_shaker", cname="Сердечный коктейль"),
+     note("Сердечный коктейль в руке можно использовать как Сердечную стрелу.")],
+    type="skill", rules=("retain",))
+CARDS["gh_cmere_v"]["reactions"] = {
+    "retained": [op("add_card", 1, card="arrow_shaker", cname="Сердечный коктейль")]}
+add("pistol_of_purification", "Пистолет очищения", 1, 3, "card_h_rng_charged", "aimed_shot",
+    "Колчан|Выстрел|Тишина", "enemy", [op("damage", 4)],
+    range=6, los=True, ranged=True, type="attack", rules=("quietus",),
+    conds=[iff(when("marked"), plus=3)])
+add("hollow_verdict", "Пустой приговор", 1, 3, "card_h_rng_pale_star", "blood_strike",
+    "Кровь|Область", "self",
+    [{"op": "all_foes", "do": [op("damage", 3), op("bleed", 2),
+                                arsenal.wound("pulse", "Активируй кровотечение.")]}],
+    type="attack")
+add("sadistic_restraint", "Сладострастное воздержание", 1, 4, "card_h_rng_blooming", "blood_strike",
+    "Кровь|Метка|Выстрел", "enemy",
+    [op("damage", 4), arsenal.wound("pulse", "Активируй кровотечение."),
+     arsenal.wound("pulse", "Активируй кровотечение.")],
+    range=5, los=True, ranged=True, type="attack",
+    conds=[iff(when("bleeding"), plus=2), iff(when("poisoned"), plus=2), iff(when("marked"), plus=2)])
+add("dispersed_desire", "Рассеянное желание", 1, 3, "card_h_czn_drone_bomb", "blood_strike",
+    "Яд|Выстрел", "enemy", [op("damage", 3), op("poison", 4), op("poison_burst", 1)],
+    range=6, los=True, ranged=True, type="attack")
+add("insatiable_cravings", "Ненасытный голод", 1, 4, "card_h_rng_hunting_time", "hunter_mark",
+    "Кровь|Яд|Колчан", "self", [], type="power",
+    power={"on": "play", "card_type": "attack", "aim": "nearest", "once": True,
+           "do": [op("bleed", 2), op("poison", 3)]})
+
 # ---------------------------------------------------------------- печати
 from . import quiver
 
 arsenal.hunter(add)
 quiver.register(add)
 TOKENS = quiver.TOKENS
+
+
+def _bullet(key, name, cost, art, damage, *ops, area=0, **kw):
+    effects = ([op("damage", damage, **kw)] if damage else []) + list(ops)
+    d = card(name, cost, "Стрела|Выстрел|Пуля", "area" if area else "enemy",
+             effects, rarity=0, category="token", range=6, los=True, ranged=True,
+             radius=area, status_arrow=not damage, vfx="rain_of_arrows" if area else "aimed_shot")
+    d.update(type="attack", token=True, exhaust=True, grove_hero="hunter",
+             ill=[art, .5, .5, 1.])
+    TOKENS["arrow_" + key] = d
+    return d
+
+
+_bullet("heart", "Сердечная стрела", 0, "card_h_rng_blooming", 3)
+_bullet("shaker", "Сердечный коктейль", 0, "card_h_rng_blooming", 1, op("mark", 1), op("weak", 1))
+_bullet("handgun", "Пистолетная пуля", 0, "card_h_rng_charged", 3)
+_bullet("launcher", "Снаряд гранатомёта", 1, "card_h_rng_flashbang", 5, area=1)
+_bullet("homing", "Самонаводящаяся стрела", 1, "card_h_rng_final_shot", 6)
+_bullet("cupid", "Стрела купидона", 2, "card_h_rng_liberated", 8, op("vulnerable", 2))
+for _cid, _arrow in TOKENS.items():
+    if _cid.startswith("arrow_") and _cid not in ("arrow_venom", "arrow_blood", "arrow_signal",
+                                                  "arrow_push", "arrow_bounce", "arrow_phantom",
+                                                  "arrow_armor", "arrow_blast", "arrow_line", "arrow_hook",
+                                                  "arrow_stun", "arrow_infect", "arrow_tear", "arrow_heavy",
+                                                  "arrow_plague", "arrow_execute", "arrow_storm", "arrow_void"):
+        index = min(2, max(0, _arrow["cost"]))
+        if _cid not in quiver.TIERS[index]:
+            quiver.TIERS[index] += (_cid,)
+
+# У новых карт и печатей — свои кадры иллюстраций, чтобы не совпадать со старыми.
+_CZN_HUNTER = (
+    "opening_found opening_found_v charged_shot charged_shot_iii guilty_pleasure_i guilty_pleasure_iv "
+    "unlimited_firepower_v quiver_reload draw_release draw_release_ii extended_magazine flashbang rpg7 "
+    "chain_fire chain_fire_v lethal_design demon_dance demon_dance_v seize_opportunity_v stealth_reload "
+    "stealth_reload_iv with_all_my_heart with_all_my_heart_v radiant_smile blooming_love blooming_love_ii "
+    "cmere_i cmere_iii cmere_v pistol_of_purification hollow_verdict sadistic_restraint dispersed_desire "
+    "insatiable_cravings"
+).split()
+for _i, _key in enumerate(_CZN_HUNTER):
+    CARDS["gh_" + _key]["ill"] = [CARDS["gh_" + _key]["ill"][0], 0.5, round(0.41 + 0.001 * _i, 3), 1.0]
 # Хост: shot | attack | guard | move | trap | ambush | ambush_attack | huntcard | area.
 SEAL_SPECS = [
     # Прицел
@@ -612,7 +799,8 @@ def campaign():
             "pierce_line", "volley_fan", "final_verdict", "mark_heart", "bleed_shot", "evade_shot",
             "venom_shot", "toxin", "venom_volley", "plague_shot", "chain_shot", "chain_mark", "chain_dodge",
             "venom_chain", "infect_mark", "corrode", "plague_cloud", "epidemic", "virulence",
-            "toxic_toll", "antidote", "septic_shot")
+            "toxic_toll", "antidote", "septic_shot",
+            "chizuru_shackles", "chizuru_oni", "chizuru_shadow", "chizuru_eclipse")
             if "gh_" + k not in cards)
         lessons.append(replace(
             land, theme=theme, lesson=text, starter=base + cards[:5],

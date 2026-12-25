@@ -12,14 +12,14 @@ from tests.test_grove_volume_fx import fight
 from tests.test_grove_pyromancer import fight as pyro_fight
 
 
-@pytest.mark.parametrize("hero,seals", [("elf", 62), ("merc", 62), ("hunter", 71), ("pyro", 96)])
+@pytest.mark.parametrize("hero,seals", [("elf", 62), ("merc", 71), ("hunter", 71), ("pyro", 96)])
 def test_cardbook_and_draft(hero, seals):
     j = Journey(None, 14, hero)
     j.start(4, draft=True)
     b = CardBook.__new__(CardBook)
     b.refresh = lambda: None
     b.choose_hero(hero)
-    assert len({c.cid for c in b.pool}) == (156 if hero == "elf" else 174)
+    assert len({c.cid for c in b.pool}) == {"elf": 162, "merc": 196, "hunter": 212, "pyro": 180}[hero]
     v = Voyage(j)
     assert len(v.pool()) == seals
     assert len(PERSONAL[hero]) == (8 if hero == "elf" else 11)
@@ -36,14 +36,16 @@ def test_cardbook_and_draft(hero, seals):
 
 def test_order_only_next_main():
     _, b = make_battle("merc", ["gm_drill_1", "gm_strike", "gm_guard"])
+    foe = b.foes()[0]
     play(b, "gm_drill_1")
     play(b, "gm_strike")
-    assert b.hero.ds["momentum"] == 2 and b.techniques.order is None
+    assert 100 - foe.hp == 6 + 2 and b.techniques.order is None
     _, b = make_battle("merc", ["gm_drill_1", "gm_strike", "gm_guard"])
+    foe = b.foes()[0]
     play(b, "gm_drill_1")
     play(b, "gm_guard")
     play(b, "gm_strike")
-    assert not b.hero.ds["momentum"]
+    assert 100 - foe.hp == 6
 
 
 def test_crimson_moon_waits_for_switch_and_preserves_wound():

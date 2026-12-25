@@ -77,10 +77,11 @@ def play(b, cid, target=None, mode="main"):
 
 
 def test_cards_seals_art_and_text_are_complete():
-    assert len(MC.CARDS) == 174 and len(HC.CARDS) == 174
-    assert sum(bool(d["main"].get("power")) for d in MC.CARDS.values()) == 20
-    assert sum(bool(d["main"].get("power")) for d in HC.CARDS.values()) == 16
-    assert len(MC.SEALS) == 42 and len(HC.SEALS) == 51
+    assert len(MC.CARDS) == 196 and len(HC.CARDS) == 212
+    assert MC.CARDS["gm_hatchet"]["cost"] == 0  # заметка 24.12: цена 0, иначе теряет смысл
+    assert sum(bool(d["main"].get("power")) for d in MC.CARDS.values()) == 25
+    assert sum(bool(d["main"].get("power")) for d in HC.CARDS.values()) == 24
+    assert len(MC.SEALS) == 51 and len(HC.SEALS) == 51
     assert not (set(MC.CARDS) & set(MC.SEALS)) and not (set(HC.CARDS) & set(HC.SEALS))
     assert {"Натиск", "Стойка", "Надлом", "Вуаль"} <= {M.tag_label(t) for d in MC.CARDS.values() for t in d["tags"]}
     assert {"Прицел", "Колчан", "Засада", "Метка", "Цепочка", "Яд"} <= {
@@ -95,7 +96,7 @@ def test_cards_seals_art_and_text_are_complete():
         for cid, d in module.CARDS.items():
             c = M.Card(cid, defs)
             assert c.text("main").strip() and c.text("main") != "—"
-            assert c.cost >= 1, cid
+            assert c.cost >= 1 or cid == "gm_hatchet", cid
             assert d["type"] in ("attack", "skill", "power"), cid
             if d["type"] == "power":
                 assert "До конца боя" in c.text("main")
@@ -204,11 +205,11 @@ def test_merc_momentum_skid_and_unstoppable():
     skid = held(b, "gm_skid")
     finish(b.play(skid, "main", hero))
     assert hero.shield == shield0 + 3 + 3 * 2 and hero.ds["momentum"] == 0
-    # Неудержимый сохраняет Разгон между ходами
+    # Неудержимый сохраняет Разгон между ходами и даёт +1 в начале хода
     play(b, "gm_unstoppable")
     hero.ds["momentum"] = 4
     finish(b.end_turn())
-    assert hero.ds["keep_mom"] and hero.ds["momentum"] == 4
+    assert hero.ds["keep_mom"] and hero.ds["momentum"] == 5
 
 
 def test_merc_stance_shield_counter_thorns_and_slam():
@@ -216,26 +217,44 @@ def test_merc_stance_shield_counter_thorns_and_slam():
                        shield=12, energy=9)
     hero = b.hero
     finish(b.play(held(b, "gm_brace"), "main", hero))
-    assert hero.shield == 12 + 5 and hero.ds["counter"] == 1
-    # Стена щитов при защите 10+ удваивает защиту (добавляет ещё столько же)
-    finish(b.play(held(b, "gm_wall"), "main", hero))
-    assert hero.shield == 17 + 17
-    # Удар телом считается от текущей защиты
-    slam = held(b, "gm_slam")
+    assert hero.shield == 12 + 5 and hero.ds["counter"] == 0
+    # Первый ближний удар по герою после «Принять удар» даёт контратаку 1
     foe = b.foes()[0]
-    before = hero.shield
-    assert before > 16 and b.damage_preview(slam, "main") == [26]
-    hp = foe.hp
-    finish(b.play(slam, "main", foe))
-    assert foe.hp == hp - 26 or not foe.alive
-    # Шипы и оборона
-    hero.ds["thorns"] = 0
-    finish(b.play(held(b, "gm_thorns"), "main", hero))
-    assert hero.ds["thorns"] == 3 and hero.shield > before
-    j2, b2 = make_battle("merc", ["gm_fort", "gm_slam"], shield=10)
+    put(b, foe, (hero.cell[0] + 1, hero.cell[1]))
+    foe.hp = foe.max_hp = 100
+    hp_hero, hp_foe = hero.hp, foe.hp
+    finish(b.strike(foe, hero, 2))
+    finish(b.react())
+    assert hero.ds["counter"] == 0 and foe.hp < hp_foe and hero.hp == hp_hero
+    # Стена щитов: 8 защиты; при 10+ тратит 5 защиты и толкает соседей на 2
+    j2, b2 = make_battle("merc", ["gm_wall", "gm_slam", "gm_thorns"], shield=12, energy=9)
     h2 = b2.hero
-    finish(b2.play(held(b2, "gm_fort"), "main", h2))
-    assert h2.shield == 20 and h2.ds["fort"] == 1 and h2.ds["counter"] == 0
+    a2 = b2.foes()[0]
+    put(b2, a2, (h2.cell[0] + 1, h2.cell[1]))
+    finish(b2.play(held(b2, "gm_wall"), "main", h2))
+    assert h2.shield == 12 + 8 - 5 and a2.cell != (h2.cell[0] + 1, h2.cell[1])
+    # Удар телом считается от текущей защиты (Вуаль усиливает атаки от защиты)
+    slam = held(b2, "gm_slam")
+    target = next(u for u in b2.foes() if u.alive)
+    p = next(p for p in b2.c.grid.in_radius(h2.cell, 1)
+             if p != h2.cell and b2.c.grid.get(p) is not None and b2.c.grid.get(p).passable and b2.free(p))
+    put(b2, target, p)
+    target.hp = target.max_hp = 100
+    before = h2.shield
+    expected = (3 + min(before, 16)) * (100 + 20 * h2.ds.get("silver", 0)) // 100
+    assert b2.damage_preview(slam, "main")[0] == expected
+    hp = target.hp
+    finish(b2.play(slam, "main", target))
+    assert target.hp == hp - expected or not target.alive
+    # Шипы, защита и Надлом соседям
+    h2.ds["thorns"] = 0
+    shield_before = h2.shield
+    finish(b2.play(held(b2, "gm_thorns"), "main", h2))
+    assert h2.ds["thorns"] == 3 and h2.shield == shield_before + 3
+    j3, b3 = make_battle("merc", ["gm_fort", "gm_slam"], shield=10)
+    h3 = b3.hero
+    finish(b3.play(held(b3, "gm_fort"), "main", h3))
+    assert h3.shield == 20 and h3.ds["fort"] == 1 and h3.ds["counter"] == 0
 
 
 def test_merc_fracture_push_collision_and_payoffs():
@@ -384,12 +403,16 @@ def test_all_new_cards_play_without_errors():
             j, b = make_battle(hero, [cid, module.BASIC["movement"]], energy=9, shield=10,
                                momentum=3, focus=True, hunt=3)
             c = next(x for x in b.hand if x.cid == cid)
+            if "unactivatable" in M.card_rules(c.d):
+                assert not b.targets(c, "main") and not b.targets(c, "alt")
+                continue
             if cid == "gh_field_2":
                 b.foes()[0].ds["poison"] = 4
             modes = [(mode, b.targets(c, mode)) for mode in ("main", "alt")]
             mode, targets = next((m, t) for m, t in modes if t)
             finish(b.play(c, mode, targets[0]))
-            assert c not in b.hand or c in b.used or c in b.exhaust or "finale" in M.card_rules(c.d)
+            assert (c not in b.hand or c in b.used or c in b.exhaust
+                    or "finale" in M.card_rules(c.d) or getattr(c, "_merc_flip", False))
 
 
 def test_new_enemies_and_encounters_work():

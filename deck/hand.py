@@ -42,6 +42,7 @@ class Sprite:
         self.f = 0.0             # поворот переворота (0 — основное сверху, 180 — простое), отдельно от пружины
         self.f0 = self.ft = 0.0
         self.fp = 1.0            # ход переворота 0..1
+        self.elastic = 0.0       # таймер упругого возврата в руку после отмены/промаха
         self.drawn_face = None    # размер слоя после декора и ширина, по которой его масштабируют
 
     def flip_bump(self):
@@ -64,6 +65,7 @@ class HandView:
         self.drag = None         # uid перетаскиваемой
         self.grab = (0, 0)
         self.lifted = None       # uid карты, поднятой над рукой (прицел стрелкой)
+        self.target = None       # uid карты в руке под курсором — допустимая цель перетаскиваемой карты
         self.t = 0.0
         self.cache = OrderedDict()
         self.face = None         # функция: (карта, состояние) -> Surface лица
@@ -167,7 +169,12 @@ class HandView:
                 s = self.zoom
                 y = area.bottom - self.ch * s * 0.5 - 14           # поднятая — целиком и крупно
                 a = 0.0                                       # к мыши карта поворачивается в 3D (рисование)
-            sp.order = i + (100 if c.uid in (self.hover, self.lifted) else 0)
+            elif c.uid == self.target:
+                s = 1.08
+                y = base + (k * k) * 2.2 - 14
+                a = 0.0
+            sp.order = i + (100 if c.uid in (self.hover, self.lifted)
+                            else 80 if c.uid == self.target else 0)
             if c.uid == effect_uid:
                 y -= self.ch * 0.12
                 sp.order = i + 150
@@ -202,9 +209,10 @@ class HandView:
         self.mouse = mouse
         for uid, sp in self.sprites.items():            # наклон: к мыши у карты под ней, от скорости — у взятой
             sp.age += dt
+            sp.elastic = max(0.0, sp.elastic - dt)
             if uid == self.drag:
                 goal = (max(-1.0, min(1.0, -sp.vx / 900)), max(-1.0, min(1.0, -sp.vy / 900)))
-            elif uid in (self.hover, self.lifted):
+            elif uid in (self.hover, self.lifted, self.target):
                 w, h = self.cw * sp.s / 2, self.ch * sp.s / 2
                 goal = (max(-1.0, min(1.0, (mouse[0] - sp.x) / w)), max(-1.0, min(1.0, (mouse[1] - sp.y) / h)))
             else:
@@ -273,6 +281,25 @@ class HandView:
             return
         self.drag = uid
         self.grab = (mouse[0] - sp.x, mouse[1] - sp.y)
+
+    def return_card(self, uid):
+        """Отпущенная без цели или отменённая карта упруго возвращается в руку."""
+        sp = self.sprites.get(uid)
+        if sp is None:
+            return
+        if self.drag == uid:
+            self.drag = None
+        if self.target == uid:
+            self.target = None
+        if self.lifted == uid:
+            self.lifted = None
+        dx, dy = sp.tx - sp.x, sp.ty - sp.y
+        dist = math.hypot(dx, dy)
+        if dist > 2:
+            sp.vx = max(-900.0, min(900.0, sp.vx + dx * 1.1))
+            sp.vy = max(-900.0, min(900.0, sp.vy + dy * 1.1))
+        sp.va += (1.0 if sp.x < sp.tx else -1.0) * min(180.0, 60.0 + dist * 0.25)
+        sp.elastic = 0.36
 
     def top_of(self, uid):
         sp = self.sprites.get(uid)
@@ -348,6 +375,9 @@ class HandView:
             lead = self.lead_glow is not None and self.lead_glow(sp.card, st) and not sp.fly
             bump, dy = sp.flip_bump()
             s_ = sp.s * bump
+            if sp.elastic > 0:
+                k = 1.0 - sp.elastic / 0.36
+                s_ *= 1.0 + 0.045 * math.exp(-4.5 * k) * math.sin(k * math.pi * 2.0)
             a = sp.a + sp.f
             x, y = sp.x, sp.y + dy
             lift = max(0.0, s_ - 1.0) * 6 + (1.0 if sp.card.uid == self.drag else 0.0) - dy * 0.05

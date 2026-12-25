@@ -61,6 +61,109 @@ class Techniques:
     def active(self, cid):
         return any(c.cid == cid for c in self.b.powers)
 
+    @staticmethod
+    def _order_spec(order):
+        if isinstance(order, dict):
+            return order
+        if isinstance(order, (tuple, list)) and len(order) >= 2:
+            kind, text = order[0], order[1]
+            k = str(kind).casefold()
+            if k == "атака":
+                post = [{"op": "momentum", "n": 2}, {"op": "draw", "n": 1}]
+            elif k == "способность":
+                post = [{"op": "block", "n": 6}, {"op": "counter", "n": 1}]
+            else:
+                post = [{"op": "energy", "n": 1}, {"op": "draw", "n": 2}]
+            return {"kind": kind, "text": text, "pre": {}, "post": post}
+        return {"kind": "любая", "text": "", "pre": {}, "post": []}
+
+    def order_matches(self, card, order, forced=False):
+        if not order:
+            return False
+        if forced:
+            return True
+        spec = self._order_spec(order)
+        kind = str(spec.get("kind", "")).casefold()
+        if kind in ("любая", "any"):
+            return True
+        for key, label in self.TYPES.items():
+            if label.casefold() == kind:
+                return card.d["type"] == key
+        if kind == "перемещение":
+            return card.d["main"].get("target") in ("cell_step", "cell_dash")
+        return False
+
+    def move_order_bonus(self, card):
+        order = self.order
+        if not order or card is None:
+            return 0
+        if card.d["main"].get("target") not in ("cell_step", "cell_dash"):
+            return 0
+        spec = self._order_spec(order)
+        bonus = int((spec.get("pre") or {}).get("move", 0))
+        if not bonus:
+            return 0
+        company = getattr(self.b, "company", None)
+        forced = bool(company and company.free_order)
+        return bonus if (forced or self.order_matches(card, spec)) else 0
+
+    def order_prepare(self, card, tgt, ctx):
+        if "series_rank" not in ctx:
+            return
+        ctx["order_checked"] = True
+        order = self.order
+        if not order:
+            return
+        company = self.b.company
+        forced = bool(company.free_order)
+        spec = self._order_spec(order)
+        if not (forced or self.order_matches(card, spec)):
+            return
+        if forced:
+            company.free_order = False
+        ctx["order_hit"] = spec
+        pre = spec.get("pre") or {}
+        if pre.get("damage"):
+            ctx["order_damage"] = ctx.get("order_damage", 0) + int(pre["damage"])
+        if pre.get("hits"):
+            ctx["order_extra_hit"] = ctx.get("order_extra_hit", 0) + int(pre["hits"])
+        if pre.get("repeat"):
+            ctx.setdefault("conds", []).append({"when": {"k": "always"},
+                                                "repeat": int(pre["repeat"])})
+
+    def apply_order_reward(self, order):
+        b, h = self.b, self.b.hero
+        spec = self._order_spec(order)
+        for op in spec.get("post") or ():
+            k = op.get("op")
+            n = int(op.get("n", 1))
+            if k == "momentum":
+                h.ds["momentum"] = min(5, h.ds["momentum"] + n)
+            elif k == "block":
+                b.gain_shield(h, n)
+            elif k == "counter":
+                h.ds["counter"] += n
+                b.fx("status", unit=h, el="counter")
+            elif k == "energy":
+                b.energy += n
+            elif k == "draw":
+                b.draw(n)
+            elif k == "charge":
+                h.ds["charge"] = min(3, h.ds.get("charge", 0) + n)
+                b._icons(h)
+            elif k == "silver":
+                h.ds["silver"] = min(3, h.ds.get("silver", 0) + n)
+                b._icons(h)
+            elif k == "strength":
+                h.ds["strength"] += n
+                b.fx("status", unit=h, el="rally")
+            elif k == "heal":
+                b.heal_hero(n)
+            elif k == "fort":
+                h.ds["fort"] = 1
+        b.say("Приказ · " + spec.get("text", ""))
+        b.company.order()
+
     def recall(self):
         b = self.b
         for pile in (b.used, b.discard):
@@ -134,21 +237,18 @@ class Techniques:
 
     def finish_card(self, card, ctx):
         if "series_rank" in ctx:
-            order, self.order = self.order, card.d["main"].get("order")
-            kind = card.d["type"]
-            if order and self.TYPES[kind].casefold() == order[0].casefold():
-                b = self.b
-                if kind == "attack":
-                    b.hero.ds["momentum"] = min(5, b.hero.ds["momentum"] + 2)
-                    b.draw(1)
-                elif kind == "skill":
-                    b.gain_shield(b.hero, 6)
-                    b.hero.ds["counter"] += 1
-                else:
-                    b.energy += 1
-                    b.draw(2)
-                b.say("Приказ · " + order[1])
-                b.company.order()
+            prev = self.order
+            self.order = card.d["main"].get("order")
+            b = self.b
+            if ctx.get("order_checked"):
+                if ctx.get("order_hit"):
+                    self.apply_order_reward(ctx["order_hit"])
+            else:
+                forced = bool(prev and b.company.free_order)
+                if forced:
+                    b.company.free_order = False
+                if prev and (forced or self.order_matches(card, prev)):
+                    self.apply_order_reward(prev)
             return
         if ctx["moon_progress"][0] and self.moon < 6:
             self.moon += 1
@@ -299,11 +399,14 @@ class Techniques:
             b.discard.remove(card)
             b.receive_card(card)
             b.say(f"Из сброса в руку · {card.name}", (215, 241, 161))
+            return card
+        return None
 
     def before_turn(self):
         b = self.b
         if not self.moved and self.fire("gm_rampart"):
             b.hero.ds["fort"] = 1
+            b.hero.ds["counter"] += 1
         focus = not b.walked and self.fire("gh_watch")
         self.reset()
         return focus
@@ -408,10 +511,12 @@ class Techniques:
         if src is b.hero and tgt.team != src.team and mark and not tgt.alive:
             self.transfer(tgt, mark)
         if tgt is b.hero and kind == "melee" and shield > tgt.shield and src.alive and src.team != tgt.team:
-            if self.fire("gm_anvil", once=False):
-                self.fracture(src)
+            if self.fire("gm_anvil"):
+                self.fracture(src, 2)
+                b.hurt(src, 3, b.hero, "spell")
             if hp == tgt.hp and self.fire("gm_counter_stance"):
-                yield from b.push(tgt, src, 1)
+                b.hero.ds["counter"] += 1
+                yield from b.push(tgt, src, 2)
 
     def transfer(self, dead, mark):
         foes = self.b.foes()
@@ -426,6 +531,7 @@ class Techniques:
             self.broken_on_impact.add(u)
         if bonus and self.fire("gm_hammerfall"):
             self.recover("charge")
+            self.b.energy += 1
         if self.fire("gm_fault"):
             for other in self.b.foes():
                 if cheb(other.cell, u.cell) == 1:

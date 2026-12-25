@@ -64,6 +64,6 @@ def test_sweep_uses_initial_surround_for_every_target_and_bonus(picks, step, shi
     finish(battle.play(sweep, "main", (4, 3) if step else hero))
 
     assert hero.cell == (4, 3)
-    assert [foe.hp for foe in (first, second)] == [96, 96]
+    assert [foe.hp for foe in (first, second)] == [95, 95]
     assert all(cheb(foe.cell, hero.cell) == 2 for foe in (first, second))
     assert hero.shield == shield

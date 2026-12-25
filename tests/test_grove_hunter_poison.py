@@ -132,5 +132,5 @@ def test_poison_tag_and_new_cards_are_registered():
     assert "Яд" in M.card_tags(HC.CARDS["gh_corrode"])
     assert "Яд" in M.card_tags(HC.CARDS["gh_antidote"])
     assert "Цепочка" in M.card_tags(HC.CARDS["gh_venom_chain"])
-    assert len(HC.CARDS) == 174
+    assert len(HC.CARDS) == 212
     assert {"gh_corrode", "gh_epidemic", "gh_virulence", "gh_antidote"} <= set(HC.CARDS)

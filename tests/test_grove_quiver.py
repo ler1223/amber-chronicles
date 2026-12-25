@@ -15,7 +15,7 @@ def test_book_and_tokens_have_distinct_names_and_no_retired_tags():
     cards = list(HC.CARDS.values()) + list(HC.TOKENS.values())
     assert len({c["name"] for c in cards}) == len(cards)
     assert not any({"Гон", "Преследование", "Сокол"}.intersection(c["tags"]) for c in cards)
-    assert sum("Яд" in c["tags"] for c in HC.CARDS.values()) == 34
+    assert sum("Яд" in c["tags"] for c in HC.CARDS.values()) == 36
 
 
 @pytest.mark.parametrize("cid", HC.TOKENS)

@@ -13,7 +13,7 @@ from ui import projection as P, theme as T
 from .combat import GroveBattle
 from .forecast import forecast_play
 from .volume_fx import VolumeFX
-from . import arsenal, enemy_view, impact, pyro, pyro_hand
+from . import arsenal, enemy_view, field_tips, impact, pyro, pyro_hand
 from .expansion import choose, cell_name
 from sim.grid import cheb
 from .run import LATE_CARDS, SEALS
@@ -23,6 +23,7 @@ from .panels import (DeckJournal, Page, Option, GroveInspector, GREEN, GOLD, PAP
                      stamped, prepare_inspector, draw_face, draw_seal, frame, lines, card_grid,
                      SealInspector, seal_entries, seal_marks, wrap_text, pixel_target)
 from .reward_table import RewardTable
+from .notes import NoteEditor, draw_note_mark
 from .camp import Camp
 from .selection import Selection
 from .table import Table
@@ -136,12 +137,14 @@ class GroveFightScreen(BattleScreen):
         self.arrows = []
         self.contacts = []
         super().__init__(game, battle)
+        self.view.multi_strikes = True
         self.volume_fx = VolumeFX(self.view)
         self.fx_pressed = False
         self.hv.face_tilt = self.tilted_face
         self.hv.face_key = self.card_face_key
         self.hv.focus_fx = self.hand_light
         self.seal_inspect = None
+        self.note_editor = None
         self.sign_panel_rect = None
         self.sign_slots = []
         self.sign_tip_rect = None
@@ -152,6 +155,13 @@ class GroveFightScreen(BattleScreen):
             return (255, 188, 74)
         if card in self.hand_picks:
             return (255, 188, 74)
+        if self.sel and self.sel[0] is not card:
+            sel_card, sel_mode = self.sel
+            if (sel_card.d[sel_mode].get("target") in M.HAND_TARGETS
+                    and card in self.b.targets(sel_card, sel_mode)):
+                if card.uid == getattr(self.hv, "target", None):
+                    return (255, 238, 180)
+                return (232, 198, 120)
         if getattr(self.b, "opposition", None):
             color, _ = enemy_view.card_warning(self.b.opposition, card)
             if color:
@@ -191,6 +201,25 @@ class GroveFightScreen(BattleScreen):
         self.inspect = GroveInspector(self.game, card, state=self.state_of(card), pinned=True)
         self.inspect.mouse = self.mouse
 
+    def _note_hovered_hand_card(self):
+        if getattr(self, "mouse", (0, 0))[1] < self.hand_area.y:
+            return None
+        uid = self.hv.hit(self.mouse)
+        return next((c for c in self.b.hand if c.uid == uid), None)
+
+    def open_note(self, card):
+        if card is not None:
+            self.note_editor = NoteEditor(self.game.card_notes, card, self.b.journey.hero)
+
+    def finish_note(self, result):
+        if result == "save" and self.note_editor is not None:
+            if self.note_editor.text.strip():
+                self.note_editor.save()
+                self.toast = (f"Заметка сохранена · {self.note_editor.name}", 1.5)
+            else:
+                self.toast = ("Пустая заметка не сохранена", 1.4)
+        self.note_editor = None
+
     def draw_intro(self, surf):
         trial_id = getattr(self.game.journey, "trial_id", None)
         if not trial_id:
@@ -224,13 +253,19 @@ class GroveFightScreen(BattleScreen):
                 if card:
                     status += f"  →  {tech.TYPES.get(card.d['type'], card.d['type'])} · Серия {tech.position(card)}"
                 status += f" · Вуаль {min(3, self.b.hero.ds.get('silver', 0))}/3"
+                status += f" · Заряд {min(3, self.b.hero.ds.get('charge', 0))}/3"
+                if self.b.hero.ds.get("counter") or self.b.hero.ds.get("counter_plus"):
+                    status += f" · Контратака {self.b.attack_value(self.b.hero, self.b.counter_damage())}"
                 rows.append((status, False))
                 if self.b.company.next_rank:
                     rows.append((f"Следующая · Серия {self.b.company.next_rank}", True))
                 elif self.b.company.bridge:
                     rows.append(("Продолжение любым типом", True))
                 if tech.order:
-                    rows.append(("Приказ · " + " → ".join(tech.order), True))
+                    o = tech.order
+                    label = (f"{o.get('kind')} → {o.get('text')}" if isinstance(o, dict)
+                             else " → ".join(o))
+                    rows.append(("Приказ · " + label, True))
             else:
                 prev = tech.last_shot
                 label = "—" if prev is None else "мишень" if prev.eid == "gh_dummy" else f"№{self.number(prev)}"
@@ -379,6 +414,34 @@ class GroveFightScreen(BattleScreen):
         if not card and not self.sel and self.b.alloy.progress:
             return "Сплав · " + self.b.alloy.counters()
         return super().hint_text()
+
+    def field_tip_rows(self, pos):
+        cell = self.cell_at(pos)
+        if cell is not None and field_tips.has_object(self.b, cell):
+            return field_tips.rows(self.b, cell)
+        best = None
+        for p in field_tips.object_cells(self.b):
+            x, y = self.view.cam(P.cell_screen(p))
+            d = ((pos[0] - x) / 27) ** 2 + ((pos[1] - (y - 8)) / 30) ** 2
+            if d <= 1.0 and (best is None or d < best[0]):
+                best = (d, p)
+        return field_tips.rows(self.b, best[1]) if best else []
+
+    def draw_tip(self, surf):
+        if (not self.ui_hidden and not self.sel and not self.inspect and not self.help_open
+                and getattr(self, "relic_choice", None) is None
+                and getattr(self, "seal_inspect", None) is None
+                and getattr(self, "note_editor", None) is None
+                and self.mouse[1] < self.hand_area.y):
+            rows = self.field_tip_rows(self.mouse)
+            if rows:
+                lines = []
+                for title, body, color in rows:
+                    lines.append((title, color, True))
+                    lines.extend((line, (226, 220, 208), False) for line in str(body).splitlines() if line)
+                self.tip_box(surf, lines, self.mouse, 360)
+                return
+        super().draw_tip(surf)
 
     def draw_ui_top(self, surf):
         sprites = [self.hv.sprites[c.uid] for c in self.b.hand
@@ -607,8 +670,10 @@ class GroveFightScreen(BattleScreen):
         direction = 1 if x >= self.view.ground_pos(self.b.hero)[0] else -1
         if unit is self.b.hero:
             direction = -1
+        multi = event.get("multi")
+        variant = multi[0] if multi else 0
         self.contacts.append((self.view.clock, P.project(x - direction * .21, y, .5)[:2],
-                              event["absorbed"], heavy))
+                              event["absorbed"], heavy, variant))
         anim = self.view.anim(unit)
         anim.hit = min(anim.hit, .115)
         if unit is not self.b.hero and not anim.lunge and not unit.obj:
@@ -648,8 +713,16 @@ class GroveFightScreen(BattleScreen):
             for line in wrapped:
                 y += 16
                 T.text(surf, line, (panel.x+7,y), 14,PAPER)
+        if not self.ui_hidden and not self.help_open:
+            for card in self.b.hand:
+                if self.game.card_notes.has(card.cid):
+                    sp = self.hv.sprites.get(card.uid)
+                    if sp is not None:
+                        draw_note_mark(surf, self.hv.rect_of(sp))
         if self.seal_inspect is not None:
             self.seal_inspect.draw(surf)
+        if self.note_editor is not None and not getattr(self, "note_overlay_self_drawn", False):
+            self.note_editor.draw(surf, self.W, self.H, self.mouse)
 
     def journal_hint_visible(self):
         j = self.game.journey
@@ -693,6 +766,7 @@ class GroveFightScreen(BattleScreen):
             ("Автоцель", "На свободном поле подсветится цель быстрого броска."),
             ("ПКМ", "Повернуть карту. Доступно и во время переноса."),
             ("Shift", "Рассмотреть карту, теги и печати."),
+            ("Заметка · N", "Наведи карту в руке или открой её по Shift и нажми N — записать замечание."),
             ("Space · Esc", "Конец хода · закрыть окно, снять прицел или открыть меню."),
             ("H или ?", "Боевые подсказки. В бою также можно открыть Добор и Сброс."),
             *lesson,
@@ -872,6 +946,23 @@ class GroveFightScreen(BattleScreen):
                     or self.relic_choice or self.drag or self.b.result)
 
     def handle(self, ev):
+        if self.note_editor is not None:
+            result = self.note_editor.handle(ev)
+            if result in ("save", "cancel"):
+                self.finish_note(result)
+            return
+        if (ev.type == pygame.KEYDOWN and ev.key == pygame.K_n and not getattr(ev, "repeat", False)
+                and not getattr(self, "picker", None)):
+            card = None
+            if self.seal_inspect is not None and self.seal_inspect.card is not None:
+                card = self.seal_inspect.card
+            elif self.inspect is not None and getattr(self.inspect, "card", None) is not None:
+                card = self.inspect.card
+            elif self.ready() and not self.ui_hidden:
+                card = self._note_hovered_hand_card()
+            if card is not None and not self.busy and not self.b.result:
+                self.open_note(card)
+                return
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_F3 and not getattr(ev, "repeat", False):
             self.game.volume_enabled = not self.game.volume_enabled
             return
@@ -1014,17 +1105,52 @@ class GroveFightScreen(BattleScreen):
         finally:
             self.b.garden_plan = None
 
+    def _relic_preview_card(self, choice, value):
+        """Карта для показа варианта: сам объект, пара (источник, карта) или id карты/токена."""
+        if isinstance(value, M.Card):
+            return value
+        if (isinstance(value, tuple) and len(value) == 2 and isinstance(value[1], M.Card)
+                and not isinstance(value[0], M.Card)):
+            return value[1]
+        if not isinstance(value, str):
+            return None
+        hand_card = next((c for c in getattr(self.b, "hand", ()) if c.cid == value), None)
+        if hand_card is not None:
+            return hand_card
+        cache = getattr(choice, "_grove_preview_cards", None)
+        if cache is not None and value in cache:
+            return cache[value]
+        defs = getattr(getattr(self.b, "run", None), "defs", None) or {}
+        base = defs.get(value)
+        full_defs = defs
+        if not isinstance(base, dict):
+            from .quiver import TOKENS
+            base = TOKENS.get(value)
+            if not isinstance(base, dict):
+                return None
+            full_defs = {**defs, value: base}
+        seq = getattr(self, "_preview_card_seq", 0) - 1
+        self._preview_card_seq = seq
+        try:
+            card = M.Card(value, full_defs, uid=seq)
+        except Exception:
+            return None
+        if cache is None:
+            cache = {}
+            try:
+                choice._grove_preview_cards = cache
+            except Exception:
+                return card
+        cache[value] = card
+        return card
+
     def _relic_card_options(self, choice):
-        """Опции-карты (включая пары «колода/сброс + карта») или None для прочих выборов."""
+        """Опции-карты (включая карты по id, токены и пары «источник, карта») или None."""
         if not choice.options:
             return None
         out = []
         for label, value in choice.options:
-            card = None
-            if isinstance(value, M.Card):
-                card = value
-            elif isinstance(value, tuple) and len(value) == 2 and isinstance(value[1], M.Card):
-                card = value[1]
+            card = self._relic_preview_card(choice, value)
             if card is None:
                 return None
             out.append((label, value, card))
@@ -1202,9 +1328,18 @@ class GroveFightScreen(BattleScreen):
         dim(surf, 138)
         self._draw_relic_prompt(surf, choice, above_hand=False)
         self.relic_choice_hits = []
-        for base, label, value, card in layout:
-            hot = base.inflate(4, 8).collidepoint(self.mouse)
+        hot_index = next((i for i, (base, _, _, _) in enumerate(layout)
+                          if base.inflate(4, 8).collidepoint(self.mouse)), None)
+        order = [i for i in range(len(layout)) if i != hot_index]
+        if hot_index is not None:
+            order.append(hot_index)
+        for i in order:
+            base, label, value, card = layout[i]
+            hot = i == hot_index
             rect = base.move(0, -5) if hot else base
+            if hot:
+                grow = max(6, round(base.w * .04))
+                rect = base.inflate(grow * 2, round(grow * 2.8)).move(0, -max(6, grow // 2))
             pygame.draw.rect(surf, (7, 6, 5), rect.move(5, 8), border_radius=10)
             if hot:
                 pygame.draw.rect(surf, (86, 64, 36), rect.inflate(18, 18), border_radius=16)
@@ -1277,10 +1412,13 @@ class GroveFightScreen(BattleScreen):
         super().draw_relic_choice(surf)
 
     def cancel_pointer(self):
+        dragged = self.sel[0].uid if self.drag and self.sel else self.hv.drag
         if self.drag:
             self.sel = None
         self.press = self.board_press = self.hv.drag = None
         self.drag = False
+        if dragged is not None:
+            self.hv.return_card(dragged)
 
     def aim(self):
         if self.sel and self.target_at(self.mouse) is None:
@@ -1641,6 +1779,7 @@ class GroveFightScreen(BattleScreen):
 
 class GroveGame:
     def __init__(self, journey, gd, camp_theme=None):
+        from .notes import CardNotes
         self.volume_enabled = False
         self.camp_theme = camp_theme
         self.journey, self.gd = journey, gd
@@ -1648,6 +1787,12 @@ class GroveGame:
         self.base_path = journey.path
         self.sync_ground = False
         self.scene = None
+        self.card_notes = CardNotes()
+        self._in_lab = False
+        self._lab_back = None
+        self._lab_real = None
+        self._lab_setup = None
+        self._lab_browser = None
         self._trial_real = None
         self._trial_chip_id = None
         self._trial_boss_id = None
@@ -1721,6 +1866,74 @@ class GroveGame:
             labels.append(name)
         return " + ".join(labels)
 
+    def card_lab_browser(self):
+        from .lab import LabCardBrowser
+        if self._lab_browser is None:
+            hero = self.journey.hero if self.journey.hero in NAMES else "elf"
+            self._lab_browser = LabCardBrowser(self, hero)
+        return self._lab_browser
+
+    def card_lab(self, hero=None):
+        """Открыть Полигон карт, запомнив текущую сцену и настоящий забег."""
+        from .lab import LabCardBrowser, LabScreen
+        hero = hero if hero in NAMES else (self.journey.hero if self.journey.hero in NAMES else "elf")
+        if not getattr(self, "_in_lab", False):
+            self._lab_back = self.scene
+            self._lab_real = self.journey
+            self._in_lab = True
+        if self._lab_browser is None or self._lab_browser.hero != hero:
+            self._lab_browser = LabCardBrowser(self, hero)
+        self.card_notes.load()
+        self._lab_setup = LabScreen(self, hero)
+        self.scene = self._lab_setup
+
+    def leave_lab(self):
+        """Выйти из Полигона в сцену, откуда его открыли; забег не тронут."""
+        if self._lab_real is not None:
+            self.journey = self._lab_real
+        back = self._lab_back
+        self._lab_back = None
+        self._in_lab = False
+        self._lab_setup = None
+        if back is not None:
+            self.scene = back
+        else:
+            self.home()
+
+    def start_lab_battle(self, setup):
+        from .lab import LabFight, LabJourney
+        from .voyage_battle import VoyageBattle
+        if self._lab_real is None:
+            self._lab_real = self.journey
+            self._lab_back = self.scene
+        self._in_lab = True
+        self._lab_setup = setup
+        self._lab_browser = setup.browser
+        lab = LabJourney(setup.hero, setup.deck, setup.enemies, seed=getattr(setup, "seed", 1))
+        self.journey = lab
+        self.scene = LabFight(self, VoyageBattle(self.gd, lab))
+
+    def leave_lab_battle(self):
+        if self._lab_real is not None:
+            self.journey = self._lab_real
+        if self._lab_setup is not None:
+            self._lab_setup.note_editor = None
+            self.scene = self._lab_setup
+        else:
+            self.leave_lab()
+
+    def finish_lab_battle(self, battle):
+        if hasattr(battle, "finish_into_run"):
+            battle.finish_into_run()
+        if self._lab_real is not None:
+            self.journey = self._lab_real
+        if self._lab_setup is not None:
+            self._lab_setup.say("Бой окончен — можно изменить колоду и запустить снова")
+            self._lab_setup.note_editor = None
+            self.scene = self._lab_setup
+        else:
+            self.leave_lab()
+
     def home(self):
         j = self.journey
         if j.phase in ("won", "lost"):
@@ -1738,9 +1951,13 @@ class GroveGame:
                         self.resume, label=mode, art=self.route_art(j.sortie), button="Продолжить")
             routes = Option("Выбрать другую вылазку", "Можно посмотреть доступные вылазки. Новая попытка начнётся после выбора старта.",
                             self.expeditions, label="Карта вылазок", button="Карта вылазок")
-            trials = Option("Стражи · Испытания", "Сохранённые чипы сборок и три боя-проверки.",
+            trials = Option("Стражи · Испытания", "Сохранённые чипы сборок и бессмертные стражи-проверки.",
                             partial(self.open_trials, self.home), label="Испытания", button="К стражам")
-            self.page("Возвращение в рощу", NAMES[j.hero]+" · Твоя вылазка сохранена.", [op, routes, trials, Option("Сменить героя", "У каждого героя свой путь.", self.heroes)], self.heroes)
+            lab = Option("Полигон карт", "Любые карты героя и нейтралы в тестовом бою; заметки по картам сохраняются.",
+                         self.card_lab, label="Полигон", button="Проверить карты")
+            self.page("Возвращение в рощу", NAMES[j.hero]+" · Твоя вылазка сохранена.",
+                      [op, routes, trials, lab, Option("Сменить героя", "У каждого героя свой путь.", self.heroes)],
+                      self.heroes)
 
     @staticmethod
     def route_art(sortie):
@@ -1856,6 +2073,9 @@ class GroveGame:
             self.scene.run_job(self.scene.b.run_relics.opening())
 
     def battle_over(self, battle):
+        if getattr(self.journey, "lab", False):
+            self.finish_lab_battle(battle)
+            return
         if getattr(self.journey, "trial_id", None):
             self.finish_trial(battle)
             return
@@ -1975,16 +2195,27 @@ class GroveGame:
 
     def trial_result(self, boss_id, chip_id, result, rec, fresh_best):
         meta = TRIAL_BOSSES[boss_id]
-        won = result["victory"]
+        completed = result.get("completed", result["victory"])
+        metric = meta.get("metric", "damage")
         parts = []
-        if boss_id == "endless":
+        if metric == "turns":
+            parts.append(f"Пережито ходов: {result['turns']}")
             parts.append(f"Урон: {result['damage']}")
-        parts.append(f"Ходов: {result['turns']}")
+        elif metric == "score":
+            parts.append(f"Счёт: {result['score']}")
+            parts.append(f"Урон: {result['damage']} · Цели: {result['objectives']}")
+            parts.append(f"Ходов: {result['turns']}")
+        else:
+            parts.append(f"Урон: {result['damage']}")
+            parts.append(f"Ходов: {result['turns']}")
         if fresh_best:
             parts.append("Новый рекорд!")
         medal = trial_medal_text(boss_id, rec)
         parts.append(("Медаль: " + medal + " · " if medal else "") + trial_record_text(boss_id, rec))
-        title = ("Испытание пройдено" if won else "Испытание провалено") + f" · {meta['title']}"
+        if meta.get("survival"):
+            title = f"Испытание завершено · {meta['title']}"
+        else:
+            title = ("Испытание пройдено" if completed else "Испытание провалено") + f" · {meta['title']}"
         opts = [
             Option("Повторить", "Тот же чип, тот же страж.",
                    partial(self.start_trial, chip_id, boss_id), button="Ещё раз"),

@@ -158,7 +158,8 @@ class GroveBattle(ExpansionBattle, Battle):
     SORTIE_SCALE = ((1.,1.), (.79,.82), (.70,.75))
     # Большая вылазка бесконечна: каждый следующий бой умножает статы врагов,
     # чтобы сложность росла без остановки, а любая сборка в итоге проиграла.
-    FREE_GROWTH = (1.055, 1.04)
+    # HP растёт заметно быстрее урона героя, чтобы враги успевали показать свои правила.
+    FREE_GROWTH = (1.09, 1.05)
 
     @classmethod
     def free_scale(cls, journey):
@@ -233,6 +234,7 @@ class GroveBattle(ExpansionBattle, Battle):
         self.journey = journey
         from .opposition import Opposition
         self.opposition = None if (getattr(journey, "puzzle", False) or getattr(journey, "trial_id", None)
+                                   or getattr(journey, "lab", False)
                                    or (journey.voyage or {}).get("wild")) else Opposition(self)
         self.techniques = Techniques(self) if journey.hero in ("hunter", "merc") else None
         from .hunt_effects import HunterKit
@@ -326,6 +328,8 @@ class GroveBattle(ExpansionBattle, Battle):
                     self.hero.ds["silver"] = min(3, self.hero.ds.get("silver", 0) + 1)
                 if self.techniques:
                     self.techniques.metal(u.shield - old)
+                if self.company and self.journey.hero == "merc":
+                    self.company.on_shield_gained(u.shield - old)
 
     def card_damage_pct(self, card):
         pct = super().card_damage_pct(card)
@@ -340,12 +344,37 @@ class GroveBattle(ExpansionBattle, Battle):
         if u.team != self.hero.team and u.ds["burn"] > old:
             self.alloy_event("burn", 1)
 
+    def walk(self, u, path):
+        before = u.cell
+        yield from super().walk(u, path)
+        if u is self.hero and not self.enemy_phase and u.cell != before and self.company:
+            self.company.on_step_event()
+
+    def hero_bonus(self, tgt, n, op, ctx):
+        if (self.company and ctx and not ctx.get("_tok_hit") and ctx.get("card") is not None
+                and ctx["card"].d.get("type") == "attack" and self.company.spend_token("gm_tok_hit")):
+            ctx["_tok_hit"] = True
+            n += 2
+        return super().hero_bonus(tgt, n, op, ctx)
+
     def strike(self, src, tgt, n, *args, **kw):
         if self.opposition and getattr(tgt, "eid", None) == "grove_prop":
             self.opposition.hit(tgt)
             return
         hit = src is self.hero and tgt.alive and tgt.team != src.team
         kind = args[0] if args else kw.get("kind", "melee")
+        if (self.company and tgt is self.hero and src is not None and src.team != self.hero.team
+                and kind == "melee" and self.hero.ds.get("brace_turn") == self.turn):
+            self.hero.ds["brace_turn"] = 0
+            self.hero.ds["counter"] += 1
+            self.fx("status", unit=self.hero, el="counter")
+        if (self.company and tgt is self.hero and src is not None and src.team != self.hero.team
+                and kind == "melee" and self.hero.ds.get("spike_charge_turn") == self.turn
+                and self.once("spike_charge", 0)):
+            self.hero.ds["spike_charge_turn"] = 0
+            self.hero.ds["charge"] = min(3, self.hero.ds.get("charge", 0) + 1)
+            self.say("Шипастый наруч · +1 Заряд", (255, 221, 150))
+            self._icons(self.hero)
         poisoned = bool(tgt.alive and tgt.ds.get("poison", 0))
         if self.techniques and tgt in self.techniques.dummies:
             yield from self.techniques.ricochet(tgt)
@@ -420,6 +449,8 @@ class GroveBattle(ExpansionBattle, Battle):
                     return
         if p in self.field_tiles and u.alive and (u is self.hero or u.team != self.hero.team):
             kind, amount = self.field_tiles[p]
+            if kind == "post":
+                return super()._enter(u, p)
             if kind == "flag" and self.company:
                 if not self.once(("flag", p), u.id):
                     return super()._enter(u, p)
@@ -505,6 +536,50 @@ class GroveBattle(ExpansionBattle, Battle):
             return (*ops, QUIETUS_PLAY)
         return ops
 
+    def counter_attack_cards(self, src):
+        """Атаки из руки, которыми можно ответить по этому врагу."""
+        if src is None or not src.alive or src.team == self.hero.team:
+            return []
+        out = []
+        old = self._free_cast, self._free_cast_card
+        try:
+            for card in self.hand:
+                if card.d.get("type") != "attack" or "unactivatable" in M.card_rules(card.d):
+                    continue
+                if self.attacks_locked(card):
+                    continue
+                self._free_cast, self._free_cast_card = True, card
+                if src in self.targets(card, "main", auto=True):
+                    out.append(card)
+        finally:
+            self._free_cast, self._free_cast_card = old
+        return out
+
+    def counter_strike(self, src):
+        before = self.hero.ds["counter"]
+        yield from super().counter_strike(src)
+        if self.hero.ds["counter"] >= before or self.result or not self.techniques:
+            return
+        if not self.techniques.active("gm_retribution"):
+            return
+        cards = self.counter_attack_cards(src)
+        if not cards:
+            return
+        if len(cards) == 1:
+            card = cards[0]
+        else:
+            card = yield from choose("Карающий ответ · выбери атаку", [(c.name, c) for c in cards],
+                                     required=True)
+        if card is None or card not in self.hand or not src.alive or self.result:
+            return
+        old = self._free_cast, self._free_cast_card
+        self._free_cast, self._free_cast_card = True, card
+        try:
+            self.say(f"Карающий ответ · {card.name}", (255, 210, 150))
+            yield from self._show_hand_effect(card, self.play(card, "main", src, free=True, auto=True))
+        finally:
+            self._free_cast, self._free_cast_card = old
+
     def effective_cost(self, card, price=None, *, consume=False):
         if self.opposition and card.uid in self.opposition.free_cards:
             return 0
@@ -524,6 +599,8 @@ class GroveBattle(ExpansionBattle, Battle):
         return card is self.quietus_card or super().can_afford(card)
 
     def receive_card(self, card, *, relic_offer=True):
+        if card.cid == "gm_tok_egg" and not hasattr(card, "egg_charges"):
+            card.egg_charges = 0
         if self.techniques:
             self.techniques.inspired.discard(card.uid)
             if card.cid == "gh_moon":
@@ -578,6 +655,8 @@ class GroveBattle(ExpansionBattle, Battle):
             self.opposition.start()
 
     def damage_preview(self, card, mode):
+        if mode == "main" and card is not None and card.cid == "gm_finisher":
+            return [4 + 2 * min(4, self.hero.ds.get("momentum", 0))]
         if mode == "main" and pyro_cards.is_spell(card) and card.d["type"] == "attack":
             main = card.d["main"]
             ops = pyro.scaled_ops(self, card, main["do"], pyro_hand.Hand.before(self, card))
@@ -700,7 +779,14 @@ class GroveBattle(ExpansionBattle, Battle):
             broken = True
         poison = unit.ds.get("poison", 0)
         shield = unit.shield
+        wounded = unit.hp * 2 < unit.max_hp
         result = super().hurt(unit, value, src, kind)
+        if (self.company and value > 0 and src is self.hero and unit.team != self.hero.team
+                and not getattr(unit, "obj", None)):
+            self.company.on_damage_dealt()
+        if (self.company and kind == "thorns" and src is self.hero and unit.team != self.hero.team
+                and unit.alive and self.hero.ds.get("thorns_fracture") == self.turn):
+            self.techniques.fracture(unit, 1)
         if (self.company and unit is self.hero and shield and not unit.shield and unit.alive
                 and src and src.team != unit.team and self.techniques.active("gm_breakguard")):
             if src.alive:
@@ -714,12 +800,22 @@ class GroveBattle(ExpansionBattle, Battle):
                 self.hunter_kit.death(unit, poison)
             if mark:
                 self.techniques.transfer(unit, mark)
-            if broken and self.techniques.fire("gm_harvest"):
+            if self.techniques.fire("gm_harvest"):
                 if self.enemy_phase:
                     self.next_energy += 1
                 else:
                     self.energy += 1
                 self.techniques.recover("strike")
+                if broken:
+                    self.hero.ds["momentum"] = min(self.hero_def.get("momentum_max", 5),
+                                                   self.hero.ds["momentum"] + 1)
+        if (wounded and value > 0 and not unit.alive and unit.team != self.hero.team and not unit.obj
+                and src is self.hero):
+            active = getattr(getattr(self, "run_relics", None), "active_card", None)
+            if (active is not None and active.d["main"].get("seal_execute")
+                    and self.once(("seal_execute", active.uid, active.uses), active.uses)):
+                self.energy += 1
+                self.say(f"Добивание · {active.name} · +1 энергия", (255, 221, 150))
         return result
 
     def _apply_card_reaction(self, card, ops, target=None):
@@ -858,7 +954,10 @@ class GroveBattle(ExpansionBattle, Battle):
 
     def move_value(self, u, key, card=None):
         value = super().move_value(u, key, card)
-        return value + int(self.has(card, "stride") and u is card.d["main"])
+        value += int(self.has(card, "stride") and u is card.d["main"])
+        if card is not None and self.techniques:
+            value += self.techniques.move_order_bonus(card)
+        return max(1, value)
 
     def vfx(self, u, sid, name, target=None, center=None, radius=0, tag=None, *, effect_only=False,
             empowered=False, line=()):
@@ -880,6 +979,10 @@ class GroveBattle(ExpansionBattle, Battle):
         previous = self.moon_target, self.card_target
         saved_heat, saved_hand = self.heat_before, self.pyro_hand
         previous_heat = self.heat_at_play
+        previous_silver = getattr(self, "silver_before_play", None)
+        self.silver_before_play = self.hero.ds.get("silver", 0)
+        previous_charge = getattr(self, "charge_before_play", None)
+        self.charge_before_play = self.hero.ds.get("charge", 0)
         self.heat_at_play = self.hero.ds["heat"] if mode == "main" and self.alloy.progress else None
         if mode == "main" and pyro_cards.is_spell(card):
             self.heat_before = self.hero.ds["heat"]
@@ -888,6 +991,7 @@ class GroveBattle(ExpansionBattle, Battle):
         self.card_target = target if mode == "main" else None
         kit = self.hunter_kit
         if kit:
+            hand_size = len(self.hand)
             saved = kit.card, kit.previous
             kit.card, kit.previous = (card if mode == "main" else None), kit.t.last_shot
             kit.last_cell = self.hero.cell
@@ -931,7 +1035,7 @@ class GroveBattle(ExpansionBattle, Battle):
                 if self.company and not self.result:
                     yield from self.company.play(card, target, start)
                 if kit and not self.result:
-                    yield from kit.played_card(card, target)
+                    yield from kit.played_card(card, target, hand_size)
             self.alloy.deliver(self)
             if self.journey.hero != "elf" and mode == "main" and self.played > before and not self.result:
                 for mark in self.journey.slots(card):
@@ -957,10 +1061,25 @@ class GroveBattle(ExpansionBattle, Battle):
             self.heat_at_play = previous_heat
             self.heat_before, self.pyro_hand = saved_heat, saved_hand
             self.moon_target, self.card_target = previous
+            if previous_silver is None:
+                self.__dict__.pop("silver_before_play", None)
+            else:
+                self.silver_before_play = previous_silver
+            if previous_charge is None:
+                self.__dict__.pop("charge_before_play", None)
+            else:
+                self.charge_before_play = previous_charge
 
     def play_condition(self, when, tgt, ctx):
+        ctx = ctx or {}
         if when["k"] == "fracture" and tgt in ctx.get("fractured_before_hit", {}):
             return ctx["fractured_before_hit"][tgt]
+        if when["k"] == "rooted" and tgt in ctx.get("rooted_before_hit", {}):
+            return ctx["rooted_before_hit"][tgt]
+        if when["k"] == "guarded" and tgt in ctx.get("guarded_before_hit", {}):
+            return ctx["guarded_before_hit"][tgt]
+        if when["k"] == "bleeding" and tgt in ctx.get("bleeding_before_hit", {}):
+            return ctx["bleeding_before_hit"][tgt]
         # Удар снимает Метку до проверки добавочных действий печати.
         if when["k"] == "marked" and tgt in ctx.get("marked_before_hit", {}):
             return ctx["marked_before_hit"][tgt]
@@ -979,6 +1098,17 @@ class GroveBattle(ExpansionBattle, Battle):
             return bool(card and ctx.get("series_rank", self.techniques.position(card)) == c["n"])
         if c["k"] == "switch_target" and self.techniques:
             return self.techniques.switching(tgt, ctx)
+        if c["k"] == "mom_spent":
+            return self.hero.ds.get("mom_spent_turn") == self.turn
+        if c["k"] == "silver_before":
+            silver = getattr(self, "silver_before_play", self.hero.ds.get("silver", 0))
+            return silver >= c.get("n", 1)
+        if c["k"] == "charge_before":
+            return getattr(self, "charge_before_play", self.hero.ds.get("charge", 0)) >= c.get("n", 1)
+        if c["k"] == "strength":
+            return self.hero.ds.get("strength", 0) >= c.get("n", 1)
+        if c["k"] == "no_charge":
+            return self.hero.ds.get("charge", 0) == 0
         return super().met(c, tgt, before, ctx)
 
     def cond_extras(self, ctx, tgt, area=False):
@@ -993,6 +1123,8 @@ class GroveBattle(ExpansionBattle, Battle):
         for i, cond in enumerate(ctx.get("conds", ())):
             if not cond.get("do") or not self.play_condition(cond["when"], tgt, ctx):
                 continue
+            if not (yield from self.pay_cond(cond, ctx)):
+                continue
             once = ONCE
             local = card.cid == "gh_line" or cond["when"]["k"] == "fracture"
             ops = [op for op in cond["do"] if op["op"] not in once or (local and i not in done)]
@@ -1000,7 +1132,11 @@ class GroveBattle(ExpansionBattle, Battle):
             yield from self.apply(self.hero, ops, tgt, dict(ctx, conds=[]))
 
     def apply(self, src, ops, tgt, ctx=None):
-        card = (ctx or {}).get("card")
+        ctx = {} if ctx is None else ctx
+        card = ctx.get("card")
+        if (self.techniques and self.techniques.active("gm_fervour") and src is self.hero
+                and tgt is not None and getattr(tgt, "team", None) != self.hero.team):
+            ops = [dict(o, n=o.get("n", 0) + 1) if o.get("op") == "bleed" else o for o in ops]
         if card and card.cid == "gm_drill_last_word" and src is self.hero:
             ops = [dict(o, n=o["n"] + src.max_hp - src.hp) if o["op"] == "damage" else o for o in ops]
         kit = self.hunter_kit
@@ -1039,6 +1175,9 @@ class GroveBattle(ExpansionBattle, Battle):
         blood = tgt.ds.get("bleed", 0) if track and hasattr(tgt, "ds") else None
         if card and card.cid.startswith("gm_") and hasattr(tgt, "ds"):
             ctx.setdefault("fractured_before_hit", {}).setdefault(tgt, bool(tgt.ds.get("fracture")))
+            ctx.setdefault("rooted_before_hit", {}).setdefault(tgt, bool(tgt.ds.get("root")))
+            ctx.setdefault("guarded_before_hit", {}).setdefault(tgt, tgt.shield > 0)
+            ctx.setdefault("bleeding_before_hit", {}).setdefault(tgt, bool(tgt.ds.get("bleed")))
         if card and card.cid.startswith("gh_") and hasattr(tgt, "ds") and any(o["op"] == "damage" for o in ops):
             ctx.setdefault("marked_before_hit", {})[tgt] = bool(tgt.ds.get("mark"))
         if (src is self.hero and card and pyro_cards.is_spell(card)

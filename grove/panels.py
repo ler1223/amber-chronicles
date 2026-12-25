@@ -376,6 +376,8 @@ GROVE_TAG_INFO = {
     "Гнездо": "После розыгрыша карты с Гнездом можно вложить другую карту из руки; в начале следующего хода она сыграет бесплатно.",
     "Эхо": "Повторный розыгрыш карты с меньшей силой, обычно раз за ход; у печатей и карт может требовать фей или Порог.",
     "Единственная": "В колоде и в руке может быть только одна такая карта: вторая копия не входит в колоду, а вторая карта в руке при доборе уходит под низ колоды.",
+    "Токен": "Служебная карта-жетон: сама по себе ничего не делает, тратится по своему правилу или другой картой и уходит в изгнание.",
+    "Квест": "Карта-накопитель: копит заряды от обычных действий, а на полном запасе даёт сильный эффект.",
 }
 
 GROVE_KEYWORD_INFO = {
@@ -442,6 +444,25 @@ def grove_lookup(word, style="k"):
     return (label, text) if text else None
 
 
+_MADE_DEFS = {}
+
+
+def _grove_made_defs():
+    """Все определения карт «Спуска» (включая токены всех героев) для просмотра «Создаёт»."""
+    if not _MADE_DEFS:
+        from .content import CARDS as content_cards
+        from . import czn_selected, faerie_cards, hunter_cards, merc_cards, pyro_cards, wild_cards
+        from .quiver import TOKENS as arrow_tokens
+        for table in (content_cards, merc_cards.CARDS, merc_cards.TOKENS,
+                      hunter_cards.CARDS, hunter_cards.TOKENS, arrow_tokens,
+                      pyro_cards.CARDS, pyro_cards.HYBRIDS,
+                      faerie_cards.CARDS, faerie_cards.TOKENS,
+                      czn_selected.ELF_CARDS, czn_selected.ELF_TOKENS, czn_selected.NEUTRAL_CARDS,
+                      wild_cards.CARDS):
+            _MADE_DEFS.update(table)
+    return _MADE_DEFS
+
+
 class GroveInspector(Inspector):
     """Чтение карты Рощи: карта слева и разделы с печатями, тегами и пояснениями справа."""
 
@@ -451,7 +472,7 @@ class GroveInspector(Inspector):
     def made(self):
         from .content import UNIVERSAL
         from .expansion import RECIPES
-        from .pyro_cards import CARDS as pyro_cards
+        from .pyro_cards import HYBRIDS as pyro_hybrids
         from .pyro_effects import SUMMON
         from .pyro_hand import SPIRITS, empower_spirit
         c = self.card
@@ -470,9 +491,10 @@ class GroveInspector(Inspector):
             return self._related
         self._related_key = key
         self._related = []
+        self._created_cards = []
         ids = M.created_ids(c.d) + list(SUMMON.get(c.cid, ()))
         if c.cid in ("gp_chime_16", "gp_hybrid"):
-            ids.extend(pyro_cards.HYBRIDS)
+            ids.extend(pyro_hybrids)
         if c.d["main"].get("quiver"):
             from .quiver import arrow_ids
             ids.extend(arrow_ids(c.d["main"]["quiver"][0]))
@@ -488,15 +510,19 @@ class GroveInspector(Inspector):
         fuel = c.d.get("fuel") or {}
         if isinstance(fuel, dict) and fuel.get("op") == "add_card":
             ids.append(fuel["card"])
-        defs = j.data["cards"]["cards"]
+        defs = dict(_grove_made_defs())
+        defs.update(j.data["cards"]["cards"])
+        if j.run:
+            defs.update(j.run.defs)
         for cid in dict.fromkeys(ids):
-            d = defs.get(cid) or pyro_cards.get(cid) or M.card_def(cid)
+            d = defs.get(cid) or M.card_def(cid)
             if d and cid != c.cid:
                 token = M.Card(cid, {cid: d})
                 if c.cid == "gp_rebirth":
                     empower_spirit(token)
                 token.heat_payment = c.heat_payment
                 self._related.append(token)
+                self._created_cards.append(token)
         for rank in range(1, len(M.card_ranks(c.base))+1):
             if rank != c.rank:
                 token = M.Card(c.cid, {c.cid: c.base})
@@ -519,6 +545,11 @@ class GroveInspector(Inspector):
         if any(self.forms()):
             left = self.PV + 24
         return super().layout(ncols, left)
+
+    def draw_tags(self, surf, r):
+        # В чтении Рощи все теги уже идут в разделе «Теги карты» справа, а слева стоят
+        # формы и создаваемые карты — плашка «ВСЕ ТЕГИ» их бы перекрыла.
+        return
 
     def draw_made(self, surf, made, r, mouse):
         self.made_rects = []
@@ -561,6 +592,12 @@ class GroveInspector(Inspector):
         self.game = game
         self.initial = card
         self.preview = preview
+        self._created_cards = []
+
+    def created(self):
+        """Карты и токены, которые создаёт открытая карта (без копий рангов и связей)."""
+        self.made()
+        return list(getattr(self, "_created_cards", ()))
 
     def marks(self):
         if self.card is self.initial and self.preview:
@@ -626,6 +663,16 @@ class GroveInspector(Inspector):
                 links.append(("Связанная карта", j.card_label(other), GREEN))
         if links:
             sections.append(("Связи и резонансы", links, GREEN))
+
+        created = []
+        for token in self.created():
+            text = token.text("main")
+            token_tags = ", ".join(token.tags)
+            if token_tags:
+                text = (text + "\nТеги: " + token_tags) if text else "Теги: " + token_tags
+            created.append((token.name, text, (150, 220, 255)))
+        if created:
+            sections.append(("Создаёт", created, (150, 220, 255)))
 
         tag_labels = list(dict.fromkeys(self.card.tags))
         tag_items = []

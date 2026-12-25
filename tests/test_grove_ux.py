@@ -288,3 +288,143 @@ def test_relay_amplifies_the_leaf_effect_on_the_actual_quietus_receiver():
     event, = [e for e in combat.c.events if e.get("visual") == "fallen_leaf"]
     assert event["empowered"] and event["target"] is target
     assert combat.quietus_count == 1
+
+
+def test_drag_card_onto_card_in_hand_highlights_and_plays():
+    pygame.font.init()
+    journey, combat = battle(2)
+    combat.energy = 9
+    combat.hand = []
+    source = add(combat, "e_moon_moss")
+    target = add(combat, "e_basic_defense")
+    add(combat, "e_basic_attack")
+    game = GroveGame(journey, ED)
+    scene = game.scene = GroveFightScreen(game, combat)
+    ready(scene)
+    assert target in combat.targets(source, "main")
+    sp, tp = scene.hv.sprites[source.uid], scene.hv.sprites[target.uid]
+    start, end = (int(sp.x), int(sp.y)), (int(tp.x), int(tp.y))
+    mouse(scene, pygame.MOUSEBUTTONDOWN, start)
+    scene.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=end,
+                                   rel=(end[0] - start[0], end[1] - start[1]), buttons=(1, 0, 0)))
+    for _ in range(3):
+        scene.update(.02)
+    assert scene.drag and scene.hv.target == target.uid
+    assert scene.hand_light(target, False, False, False) == (255, 238, 180)
+    paint(scene)
+    mouse(scene, pygame.MOUSEBUTTONUP, end)
+    for _ in range(80):
+        scene.update(.035)
+    assert source not in combat.hand
+    assert target.uid in combat.garden.attachments
+
+
+def test_invalid_drag_and_escape_return_card_elastically():
+    from math import hypot
+    pygame.font.init()
+    journey, combat = battle(2)
+    combat.energy = 9
+    combat.hand = []
+    card = add(combat, "e_moon_moss")
+    add(combat, "e_basic_defense")
+    game = GroveGame(journey, ED)
+    scene = game.scene = GroveFightScreen(game, combat)
+    ready(scene)
+    sp = scene.hv.sprites[card.uid]
+    start, far = (int(sp.x), int(sp.y)), (300, 180)
+    mouse(scene, pygame.MOUSEBUTTONDOWN, start)
+    scene.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=far,
+                                   rel=(far[0] - start[0], far[1] - start[1]), buttons=(1, 0, 0)))
+    for _ in range(3):
+        scene.update(.02)
+    assert scene.drag
+    mouse(scene, pygame.MOUSEBUTTONUP, far)
+    assert card in combat.hand and combat.energy == 9
+    assert scene.hv.sprites[card.uid].elastic > 0
+    for _ in range(90):
+        scene.update(.02)
+    sp = scene.hv.sprites[card.uid]
+    assert hypot(sp.x - sp.tx, sp.y - sp.ty) < 2
+
+    # отмена Esc во время переноса тоже возвращает карту с упругим отскоком
+    sp = scene.hv.sprites[card.uid]
+    start = (int(sp.x), int(sp.y))
+    mouse(scene, pygame.MOUSEBUTTONDOWN, start)
+    scene.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=far,
+                                   rel=(far[0] - start[0], far[1] - start[1]), buttons=(1, 0, 0)))
+    for _ in range(3):
+        scene.update(.02)
+    assert scene.drag
+    scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    assert not scene.drag and card in combat.hand
+    assert scene.hv.sprites[card.uid].elastic > 0
+
+
+def test_string_card_choices_render_as_cards_and_pick_value():
+    pygame.font.init()
+    journey, combat = battle(2)
+    game = GroveGame(journey, ED)
+    scene = game.scene = GroveFightScreen(game, combat)
+    ready(scene)
+    answers = []
+
+    def action():
+        answers.append((yield from choose("Выбери форму", [
+            ("Круг", "n_form_circle"), ("Треугольник", "n_form_triangle"),
+            ("Квадрат", "n_form_square")], required=True)))
+
+    scene.run_job(action())
+    for _ in range(5):
+        scene.update(.03)
+    assert scene.relic_choice is not None
+    opts = scene._relic_card_options(scene.relic_choice)
+    assert opts is not None
+    assert [card.cid for _, _, card in opts] == ["n_form_circle", "n_form_triangle", "n_form_square"]
+    assert all(card.name.startswith("Форма") for _, _, card in opts)
+    paint(scene)
+    layout, _ = scene._floating_card_layout(scene.relic_choice, opts)
+    rect = layout[2][0]
+    scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+    for _ in range(5):
+        scene.update(.03)
+    assert answers == ["n_form_square"]
+
+    arrow_answers = []
+
+    def arrow_action():
+        arrow_answers.append((yield from choose("Выбери Стрелу", [
+            ("Ядовитая стрела · 0", "arrow_venom"), ("Стрела · 0", "arrow")], required=True)))
+
+    scene.run_job(arrow_action())
+    for _ in range(5):
+        scene.update(.03)
+    arrow_opts = scene._relic_card_options(scene.relic_choice)
+    assert arrow_opts is not None
+    assert [card.cid for _, _, card in arrow_opts] == ["arrow_venom", "arrow"]
+    assert arrow_opts[0][2].name == "Ядовитая стрела"
+
+
+def test_field_choice_is_clickable_on_board_instead_of_buttons():
+    from ui import projection as P
+    pygame.font.init()
+    journey, combat = battle(2)
+    game = GroveGame(journey, ED)
+    scene = game.scene = GroveFightScreen(game, combat)
+    ready(scene)
+    cells = [p for p in list(combat.c.grid.cells) if combat.c.grid.get(p)][:2]
+    answers = []
+
+    def action():
+        answers.append((yield from choose("Куда шагнуть", [(f"Клетка {i}", p)
+                                                           for i, p in enumerate(cells)], required=True)))
+
+    scene.run_job(action())
+    for _ in range(5):
+        scene.update(.03)
+    paint(scene)
+    assert scene.relic_choice is not None and not scene.relic_choice_hits
+    pos = tuple(map(round, scene.view.cam(P.cell_screen(cells[1]))))
+    click(scene, pos)
+    for _ in range(5):
+        scene.update(.03)
+    assert answers == [cells[1]]

@@ -22,7 +22,7 @@ def test_series_art_matches_only_listed_positions():
                 assets.add(art[0])
             else:
                 assert art == default
-    assert len(assets) == 205
+    assert len(assets) == 199
     assert all((ROOT / "assets/illustrations/hd" / (name + ".png")).is_file() for name in assets)
 
 
@@ -58,16 +58,14 @@ def test_hunt_call_only_supplies_dummy_for_single_enemy():
 
 
 def test_series_cost_type_and_reset():
-    _, b = make_battle("merc", ["gm_warmup", "gm_guard_up", "gm_breath", "gm_strike", "gm_guard"], energy=5)
+    _, b = make_battle("merc", ["gm_warmup", "gm_guard_up", "gm_breath", "gm_strike", "gm_guard"], energy=7)
     t = b.techniques
     play(b, "gm_warmup")
-    b.draw_pile.extend([Card("gm_step", b.run.defs), Card("gm_press", b.run.defs)])
-    assert ("if", 1) in b.lit(held(b, "gm_guard_up"))
+    assert t.rank == 1 and t.series_type == "skill"
     play(b, "gm_guard_up")
-    assert t.rank == 2 and b.energy == 3 and b.hero.ds["counter"] == 1
-    assert len(b.draw_pile) == 2
+    assert t.rank == 2 and t.series_type == "skill"
     play(b, "gm_breath")
-    assert t.rank == 3 and b.energy == 2 and len(b.draw_pile) == 2
+    assert t.rank == 3 and held(b, "gm_breath").d["type"] == "attack"
     play(b, "gm_guard")
     assert t.rank == 1
     play(b, "gm_strike")
@@ -86,27 +84,41 @@ def test_conditional_refunds_are_card_effects():
     assert b.energy == 1
 
 
-def test_second_attack_only_and_forecast():
-    _, b = make_battle("merc", ["gm_strike", "gm_shoulder", "gm_press"], energy=3)
+def test_shoulder_collision_and_forecast():
+    _, b = make_battle("merc", ["gm_shoulder"], energy=3)
     a = b.foes()[0]
-    play(b, "gm_strike", a)
+    spot = None
+    for p, cell in b.c.grid.cells.items():
+        if not cell.passable:
+            continue
+        wall = b.c.grid.get((p[0] + 1, p[1]))
+        back = b.c.grid.get((p[0] - 1, p[1]))
+        if wall is not None and not wall.passable and back is not None and b.free((p[0] - 1, p[1])):
+            spot = (p, (p[0] - 1, p[1]))
+            break
+    assert spot
+    put(b, a, spot[0])
+    put(b, b.hero, spot[1])
+    a.hp = a.max_hp = 100
+    a.ds["fracture"] = 0
     preview = forecast_play(b, held(b, "gm_shoulder"), "main", a)
-    assert b.techniques.rank == 1 and not a.ds["stun"] and preview
+    assert preview
     play(b, "gm_shoulder", a)
-    assert a.ds["stun"] and a.ds["fracture"] == 1
-    play(b, "gm_press", a)
-    assert b.hero.shield == 0 and b.techniques.rank == 3 and b.energy == 0
+    assert a.ds["stun"] and b.hero.ds["momentum"] >= 2
 
 
 def test_ruin_with_starting_energy():
-    _, b = make_battle("merc", ["gm_press", "gm_shoulder", "gm_ruin"], energy=4)
-    a = b.foes()[0]
-    play(b, "gm_press", a)
-    play(b, "gm_shoulder", a)
-    assert a.ds["fracture"] == 3 and b.energy == 2
+    _, b = make_battle("merc", ["gm_ruin"], energy=4)
+    a, c = b.foes()
+    p = next(p for p in b.c.grid.in_radius(a.cell, 1)
+             if p != a.cell and b.free(p) and p != b.hero.cell)
+    put(b, c, p)
+    a.hp = a.max_hp = 100
+    a.ds["fracture"] = 2
     hp = a.hp
     play(b, "gm_ruin", a)
-    assert hp-a.hp == 38 and not a.ds["fracture"] and b.energy == 0
+    assert hp - a.hp == 6 + 2 * 4
+    assert not a.ds["fracture"] and c.ds["fracture"] == 2 and b.hero.shield == 8
 
 
 def test_three_powers_across_turns():
@@ -116,11 +128,11 @@ def test_three_powers_across_turns():
     play(b, "gm_metal")
     finish(b.start_player_turn())
     play(b, "gm_crystal")
-    assert b.max_energy == start and b.hero.shield == 11
+    assert b.max_energy == start and b.hero.shield == 7 and b.hero.ds["charge"] == 1
     finish(b.power_fire("end"))
-    assert b.hero.shield == 15
+    assert b.hero.shield == 11
     finish(b.start_player_turn())
-    assert b.hero.shield == 15
+    assert b.hero.shield == 11
     b.hero.shield = 33
     finish(b.start_player_turn())
     assert b.hero.shield == 16
@@ -131,7 +143,7 @@ def test_metal_once_per_card_and_surround():
     a, c = b.foes()
     play(b, "gm_metal")
     play(b, "gm_guard_up")
-    assert b.hero.shield == 12
+    assert b.hero.shield == 8
     assert a.hp == c.hp == 98
     put(b, c, (3, 3))
     play(b, "gm_guard")

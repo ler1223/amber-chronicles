@@ -506,7 +506,10 @@ class VoyageBattle(ForestBattle, GroveBattle):
             self.queue.append(("relic_job", self.garden.grow_all_plants()))
         return gain
 
-    def add_tokens(self, cid, n, force=False, *, heat_payment=False):
+    def add_tokens(self, cid, n, force=False, *, heat_payment=False, _form_copy=False):
+        if _form_copy:
+            super().add_tokens(cid, n, force, heat_payment=heat_payment, _form_copy=True)
+            return
         source = self.run_relics.active_card
         keys = self.keys(source)
         before = set(self.hand)
