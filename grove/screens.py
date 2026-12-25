@@ -13,6 +13,7 @@ from ui import projection as P, theme as T
 from .combat import GroveBattle
 from .forecast import forecast_play
 from .volume_fx import VolumeFX
+from .battle_fx import BattleFX
 from . import arsenal, enemy_view, field_tips, impact, pyro, pyro_hand
 from .expansion import choose, cell_name
 from sim.grid import cheb
@@ -139,6 +140,8 @@ class GroveFightScreen(BattleScreen):
         super().__init__(game, battle)
         self.view.multi_strikes = True
         self.volume_fx = VolumeFX(self.view)
+        self.battle_fx = BattleFX(self.view)
+        self.view.battle_fx = self.battle_fx
         self.fx_pressed = False
         self.hv.face_tilt = self.tilted_face
         self.hv.face_key = self.card_face_key
@@ -602,6 +605,7 @@ class GroveFightScreen(BattleScreen):
     def update(self, dt):
         now = self.view.clock
         self.volume_fx.update()
+        self.battle_fx.update()
         self.arrows = [a for a in self.arrows if now < a[0] + a[1]]
         self.contacts = [c for c in self.contacts if now < c[0] + .2]
         self.proc_cues = [(event, left-dt) for event, left in self.proc_cues if left > dt]
@@ -658,6 +662,8 @@ class GroveFightScreen(BattleScreen):
         wait = super().pump()
         if events:
             self.volume_fx.record(events, self.b.hero, self.game.journey.hero, wait)
+            from ui import grove_merc_spells
+            grove_merc_spells.record(self.view, self.b, events, wait)
         for event in impacts:
             self.weapon_impact(event)
         return wait
@@ -1636,6 +1642,7 @@ class GroveFightScreen(BattleScreen):
                 impact.draw_arrow(surf, self.view, shot)
             for contact in self.contacts:
                 impact.draw_contact(surf, self.view, contact)
+        self.battle_fx.draw(surf)
         super().draw_ui_dynamic(surf)
         if ((tech or self.b.journey.hero in ("elf", "pyro"))
                 and not (self.busy or self.inspect or self.help_open or self.ui_hidden or self.relic_choice)
