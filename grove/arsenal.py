@@ -159,8 +159,8 @@ def mercenary(add):
          [dict(op="note", text="Выбери: потеряй 2 HP и возьми 2 карты — или потеряй 1 HP, получи 1 Заряд и добор 1.")],
          order=order_spec("атака", "+1 Заряд и добор 1",
                           post=[{"op": "charge", "n": 1}, {"op": "draw", "n": 1}]))
-    card(5, "Барабанный бой", 2, 4, "Натиск",
-         [speed(3), draw(), effect("strength", 1)],
+    card(5, "Барабанный бой", 2, 4, "Натиск|Заряд",
+         [effect("charge", 1), effect("strength", 1), draw()],
          order=order_spec("атака", "+1 удар", pre={"hits": 1}), no_ballista=True)
     card(6, "Смена плана", 1, 2, "Натиск|Защита|Заряд",
          [dict(op="note", text="Вплотную к врагу после шага — получи 1 Заряд, иначе 4 защиты.")],
@@ -421,10 +421,10 @@ def opening_pairs(hero, sign, rng):
     # Печати гарантированного воскового блистера рассчитаны на конкретные карты.
     if hero == "merc":
         choices = [
-            ("gm_press", "gm_sprint"), ("gm_drill_1", "gm_drill_2"),
-            ("gm_drill_acc_breath", "gm_drill_rally"), ("gm_drill_10", "gm_drill_fr_split"),
+            ("gm_press", "gm_charge"), ("gm_drill_4", "gm_drill_6"),
+            ("gm_drill_acc_breath", "gm_drill_3"), ("gm_drill_10", "gm_drill_fr_split"),
             ("gm_drill_11", "gm_drill_flurry"), ("gm_shoulder", "gm_guard_up"),
-            ("gm_drill_duel", "gm_drill_hit_back"), ("gm_crimson_rite", "gm_drill_flurry"),
+            ("gm_drill_duel", "gm_drill_rampart"), ("gm_crimson_rite", "gm_drill_flurry"),
         ]
         preferred = {"merc_camp": 2, "merc_challenge": 6, "merc_scar": 7, "merc_red_iron": 4, "merc_onslaught": 0, "merc_encircled": 2}
     elif hero == "hunter":

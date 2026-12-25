@@ -19,7 +19,7 @@ def test_cardbook_and_draft(hero, seals):
     b = CardBook.__new__(CardBook)
     b.refresh = lambda: None
     b.choose_hero(hero)
-    assert len({c.cid for c in b.pool}) == {"elf": 162, "merc": 196, "hunter": 212, "pyro": 180}[hero]
+    assert len({c.cid for c in b.pool}) == {"elf": 162, "merc": 166, "hunter": 212, "pyro": 180}[hero]
     v = Voyage(j)
     assert len(v.pool()) == seals
     assert len(PERSONAL[hero]) == (8 if hero == "elf" else 11)

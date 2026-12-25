@@ -123,7 +123,7 @@ class Voyage:
                     self.give_pack(kind=kind)
                     self.s["packs"][-1]["opening"] = list(cards)
             elif self.j.hero == "merc":
-                for kind, cards in (("plain", ("gm_press", "gm_sprint")), ("wax", ("gm_brace", "gm_fort")),
+                for kind, cards in (("plain", ("gm_press", "gm_charge")), ("wax", ("gm_brace", "gm_fort")),
                                     ("old", ("gm_shoulder", "gm_guard_up"))):
                     self.give_pack(kind=kind)
                     self.s["packs"][-1]["opening"] = list(cards)

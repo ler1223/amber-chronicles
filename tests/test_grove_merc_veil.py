@@ -109,9 +109,11 @@ def test_silver_conditions_bridges_and_other_schools():
 
 def test_merc_roster_wave_distribution_and_veil_tag():
     cards = MC.CARDS
-    assert len(cards) == 196
-    assert Counter(d["type"] for d in cards.values()) == {"attack": 66, "skill": 105, "power": 25}
-    assert Counter(d["rarity"] for d in cards.values()) == {1: 33, 2: 62, 3: 52, 4: 40, 5: 9}
+    assert len(cards) == 205
+    assert Counter(d["type"] for d in cards.values()) == {"attack": 68, "skill": 111, "power": 26}
+    assert Counter(d["rarity"] for d in cards.values()) == {1: 33, 2: 63, 3: 57, 4: 43, 5: 9}
+    assert Counter(d["rarity"] for d in (c for cid, c in cards.items() if cid in MC.pool_ids())) == {
+        1: 27, 2: 46, 3: 48, 4: 37, 5: 8}
     veil_cards = [cid for cid, d in cards.items() if "Вуаль" in M.card_tags(d)]
     assert len(veil_cards) >= 16
     assert M.lookup("Вуаль") and M.lookup("Вуаль", "g")

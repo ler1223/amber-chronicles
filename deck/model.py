@@ -131,11 +131,13 @@ def _op_text(op):
     n = op.get("n")
     if t == "counter" and op.get("fae_spent_div"):
         return f"контратака +1 за каждые {op['fae_spent_div']} сожжённые феи"
-    if t in ("temper_card", "temper_spirit", "next_fire_damage", "card_damage_buff", "reduce_burn", "spirit_ignite") or (
+    if t in ("temper_card", "temper_spirit", "temper_hand", "mult_hand", "hits_hand", "discount_hand",
+             "next_fire_damage", "card_damage_buff", "reduce_burn", "spirit_ignite") or (
             t == "pull" and op.get("burn_on_move")):
         return plain(_op_phrase(op)).rstrip(".")
     return {
-        "damage": lambda: f"{n} урона" + (f" ×{op['hits']} раза" if op.get("hits", 1) > 1 else ""),
+        "damage": lambda: (f"{n} урона" + (f" ×{op['hits']} раза" if op.get("hits", 1) > 1 else "")
+                           + ("; потратить весь Заряд: +1 удар за каждый" if op.get("charge_hits") else "")),
         "block": lambda: f"{n} защиты",
         "push": lambda: f"толчок {n}",
         "pull": lambda: f"притянуть {n}",
@@ -192,7 +194,8 @@ def _op_text(op):
         "silver": lambda: f"получить {n} Вуали",
         "spend_silver": lambda: f"потратить {n} Вуали",
         "charge": lambda: f"получить {n} Заряда",
-        "spend_charge": lambda: f"потратить {n} Заряда",
+        "spend_charge": lambda: (f"потратить до {n} Заряда: +{op.get('strength', 1)} Мощи за каждый"
+                                 if op.get("strength") else f"потратить {n} Заряда"),
         "clear_charge": lambda: "потратить весь Заряд",
         "strip_shield": lambda: f"снять {n} защиты",
         "bleed_spread": lambda: f"разнести кровотечение {n} на врагов рядом",
@@ -262,9 +265,21 @@ def _low(s):
     return s
 
 
+def _hits_word(n):
+    n = int(n)
+    if n % 10 == 1 and n % 100 != 11:
+        return "удар"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return "удара"
+    return "ударов"
+
+
 def _op_phrase(op, dmg=None):
     t = op["op"]
     n = op.get("n")
+    hit_override = None
+    if isinstance(dmg, tuple) and len(dmg) == 2:
+        dmg, hit_override = dmg
     pct = op.get("_pct")
     if pct is not None and t in STAT_DAMAGE_OPS | {"block", "heal"}:
         n = f"{int(round(pct))}%"
@@ -337,6 +352,17 @@ def _op_phrase(op, dmg=None):
                 "У Пиромантки созданные карты за энергию стоят столько же *жара*.")
     if t in ("temper_card", "temper_spirit"):
         return f"Урон этой карты {_n('+' + str(n))} до конца боя."
+    if t == "temper_hand":
+        when = "до розыгрыша" if op.get("until") == "play" else "до конца боя"
+        return f"Выбранной карте: {_n('+' + str(n))} урона {when}."
+    if t == "mult_hand":
+        when = "до розыгрыша" if op.get("until") == "play" else "до конца боя"
+        return f"Выбранной карте: {_n('+' + str(n))}% урона {when}."
+    if t == "hits_hand":
+        when = "до конца боя" if op.get("until") == "battle" else "до розыгрыша"
+        return f"Выбранной карте: {_n('+' + str(n))} {_hits_word(n)} {when}."
+    if t == "discount_hand":
+        return f"Выбранная карта стоит на {_n(n)} меньше до розыгрыша."
     if t == "next_fire_damage":
         return f"Первая атака [Огонь] в следующий ход получает {_n('+' + str(n))} к урону."
     if t == "card_damage_buff":
@@ -525,8 +551,9 @@ def _op_phrase(op, dmg=None):
     if t == "damage":
         shown = _dmg(dmg) if dmg is not None else _n(n)
         s = f"Нанести {shown} урона"
-        if op.get("hits", 1) > 1:
-            s += f" ×{_n(op['hits'])} раза"
+        hits = hit_override if hit_override is not None else op.get("hits", 1)
+        if hits > 1:
+            s += f" ×{_n(hits)} раза"
         if op.get("x"):
             s += f" +{_n(op['x'])}×X"
         if op.get("mom_k"):
@@ -535,6 +562,8 @@ def _op_phrase(op, dmg=None):
             s += f"; цель дальше {_n(op['far']['d'])} — ещё {_n('+' + str(op['far']['bonus']))}"
         if op.get("ignore_shield"):
             s += " (*щит* цели не спасает)"
+        if op.get("charge_hits"):
+            s += ". Потратить весь *Заряд*: +1 удар за каждый потраченный *Заряд*"
         return s + "."
     if t == "counter" and op.get("fae_spent_div"):
         return f"Получить *контратаку*: +1 за каждые {_n(op['fae_spent_div'])} сожжённые феи."
@@ -644,8 +673,10 @@ def _op_phrase(op, dmg=None):
                                  else f"Потратить {_n(n)} *Вуали*."),
         "charge": lambda: (f"Получить {_n(n)} *Заряд*." if n == 1
                            else f"Получить {_n(n)} *Заряда*."),
-        "spend_charge": lambda: ("Потратить 1 *Заряд*." if n == 1
-                                 else f"Потратить {_n(n)} *Заряда*."),
+        "spend_charge": lambda: (f"Потратить до {_n(n)} *Заряда*: получить {_n('+' + str(op.get('strength', 1)))} *Мощи* за каждый."
+                                 if op.get("strength") else
+                                 ("Потратить 1 *Заряд*." if n == 1
+                                  else f"Потратить {_n(n)} *Заряда*.")),
         "clear_charge": lambda: "Потратить весь *Заряд*.",
         "strip_shield": lambda: f"Снять {_n(n)} *защиты* с цели.",
         "bleed_spread": lambda: f"Разнести *кровотечение* {_n(n)} на врагов рядом с целью.",

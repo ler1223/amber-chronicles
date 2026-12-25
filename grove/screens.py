@@ -1508,7 +1508,11 @@ class GroveFightScreen(BattleScreen):
                 # До оплаты показываем потенциальную силу заклинания на карте.
                 values = self.b.damage_preview(card, "main")
                 if values:
-                    yield f"Всем по {values[0]} урона"
+                    first = values[0]
+                    if isinstance(first, tuple):
+                        yield f"Всем по {first[0]} урона ×{first[1]}"
+                    else:
+                        yield f"Всем по {first} урона"
             elif preview:
                 losses = [preview.get(self.combat.units.index(u), (0, False, 0))[0] for u in self.b.foes()]
                 if losses and min(losses) == max(losses):

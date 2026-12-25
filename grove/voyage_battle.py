@@ -413,7 +413,12 @@ class VoyageBattle(ForestBattle, GroveBattle):
         factor = self.multiplier(card) + 0.60 * ("heavy" in k) - 0.25 * ("light" in k)
         if "surround" in k:
             factor += 0.20 * sum(cheb(f.cell, self.hero.cell) == 1 for f in self.foes())
-        return [round((n + bonus) * factor) * (2 if self.blood and not i else 1) for i, n in enumerate(values)]
+        out = []
+        for i, value in enumerate(values):
+            n, hits = value if isinstance(value, tuple) else (value, None)
+            scaled = round((n + bonus) * factor) * (2 if self.blood and not i else 1)
+            out.append((scaled, hits) if hits is not None else scaled)
+        return out
 
     def gain_shield(self, u, n):
         c = self.run_relics.active_card if hasattr(self, "run_relics") else None

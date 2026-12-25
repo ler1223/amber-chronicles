@@ -180,7 +180,7 @@ class Journey:
             definitions.update(MC.TOKENS)
             heroes = dict(data["heroes"]["heroes"])
             heroes["merc"] = dict(
-                heroes["merc"], starter=list(MC.campaign()[0][0].starter), rewards=list(MC.CARDS),
+                heroes["merc"], starter=list(MC.campaign()[0][0].starter), rewards=list(MC.pool_ids()),
                 rewards_by_variant={}, starter_by_variant={}, passives={}, basic=dict(MC.BASIC),
                 about="Собирай серии из трёх атак, способностей или Сил. Используй Разгон и сталкивай врагов.",
                 rule="Серия одного типа сохраняется между ходами. После третьей карты или при смене типа начинай с первой. "

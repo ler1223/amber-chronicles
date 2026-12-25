@@ -16,6 +16,7 @@ from .pyro_alloy import Alloy
 from .expansion import ExpansionBattle, ExpansionGarden, choose, is_part
 
 QUIETUS_PLAY = {"op": "grove_quietus_play"}
+HAND_BUFF_OPS = frozenset(("temper_hand", "mult_hand", "hits_hand", "discount_hand"))
 
 
 def _shield_attack(main):
@@ -371,6 +372,10 @@ class GroveBattle(ExpansionBattle, Battle):
     def battle_start_mods(self):
         if self.journey.hero == "elf":
             self.garden = getattr(self,"garden_type",GroveGarden)(self)
+        if self.journey.hero == "merc":
+            for card in self.run.deck:
+                if M.card_ranks(card.base) and not card.base.get("alloy"):
+                    card.rank = 1
         self.dmg_k *= self.encounter_scale[1]
         super().battle_start_mods()
         if not self.journey.custom and not self.journey.cycle and self.journey.stage == 0 and (not self.journey.legacy or self.journey.attempt == 1):
@@ -701,7 +706,7 @@ class GroveBattle(ExpansionBattle, Battle):
         for card in self.run.deck:
             if card.cid == "gh_moon":
                 card._d = None
-            if card.base.get("alloy"):
+            if card.base.get("alloy") or (self.journey.hero == "merc" and M.card_ranks(card.base)):
                 card.rank = 1
 
     def effect_radius(self, u):
@@ -795,7 +800,33 @@ class GroveBattle(ExpansionBattle, Battle):
     def power_fire(self, ev, card=None, src=None):
         if ev == "end" and self.techniques:
             yield from self.techniques.end_phase()
+        if ev == "charge_spent":
+            self.rank_event("charge_spent")
         yield from super().power_fire(ev, card, src)
+
+    def rank_event(self, event):
+        """Прокачка карт Наёмника по боевым событиям (раз за ход на карту)."""
+        if self.journey.hero != "merc" or self.result:
+            return
+        seen = set()
+        for card in [*self.run.deck, *self.hand, *self.draw_pile, *self.discard,
+                     *self.used, *self.exhaust, *self.guard]:
+            if id(card) in seen:
+                continue
+            seen.add(id(card))
+            ranks = M.card_ranks(card.base)
+            if not ranks or card.rank >= len(ranks):
+                continue
+            triggers = card.base.get("rank_triggers") or ()
+            if not any(t.get("on") == event for t in triggers):
+                continue
+            key = ("rank", card.uid, self.turn, event)
+            if key in self.powered:
+                continue
+            self.powered.add(key)
+            card.rank += 1
+            self.say(f"{card.base.get('name', card.name)}: ранг {card.spirit_rank_name}", (255, 225, 140))
+            self.fx("power", unit=self.hero, uid=card.uid, name=card.name)
 
     def end_turn(self, *, from_finale=False):
         if self.opposition:
@@ -1093,6 +1124,11 @@ class GroveBattle(ExpansionBattle, Battle):
             if self.opposition and card.uid in self.opposition.swallowed:
                 yield from self.opposition.after_card(card, target, start, before+1)
                 return
+            if mode == "main" and self.played > before and not self.result:
+                use = card.d["main"]
+                if use.get("target") == "hand_other" and any(
+                        o.get("op") in HAND_BUFF_OPS for o in use.get("do", ())):
+                    self.rank_event("hand_buff")
             if state and card.uid in self.techniques.moon_returns:
                 self.techniques.moon_returns.discard(card.uid)
                 if len(self.hand) < HAND_MAX:

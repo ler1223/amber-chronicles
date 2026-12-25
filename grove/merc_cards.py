@@ -34,7 +34,7 @@ def when(k, n=None, **kw):
     return d
 
 
-def iff(cond, *, plus=None, mult=None, do=None, repeat=None):
+def iff(cond, *, plus=None, mult=None, do=None, repeat=None, hits=None):
     d = {"when": cond}
     if plus is not None:
         d["plus"] = plus
@@ -44,10 +44,35 @@ def iff(cond, *, plus=None, mult=None, do=None, repeat=None):
         d["do"] = do
     if repeat:
         d["repeat"] = repeat
+    if hits is not None:
+        d["hits"] = hits
     return d
 
 
 CARDS = {}
+# Карты, убранные из активного пула Наёмника (26.12.2026), но не удалённые:
+# определения и иллюстрации остаются в коде, чтобы их можно было вернуть или переработать.
+RETIRED = frozenset((
+    # Вуаль/Кровь: дубли и плоские склейки
+    "gm_veil_guard", "gm_veil_cleanse", "gm_veil_bulwark", "gm_veil_ram", "gm_veil_hammer",
+    "gm_blood_guard", "gm_blood_price", "gm_quake_ward", "gm_push_guard", "gm_fracture_ward",
+    "gm_chain",
+    # Клоны Надлома/Крови/Натиска и склейки
+    "gm_avalanche", "gm_bind", "gm_blood_trail", "gm_blood_rush", "gm_overrun",
+    "gm_sprint", "gm_thorns",
+    # Арсенал: числовые/дублирующие атаки и шаблонные приказы/реакции
+    "gm_drill_1", "gm_drill_2", "gm_drill_fr_hammerer", "gm_drill_halt", "gm_drill_hit_back",
+    "gm_drill_inertia", "gm_drill_open", "gm_drill_pin", "gm_drill_rising", "gm_drill_runner",
+    "gm_drill_trophy", "gm_drill_acc_heavy_step", "gm_drill_29", "gm_drill_fr_corner",
+    "gm_drill_rally", "gm_drill_9", "gm_drill_limit",
+    # Дополнительный список спорных
+    "gm_iron_oath", "gm_silver_verdict", "gm_indomitable", "gm_drill_riposte",
+))
+
+
+def pool_ids():
+    """Активный пул карт героя: всё из CARDS, кроме архивных RETIRED."""
+    return tuple(cid for cid in CARDS if cid not in RETIRED)
 
 
 def add(key, name, cost, rank, vfx, tags, target, ops, *, type=None,
@@ -499,6 +524,88 @@ _CZN_MERC = (
 for _i, _key in enumerate(_CZN_MERC):
     CARDS["gm_" + _key]["ill"] = [CARDS["gm_" + _key]["ill"][0], 0.5, round(0.42 + 0.001 * _i, 3), 1.0]
 
+# ---------------------------------------------------------------- Заряд, Мощь и карты на карты в руке
+add("accumulator", "Накопитель", 2, 4, "focus", "Натиск|Заряд", "self",
+    [op("charge", 1)], type="power",
+    power={"on": "turn", "do": [op("charge", 1)],
+           "also": [{"on": "charge_spent", "once": True, "aim": "self",
+                     "do": [op("strength", 1)]}]},
+    art="card_m_acc_charge")
+CARDS["gm_accumulator"]["ill"] = ["card_m_acc_charge", 0.5, 0.45, 1.0]
+
+add("discharger", "Разрядник", 2, 4, "power_strike", "Натиск|Удар|Заряд", "enemy",
+    [op("damage", 4, charge_hits=True)], range=1, type="attack",
+    conds=[iff(when("charge_before", 3), do=[op("strength", 1)])],
+    art="card_m_blade_storm")
+CARDS["gm_discharger"]["ill"] = ["card_m_blade_storm", 0.5, 0.45, 1.0]
+
+add("focus_charge", "Сосредоточение", 1, 3, "focus", "Натиск|Стойка|Заряд", "self",
+    [op("block", 4), op("spend_charge", 2, strength=1)], type="skill", no_ballista=True,
+    art="card_m_ring")
+CARDS["gm_focus_charge"]["ill"] = ["card_m_ring", 0.5, 0.45, 1.0]
+
+add("mentor", "Наставление", 2, 3, "focus", "Стойка|Натиск", "hand_other",
+    [op("temper_hand", 3, until="battle"), op("strength", 1)],
+    type="skill", hand_filter="damage", art="card_m_czn_rally")
+CARDS["gm_mentor"]["ill"] = ["card_m_czn_rally", 0.5, 0.44, 1.0]
+CARDS["gm_mentor"]["alt"] = {"target": "self", "do": [op("block", 2)]}
+
+add("sharpen", "Заточить сталь", 1, 2, "focus", "Натиск|Стойка", "hand_other",
+    [op("mult_hand", 50, until="play"), op("block", 3)],
+    type="skill", hand_filter="damage", art="card_m_temper")
+CARDS["gm_sharpen"]["ill"] = ["card_m_temper", 0.5, 0.45, 1.0]
+CARDS["gm_sharpen"]["alt"] = {"target": "self", "do": [op("block", 2)]}
+
+add("double_swing", "Двойной замах", 2, 4, "focus", "Натиск|Удар|Комбо", "hand_other",
+    [op("hits_hand", 1, until="play"), op("momentum", 1), op("block", 3)],
+    type="skill", hand_filter="damage", art="card_m_acc_hammerblade")
+CARDS["gm_double_swing"]["ill"] = ["card_m_acc_hammerblade", 0.5, 0.45, 1.0]
+CARDS["gm_double_swing"]["alt"] = {"target": "self", "do": [op("block", 2)]}
+
+add("inspire", "Воодушевление", 1, 3, "haste", "Натиск|Стойка", "hand_other",
+    [op("discount_hand", 2), op("block", 3)],
+    type="skill", hand_filter="cost", art="card_m_rally")
+CARDS["gm_inspire"]["ill"] = ["card_m_rally", 0.5, 0.45, 1.0]
+CARDS["gm_inspire"]["alt"] = {"target": "self", "do": [op("block", 2)]}
+
+# Прокачивающиеся по триггерам карты: ранг I–III сбрасывается в начале/конце боя.
+_CHARGE_BLADE_NOTE = "Раз за ход, когда тратишь Заряд, повысь ранг (до III)."
+add("charge_blade", "Клинок заряда", 1, 3, "power_strike", "Натиск|Удар|Заряд", "enemy",
+    [op("damage", 4), note(_CHARGE_BLADE_NOTE)],
+    range=1, type="attack", art="card_m_acc_bonebreaker")
+_cb = CARDS["gm_charge_blade"]
+_cb["ill"] = ["card_m_acc_bonebreaker", 0.5, 0.45, 1.0]
+_cb["rank_triggers"] = [{"on": "charge_spent", "once": "turn"}]
+def _charge_blade_main(ops, ifs=None):
+    main = {"target": "enemy", "range": 1, "vfx": "power_strike", "do": deepcopy(ops)}
+    if ifs:
+        main["if"] = deepcopy(ifs)
+    return main
+_cb["ranks"] = [
+    {"main": _charge_blade_main([op("damage", 4), note(_CHARGE_BLADE_NOTE)])},
+    {"main": _charge_blade_main([op("damage", 5), note(_CHARGE_BLADE_NOTE)],
+                                [iff(when("charge", 2), hits=1)])},
+    {"main": _charge_blade_main([op("damage", 6), note(_CHARGE_BLADE_NOTE)],
+                                [iff(when("charge", 2), hits=1, do=[op("strength", 1)])])},
+]
+
+_WAR_CRY_NOTE = "Раз за ход, когда разыгрываешь карту на карту в руке, повысь ранг (до III)."
+add("war_cry", "Строевой клич", 1, 3, "e_war_cry", "Натиск|Стойка", "hand_other",
+    [op("temper_hand", 2, until="battle"), op("block", 2), note(_WAR_CRY_NOTE)],
+    type="skill", hand_filter="damage", art="card_m_leader_cry")
+_wc = CARDS["gm_war_cry"]
+_wc["ill"] = ["card_m_leader_cry", 0.5, 0.45, 1.0]
+_wc["alt"] = {"target": "self", "do": [op("block", 2)]}
+_wc["rank_triggers"] = [{"on": "hand_buff", "once": "turn"}]
+def _war_cry_main(ops):
+    return {"target": "hand_other", "hand_filter": "damage", "vfx": "e_war_cry", "do": deepcopy(ops)}
+_wc["ranks"] = [
+    {"main": _war_cry_main([op("temper_hand", 2, until="battle"), op("block", 2), note(_WAR_CRY_NOTE)])},
+    {"main": _war_cry_main([op("temper_hand", 3, until="battle"), op("block", 3), note(_WAR_CRY_NOTE)])},
+    {"main": _war_cry_main([op("temper_hand", 3, until="battle"), op("hits_hand", 1, until="play"),
+                            op("block", 3), note(_WAR_CRY_NOTE)])},
+]
+
 arsenal.mercenary(add)
 doctrines.mercenary(CARDS, add)
 
@@ -697,55 +804,61 @@ def decorate(c, keys):
     if not keys:
         return
     d = deepcopy(c.base)
-    main = d["main"]
-    if main.get("power"):
-        main["show_power_conditions"] = True
-    for key in keys:
-        for cond, kind, value in DECOR[key]:
-            if kind == "flag":
-                main[value] = True
-            elif kind == "plus":
-                area = main["target"] == "area" or any(o["op"].startswith("aoe_") for o in main["do"])
-                if key in ("gm_s_bash", "gm_s_ram") and area:
-                    value = 2
-                _add_plus(main, cond, value)
-            elif kind == "mult":
-                main.setdefault("if", []).append({"when": dict(cond or {"k": "always"}), "mult": value})
-            elif kind == "cond":
-                entry = {"when": dict(cond or {"k": "always"})}
-                for field_name, field_value in value.items():
-                    entry[field_name] = list(field_value) if isinstance(field_value, list) else field_value
-                area = main["target"] == "area" or any(o["op"].startswith("aoe_") for o in main["do"])
-                if key == "gm_s_charge_edge" and area and entry.get("plus"):
-                    entry["plus"] = 2
-                main.setdefault("if", []).append(entry)
-            elif kind == "order_post":
-                if isinstance(main.get("order"), dict):
-                    order = dict(main["order"])
-                    order["post"] = [*order.get("post", ()), *[dict(v) for v in value]]
-                    main["order"] = order
-                    text = SEALS.get(key, (0, "", ""))[2]
-                    if text and not any(o.get("op") == "note" and o.get("text") == text for o in main.get("do", ())):
-                        main["do"] = [*main.get("do", ()), note(text)]
-            elif kind == "do":
-                if cond:
-                    main.setdefault("if", []).append({"when": dict(cond), "do": [dict(v) for v in value]})
-                    if key == "gm_s_crush":
-                        main["if"][-1]["ill"] = ["steel_seal_2", 0.5, 0.5, 1.0]
-                else:
-                    main["do"] = [*main.get("do", ()), *[dict(v) for v in value]]
-            elif kind == "pierce":
-                for o in _ops(main):
-                    if o["op"] == "damage":
-                        o["ignore_shield"] = True
-            elif kind == "reach":
-                for field in ("step", "dash", "reach"):
-                    if field in main:
-                        main[field] += value
-            elif kind == "tag":
-                d["tags"] = list(dict.fromkeys((*d.get("tags", ()), value)))
-            elif kind == "rule":
-                d["rules"] = list(dict.fromkeys((*d.get("rules", ()), value)))
+
+    def apply(main):
+        if main.get("power"):
+            main["show_power_conditions"] = True
+        for key in keys:
+            for cond, kind, value in DECOR[key]:
+                if kind == "flag":
+                    main[value] = True
+                elif kind == "plus":
+                    area = main["target"] == "area" or any(o["op"].startswith("aoe_") for o in main["do"])
+                    if key in ("gm_s_bash", "gm_s_ram") and area:
+                        value = 2
+                    _add_plus(main, cond, value)
+                elif kind == "mult":
+                    main.setdefault("if", []).append({"when": dict(cond or {"k": "always"}), "mult": value})
+                elif kind == "cond":
+                    entry = {"when": dict(cond or {"k": "always"})}
+                    for field_name, field_value in value.items():
+                        entry[field_name] = list(field_value) if isinstance(field_value, list) else field_value
+                    area = main["target"] == "area" or any(o["op"].startswith("aoe_") for o in main["do"])
+                    if key == "gm_s_charge_edge" and area and entry.get("plus"):
+                        entry["plus"] = 2
+                    main.setdefault("if", []).append(entry)
+                elif kind == "order_post":
+                    if isinstance(main.get("order"), dict):
+                        order = dict(main["order"])
+                        order["post"] = [*order.get("post", ()), *[dict(v) for v in value]]
+                        main["order"] = order
+                        text = SEALS.get(key, (0, "", ""))[2]
+                        if text and not any(o.get("op") == "note" and o.get("text") == text for o in main.get("do", ())):
+                            main["do"] = [*main.get("do", ()), note(text)]
+                elif kind == "do":
+                    if cond:
+                        main.setdefault("if", []).append({"when": dict(cond), "do": [dict(v) for v in value]})
+                        if key == "gm_s_crush":
+                            main["if"][-1]["ill"] = ["steel_seal_2", 0.5, 0.5, 1.0]
+                    else:
+                        main["do"] = [*main.get("do", ()), *[dict(v) for v in value]]
+                elif kind == "pierce":
+                    for o in _ops(main):
+                        if o["op"] == "damage":
+                            o["ignore_shield"] = True
+                elif kind == "reach":
+                    for field in ("step", "dash", "reach"):
+                        if field in main:
+                            main[field] += value
+                elif kind == "tag":
+                    d["tags"] = list(dict.fromkeys((*d.get("tags", ()), value)))
+                elif kind == "rule":
+                    d["rules"] = list(dict.fromkeys((*d.get("rules", ()), value)))
+
+    apply(d["main"])
+    for level in d.get("ranks", ()):
+        if isinstance(level, dict) and "main" in level:
+            apply(level["main"])
     c.base, c._d = d, None
 
 
@@ -770,7 +883,8 @@ def campaign():
         theme, text, ids, host, mark = group
         extra = {"Натиск": "march pursue hatchet", "Стойка": "bastion anvil metal crystal aegis ruby bind",
                  "Надлом": "fault harvest nick chain saw"}
-        cards = tuple("gm_" + k for k in (ids + " " + extra[theme]).split())
+        cards = tuple(cid for cid in ("gm_" + k for k in (ids + " " + extra[theme]).split())
+                      if cid not in RETIRED)
         seals = tuple(k for k, school in SEAL_SCHOOL.items() if school == theme)
         support = tuple("gm_" + k for k in (
             "press", "sprint", "breath", "brace", "fort", "shield_crush", "brittle",
@@ -783,13 +897,16 @@ def campaign():
             "gold_clutch", "turn_shield")
             if "gm_" + k not in cards)
         options = {
-            "Натиск": "lance exchange return dance stride drill_acc_tread drill_acc_unstoppable drill_inertia",
+            "Натиск": "lance exchange return dance stride drill_acc_tread drill_acc_unstoppable drill_inertia "
+                      "accumulator discharger sharpen double_swing charge_blade",
             "Стойка": "duel_law breakguard drill_duel drill_hit_back drill_rampart drill_riposte "
-                      "drill_3 drill_temper drill_unbreak standard vanguard drill_rally",
+                      "drill_3 drill_temper drill_unbreak standard vanguard drill_rally "
+                      "focus_charge mentor inspire war_cry",
             "Надлом": "barricade magnet drill_up_press drill_fr_ruin drill_flurry drill_butcher "
                       "drill_limit drill_last_word drill_leech drill_frenzy fervour",
         }[theme]
         support += tuple("gm_" + k for k in ("bridge reprise deploy reserve veteran retrain " + options).split())
+        support = tuple(cid for cid in support if cid not in RETIRED)
         lessons.append(replace(
             land, theme=theme, lesson=text, starter=base + cards[:5],
             opening=(*cards[:3], BASIC["movement"], BASIC["defense"]),

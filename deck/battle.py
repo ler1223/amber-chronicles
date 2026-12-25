@@ -31,6 +31,19 @@ IMPACT = ("impact", 0.0)     # экран: проиграть выпущенны
 STEP_T = 0.2                     # длительность шага фигурки (по прямой; разгон и торможение — вдвое дольше)
 COLLIDE = 3                      # урон столкновения за каждую невыполненную клетку толчка
 BALLISTA_DIRS = ((1, 0), (0, 1), (-1, 0), (0, -1))
+def _card_deals_damage(card):
+    def scan(ops):
+        for o in ops or ():
+            if not isinstance(o, dict):
+                continue
+            if o.get("op") in ("damage", "body_slam"):
+                return True
+            if isinstance(o.get("do"), (list, tuple)) and scan(o["do"]):
+                return True
+        return False
+    return scan((card.d.get("main") or {}).get("do", ()))
+
+
 ONCE = {"burn_all", "block", "heat", "draw", "energy", "heal", "lose_hp", "strength", "collide_x2", "thorns", "cleanse", "rage",
         "keep_momentum", "momentum", "ranged_bonus", "focus", "heat_regen", "add_card", "add_form", "converge_forms",
         "choose_token", "select_draw", "redraw_hand", "scry_random", "proc", "discard_highest", "dice",
@@ -174,6 +187,11 @@ class Battle:
         self.guard = []                                   # карты, ждущие в руке ход врага (отклик на события)
         self.temper = {}                                  # Закалка: uid карты → прибавка до конца боя
         self.card_mult = {}                               # Прививка мощи: uid карты → +% урона до конца боя
+        self.card_hits = {}                               # uid карты → +N ударов до конца боя
+        self.card_temper_next = {}                        # uid карты → +N урона до следующего розыгрыша
+        self.card_mult_next = {}                          # uid карты → +N% урона до следующего розыгрыша
+        self.card_hits_next = {}                          # uid карты → +N ударов до следующего розыгрыша
+        self.card_discount = {}                           # uid карты → скидка до следующего розыгрыша
         self.exhaust_plays = {}
         self.finale_pending = False
         self._mom = None                                  # разгон на момент розыгрыша (для условия «Разгон N»)
@@ -1517,6 +1535,11 @@ class Battle:
             bonus = max(self.temper.get(card.uid, 0), self.temper.pop(partner.uid, 0))
             if bonus:
                 self.temper[card.uid] = bonus
+            for table in ("card_mult", "card_hits"):
+                values = getattr(self, table)
+                best = max(values.get(card.uid, 0), values.pop(partner.uid, 0))
+                if best:
+                    values[card.uid] = best
             card.rank += 1
             self.say(f"{card.name}: слияние", (255, 190, 110))
             self.queue_card_event("merged", card)
@@ -1748,8 +1771,9 @@ class Battle:
         owner = getattr(source, "ballista_owner", None)
         if owner is not None:
             clone.ballista_owner = owner
-        if source.uid in self.temper:
-            self.temper[clone.uid] = self.temper[source.uid]
+        for table in ("temper", "card_mult", "card_hits"):
+            if source.uid in getattr(self, table):
+                getattr(self, table)[clone.uid] = getattr(self, table)[source.uid]
         self.receive_card(clone)
         self.fx("created", unit=self.hero, uid=clone.uid)
         self.queue.append(("create", clone))
@@ -1800,6 +1824,11 @@ class Battle:
             price = 0
         if card.uid in self.lead_discounts:
             price = max(0, price - 1)
+        targeted = self.card_discount.get(card.uid, 0)
+        if targeted and price > 0:
+            price = max(0, price - targeted)
+            if consume:
+                self.card_discount.pop(card.uid, None)
         turn, discount = self.retained_card_discounts.get(card.uid, (None, 0))
         if turn == self.turn and price > 0:
             price = max(0, price - discount)
@@ -1874,6 +1903,13 @@ class Battle:
         if t in ("hand_retain", "hand_other"):
             options = [c for c in self.hand if c is not card and (
                 t == "hand_other" or "retain" in M.card_rules(c.d) or c.uid in self.temporary_retain)]
+            if t == "hand_other":
+                hand_filter = u.get("hand_filter")
+                if hand_filter == "damage":
+                    options = [c for c in options if _card_deals_damage(c)]
+                elif hand_filter == "cost":
+                    options = [c for c in options if c.cost > 0 and not c.d.get("x_cost")
+                               and not c.d.get("token") and "unactivatable" not in M.card_rules(c.d)]
             return options if len(options) >= u.get("count", 1) else []
         if t == "hand_attach":
             sid = next((op["attach"] for op in u.get("do", ()) if op["op"] == "attach"), None)
@@ -2634,11 +2670,14 @@ class Battle:
     def play(self, card, mode, target, free=False, auto=False):
         relics = self.run_relics
         previous, relics.active_card = relics.active_card, card if mode == "main" else None
+        uses_before = card.uses
         try:
             yield from self._play(card, mode, target, free=free, auto=auto)
             if card.uid in self.hand_relics.played:
                 boss_rules.on_card_played(self, card, mode)
         finally:
+            if mode == "main" and card.uses != uses_before:
+                self.clear_card_play_buffs(card)
             relics.active_card = previous
 
     def _play(self, card, mode, target, free=False, auto=False):
@@ -2811,7 +2850,7 @@ class Battle:
             self._focus_card = card
             self._focus_before = bool(h.ds.get("focus"))
             ctx["emp"] = 0 if shooter is not None else self.card_damage_buff(h, card, consume=True)
-            ctx["temper"] = self.temper.get(card.uid, 0)
+            ctx["temper"] = self.card_buff_damage(card, mode)
             if getattr(self, "techniques", None) and hasattr(self.techniques, "order_prepare"):
                 self.techniques.order_prepare(card, tgt, ctx)
         ops = u.get("do", [])
@@ -3145,6 +3184,25 @@ class Battle:
                     and (not key[2] or key[2] == card_type)]
         return sum(buffs.pop(key) if consume else buffs[key] for key in matching)
 
+    def card_buff_damage(self, card, mode="main"):
+        """Прибавка к урону конкретной карте: до конца боя + до следующего розыгрыша."""
+        if card is None or mode != "main":
+            return 0
+        return self.temper.get(card.uid, 0) + self.card_temper_next.get(card.uid, 0)
+
+    def card_buff_hits(self, card, mode="main"):
+        if card is None or mode != "main":
+            return 0
+        return self.card_hits.get(card.uid, 0) + self.card_hits_next.get(card.uid, 0)
+
+    def clear_card_play_buffs(self, card):
+        """Снять эффекты «до розыгрыша» после основного розыгрыша карты."""
+        uid = card.uid
+        self.card_temper_next.pop(uid, None)
+        self.card_mult_next.pop(uid, None)
+        self.card_hits_next.pop(uid, None)
+        self.card_discount.pop(uid, None)
+
     def damage_preview(self, card, mode):
         """Реальный урон карты по герою без уязвимости/метки/брони цели.
 
@@ -3165,7 +3223,7 @@ class Battle:
                "hand_before": len(self.hand) - (1 if card in self.hand and mode == "main" else 0),
                "had_lead": card.uid in self.lead_discounts}
         if mode == "main":
-            ctx["temper"] = self.temper.get(card.uid, 0)
+            ctx["temper"] = self.card_buff_damage(card, mode)
             ctx["emp"] = self.card_damage_buff(h, card)
         emp, mom, focus, dbl = ctx["emp"], (ds["momentum"] if self.mech == "momentum" else 0), \
             bool(ds["focus"]), bool(self.double_next and mode == "main")
@@ -3231,14 +3289,24 @@ class Battle:
             if kind in ("damage", "body_slam") and mode == "main" and card.d.get("type") == "attack" \
                     and self.double_attacks > 0:
                 n *= 2
-            out.append(max(0, int(n)))
+            base_hits = max(1, int(op.get("hits", 1)))
+            hits = base_hits
+            if mode == "main":
+                hits += self.card_buff_hits(card, mode)
+                if op.get("charge_hits"):
+                    hits += int(ds.get("charge", 0))
+                for c in u.get("if", []):
+                    if c.get("hits") and self.met(c["when"], None, ctx.get("before"), ctx):
+                        hits += int(c["hits"])
+            value = max(0, int(n))
+            out.append((value, hits) if hits != base_hits else value)
         return out
 
     def card_damage_pct(self, card):
         """Постоянные +% урона карты: Полнолуние и Прививка мощи."""
         if card is None:
             return 0
-        pct = self.card_mult.get(card.uid, 0)
+        pct = self.card_mult.get(card.uid, 0) + self.card_mult_next.get(card.uid, 0)
         if "spell" in card.tag_ids:
             pct += self.mod_sum("spell_damage_pct")
         if card.d.get("type") == "attack":
@@ -3376,6 +3444,16 @@ class Battle:
                     if tgt.shield > 0 and ctx.get("card") is not None and "pulverize" in ctx["card"].tag_ids:
                         n = n * 6 // 5
                 hits = max(1, int(op.get("hits", 1)))
+                if src is h:
+                    hits += self.card_buff_hits(ctx.get("card"))
+                    if op.get("charge_hits"):
+                        spent = int(src.ds.get("charge", 0))
+                        if spent:
+                            hits += spent
+                            src.ds["charge"] = 0
+                            self._icons(src)
+                            self.say(f"Заряд · +{spent} к числу ударов", (255, 221, 150))
+                            yield from self.power_fire("charge_spent")
                 extra = int(ctx.get("order_extra_hit", 0))
                 if src is h:
                     for c in ctx.get("conds", []):
@@ -3438,6 +3516,16 @@ class Battle:
                     if ctx.get("double_done"):
                         dbl = 2
                 hits = max(1, int(op.get("hits", 1)))
+                if src is h:
+                    hits += self.card_buff_hits(ctx.get("card"))
+                    if op.get("charge_hits"):
+                        spent = int(src.ds.get("charge", 0))
+                        if spent:
+                            hits += spent
+                            src.ds["charge"] = 0
+                            self._icons(src)
+                            self.say(f"Заряд · +{spent} к числу ударов", (255, 221, 150))
+                            yield from self.power_fire("charge_spent")
                 extra = int(ctx.get("order_extra_hit", 0))
                 if src is h:
                     for c in ctx.get("conds", []):
@@ -4087,6 +4175,30 @@ class Battle:
                 else:
                     src.hp = min(src.max_hp, src.hp + n)
                     self.c.emit("heal", unit=src, amount=n)
+            elif k in ("temper_hand", "mult_hand", "hits_hand", "discount_hand"):
+                default_until = "play" if k in ("hits_hand", "discount_hand") else "battle"
+                until = op.get("until") or default_until
+                for c in ctx.get("hand_targets", ()):
+                    if c not in self.hand:
+                        continue
+                    if k == "temper_hand":
+                        table = self.card_temper_next if until == "play" else self.temper
+                        table[c.uid] = table.get(c.uid, 0) + n
+                        self.say(f"«{c.name}»: +{n} урона "
+                                 + ("до розыгрыша" if until == "play" else "до конца боя"), (255, 220, 120))
+                    elif k == "mult_hand":
+                        table = self.card_mult_next if until == "play" else self.card_mult
+                        table[c.uid] = table.get(c.uid, 0) + n
+                        self.say(f"«{c.name}»: +{n}% урона "
+                                 + ("до розыгрыша" if until == "play" else "до конца боя"), (255, 220, 120))
+                    elif k == "hits_hand":
+                        table = self.card_hits_next if until == "play" else self.card_hits
+                        table[c.uid] = table.get(c.uid, 0) + n
+                        self.say(f"«{c.name}»: +{n} к числу ударов "
+                                 + ("до розыгрыша" if until == "play" else "до конца боя"), (255, 220, 120))
+                    elif k == "discount_hand":
+                        self.card_discount[c.uid] = self.card_discount.get(c.uid, 0) + n
+                        self.say(f"«{c.name}»: цена ниже на {n} до розыгрыша", (255, 220, 120))
             elif k in ("temper_card", "temper_spirit"):
                 card = ctx["card"]
                 value = self.temper.get(card.uid, 0) + n
@@ -4199,6 +4311,11 @@ class Battle:
                 if spent:
                     self.say(f"Потрачен заряд · {src.ds['charge']}/3", (255, 221, 150))
                     yield from self.power_fire("charge_spent")
+                    gain = spent * int(op.get("strength", 0) or 0)
+                    if gain:
+                        src.ds["strength"] += gain
+                        self.fx("status", unit=src, el="rally")
+                        self.say(f"Заряд → Мощь: +{gain}", (255, 190, 120))
             elif k == "clear_charge" and src is h:
                 spent = src.ds.get("charge", 0)
                 src.ds["charge"] = 0

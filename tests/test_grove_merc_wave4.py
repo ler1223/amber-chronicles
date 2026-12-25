@@ -21,10 +21,10 @@ def test_signal_order_damage_and_drum_extra_hit():
     put(b, a, (3, 2))
     a.hp = a.max_hp = 100
     play(b, "gm_drill_5")
-    assert (h.ds["strength"], h.ds["momentum"]) == (1, 3)
+    assert (h.ds["strength"], h.ds["charge"]) == (1, 1)
     play(b, "gm_strike", a)
-    # 2 удара: первый 6+3 Разгона+1 Мощь, второй 6+3 Разгона+1 Мощь.
-    assert 100 - a.hp == 20
+    # 2 удара от Приказа: по 6 + 1 Мощи.
+    assert 100 - a.hp == 14
 
 
 def test_captain_gambit_ranks_and_turtle_choices():

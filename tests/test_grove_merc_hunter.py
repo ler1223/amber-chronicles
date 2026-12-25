@@ -77,9 +77,11 @@ def play(b, cid, target=None, mode="main"):
 
 
 def test_cards_seals_art_and_text_are_complete():
-    assert len(MC.CARDS) == 196 and len(HC.CARDS) == 212
+    assert len(MC.CARDS) == 205 and len(HC.CARDS) == 212
+    assert len(MC.pool_ids()) == 166 and MC.RETIRED <= set(MC.CARDS)
+    assert not (MC.RETIRED & set(MC.pool_ids()))
     assert MC.CARDS["gm_hatchet"]["cost"] == 0  # заметка 24.12: цена 0, иначе теряет смысл
-    assert sum(bool(d["main"].get("power")) for d in MC.CARDS.values()) == 25
+    assert sum(bool(d["main"].get("power")) for d in MC.CARDS.values()) == 26
     assert sum(bool(d["main"].get("power")) for d in HC.CARDS.values()) == 24
     assert len(MC.SEALS) == 51 and len(HC.SEALS) == 51
     assert not (set(MC.CARDS) & set(MC.SEALS)) and not (set(HC.CARDS) & set(HC.SEALS))
@@ -132,7 +134,7 @@ def test_campaign_schools_start_and_rewards(hero, module, tag, tmp_path):
         school = j.sortie
         assert school.theme == expected
         assert len(school.starter) == 10 and len(school.opening) == 5
-        expected_size = {"Натиск": 18, "Стойка": 22, "Надлом": 20,
+        expected_size = {"Натиск": 16, "Стойка": 19, "Надлом": 17,
                          "Прицел": 19, "Засада": 19, "Колчан": 22}[expected]
         assert len(set(school.cards)) == expected_size and len(school.seals) == 12
         assert all(cid in j.data["cards"]["cards"] for cid in (*school.starter, *school.cards))
@@ -166,8 +168,11 @@ def test_big_expedition_pool_campaign_and_draft_packs():
         j = Journey(None, 5, hero)
         j.cleared = {1, 2, 3}
         j.start(4, draft=True)
-        assert set(module.CARDS) <= set(j.catalogue())
-        assert set(module.CARDS) <= set(j.card_pool()) | {c.cid for c in j.run.deck}
+        pool = module.pool_ids() if hasattr(module, "pool_ids") else tuple(module.CARDS)
+        assert set(pool) <= set(j.catalogue())
+        assert set(pool) <= set(j.card_pool()) | {c.cid for c in j.run.deck}
+        if hasattr(module, "RETIRED"):
+            assert not (set(module.RETIRED) & (set(j.catalogue()) | set(j.card_pool())))
         v = Voyage(j)
         assert v.s["choices"] and len(v.s["choices"]) == 3
         v.choose_global(v.s["choices"][0])
