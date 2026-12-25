@@ -156,16 +156,94 @@ class GroveGarden(ExpansionGarden, FaeGarden):
 class GroveBattle(ExpansionBattle, Battle):
     # Эти группы из более длинной кампании встречаются уже на первом этаже вылазки.
     SORTIE_SCALE = ((1.,1.), (.79,.82), (.70,.75))
-    # Большая вылазка бесконечна: каждый следующий бой умножает статы врагов,
-    # чтобы сложность росла без остановки, а любая сборка в итоге проиграла.
-    # HP растёт заметно быстрее урона героя, чтобы враги успевали показать свои правила.
-    FREE_GROWTH = (1.09, 1.05)
+    # Большая вылазка бесконечна: каждый следующий бой плавно усиливает врагов,
+    # чтобы сложность росла без резких скачков, а любая сборка в итоге проиграла.
+    # Сила встречи нормализуется к общей кривой: тип встречи даёт лишь небольшой сдвиг,
+    # а не скачок от состава/земли; составы и механики врагов при этом сохраняются.
+    FREE_GROWTH = (1.055, 1.035)
+    FREE_KIND = {"battle": (1.0, 1.0), "elite": (1.18, 1.04), "boss": (1.55, 1.08)}
 
     @classmethod
     def free_scale(cls, journey):
-        distance = journey.cycle * len(journey.sortie.route) + journey.stage
+        route = journey.sortie.route
+        distance = journey.cycle * len(route) + journey.stage
         hp, damage = cls.FREE_GROWTH
         return hp ** distance, damage ** distance
+
+    @classmethod
+    def free_kind(cls, journey):
+        route = journey.sortie.route
+        kind = route[journey.stage][0] if 0 <= journey.stage < len(route) else "battle"
+        return cls.FREE_KIND.get(kind, (1.0, 1.0))
+
+    @staticmethod
+    def enemy_damage(d):
+        """Средний урон врага за ход по его циклу (для сглаживания силы встреч)."""
+        def avg(cycle):
+            values = [c.get("dmg") or 0 for c in cycle]
+            return sum(values) / len(values) if values else 0.0
+        options = [avg(d.get("cycle", ()))]
+        options += [avg(p.get("cycle", ())) for p in d.get("phases", ())]
+        moves = d.get("moves") or {}
+        if moves:
+            options.append(sum((m.get("dmg") or 0) for m in moves.values()) / len(moves))
+        return max(options or [0.0])
+
+    @classmethod
+    def encounter_power(cls, journey, enemies, name=""):
+        defs = journey.data["enemies"]["enemies"]
+        hp = dmg = 0.0
+        count = 0
+        for item in enemies:
+            eid = item if isinstance(item, str) else item[0]
+            d = defs.get(eid)
+            if not d:
+                continue
+            if journey.level == 4:
+                d = cls.free_encounter(name, eid, d)
+            hp += d.get("hp", 0)
+            dmg += cls.enemy_damage(d)
+            count += 1
+        return max(1.0, hp), max(0.0, dmg), count
+
+    @classmethod
+    def free_reference(cls, journey):
+        """Средняя базовая сила обычной встречи по всем землям — опора плавной кривой."""
+        defs = journey.data["enemies"]["enemies"]
+        cached = getattr(journey, "_free_reference", None)
+        if cached is not None and cached[0] is defs:
+            return cached[1]
+        from .trails import LANDS
+        from .menagerie import GROUPS
+        total_hp = total_dmg = 0.0
+        count = 0
+        for land in LANDS:
+            for kind, name, enemies in land.battles:
+                enemies = GROUPS.get(name, enemies)
+                if not enemies:
+                    enemies = journey.pool_enemies(land.id, kind, name)
+                hp, dmg, n = cls.encounter_power(journey, enemies, name)
+                if not n:
+                    continue
+                total_hp += hp
+                total_dmg += dmg
+                count += 1
+        ref = (total_hp / count if count else 100.0, total_dmg / count if count else 18.0)
+        journey._free_reference = (defs, ref)
+        return ref
+
+    @classmethod
+    def free_target(cls, journey):
+        hp, dmg = cls.free_scale(journey)
+        kh, kd = cls.free_kind(journey)
+        ref_hp, ref_dmg = cls.free_reference(journey)
+        return hp * kh * ref_hp, dmg * kd * ref_dmg
+
+    @classmethod
+    def free_encounter_scale(cls, journey, fight):
+        target_hp, target_dmg = cls.free_target(journey)
+        base_hp, base_dmg, _ = cls.encounter_power(journey, fight.get("enemies", ()), fight.get("name", ""))
+        return target_hp / base_hp, target_dmg / max(0.1, base_dmg)
 
     def _setup(self, u, d, eid=None, hp=None):
         if eid and self.journey.level > 1:
@@ -252,8 +330,11 @@ class GroveBattle(ExpansionBattle, Battle):
         self.elder_spirits = False
         self.alloy = Alloy(journey.run.deck)
         self.heat_at_play = None
-        if journey.level == 4:
-            self.encounter_scale = self.free_scale(journey)
+        fight = journey.fight()
+        if journey.level == 4 and not getattr(journey, "lab", False) and not getattr(journey, "trial_id", None):
+            self.encounter_scale = self.free_encounter_scale(journey, fight)
+        elif journey.level == 4:
+            self.encounter_scale = (1.0, 1.0)
         else:
             region_index = next(i for i,s in enumerate(SCHOOLS) if s.chapter == journey.chapter)
             self.encounter_scale = self.SORTIE_SCALE[region_index]
@@ -279,7 +360,7 @@ class GroveBattle(ExpansionBattle, Battle):
         self.card_target = None
         self.garden_plan = None
         self.build_counts = {}
-        super().__init__(gd, journey.run, journey.fight(), seed=journey.seed + 101 * journey.stage)
+        super().__init__(gd, journey.run, fight, seed=journey.seed + 101 * journey.stage)
 
     def fx(self, kind, **kw):
         if kind == "merge_weapon":

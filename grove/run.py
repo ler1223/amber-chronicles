@@ -489,19 +489,44 @@ class Journey:
             self.refresh_pyro()
             self.save()
 
+    def pool_enemies(self, land_id, kind, name):
+        """Враги встречи из данных главы — запасной вариант, если у встречи нет своего состава."""
+        region = next((ch for ch in self.run.route if ch.get("id") == land_id), None)
+        if region is None:
+            return ()
+        for floor in region.get("floors", ()):
+            for pool in floor.get("pools", {}).get(kind, ()):
+                if pool.get("name") == name:
+                    return tuple(pool.get("enemies", ()))
+        return ()
+
+    def free_stage_enemies(self, stage=None, *, opening=True):
+        """Состав врагов этапа «Большой вылазки» без создания боя (для расчёта кривой силы)."""
+        stage = self.stage if stage is None else stage
+        kind, name, enemies = self.sortie.encounters[stage]
+        if kind != "boss" and not (self.voyage or {}).get("wild"):
+            from .menagerie import GROUPS, OPENING
+            enemies = GROUPS.get(name, enemies)
+            if opening and stage == 0 and not self.cycle and kind == "battle":
+                enemies = OPENING.get(name, enemies)
+        if not enemies:
+            blocks = getattr(self, "free_blocks", ())
+            idx = stage // 5
+            land = blocks[idx].land if 0 <= idx < len(blocks) else None
+            if land is not None:
+                enemies = self.pool_enemies(land.id, kind, name)
+        return tuple(enemies)
+
     def fight(self):
         kind, name = self.sortie.route[self.stage]
         region = next(ch for ch in self.run.route if ch["id"] == self.chapter)
         floor, pool = next((f,p) for f in region["floors"] for p in f["pools"][kind] if p["name"] == name)
         if self.legacy:
             enemies = self.sortie.enemies[self.stage] if self.sortie.enemies else ()
+        elif self.level == 4:
+            enemies = self.free_stage_enemies(self.stage)
         else:
             enemies = self.sortie.encounters[self.stage][2]
-            if self.level == 4 and kind != "boss" and not (self.voyage or {}).get("wild"):
-                from .menagerie import GROUPS, OPENING
-                enemies = GROUPS.get(name, enemies)
-                if self.stage == 0 and not self.cycle and kind == "battle":
-                    enemies = OPENING.get(name, enemies)
         if enemies:
             pool = dict(pool,enemies=list(enemies))
         rng = random.Random(self.seed + self.stage * 101)

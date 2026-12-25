@@ -1,6 +1,7 @@
 """Состояние бесконечного похода. Все случайные предложения фиксируются до показа."""
 
 from copy import copy
+from itertools import count
 from deck import model as M
 from . import pyro_cards as P, merc_cards as MC, hunter_cards as HC
 from .imprints import FOREST, GLOBALS, SIGN_OWNER, RUNES, PAIRS, RESONANCES, compatible, decorate, seal_rarity
@@ -24,11 +25,21 @@ KINDS = {
     "fate": ("Судьба", "Выбери одну карту. Остальные станут печатями."),
 }
 PRICE_REMOVE = 25
+CARD_PRICES = (40, 65, 100, 155, 240)
+PRICE_COPY = 200
+PRICE_FUSION = 300
 WAX_FOR_OPENING = {
     "gp_furnace": "gp_fan", "gp_coal": "gp_brick",
     "gm_brace": "gm_s_brace", "gm_fort": "gm_s_bulwark",
     "gh_trap": "gh_s_trap_power", "gh_slip": "gh_s_evasion",
 }
+
+
+def _rarity_price(table, rarity):
+    return table[max(0, min(4, int(rarity or 1) - 1))]
+
+
+_preview_ids = count(1)
 
 
 def fresh():
@@ -40,6 +51,7 @@ def fresh():
         choices=[],
         pending=[],
         shop=[],
+        card_shop=[],
         seen=[],
         discoveries=[],
         props={},
@@ -271,14 +283,18 @@ class Voyage:
         if key == "mute_knot" and "linked" not in partner.tag_ids:
             raise ValueError("Партнёру нужна Связь")
         if key == "fusion":
-            if partner in self.r.deck or self.j.slots(partner) or self.j.linked_to(partner):
-                raise ValueError("Нужна свободная карта из сумки без печатей и связей")
-            self.fuse(c, partner)
-            self.r.album.remove(partner)
-        else:
-            if len(self.j.slots(c)) >= self.capacity(c):
-                raise ValueError("Нужно дополнительное гнездо")
-            self._mark(c, key, partner)
+            why = self.fuse_pair_reason(c, partner, require_album=True)
+            if why:
+                raise ValueError(why)
+            self._fuse_in_album(c, partner)
+            self.s["stock"].remove(key)
+            self.j.history.append(c.name + " · " + SEALS[key].name)
+            self.refresh()
+            self.j.save()
+            return c
+        if len(self.j.slots(c)) >= self.capacity(c):
+            raise ValueError("Нужно дополнительное гнездо")
+        self._mark(c, key, partner)
         self.s["stock"].remove(key)
         self.j.history.append(c.name + " · " + SEALS[key].name)
         self.refresh()
@@ -386,6 +402,107 @@ class Voyage:
         self.j.save()
         return total
 
+    @staticmethod
+    def _unique_def(d):
+        return bool(d.get("unique") or d.get("deck_unique") or "unique" in M.card_rules(d))
+
+    @staticmethod
+    def _regular_def(d):
+        if d.get("category") in ("token", "basic") or d.get("token") or d.get("status") or d.get("battle_only"):
+            return False
+        if d.get("unactivatable") or d.get("auto_end"):
+            return False
+        return int(d.get("rarity", 1) or 0) > 0
+
+    def _finish_new_card(self, card, extra=0):
+        p = self.prop(card)
+        if extra:
+            p["extra"] = p.get("extra", 0) + extra
+        if self.j.hero == "pyro":
+            card.heat_payment = True
+        self.r._mark_heat_payment([card])
+        self.r.album.append(card)
+
+    def copy_block(self, card):
+        if card is None or card not in self.r.album:
+            return "карты нет в сумке"
+        d = card.base
+        if (d.get("category") == "token" or d.get("token") or d.get("status") or d.get("battle_only")
+                or d.get("unactivatable") or d.get("auto_end")):
+            return "токены и служебные карты не копируются"
+        if self._unique_def(d):
+            return "единственную карту нельзя скопировать"
+        return None
+
+    def copy_price(self, card):
+        return PRICE_COPY
+
+    def copy_card(self, card):
+        if self.s["choices"] or self.s["pending"]:
+            raise ValueError("Сначала забери награду")
+        why = self.copy_block(card)
+        if why:
+            raise ValueError(why)
+        price = self.copy_price(card)
+        self.pay(price)
+        copied = M.Card(card.cid, self.r.defs)
+        self._finish_new_card(copied)
+        self.j.history.append("Копия · " + copied.name)
+        self.refresh()
+        self.j.save()
+        return copied
+
+    def shop_card_pool(self):
+        out = []
+        for cid in self.j.catalogue():
+            d = self.r.defs.get(cid)
+            if not d or not self._regular_def(d):
+                continue
+            if self._unique_def(d) and any(c.cid == cid for c in self.r.album):
+                continue
+            out.append(cid)
+        return list(dict.fromkeys(out))
+
+    def _roll_card_shop(self):
+        pool = self.shop_card_pool()
+        if not pool:
+            return []
+        offers, used = [], set()
+        for _ in range(3):
+            candidates = [cid for cid in pool if cid not in used]
+            if not candidates:
+                break
+            tier = self.roll() + 1
+            group = [cid for cid in candidates if int(self.r.defs[cid].get("rarity", 1) or 1) == tier]
+            cid = self.rng.choice(group or candidates)
+            used.add(cid)
+            offers.append(dict(cid=cid, price=_rarity_price(CARD_PRICES, self.r.defs[cid].get("rarity", 1))))
+        return offers
+
+    def buy_card(self, index):
+        shop = self.s.get("card_shop") or []
+        if not isinstance(index, int) or not 0 <= index < len(shop) or shop[index] is None:
+            raise ValueError("Товар уже куплен")
+        if self.s["choices"] or self.s["pending"]:
+            raise ValueError("Сначала забери награду")
+        entry = shop[index]
+        cid = entry["cid"]
+        d = self.r.defs.get(cid)
+        if d is None or cid not in self.j.catalogue() or not self._regular_def(d):
+            raise ValueError("Эта карта больше недоступна")
+        if self._unique_def(d) and any(c.cid == cid for c in self.r.album):
+            raise ValueError("Единственная карта уже есть")
+        price = int(entry.get("price", _rarity_price(CARD_PRICES, d.get("rarity", 1))))
+        self.pay(price)
+        card = M.Card(cid, self.r.defs)
+        self._finish_new_card(card, extra=int("smith" in self.s["active"]))
+        self.j.history.append("Куплено · " + card.name)
+        shop[index] = None
+        self.s["card_shop"] = shop
+        self.refresh()
+        self.j.save()
+        return card
+
     def change(self, c, other=None):
         self.change_many([c], other)
 
@@ -422,19 +539,43 @@ class Voyage:
             kind = self.rng.choice(options) if self.rng.random() < 0.20 else "plain"
         self.s["packs"].append(dict(tier=tier, kind=kind))
 
-    def can_fuse(self, c):
+    def fuse_block(self, c):
+        """Почему карту нельзя слить; None — можно."""
+        if c is None:
+            return "нужна карта"
         if c.cid in P.CARDS and not c.base.get("alloy"):
-            return False  # Слияние обычных действий не переносит классовые условия.
+            return "обычные заклинания Пиромантки не сливаются"
         model = copy(self.r)
         model.endless, model.album = True, [c]
-        return not M.fusion_block(model, c)
+        why = M.fusion_block(model, c)
+        if why == "карты нет в альбоме":
+            return "карты нет в сумке"
+        return why
 
-    def fuse(self, c, other):
-        if not self.can_fuse(c) or not self.can_fuse(other):
-            raise ValueError("Для слияния нужны обычные действия без уровней жара, призыва и перемещения")
-        self.r.fusion_seq += 1
-        cid = f"__grove_{self.r.fusion_seq}"
-        a, b = M.Card(c.cid, self.r.defs), M.Card(other.cid, self.r.defs)
+    def can_fuse(self, c):
+        return self.fuse_block(c) is None
+
+    def fuse_pair_reason(self, a, b, *, require_album=True):
+        if a is None or b is None:
+            return "нужны две карты"
+        if a is b or a.uid == b.uid:
+            return "нужны две разные карты"
+        if require_album and (a not in self.r.album or b not in self.r.album):
+            return "карты нет в сумке"
+        for card in (a, b):
+            why = self.fuse_block(card)
+            if why:
+                return why
+        layer = lambda card: int((card.base.get("fusion") or {}).get("layer", 0))
+        if max(layer(a), layer(b)) + 1 > M.FUSION_MAX_LAYER:
+            return f"предел {M.FUSION_MAX_LAYER} слоёв"
+        if require_album and a in self.r.deck and b in self.r.deck and len(self.r.deck) - 1 < 10:
+            return "в колоде должно остаться хотя бы 10 карт"
+        return None
+
+    def _fused_definition(self, card, other):
+        a = M.Card(card.cid, self.r.defs, uid=0)
+        b = M.Card(other.cid, self.r.defs, uid=0)
         fused = M._fuse_def(self.r, a, b)
         if self.j.hero == "pyro":
             # В Роще даже дорогие компоненты оплачиваются полностью жаром.
@@ -445,9 +586,121 @@ class Voyage:
             fused["tags"] = [t for t in fused["tags"] if t not in ("Сплав", "Слияние")]
             if any(o["op"] == "damage" for o in main["do"]):
                 fused["type"] = "attack"
+        return fused
+
+    def _preview_fused(self, fused, cid, keys, prop, rank, borrowed=()):
+        card = M.Card(cid, {cid: fused}, uid=0)
+        if self.r.stats is not None:
+            card.stats = self.r.stats
+        if self.j.hero == "pyro":
+            card.heat_payment = True
+        decorate(card, fused, set(keys), rank, borrowed)
+        self.preview_card(card, keys=set(keys), prop=prop)
+        return card
+
+    def fuse_preview(self, host, partner):
+        if self.fuse_pair_reason(host, partner, require_album=True):
+            return None
+        fused = self._fused_definition(host, partner)
+        marks = [m for m in self.j.slots(host) if m.get("partner") != partner.uid]
+        keys = {m["key"] for m in marks}
+        prop = (self.s.get("props") or {}).get(str(host.uid), {}) or {}
+        borrowed = ()
+        for mark in marks:
+            if mark.get("key") == "prism" and mark.get("partner"):
+                peer = self.j.card_by_uid(mark["partner"])
+                if peer is not None:
+                    borrowed = tuple(peer.tag_ids)
+                    break
+        cid = f"__grove_preview_{next(_preview_ids)}_{host.uid}_{partner.uid}"
+        return self._preview_fused(fused, cid, keys, prop, prop.get("rank", host.rarity), borrowed)
+
+    def mix_preview(self, index, chosen):
+        pack = self.reveal(index)
+        chosen = sorted(set(chosen))
+        if len(chosen) != 2 or any(not 0 <= i < len(pack["items"]) for i in chosen):
+            return None, "Выбери две карты для слияния"
+        first, second = pack["items"][chosen[0]], pack["items"][chosen[1]]
+        a = M.Card(first["cid"], self.r.defs, uid=-1)
+        b = M.Card(second["cid"], self.r.defs, uid=-2)
+        why = self.fuse_pair_reason(a, b, require_album=False)
+        if why:
+            return None, why
+        fused = self._fused_definition(a, b)
+        keys = set(first.get("wax") or ())
+        prop = dict(rank=first["rank"], extra=first["extra"] + int("smith" in self.s["active"]))
+        cid = f"__grove_mix_preview_{next(_preview_ids)}_{index}_{chosen[0]}_{chosen[1]}"
+        return self._preview_fused(fused, cid, keys, prop, first["rank"]), None
+
+    def fuse(self, c, other):
+        why = self.fuse_pair_reason(c, other, require_album=False)
+        if why:
+            raise ValueError(why)
+        fused = self._fused_definition(c, other)
+        self.r.fusion_seq += 1
+        cid = f"__grove_{self.r.fusion_seq}"
         self.r.defs[cid] = fused
         c.cid = cid
         c.base, c._d = self.r.defs[cid], None
+
+    def _return_partner_marks(self, partner):
+        for other in self.j.linked_to(partner):
+            marks = self.j.slots(other)
+            kept = []
+            for mark in marks:
+                if mark.get("partner") == partner.uid:
+                    self.s["stock"].append(mark["key"])
+                else:
+                    kept.append(mark)
+            if kept:
+                self.j.marks[other.uid] = kept
+            else:
+                self.j.marks.pop(other.uid, None)
+        for mark in self.j.marks.pop(partner.uid, []) or []:
+            self.s["stock"].append(mark["key"])
+
+    def _fuse_in_album(self, host, partner):
+        why = self.fuse_pair_reason(host, partner, require_album=True)
+        if why:
+            raise ValueError(why)
+        old_host, old_partner = host.name, partner.name
+        fused = self._fused_definition(host, partner)
+        self.r.fusion_seq += 1
+        cid = f"__grove_{self.r.fusion_seq}"
+        self.r.defs[cid] = fused
+        self._return_partner_marks(partner)
+        deck = self.r.deck
+        if partner in deck:
+            idx = deck.index(partner)
+            if host in deck:
+                deck.remove(partner)
+            else:
+                deck[idx] = host
+        host.cid = cid
+        host.base, host._d = self.r.defs[cid], None
+        if self.j.hero == "pyro":
+            host.heat_payment = True
+        self.s["props"].pop(str(partner.uid), None)
+        if partner in self.r.album:
+            self.r.album.remove(partner)
+        self.j.history.append(f"Слияние · «{old_host}» + «{old_partner}» → «{fused['name']}»")
+        return host
+
+    def fuse_commit(self, host, partner, cost=0):
+        why = self.fuse_pair_reason(host, partner, require_album=True)
+        if why:
+            raise ValueError(why)
+        if cost:
+            self.pay(cost)
+        self._fuse_in_album(host, partner)
+        self.refresh()
+        self.j.save()
+        return host
+
+    def buy_fusion(self, host, partner):
+        if self.s["choices"] or self.s["pending"]:
+            raise ValueError("Сначала забери награду")
+        return self.fuse_commit(host, partner, cost=PRICE_FUSION)
 
     def reveal(self, index):
         pack = self.s["packs"][index]
@@ -595,6 +848,7 @@ class Voyage:
         self.s["shop"] = [self.rng.randrange(3), self.roll(), self.roll(), "seals"]
         if self.rng.random() < 0.25 and self.global_pool():
             self.s["shop"][2] = "global"
+        self.s["card_shop"] = self._roll_card_shop()
         if paid:
             self.j.save()
 

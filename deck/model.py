@@ -2430,6 +2430,38 @@ def _shrink_use(use, factor=0.75):
     return use
 
 
+def _fuse_value(a, b):
+    """Слить значения одинаковых свойств, сохраняя вклад обоих источников."""
+    if a is None or a == "":
+        return copy.deepcopy(b)
+    if b is None or b == "":
+        return copy.deepcopy(a)
+    if isinstance(a, bool) or isinstance(b, bool):
+        return bool(a or b)
+    if isinstance(a, dict) and isinstance(b, dict):
+        out = copy.deepcopy(a)
+        for key, value in b.items():
+            out[key] = _fuse_value(out[key], value) if key in out else copy.deepcopy(value)
+        return out
+    if isinstance(a, list) and isinstance(b, list):
+        return copy.deepcopy(a) + copy.deepcopy(b)
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return max(a, b)
+    return copy.deepcopy(a)
+
+
+def _fuse_event(a, b):
+    """Отклик/цепочка: при общем триггере объединяем действия, иначе оставляем первый."""
+    if not a:
+        return copy.deepcopy(b) if b else None
+    if not b:
+        return copy.deepcopy(a)
+    if isinstance(a, dict) and isinstance(b, dict):
+        if any(a.get(k) != b.get(k) for k in ("on", "when", "aim") if k in a or k in b):
+            return copy.deepcopy(a)
+    return _fuse_value(a, b)
+
+
 def _fuse_use(a, b, cheap=False):
     a = _shrink_use(a) if cheap else copy.deepcopy(a or {})
     b = _shrink_use(b) if cheap else copy.deepcopy(b or {})
@@ -2442,25 +2474,22 @@ def _fuse_use(a, b, cheap=False):
         target = "self"
     out = {"target": target}
     if target == "area":
-        src = a if ta == "area" else b
-        out["range"] = max(1, int(src.get("range", 5) or 5))
-        out["radius"] = max(1, int(src.get("radius", 1) or 1))
+        ranges = [int(x.get("range", 0) or 0) for x in (a, b) if x.get("range")]
+        radii = [int(x.get("radius", x.get("r", 0)) or 0) for x in (a, b) if x.get("radius") or x.get("r")]
+        out["range"] = max(ranges or [5]) or 5
+        out["radius"] = max(radii or [1]) or 1
     elif target == "enemy":
         out["range"] = max(1, int(max(a.get("range", 0) or 0, b.get("range", 0) or 0) or 1))
-    for key in ("ranged", "line", "pierce", "shake", "tag", "vfx", "seal", "back", "ignore_shield"):
-        if key in a:
+    for key in set(a) | set(b):
+        if key in ("target", "range", "radius", "do"):
+            continue
+        if key in a and key in b:
+            out[key] = _fuse_value(a[key], b[key])
+        elif key in a:
             out[key] = copy.deepcopy(a[key])
-        elif key in b:
+        else:
             out[key] = copy.deepcopy(b[key])
     out["do"] = copy.deepcopy(a.get("do") or []) + copy.deepcopy(b.get("do") or [])
-    if a.get("if"):
-        out["if"] = copy.deepcopy(a["if"])
-    elif b.get("if"):
-        out["if"] = copy.deepcopy(b["if"])
-    if a.get("echo"):
-        out["echo"] = copy.deepcopy(a["echo"])
-    elif b.get("echo"):
-        out["echo"] = copy.deepcopy(b["echo"])
     return out
 
 
@@ -2475,8 +2504,13 @@ def _fuse_def(run, a, b):
     else:
         alt = copy.deepcopy(NOALT)
     tags = sorted(set(da.get("tags") or ()) | set(db.get("tags") or ()))
-    rules = sorted(set(da.get("rules") or ()) | set(db.get("rules") or ()))
-    rules = [r for r in rules if r not in ("auto_end", "unactivatable")]
+    rules = set(da.get("rules") or ()) | set(db.get("rules") or ())
+    for src in (da, db):
+        if src.get("retain"):
+            rules.add("retain")
+        if src.get("exhaust"):
+            rules.add("exhaust")
+    rules = [r for r in sorted(rules) if r not in ("auto_end", "unactivatable")]
     cids = _fusion_sources(a) + [cid for cid in _fusion_sources(b) if cid not in _fusion_sources(a)]
     ills = [da.get("ill") or db.get("ill")]
     ills_b = (db.get("fusion") or {}).get("ills") or [db.get("ill")]
@@ -2501,7 +2535,30 @@ def _fuse_def(run, a, b):
             "ills": ills,
         },
     }
-    if "unique" in tags or da.get("deck_unique") or db.get("deck_unique"):
+    reactions = {}
+    for src in (da, db):
+        for event, ops in (src.get("reactions") or {}).items():
+            bucket = reactions.setdefault(event, [])
+            for op in ops:
+                if op not in bucket:
+                    bucket.append(copy.deepcopy(op))
+    if reactions:
+        out["reactions"] = reactions
+    for key in ("echo", "chain"):
+        value = _fuse_event(da.get(key), db.get(key))
+        if value:
+            out[key] = value
+    for key in ("keep", "temper", "then", "grow_end", "element", "retain_discount"):
+        va, vb = da.get(key), db.get(key)
+        value = _fuse_value(va, vb) if va is not None and vb is not None else copy.deepcopy(
+            va if va is not None else vb)
+        if value is not None and value != [] and value != {}:
+            out[key] = value
+    if da.get("flip") or db.get("flip"):
+        out["flip"] = copy.deepcopy(da.get("flip") or db.get("flip"))
+    if da.get("react") or db.get("react"):
+        out["react"] = True
+    if "unique" in tags or da.get("unique") or db.get("unique") or da.get("deck_unique") or db.get("deck_unique"):
         out["deck_unique"] = True
     return out
 

@@ -32,7 +32,10 @@ from .panels import (
     ease_scroll,
 )
 from .run import SEALS, fits
-from .voyage import Voyage, TIERS, ART, KINDS, PRICES, SPECS, PRICE_REMOVE
+from .voyage import (
+    Voyage, TIERS, ART, KINDS, PRICES, SPECS, PRICE_REMOVE, CARD_PRICES, PRICE_COPY, PRICE_FUSION,
+)
+from .shop_ui import CardPicker, FusionDialog
 
 COLORS = (PAPER, GREEN, (126, 190, 255), (220, 164, 255), GOLD)
 ROMAN = ("I", "II", "III", "IV", "V")
@@ -171,6 +174,7 @@ class Opening(BlisterOpeningScreen):
                 decorate(c, c.base, set(wax))
                 table.v.preview_card(c, keys=set(wax), prop={})
         self.reading = self.pressed = None
+        self.fusion_dialog = None
         self.selected = set()
         self.msg = ""
         self.relayout(1280, 800)
@@ -220,11 +224,30 @@ class Opening(BlisterOpeningScreen):
         if self.stage == "show":
             self.stage, self.t = "fan", 0.0
 
+    def confirm_mix(self):
+        try:
+            cards = self.table.v.collect(self.slot, self.selected)
+        except ValueError as ex:
+            self.fusion_dialog.blocked = str(ex)
+            return
+        self.fusion_dialog = None
+        self.table.after_pack(cards)
+        self.table.relayout(self.w, 800)
+        self.game.scene = self.table
+
     def handle(self, ev):
         if self.reading:
             return Page.handle(self, ev)
         if hasattr(ev, "pos"):
             self.mouse = ev.pos
+        if self.fusion_dialog:
+            res = self.fusion_dialog.handle(ev, self.mouse)
+            if res == "cancel":
+                self.fusion_dialog = None
+                self.msg = ""
+            elif res == "confirm":
+                self.confirm_mix()
+            return
         if self.stage != "fan":
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                 self.game.scene = self.table
@@ -253,6 +276,18 @@ class Opening(BlisterOpeningScreen):
             elif pygame.K_1 <= ev.key < pygame.K_1 + len(self.cards):
                 key = ev.key - pygame.K_1
         if key == "take":
+            if self.pack["kind"] == "mix" and len(self.selected) == 2:
+                preview, why = self.table.v.mix_preview(self.slot, self.selected)
+                chosen = sorted(self.selected)
+                host, partner = self.cards[chosen[0]], self.cards[chosen[1]]
+                host_marks = self.pack["items"][chosen[0]]["wax"]
+                partner_marks = self.pack["items"][chosen[1]]["wax"]
+                self.fusion_dialog = FusionDialog(
+                    host, partner, preview=preview, why=why, kind="mix",
+                    host_marks=host_marks, partner_marks=partner_marks,
+                    subtitle="Алхимический блистер")
+                self.fusion_dialog.relayout(self.w)
+                return
             try:
                 cards = self.table.v.collect(self.slot, self.selected)
             except ValueError as ex:
@@ -356,6 +391,9 @@ class Opening(BlisterOpeningScreen):
             center=True,
         )
         button(surf, self.done_rect, "В сумку · Enter" if self.selected else "Обменять на золото", hot == "take")
+        if self.fusion_dialog:
+            self.fusion_dialog.relayout(w)
+            self.fusion_dialog.draw(surf, self.mouse)
         if self.reading:
             self.reading.draw(surf, self.mouse)
 
@@ -404,6 +442,12 @@ class Table(Page):
         self.host = None
         self.seal_reading = None
         self.partner = None
+        self.picker = None
+        self.fusion_dialog = None
+        self.fusion_host = None
+        self._display_cards = {}
+        self.card_shop_cells = []
+        self.service_rects = {}
         self.slot = 0
         self.stamp = None
         self.glow = {}
@@ -467,12 +511,23 @@ class Table(Page):
             return False, "Эта печать уже стоит на карте"
         if not fits(c, key):
             return False, "Карта не подходит для этой печати"
+        if key == "fusion":
+            why = self.v.fuse_block(c)
+            if why:
+                return False, why
         if key in PAIRS or key == "fusion":
             if not any(other is not c for other in self.r.album):
                 return False, "Нужна вторая карта"
         if key != "fusion" and len(self.j.slots(c)) >= self.v.capacity(c):
             return False, "Нет свободного гнезда — купи гнездо"
         return True, ""
+
+    def display_card(self, cid):
+        card = self._display_cards.get(cid)
+        if card is None:
+            card = M.Card(cid, self.r.defs, uid=0)
+            self._display_cards[cid] = card
+        return card
 
     def all_basic(self):
         return all(c.category == "basic" for c in self.r.deck)
@@ -581,6 +636,8 @@ class Table(Page):
         self.seal_tiles = []
         self.sign_tiles = []
         self.shop_cells = []
+        self.card_shop_cells = []
+        self.service_rects = {}
         self.leave_rects = {
             "leave_no": pygame.Rect(width // 2 - 336, 472, 276, 52),
             "leave_yes": pygame.Rect(width // 2 + 42, 472, 306, 52),
@@ -610,6 +667,10 @@ class Table(Page):
             self.layout_loot(width)
         else:
             self.layout_hero(width)
+        if self.picker is not None:
+            self.picker.relayout(width)
+        if self.fusion_dialog is not None:
+            self.fusion_dialog.relayout(width)
 
     def layout_deck(self, width):
         self.panel_w = max(290, min(410, round(width * 0.22)))
@@ -791,19 +852,41 @@ class Table(Page):
         if self.shop_area:
             self.reroll_rect = pygame.Rect(self.shop_area.right - 190, 108, 178, 30)
             self.rects["reroll"] = self.reroll_rect
-            offers = [(i, item) for i, item in enumerate(self.s["shop"]) if item is not None]
             area = self.shop_area
+            x0 = area.x + 116
+            avail = max(120, self.reroll_rect.x - 8 - x0)
+            gap = 6
+            w1 = min(170, max(90, avail // 3))
+            w2 = min(250, max(110, avail - gap - w1))
+            self.service_rects = {
+                "copy": pygame.Rect(x0, 108, w1, 30),
+                "fusion": pygame.Rect(x0 + w1 + gap, 108, w2, 30),
+            }
+            for name, rect in self.service_rects.items():
+                self.rects["service_" + name] = rect
+            offers = [(i, item) for i, item in enumerate(self.s["shop"]) if item is not None]
+            card_offers = [(i, item) for i, item in enumerate(self.s.get("card_shop") or []) if item is not None]
             content = pygame.Rect(area.x + 4, 148, area.w - 8, 548)
             cols = 4 if area.w >= 760 else 2
-            rows = max(1, ceil(max(1, len(offers)) / cols))
+            total = len(offers) + len(card_offers)
+            rows = max(1, ceil(max(1, total) / cols))
             gap = 12
             cw = (content.w - gap * (cols - 1)) // cols
             ch = (content.h - gap * (rows - 1)) // rows
-            for n, (idx, item) in enumerate(offers):
+            cells = []
+            for n in range(total):
                 row, col = divmod(n, cols)
-                cell = pygame.Rect(content.x + col * (cw + gap), content.y + row * (ch + gap), cw, ch)
+                cells.append(pygame.Rect(content.x + col * (cw + gap), content.y + row * (ch + gap), cw, ch))
+            for (idx, item), cell in zip(offers, cells):
                 self.rects[("shop", idx)] = cell
                 self.shop_cells.append((cell, idx, item))
+            for (idx, item), cell in zip(card_offers, cells[len(offers):]):
+                cid = item.get("cid") if isinstance(item, dict) else item
+                if cid not in self.r.defs:
+                    continue
+                card = self.display_card(cid)
+                self.rects[("card_shop", idx)] = cell
+                self.card_shop_cells.append((cell, idx, item, card))
 
     def layout_hero(self, width):
         self.sign_panel_w = max(320, min(520, round(width * 0.27)))
@@ -935,6 +1018,9 @@ class Table(Page):
         self.cancel_pointer()
         self.confirm_leave = None
         self.stamp = None
+        self.picker = None
+        self.fusion_dialog = None
+        self.fusion_host = None
         self.undo_stack.clear()
         self.tab = tab
         self.clear_hand()
@@ -1015,16 +1101,16 @@ class Table(Page):
                 self.msg = (
                     "Выбери вторую карту"
                     if key != "fusion"
-                    else "Выбери карту сумки без печатей. Она исчезнет навсегда!"
+                    else "Выбери вторую карту — результат покажу перед слиянием"
                 )
                 return True
             host = partner
+            if key == "fusion":
+                self.open_fusion_dialog(host, card, kind="rune", key=key)
+                return True
             self.v.install(host, key, card)
             self.stamp_seal(key, host.uid)
-            if key == "fusion":
-                self.msg = f"Слияние: «{card.name}» поглощена картой «{host.name}»"
-            else:
-                self.msg = f"{seal_kind(key)} установлена · «{SEALS[key].name}» на «{host.name}»"
+            self.msg = f"{seal_kind(key)} установлена · «{SEALS[key].name}» на «{host.name}»"
             self.partner = None
             self.seal_key = None
             self.host = host
@@ -1039,6 +1125,127 @@ class Table(Page):
         self.seal_key = None
         self.partner = None
         return True
+
+    def open_fusion_dialog(self, host, partner, *, kind, key=None, cost=0):
+        why = self.v.fuse_pair_reason(host, partner, require_album=True)
+        preview = None if why else self.v.fuse_preview(host, partner)
+        if preview is None and not why:
+            why = "Слияние невозможно"
+        subtitle = ""
+        if kind == "service":
+            subtitle = f"Услуга торговца · {cost} золота"
+        elif kind == "rune":
+            subtitle = "Руна «Слияние» · бесплатно"
+        host_marks = [m for m in self.j.slots(host) if m.get("partner") != partner.uid]
+        note = ""
+        if host in self.r.deck and partner in self.r.deck:
+            note = "Обе карты в колоде: колода уменьшится на 1."
+        elif partner in self.r.deck and host not in self.r.deck:
+            note = "Результат встанет в колоду на место второй карты."
+        elif host in self.r.deck:
+            note = "Результат останется в колоде на месте основы."
+        dialog = FusionDialog(
+            host, partner, preview=preview, why=why, kind=kind, cost=cost, gold=self.r.gold,
+            host_marks=host_marks, partner_marks=self.j.slots(partner),
+            subtitle=subtitle, note=note)
+        dialog.key = key
+        self.fusion_dialog = dialog
+        self.fusion_dialog.relayout(self.w)
+        self.msg = ""
+
+    def confirm_fusion_dialog(self):
+        dialog = self.fusion_dialog
+        if dialog is None:
+            return
+        try:
+            if dialog.kind == "rune":
+                host, partner = dialog.host, dialog.partner
+                self.v.install(host, "fusion", partner)
+                self.stamp_seal("fusion", host.uid)
+                self.msg = f"Слияние: «{partner.name}» → «{host.name}»"
+                self.partner = None
+                self.seal_key = None
+                self.host = host
+                self.fusion_dialog = None
+                self.glow_card(host)
+            elif dialog.kind == "service":
+                host, partner = dialog.host, dialog.partner
+                self.v.buy_fusion(host, partner)
+                self.msg = f"Слияние · «{partner.name}» → «{host.name}» · −{PRICE_FUSION} золота"
+                self.fusion_dialog = None
+                self.picker = None
+                self.fusion_host = None
+                self.glow_card(host)
+        except ValueError as ex:
+            dialog.blocked = str(ex)
+            dialog.gold = self.r.gold
+        self.relayout(self.w, 800)
+
+    def handle_fusion_dialog(self, ev):
+        result = self.fusion_dialog.handle(ev, self.mouse)
+        if result == "cancel":
+            kind = self.fusion_dialog.kind
+            self.fusion_dialog = None
+            if kind == "rune":
+                self.msg = "Выбери вторую карту — результат покажу перед слиянием"
+            self.relayout(self.w, 800)
+        elif result == "confirm":
+            self.confirm_fusion_dialog()
+
+    def open_copy_picker(self):
+        cards = list(self.r.album)
+        cards.sort(key=lambda c: (c.rarity, self.cost_key(c), c.name))
+        self.picker = CardPicker(
+            "Копия карты", "Копия чистая: без печатей, гнёзд и прокачки", cards,
+            price_fn=self.v.copy_price, why_fn=self.v.copy_block,
+            confirm_word="Скопировать", kind="copy")
+        self.picker.relayout(self.w)
+
+    def open_fusion_picker(self):
+        cards = list(self.r.album)
+        cards.sort(key=lambda c: (c not in self.r.deck, c.rarity, self.cost_key(c), c.name))
+        self.picker = CardPicker(
+            "Слияние", f"Услуга торговца · {PRICE_FUSION} золота · выбери первую карту", cards,
+            why_fn=self.v.fuse_block, immediate=True, blocked_click=True, kind="fusion_host")
+        self.fusion_host = None
+        self.picker.relayout(self.w)
+
+    def handle_picker(self, ev):
+        result = self.picker.handle(ev, self.mouse)
+        if result is None:
+            return
+        action, card = result
+        if action == "inspect":
+            self.reading = GroveInspector(self.game, card)
+            return
+        if action == "cancel":
+            self.picker = None
+            self.fusion_host = None
+            self.relayout(self.w, 800)
+            return
+        if action == "pick":
+            if self.picker.kind == "fusion_host":
+                self.fusion_host = card
+                rest = [c for c in self.r.album if c is not card]
+                rest.sort(key=lambda c: (c not in self.r.deck, c.rarity, self.cost_key(c), c.name))
+                self.picker = CardPicker(
+                    "Слияние", "Выбери вторую карту — результат покажу перед подтверждением", rest,
+                    why_fn=lambda c: self.v.fuse_pair_reason(card, c, require_album=True),
+                    immediate=True, blocked_click=False, kind="fusion_partner")
+                self.picker.relayout(self.w)
+            elif self.picker.kind == "fusion_partner" and self.fusion_host is not None:
+                self.open_fusion_dialog(self.fusion_host, card, kind="service", cost=PRICE_FUSION)
+            return
+        if action == "confirm":
+            try:
+                if self.picker.kind == "copy":
+                    price = self.v.copy_price(card)
+                    made = self.v.copy_card(card)
+                    self.msg = f"Копия · «{made.name}» · −{price} золота"
+                self.picker = None
+                self.relayout(self.w, 800)
+            except ValueError as ex:
+                self.picker.msg = str(ex)
 
     def do(self, key):
         if key == "sign_page":
@@ -1102,6 +1309,10 @@ class Table(Page):
         elif key == "reroll":
             self.v.market(True)
             self.msg = "Товары обновлены"
+        elif key == "service_copy":
+            self.open_copy_picker()
+        elif key == "service_fusion":
+            self.open_fusion_picker()
         elif key == "close_host":
             self.host = None
             self.partner = None
@@ -1251,6 +1462,9 @@ class Table(Page):
             elif kind == "shop":
                 self.v.buy(i)
                 self.msg = "Покупка в разделе «Блистеры»" if self.tab == "loot" else "Покупка"
+            elif kind == "card_shop":
+                card = self.v.buy_card(i)
+                self.msg = f"Куплено · «{card.name}»"
             elif kind == "global":
                 self.v.toggle(i)
 
@@ -1429,6 +1643,10 @@ class Table(Page):
         if hasattr(ev, "pos"):
             self.mouse = ev.pos
         self.relayout(self.w, 800)
+        if self.fusion_dialog:
+            return self.handle_fusion_dialog(ev)
+        if self.picker:
+            return self.handle_picker(ev)
         if self.confirm_burn:
             return self.burn_prompt(ev)
         if self.confirm_leave:
@@ -1758,6 +1976,10 @@ class Table(Page):
             self.draw_confirm(surf)
         elif self.confirm_leave:
             self.draw_leave_confirm(surf)
+        if self.picker:
+            self.picker.draw(surf, self.mouse)
+        if self.fusion_dialog:
+            self.fusion_dialog.draw(surf, self.mouse)
         if self.reading:
             self.reading.draw(surf, self.mouse)
         if self.seal_reading:
@@ -2176,8 +2398,13 @@ class Table(Page):
         shop = self.shop_area
         frame(surf, pygame.Rect(shop.x - 6, 102, shop.w + 12, 624))
         T.text(surf, "Торговец", (shop.x + 6, 109), fs(20), GOLD, True)
+        for name, label in (("copy", f"Копия · {PRICE_COPY} зол."),
+                            ("fusion", f"Слияние · {PRICE_FUSION} зол.")):
+            rect = self.service_rects.get(name)
+            if rect:
+                button(surf, rect, label, rect.collidepoint(self.mouse), size=fs(13))
         button(surf, self.reroll_rect, "Обновить · 15 зол.", self.reroll_rect.collidepoint(self.mouse), size=fs(14))
-        if not self.shop_cells:
+        if not self.shop_cells and not self.card_shop_cells:
             lines(surf, "Все товары куплены. Возвращайся после следующего боя или обнови ассортимент.", shop.x + 30, 340, shop.w - 60, 18, DIM)
         for cell, idx, item in self.shop_cells:
             hovered = hot == ("shop", idx)
@@ -2212,6 +2439,25 @@ class Table(Page):
                        COLORS[tier], True, center=True)
                 if hovered:
                     hint = f"{TIERS[tier]} блистер · {KINDS['plain'][1]} Цена {PRICES[tier]} золота."
+        for cell, idx, entry, card in self.card_shop_cells:
+            hovered = hot == ("card_shop", idx)
+            small_panel(surf, cell, (34, 54, 46) if hovered else (27, 44, 39), GOLD if hovered else (96, 114, 98))
+            face_w = min(cell.w - 20, 176, max(80, round((cell.h - 62) / 1.5)))
+            face_h = round(face_w * 1.5)
+            face = pygame.Rect(0, 0, face_w, face_h)
+            face.midtop = (cell.centerx, cell.y + max(8, (cell.h - 58 - face_h) // 2))
+            draw_face(surf, face, card)
+            price = int(entry.get("price", CARD_PRICES[max(0, min(4, card.rarity - 1))])) if isinstance(entry, dict) \
+                else CARD_PRICES[max(0, min(4, card.rarity - 1))]
+            tier = max(0, min(4, card.rarity - 1))
+            T.text(surf, f"{price} зол.", (cell.centerx, cell.bottom - 24), fs(16),
+                   COLORS[tier] if self.r.gold >= price else DIM, True, center=True)
+            if hovered:
+                hint = f"«{card.name}» · {TIERS[tier]} · {price} золота"
+        if hot == "service_copy":
+            hint = f"Копия своей карты за {PRICE_COPY} золота: чистая, без печатей и гнёзд."
+        elif hot == "service_fusion":
+            hint = f"Слияние двух карт за {PRICE_FUSION} золота · предпросмотр результата."
         if not hint:
             hint = "Клик по товару — купить за золото."
         return hint

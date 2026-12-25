@@ -343,7 +343,12 @@ def test_schools_and_free_campaign_through_checkpoints(tmp_path):
     assert set(j.card_pool()) >= set(j.run.hero["rewards"] + j.data["cards"]["neutral"])
     assert [c.cid for c in j.run.deck] == list(j.sortie.starter)
     first = GroveBattle(ED, j)
-    assert first.encounter_scale == (1.0, 1.0)
+    fight = j.fight()
+    base_hp, base_dmg, _ = GroveBattle.encounter_power(j, fight.get("enemies", ()), fight.get("name", ""))
+    target_hp, target_dmg = GroveBattle.free_target(j)
+    assert GroveBattle.free_scale(j) == (1.0, 1.0)
+    assert first.encounter_scale[0] * base_hp == pytest.approx(target_hp)
+    assert first.encounter_scale[1] * base_dmg == pytest.approx(target_dmg)
     assert bot.play_battle(first, turns=65) == "victory"
     j.complete_battle(first)
     assert j.run.fight == 1 and j.phase == "reward"
@@ -366,10 +371,14 @@ def test_big_expedition_stats_grow_every_fight_without_limit():
     assert all(hp > prev_hp and dmg > prev_dmg
                for (prev_hp, prev_dmg), (hp, dmg) in zip(factors, factors[1:]))
     assert factors[0] == (1.0, 1.0)
-    # HP растёт заметно быстрее урона: к концу первого круга враги крепче, а не стеклянные.
-    assert factors[14][0] > 3.2 and factors[14][1] > 1.9
-    assert factors[24][0] > 7.5 and factors[24][1] > 3.1
-    assert factors[-1][0] > factors[14][0] * 100 and factors[-1][1] > factors[14][1] * 15
+    # Плавный рост: каждый следующий бой даёт один и тот же небольшой шаг, без ускорения скачков.
+    hp_step, dmg_step = GroveBattle.FREE_GROWTH
+    for (prev_hp, prev_dmg), (hp, dmg) in zip(factors, factors[1:]):
+        assert hp / prev_hp == pytest.approx(hp_step)
+        assert dmg / prev_dmg == pytest.approx(dmg_step)
+    assert factors[14][0] > 2.0 and factors[14][1] > 1.5
+    assert factors[24][0] > 3.5 and factors[24][1] > 2.2
+    assert factors[-1][0] > 50 and factors[-1][1] > 12
     # Дальше кривая уходит в бесконечность: никакая конечная сборка не переживёт рост статов.
     j.cycle = 20
     assert GroveBattle.free_scale(j)[0] > 1000
@@ -382,6 +391,34 @@ def test_big_expedition_stats_grow_every_fight_without_limit():
         school.cleared = cleared
         school.start(level)
         assert GroveBattle(ED, school).encounter_scale == expected
+
+
+def test_free_encounters_normalized_to_smooth_curve():
+    j = Journey(None, 11)
+    j.cleared = {1, 2, 3}
+    j.start(4)
+    ref_hp, ref_dmg = GroveBattle.free_reference(j)
+    assert ref_hp > 50 and ref_dmg > 10
+    # Разные земли и составы на одном этапе дают одну цель по силе: нет скачков от состава.
+    for stage in (0, 1, 3, 6, 12, 18, 23):
+        j.stage = stage
+        fight = j.fight()
+        base_hp, base_dmg, _ = GroveBattle.encounter_power(j, fight.get("enemies", ()), fight.get("name", ""))
+        scale = GroveBattle.free_encounter_scale(j, fight)
+        target_hp, target_dmg = GroveBattle.free_target(j)
+        assert scale[0] * base_hp == pytest.approx(target_hp)
+        assert scale[1] * base_dmg == pytest.approx(target_dmg)
+    # Босс и элита — лишь небольшой сдвиг над обычной кривой, а не двукратный скачок.
+    for kind, limit in (("elite", 1.3), ("boss", 1.7)):
+        kh, _ = GroveBattle.FREE_KIND[kind]
+        assert kh <= limit
+    # Переход между кругами непрерывен: следующий круг продолжает ту же кривую.
+    j.cycle, j.stage = 0, 24
+    end_hp, end_dmg = GroveBattle.free_scale(j)
+    j.cycle, j.stage = 1, 0
+    next_hp, next_dmg = GroveBattle.free_scale(j)
+    assert next_hp / end_hp == pytest.approx(GroveBattle.FREE_GROWTH[0])
+    assert next_dmg / end_dmg == pytest.approx(GroveBattle.FREE_GROWTH[1])
 
 
 def test_harvest_and_exact_distance_effects():
