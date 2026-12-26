@@ -1210,6 +1210,27 @@ class GroveBattle(ExpansionBattle, Battle):
         return super().vfx(u, sid, name, target, center, radius, tag, effect_only=effect_only,
                            empowered=empowered, line=line, visual=look)
 
+    def proc_card(self, c):
+        """Автопроигрыш верхней карты (например, «Аккорд»): перемещение выбирает игрок."""
+        if not autoplay.is_move(c, "main"):
+            yield from super().proc_card(c)
+            return
+        if c not in self.hand:
+            self.hand.append(c)
+        old = self._free_cast, self._free_cast_card
+        self._free_cast, self._free_cast_card = True, c
+        try:
+            options = self.targets(c, "main", auto=True)
+            if options:
+                target = yield from autoplay.choose_move(self, c, options)
+                if target in options:
+                    yield from self.play(c, "main", target, free=True, auto=True)
+        finally:
+            self._free_cast, self._free_cast_card = old
+            if c in self.hand:
+                self.hand.remove(c)
+                self.discard.append(c)
+
     def play(self, card, mode, target, free=False, auto=False):
         resolved = target[1] if self.is_spot(target) else target
         previous = self.moon_target, self.card_target

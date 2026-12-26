@@ -191,6 +191,38 @@ def test_faerie_cast_stored_attack_stays_automatic():
     assert foe.hp < hp
 
 
+def test_accord_proc_move_asks_player():
+    _, b = merc_fight()
+    proc = b.run.attach_card(M.Card("n_nia_proc", b.run.defs))
+    move = b.run.attach_card(M.Card("gm_step", b.run.defs))
+    b.hand = [proc]
+    b.draw_pile = [move]
+    b.discard, b.used = [], []
+    b.energy = 9
+    start = b.hero.cell
+    choices = answer(b.play(proc, "main", b.hero), pick=lambda ev: ev.options[-1][1])
+    assert len(choices) == 1
+    picked = choices[0].options[-1][1]
+    assert b.hero.cell == picked != start
+    assert move not in b.hand and move not in b.draw_pile
+
+
+def test_accord_proc_attack_stays_automatic():
+    _, b = merc_fight()
+    foe = b.foes()[0]
+    place_foe(b, foe, 1)
+    proc = b.run.attach_card(M.Card("n_nia_proc", b.run.defs))
+    attack = b.run.attach_card(M.Card("gm_strike", b.run.defs))
+    b.hand = [proc]
+    b.draw_pile = [attack]
+    b.discard, b.used = [], []
+    b.energy = 9
+    hp = foe.hp
+    choices = answer(b.play(proc, "main", b.hero))
+    assert not choices
+    assert foe.hp < hp
+
+
 def test_quietus_move_reaction_asks_player():
     _, b = merc_fight()
     card = b.run.attach_card(M.Card("gm_step", b.run.defs))
