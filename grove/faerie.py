@@ -227,6 +227,7 @@ class ForestBattle:
         return ts
 
     def cast_stored(self, c, power=1, origin=None, manual=False):
+        from . import autoplay
         if c in self.resolving or self.result or self.depth >= 8:
             if c not in self.hand + self.discard + self.used + self.draw_pile + self.exhaust + self.powers:
                 self.discard.append(c)
@@ -268,17 +269,20 @@ class ForestBattle:
                 if c not in self.hand + self.discard + self.used + self.draw_pile:
                     self.discard.append(c)
                 return
-            target = ts[0]
-            if manual and len(ts) > 1:
+            if autoplay.is_move(c, "main"):
+                target = yield from autoplay.choose_move(self, c, ts)
+            else:
+                target = ts[0]
+                if manual and len(ts) > 1:
 
-                def label(t):
-                    if isinstance(t, tuple) and hasattr(t[0], "cid"):
-                        return " + ".join(x.name for x in t)
-                    if isinstance(t, tuple):
-                        return cell_name(t)
-                    return t.name + " · " + cell_name(t.cell) if hasattr(t, "cell") else t.name
+                    def label(t):
+                        if isinstance(t, tuple) and hasattr(t[0], "cid"):
+                            return " + ".join(x.name for x in t)
+                        if isinstance(t, tuple):
+                            return cell_name(t)
+                        return t.name + " · " + cell_name(t.cell) if hasattr(t, "cell") else t.name
 
-                target = yield from choose("Цель · " + c.name, [(label(t), t) for t in ts], required=True)
+                    target = yield from choose("Цель · " + c.name, [(label(t), t) for t in ts], required=True)
             for pile in (self.used, self.draw_pile, self.discard):
                 if c in pile:
                     pile.remove(c)

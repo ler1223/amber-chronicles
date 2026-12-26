@@ -2194,6 +2194,11 @@ class BattleView:
             if fresh:
                 self._blit_prop_depth(surf.get_size())
         items += self.pix.world_items(c)
+        battle = getattr(scene, "b", None)
+        opposition = getattr(battle, "opposition", None)
+        if opposition is not None:
+            from ui import grove_field_fx
+            items += grove_field_fx.world_items(self, battle, opposition)
         if self.elf_particles is not None and self.elf_particles.prepare():
             for y, part in self.elf_particles.buckets():
                 items.append((y, 2, "pix", (self.elf_particles.draw, (None, part))))

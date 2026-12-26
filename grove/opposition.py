@@ -4,6 +4,10 @@ from deck.battle import bresenham
 from sim.grid import cheb
 from .enemy_field import Field, plus, direction
 from .menagerie import BOSSES, TRAITS
+from .dungeon_foes import GLADE_ENEMIES, RUINS_ENEMIES, GLADE_GUARDIAN, RUINS_GUARDIAN
+from . import autoplay
+
+AUTHORED = frozenset((*GLADE_ENEMIES, *RUINS_ENEMIES, GLADE_GUARDIAN, RUINS_GUARDIAN))
 
 TYPES = {"attack": "Атака", "skill": "Способность", "power": "Сила"}
 BAD = ("poison", "bleed", "burn", "mark", "weak", "root", "frost", "vulnerable", "fracture", "stun")
@@ -25,6 +29,8 @@ class Opposition(Field):
         self.ink = None
         self.facing = {}
         self.trace = {}
+        self.memory = {}       # id врага -> последние намерения (имя, вид): не спамим защиту/поддержку
+        self.utility_kinds = ("block", "guard", "heal", "veil", "summon", "rally", "aim")
 
     def first(self, *ids):
         return next((u for u in self.b.foes() if u.eid in ids and not u.ds["stun"]), None)
@@ -105,6 +111,321 @@ class Opposition(Field):
         if k == "reed_militia" and it["kind"] == "guard":
             it["r"] = 3
             it["upgrade"] = "Теперь прикрывает строй в радиусе 3."
+
+    # ---------- тактика: выбор намерения и оценка угроз ----------
+
+    def _cycle(self, u):
+        d = u.edef or {}
+        if d.get("phases") and u.phase:
+            return d["phases"][u.phase - 1].get("cycle") or ()
+        return d.get("cycle") or ()
+
+    def _candidate_moves(self, u):
+        d = u.edef or {}
+        cyc = self._cycle(u)
+        if cyc:
+            return list(cyc), u.cyc % len(cyc)
+        if d.get("moves"):
+            return list(d["moves"].values()), None
+        return [], None
+
+    def _prepare_intent(self, u, mv):
+        """Собрать намерение так же, как это делал базовый выбор, но без побочных эффектов."""
+        b = self.b
+        it = dict(mv)
+        if "dmg" in it:
+            it["dmg"] = int(round(it["dmg"] * b.dmg_k))
+        kind = it.get("kind")
+        if kind == "charge":
+            h = b.enemy_target(u)
+            if h is None:
+                return None
+            dd = ((h.cell[0] > u.cell[0]) - (h.cell[0] < u.cell[0]),
+                  (h.cell[1] > u.cell[1]) - (h.cell[1] < u.cell[1]))
+            cells, p = [], u.cell
+            for _ in range(it.get("range", 4)):
+                p = (p[0] + dd[0], p[1] + dd[1])
+                cell = b.c.grid.get(p)
+                if cell is None or not cell.passable or dd == (0, 0):
+                    break
+                cells.append(p)
+            it["cells"], it["dir"] = cells, dd
+        if kind == "zone":
+            it["cells"] = b.zone_cells(u, it)
+            if it.get("shape") == "cross":
+                target = b.enemy_target(u)
+                if target is not None:
+                    it["cross_center"] = target.cell
+        old_intent, old_aim = u.intent, u.ds.get("aim")
+        u.intent = it
+        try:
+            self.intent(u)
+            result = u.intent
+        finally:
+            u.intent = old_intent
+            if old_aim is None:
+                u.ds.pop("aim", None)
+            else:
+                u.ds["aim"] = old_aim
+        return result
+
+    def adaptive(self, u):
+        """Кому положен адаптивный выбор; боссы, шаманы и авторские роли подземелий идут по циклу."""
+        d = u.edef or {}
+        if d.get("boss") or u.eid in AUTHORED or d.get("smart") == "shaman":
+            return False
+        return bool(self._cycle(u) or d.get("moves"))
+
+    def choose_intent(self, u):
+        """Выбрать намерение: держим ритм цикла, но не тратим ход впустую и не бьём по своим.
+
+        Если ход цикла полезен (урон/защита/поддержка), оставляем его; заменить его можно
+        только явно более выгодной атакой (перевес > 4) или когда ход цикла холостой
+        (промах, союзник на линии, некого лечить). Защита и поддержка вне цикла — только
+        вместо холостого хода и не подряд.
+        """
+        moves, cadence_idx = self._candidate_moves(u)
+        if not moves:
+            return
+        cadence = moves[cadence_idx] if cadence_idx is not None else None
+        u.cyc += 1
+        recent = self.memory.get(u.id, ())
+        scored = []
+        seen = set()
+        for mv in moves:
+            key = id(mv)
+            if key in seen:
+                continue
+            seen.add(key)
+            it = self._prepare_intent(u, mv)
+            if it is None:
+                continue
+            kind = mv.get("kind")
+            blocked = (mv is not cadence and kind in self.utility_kinds
+                       and any(k == kind for _, k in recent[-3:]))
+            score = self._score_intent(u, it, blocked=blocked)
+            scored.append((score, mv, it))
+        if not scored:
+            return
+        cad_entry = next((s for s in scored if s[1] is cadence), None)
+        chosen = None
+        if cad_entry is not None and cad_entry[0] > 0.6:
+            chosen = cad_entry
+            # полезную защиту/поддержку цикла не трогаем; атаку цикла можно заменить
+            # только явно более выгодной атакой (перевес > 4)
+            if cadence.get("kind") not in self.utility_kinds:
+                better = [s for s in scored
+                          if s[1] is not cadence and s[1].get("kind") not in self.utility_kinds
+                          and s[0] > cad_entry[0] + 4.0]
+                if better:
+                    chosen = max(better, key=lambda s: s[0])
+        else:
+            attacks = [s for s in scored
+                       if s[1].get("kind") not in self.utility_kinds and s[0] > 0.6]
+            if attacks:
+                chosen = max(attacks, key=lambda s: s[0])
+            else:
+                chosen = max(scored, key=lambda s: (s[0] + (0.05 if s[1] is cadence else 0.0),))
+        u.intent = chosen[2]
+        history = list(recent[-3:]) + [(chosen[1].get("name"), chosen[1].get("kind"))]
+        self.memory[u.id] = tuple(history[-4:])
+        if u.eid == "skeleton_archer" and u.intent.get("kind") == "melee":
+            u.ds["aim"] = 0
+        if u.eid == "ice_archer" and u.intent.get("kind") == "zone":
+            u.ds["aim"] = 1
+
+    def _add_value(self, ops, victim):
+        h = self.b.hero
+        val = 0.0
+        for op in ops or ():
+            k, n = op.get("op"), op.get("n", 0) or 0
+            if k == "block":
+                val += n * 0.55
+            elif k == "weak":
+                val += n * 2.2
+            elif k == "vulnerable":
+                val += n * 2.4
+            elif k == "frost":
+                val += n * 1.1
+            elif k == "root":
+                val += n * (1.6 if victim is h else 0.6)
+            elif k == "stun":
+                val += n * 5.0 + (4.0 if n else 0.0)
+            elif k == "poison":
+                val += n * 1.4
+            elif k == "bleed":
+                val += n * 1.1
+            elif k == "burn":
+                val += n * 1.2
+            elif k == "wet":
+                val += 1.3
+            elif k == "push":
+                val += n * 0.9
+            elif k == "strength":
+                val += n * 2.0
+        return val
+
+    def _hit_score(self, u, victim, base_dmg, add_ops, *, factor=1.0):
+        b = self.b
+        if victim is None or not getattr(victim, "alive", False):
+            return 0.0
+        dmg = b.hit_value(u, victim, base_dmg) if base_dmg > 0 else 0
+        worth = 1.0 if victim is b.hero else 0.45
+        # Щит не обесценивает удар полностью: он всё равно тратит защиту героя.
+        if victim is b.hero and victim.shield:
+            dmg = max(0, dmg - victim.shield) + min(dmg, victim.shield) * 0.45
+        score = dmg * worth + self._add_value(add_ops, victim) * worth
+        return score * factor
+
+    def _score_intent(self, u, it, *, cadence=False, repeat=False, blocked=False):
+        b, h = self.b, self.b.hero
+        target = b.enemy_target(u)
+        if target is None:
+            return -1e9
+        kind = it.get("kind", "")
+        dmg = int(it.get("dmg") or 0)
+        add = it.get("add") or ()
+        hero_dist = cheb(u.cell, h.cell)
+        score = 0.0
+        if kind == "melee":
+            reach = b.paths(u, u.speed) if not u.ds["root"] and u.speed else {u.cell: []}
+            adj = [p for p in reach if cheb(p, target.cell) <= 1]
+            if adj:
+                steps = min(len(reach[p]) for p in adj)
+                base = dmg // 2 if steps * 2 > u.speed else dmg
+                score += self._hit_score(u, target, base, add)
+            else:
+                score += 0.2
+        elif kind == "shot":
+            if b.in_fire_zone(u, it, target.cell):
+                aim = u.ds.get("aim", 1)
+                score += self._hit_score(u, target, dmg * aim, add)
+            else:
+                score += 0.25
+        elif kind == "zone":
+            cells = set(it.get("cells") or ())
+            victims = [v for v in b.enemy_victims() if v.alive and v.cell in cells]
+            if victims:
+                for v in victims:
+                    score += self._hit_score(u, v, dmg, add, factor=0.85)
+            elif cells:
+                score += 0.35
+            if it.get("friendly_fire") and cells:
+                for a in b.foes():
+                    if a is not u and a.alive and a.cell in cells:
+                        score -= (dmg * 1.15 + self._add_value(add, a)) * 0.7
+        elif kind == "charge":
+            cells = it.get("cells") or []
+            first = None
+            for p in cells:
+                victims = [*b.enemy_victims(), *(b.foes() if it.get("friendly_fire") else ())]
+                first = next((v for v in victims if v is not u and v.alive and v.cell == p), None)
+                if first is not None or not b.free(p, exclude=u):
+                    break
+            if first is not None:
+                if first.team == h.team:
+                    score += self._hit_score(u, first, dmg, add)
+                    if it.get("push"):
+                        score += min(2, int(it["push"])) * 0.6
+                else:
+                    score -= b.hit_value(u, first, dmg) * 1.55
+            else:
+                score += 0.2
+        elif kind == "pull":
+            if target is not None and b.in_fire_zone(u, it, target.cell):
+                score += self._hit_score(u, target, dmg, add) + 1.2
+            else:
+                score += 0.25
+        elif kind == "roar":
+            r = int(it.get("r", 3))
+            can = hero_dist <= r or (not u.ds["root"] and hero_dist - u.speed <= r)
+            if can:
+                for v in b.enemy_victims():
+                    if v.alive and (cheb(u.cell, v.cell) <= r or hero_dist - u.speed <= r):
+                        score += max(1, int(it.get("weak", 1))) * 2.2 * (1.0 if v is h else 0.4)
+            else:
+                score += 0.15
+        elif kind == "block":
+            n = int(it.get("n", 0) or 0)
+            frac = u.hp / max(1, u.max_hp)
+            score += n * (0.55 + (0.45 if frac < 0.55 else 0.0)) + (2.0 if frac < 0.35 else 0.0)
+        elif kind == "guard":
+            r, n = int(it.get("r", 2)), int(it.get("n", 5) or 5)
+            foes = b.foes()
+            ui = foes.index(u) if u in foes else -1
+            for a in b.allies(u, r):
+                if a is u or (a in foes and foes.index(a) < ui):
+                    frac = a.hp / max(1, a.max_hp)
+                    score += n * (0.65 + (0.45 if frac < 0.5 else 0.0))
+        elif kind == "rally":
+            r, n = int(it.get("r", 3) or 3), max(1, int(it.get("n", 1) or 1))
+            for a in b.allies(u, r):
+                if a.alive and not a.ds.get("stun"):
+                    score += 1.8 * n * (1.0 if a is u else 0.8)
+        elif kind == "heal":
+            n = int(it.get("n", 0) or 0)
+            missing = [(a, a.max_hp - a.hp) for a in b.foes() if a.hp < a.max_hp]
+            if missing:
+                a, miss = max(missing, key=lambda p: p[1])
+                score += min(n, miss) * (1.15 + (0.5 if a.hp * 2 < a.max_hp else 0.0)) + 2.0
+            else:
+                score -= 1.0
+        elif kind == "summon":
+            spots = [p for p in b.c.grid.in_radius(u.cell, 2) if b.free(p)]
+            n = min(int(it.get("n", 1) or 1), len(spots))
+            count = len(b.foes())
+            if n and count < 5:
+                unit_val = 5.5 if count <= 2 else 3.0 if count == 3 else 1.2
+                score += n * unit_val * (1.0 if u.hp * 2 > u.max_hp else 0.6)
+            elif not spots:
+                score -= 0.5
+        elif kind == "veil":
+            if u.ds.get("veil"):
+                score -= 1.0
+            elif hero_dist <= 1:
+                score += 0.5
+            else:
+                score += 4.0 + (2.0 if u.hp * 2 < u.max_hp else 0.0)
+        elif kind == "hex":
+            score += 3.5 * max(1, int(it.get("n", 1) or 1)) * (0.6 if h.ds.get("hex") else 1.0)
+        elif kind == "curse":
+            score += 3.2 * max(1, int(it.get("n", 1) or 1))
+        elif kind == "drown":
+            score += 3.0 if b.draw_pile else 0.4
+        elif kind == "aim":
+            if u.ds.get("aim", 1) > 1:
+                score += 0.1
+            else:
+                rng_ = b.shot_range(u)
+                shot_dmg = max((m.get("dmg") or 0 for m in self._cycle(u)
+                                if m.get("kind") in ("shot", "zone")), default=6)
+                in_zone = b.in_fire_zone(u, {"range": rng_}, target.cell)
+                can_spot = in_zone or any(
+                    cheb(p, target.cell) <= rng_ and b.los(p, target.cell)
+                    for p in (b.paths(u, u.speed) if u.speed else {u.cell: []}))
+                if can_spot:
+                    score += shot_dmg * (0.75 if in_zone else 0.95) + 1.0
+                else:
+                    score += 0.1
+        elif kind == "escape":
+            score += 4.0
+        elif kind == "tunnel":
+            score += 3.0
+        elif kind == "idle":
+            score -= 1.0
+        else:
+            score += 0.4
+        if it.get("friendly_fire") and kind not in ("zone", "charge"):
+            cells = set(it.get("cells") or ())
+            for a in b.foes():
+                if a is not u and a.alive and a.cell in cells:
+                    score -= dmg * 1.2
+        if blocked:
+            # защита/поддержка вне цикла не подряд: иначе бой встаёт в бесконечный щит
+            score -= 8.0
+        elif repeat:
+            score -= 0.6
+        return score
 
     def start(self):
         b = self.b
@@ -279,12 +600,16 @@ class Opposition(Field):
         try:
             options = b.targets(echo, "main", auto=True)
             if options:
-                if target not in options:
-                    target = b.rng.choice(options) if partner else b.auto_target(echo, "main", auto=True)
-                if target not in options:
-                    target = options[0]
-                b.say("Эхо · " + card.name)
-                yield from b.play(echo, "main", target, free=True, auto=True)
+                if autoplay.is_move(echo, "main"):
+                    target = yield from autoplay.choose_move(b, echo, options)
+                else:
+                    if target not in options:
+                        target = b.rng.choice(options) if partner else b.auto_target(echo, "main", auto=True)
+                    if target not in options:
+                        target = options[0]
+                if target is not None:
+                    b.say("Эхо · " + card.name)
+                    yield from b.play(echo, "main", target, free=True, auto=True)
         finally:
             self.casting = False
             b._free_cast, b._free_cast_card = old

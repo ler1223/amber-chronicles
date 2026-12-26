@@ -1,6 +1,7 @@
 """Подсветка угроз, предметов и будущих траекторий на поле Рощи."""
 import pygame
 from ui import projection as P, theme as T
+from ui import grove_field_fx
 from .opposition import TYPES
 from .menagerie import NEW
 
@@ -113,10 +114,8 @@ def hints(o, h):
                 h.zone(line, COLD, 65, 195, 2)
 
 
-def thread(s, surf, a, z, color):
-    x, y = [s.view.cam(P.cell_screen(p)) for p in (a, z)]
-    pygame.draw.line(surf, INK, x, y, 4)
-    pygame.draw.line(surf, color, x, y, 2)
+def thread(s, surf, a, z, color, path=None):
+    grove_field_fx.thread(s, surf, a, z, color, path)
 
 
 def glyph(surf, x, y, k):
@@ -172,18 +171,13 @@ def draw(s, surf, o):
         thread(s, surf, b.hero.cell, o.chain.cell, SUN)
     for _, lines in o.arcs():
         for path in lines:
-            thread(s, surf, path[0], path[-1], COLD)
+            thread(s, surf, path[0], path[-1], COLD, path)
     bombs = o.of("bomb")
     for v, z in zip(bombs, bombs[1:]):
         if v.owner is z.owner and o.fused(v.owner):
             thread(s, surf, v.cell, z.cell, FIRE)
-    for v in o.pieces:
-        x,y = map(round, s.view.cam(P.cell_screen(v.cell)))
-        pygame.draw.ellipse(surf, INK, (x-15,y-4,30,11))
-        glyph(surf,x,y,v.kind)
-        if v.kind in ("spore","bone","grave","bomb","loot","ice"):
-            pygame.draw.circle(surf, INK, (x+13,y+1), 9)
-            T.text(surf, str(max(1, v.due-b.turn+1)), (x+13,y+1), 13, SUN if v.due>b.turn else FIRE, True, True)
+    grove_field_fx.draw_bolts(s, surf)
+    # Сами предметы поля рисуются спрайтами в общем порядке глубины (ui/grove_field_fx.py).
     for u in b.foes():
         if u.eid in NEW:
             x,y = map(round, s.view.cam(s.view.feet_pos(u)))
@@ -194,12 +188,12 @@ def draw(s, surf, o):
 
 def forecast(s, surf, o, fx):
     for line in fx.get("arcs", ()):
-        thread(s, surf, line[0], line[-1], LEAF)
+        thread(s, surf, line[0], line[-1], LEAF, line)
     for v in o.pieces:
         dest = fx.get("devices", {}).get(v.id)
         if dest and dest != v.cell:
             thread(s, surf, v.cell, dest, SUN)
-            glyph(surf, *map(round, s.view.cam(P.cell_screen(dest))), v.kind)
+            grove_field_fx.ghost(s, surf, dest, v.kind)
     if fx.get("hero_loss"):
         x,y = s.view.cam(s.view.feet_pos(o.b.hero))
         T.text(surf, "−"+str(fx["hero_loss"]), (x+24,y-52), 18, DANGER, True, shadow=True)

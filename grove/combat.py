@@ -1,6 +1,7 @@
 """Боевые эффекты Рощи поверх обычного тактического боя Эльфа."""
 from copy import copy
-from sim.grid import cheb
+import heapq
+from sim.grid import cheb, sign
 from .techniques import Techniques
 from deck import model as M
 from deck.battle import Battle, HAND_MAX
@@ -11,7 +12,7 @@ from .run import SEALS
 from .roster import SIGILS
 from .trails import SCHOOLS
 from . import content as C
-from . import arsenal, pyro, pyro_cards, pyro_hand
+from . import arsenal, pyro, pyro_cards, pyro_hand, autoplay
 from .pyro_alloy import Alloy
 from .expansion import ExpansionBattle, ExpansionGarden, choose, is_part
 
@@ -561,9 +562,12 @@ class GroveBattle(ExpansionBattle, Battle):
         return (yield from super().trigger_trap(unit, cell))
 
     def choose_intent(self, u):
-        super().choose_intent(u)
-        if self.opposition and u.intent:
-            self.opposition.intent(u)
+        if self.opposition and self.opposition.adaptive(u):
+            self.opposition.choose_intent(u)
+        else:
+            super().choose_intent(u)
+            if self.opposition and u.intent:
+                self.opposition.intent(u)
 
     def attack_value(self, src, n):
         if self.opposition and getattr(src, "eid", None) == "frost_wolf":
@@ -599,14 +603,127 @@ class GroveBattle(ExpansionBattle, Battle):
         if not self.result:
             yield from super().env_resolve()
 
+    def _hazard_cost(self, u, p):
+        cell = self.c.grid.get(p) if isinstance(p, tuple) and len(p) == 2 else None
+        if cell is None:
+            return 5.0
+        cost = 0.0
+        if p in self.traps or p in getattr(self, "snares", ()):
+            cost += 4.0
+        hz = cell.hazard
+        if hz in ("fire", "briar", "cracks") and not self.fireproof(u):
+            cost += 3.0
+        elif hz in ("poison", "oil"):
+            cost += 1.5
+        if cell.terrain in ("lava", "chasm"):
+            cost += 4.0
+        return cost
+
+    def _enemy_paths(self, u, limit):
+        """Кратчайшие пути врага с ценой опасных клеток (обход огня, яда, капканов)."""
+        occupied = {v.cell for v in self.c.units if v.alive and (v is not u or v.obj)}
+        out = {u.cell: []}
+        best = {u.cell: 0.0}
+        heap = [(0.0, u.cell)]
+        while heap:
+            dist, p = heapq.heappop(heap)
+            if dist > best.get(p, 1e18) + 1e-9:
+                continue
+            path = out[p]
+            if len(path) >= limit:
+                continue
+            for n, step in self.c.grid.neighbors(p):
+                if n in occupied:
+                    continue
+                nd = dist + step + self._hazard_cost(u, n)
+                if nd + 1e-9 < best.get(n, 1e18):
+                    best[n] = nd
+                    out[n] = path + [n]
+                    heapq.heappush(heap, (nd, n))
+        return out
+
+    def _position_bias(self, u, p):
+        """Тактическая поправка к выбору клетки: фланг, дистанция, укрытие от толпы."""
+        h = self.hero
+        bias = 0.0
+        intent = u.intent or {}
+        kind = intent.get("kind")
+        keep = int((u.edef or {}).get("keep_range", 0) or 0)
+        dist_h = cheb(p, h.cell)
+        # Не вставать в огонь/капканы, если есть выбор.
+        bias += 1.8 * self._hazard_cost(u, p)
+        if self.opposition and p in self.opposition.mist and dist_h > 1 and kind in (
+                "shot", "aim", "pull", "zone"):
+            bias += 0.7
+        if dist_h <= 1 and p != h.cell:
+            others = [a for a in self.foes() if a is not u and a.alive and cheb(a.cell, h.cell) == 1]
+            if others:
+                dx, dy = sign(p[0] - h.cell[0]), sign(p[1] - h.cell[1])
+                for a in others:
+                    ax, ay = sign(a.cell[0] - h.cell[0]), sign(a.cell[1] - h.cell[1])
+                    bias += 0.55 * max(0, dx * ax + dy * ay)
+            if kind not in ("melee", "charge") and (keep >= 2 or kind in (
+                    "shot", "aim", "pull", "veil", "hex", "curse", "drown")):
+                bias += 1.2
+        desired = keep
+        if not desired and kind in ("shot", "aim", "pull"):
+            desired = 3
+        if desired:
+            if dist_h < desired:
+                bias += 0.55 * (desired - dist_h)
+            elif dist_h > desired + 2:
+                bias += 0.2 * (dist_h - (desired + 2))
+        ally_near = sum(1 for a in self.foes() if a is not u and a.alive and cheb(a.cell, p) <= 1)
+        if kind in ("guard", "rally"):
+            r = int(intent.get("r", 3) or 3)
+            inside = sum(1 for a in self.foes() if a.alive and cheb(a.cell, p) <= r)
+            bias -= 0.22 * inside
+        elif kind in ("melee", "charge"):
+            bias += 0.12 * ally_near
+        else:
+            bias += 0.15 * ally_near
+        return bias
+
     def enemy_move_to(self, u, goal_ok, score):
-        path = super().enemy_move_to(u, goal_ok, score)
-        if path or not self.opposition or u.ds["root"] or goal_ok(u.cell) or not u.speed:
+        if not self.opposition:
+            return super().enemy_move_to(u, goal_ok, score)
+        if u.ds["root"] or not u.speed:
+            return []
+        reach = self._enemy_paths(u, u.speed)
+        good = [p for p in reach if goal_ok(p)]
+        if good:
+            def path_cost(q):
+                return sum(1.0 + self._hazard_cost(u, cell) for cell in reach[q])
+            p = min(good, key=lambda q: (score(q),
+                                         path_cost(q) + 0.65 * self._position_bias(u, q), q))
+            return reach[p]
+        p = min(reach, key=lambda q: (score(q), len(reach[q]), self._position_bias(u, q), q))
+        path = reach[p]
+        if path or goal_ok(u.cell):
             return path
         # У тупика ближайшая клетка может вести от цели. Ищем обход только при застревании.
-        reach = self.paths(u, len(self.c.grid.cells))
-        dest = min((p for p in reach if goal_ok(p)), key=lambda p: (len(reach[p]), score(p)), default=None)
-        return reach[dest][:u.speed] if dest is not None else []
+        full = self._enemy_paths(u, len(self.c.grid.cells))
+        dests = [q for q in full if goal_ok(q)]
+        if not dests:
+            return []
+        dest = min(dests, key=lambda q: (len(full[q]), score(q), self._position_bias(u, q), q))
+        return full[dest][:u.speed]
+
+    def take_firing_spot(self, u, rng_):
+        """Стрелок ищет безопасную позицию: в зоне обстрела, на дистанции и не в опасной клетке."""
+        h = self.enemy_target(u) or self.hero
+        keep = int((u.edef or {}).get("keep_range", 0) or 0)
+        req = keep if keep else (2 if rng_ >= 3 else 1)
+        ok = lambda p: cheb(p, h.cell) <= rng_ and self.los(p, h.cell)  # noqa: E731
+        safe = lambda p: self._hazard_cost(u, p) <= 0 and p not in self.traps  # noqa: E731
+        here_ok = (ok(u.cell) and safe(u.cell) and cheb(u.cell, h.cell) >= req
+                   and not (self.opposition and u.cell in self.opposition.mist and cheb(u.cell, h.cell) > 1))
+        if here_ok:
+            return
+        goal = lambda p: ok(p) and safe(p) and cheb(p, h.cell) >= req  # noqa: E731
+        path = self.enemy_move_to(u, goal, lambda p: (6.0 if not ok(p) else 0.0) + abs(cheb(p, h.cell) - req))
+        if path:
+            yield from self.walk(u, path)
 
     def act(self, u):
         if self.techniques and self.techniques.bait() is u:
@@ -947,18 +1064,21 @@ class GroveBattle(ExpansionBattle, Battle):
         board_play = board.playing_card, board.move_card, board.steps
         try:
             targets = self.targets(card, "main", auto=True)
-            linked_target = self.link_target
-            if linked_target and not linked_target.alive:
-                linked_target = None
-            if linked_target and card.d["main"]["target"] == "area":
-                linked_target = linked_target.cell
-            target = linked_target if linked_target in targets else self.auto_target(card, "main", auto=True)
-            if card.cid == "g_windseed" and targets:
-                nearest = self.garden.nearest_foe(self.hero.cell)
-                if nearest:
-                    target = min(targets, key=lambda cell: cheb(cell, nearest.cell))
-            if target is None and not self.is_attack(card, "main"):
-                target = next(iter(self.targets(card, "main", auto=True)), None)
+            if autoplay.is_move(card, "main"):
+                target = yield from autoplay.choose_move(self, card, targets)
+            else:
+                linked_target = self.link_target
+                if linked_target and not linked_target.alive:
+                    linked_target = None
+                if linked_target and card.d["main"]["target"] == "area":
+                    linked_target = linked_target.cell
+                target = linked_target if linked_target in targets else self.auto_target(card, "main", auto=True)
+                if card.cid == "g_windseed" and targets:
+                    nearest = self.garden.nearest_foe(self.hero.cell)
+                    if nearest:
+                        target = min(targets, key=lambda cell: cheb(cell, nearest.cell))
+                if target is None and not self.is_attack(card, "main"):
+                    target = next(iter(self.targets(card, "main", auto=True)), None)
             if target is None:
                 reason = "нет доступной цели"
                 if card.cid == "e_fallen_leaf" and self.foes():

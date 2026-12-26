@@ -7,6 +7,7 @@ from sim.grid import cheb
 from .combat import GroveBattle
 from .imprints import GLOBALS, RUNES, PAIRS, compatible, decorate, seal_meta
 from .voyage import Voyage
+from . import autoplay
 
 
 from .faerie import ForestBattle
@@ -560,9 +561,13 @@ class VoyageBattle(ForestBattle, GroveBattle):
             old_free = self._free_cast, self._free_cast_card
             self._free_cast, self._free_cast_card = True, c
             try:
-                target = self.auto_target(c, "main", auto=True)
-                if target is None and not self.is_attack(c, "main"):
-                    target = next(iter(self.targets(c, "main", auto=True)), None)
+                options = self.targets(c, "main", auto=True)
+                if autoplay.is_move(c, "main") and options:
+                    target = yield from autoplay.choose_move(self, c, options)
+                else:
+                    target = self.auto_target(c, "main", auto=True)
+                    if target is None and not self.is_attack(c, "main"):
+                        target = next(iter(options), None)
                 if target is not None:
                     yield from self.play(c, "main", target, free=True, auto=True)
             finally:
@@ -586,7 +591,9 @@ class VoyageBattle(ForestBattle, GroveBattle):
         self.echo_card = echo
         try:
             targets = self.targets(echo, "main", auto=True)
-            if exclude is not None:
+            if autoplay.is_move(echo, "main"):
+                target = yield from autoplay.choose_move(self, echo, targets)
+            elif exclude is not None:
                 target = next((x for x in targets if x is not exclude), None)
             elif target not in targets:
                 target = self.auto_target(echo, "main", auto=True)

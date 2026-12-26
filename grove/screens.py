@@ -619,6 +619,14 @@ class GroveFightScreen(BattleScreen):
         elif kind == "grove_spell":
             from ui import grove_spells
             grove_spells.cue(self.view, event)
+        elif kind == "grove_field":
+            from ui import grove_field_fx
+            grove_field_fx.cue(self.view, event)
+        elif (kind == "react" and event.get("what") == "flare"
+              and getattr(unit, "eid", None) == "grove_prop"):
+            # Взрыв предмета поля рисует пиксельный слой (grove_field_fx), а не старый fire_explosion.
+            self.view.float_text(unit, "Вспышка!", (255, 180, 90), 16, ttl=1.0, dy=-16)
+            self.shake(6, 0.05)
         elif kind == "grove_chain":
             grove_legacy_spells.linked_chain(self.view, unit, event["count"])
         elif kind == "grove_bud":

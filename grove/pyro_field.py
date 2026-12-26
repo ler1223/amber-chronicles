@@ -5,6 +5,7 @@ from deck.battle import HAND_MAX
 from sim.grid import cheb
 from . import pyro_hand
 from .expansion import choose
+from . import autoplay
 
 
 class Forge:
@@ -144,9 +145,13 @@ class Forge:
                 options = b.targets(copy, "main", auto=True)
                 if not options:
                     continue
+                if autoplay.is_move(copy, "main"):
+                    dest = yield from autoplay.choose_move(b, copy, options)
+                elif dest not in options:
+                    dest = options[0]
                 b.hand.append(copy)
                 try:
-                    yield from b.play(copy, "main", dest if dest in options else options[0], free=True, auto=True)
+                    yield from b.play(copy, "main", dest, free=True, auto=True)
                 finally:
                     if copy in b.hand:
                         b.hand.remove(copy)

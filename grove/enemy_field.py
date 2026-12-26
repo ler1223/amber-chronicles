@@ -60,24 +60,29 @@ class Field:
         self.pieces.append(u)
         if kind == "ice":
             b.c.grid.get(p).passable = False
+        b.fx("grove_field", action="place", piece=kind, cell=p)
         return u
 
-    def remove(self, v):
+    def remove(self, v, *, reason="break"):
         if not v.alive:
             return
         v.alive = False
         self.pieces.remove(v)
         if v.kind == "ice":
             self.b.c.grid.get(v.cell).passable = True
+        self.b.fx("grove_field", action=reason, piece=v.kind, cell=v.cell)
 
     def shift(self, v, d, n=1):
         if not v.alive:
             return
+        start = v.cell
         for _ in range(n):
             p = plus(v.cell, d)
             if not self.open(p):
                 break
             v.prev_cell, v.cell = v.cell, p
+        if v.cell != start:
+            self.b.fx("grove_field", action="move", piece=v.kind, src=start, cell=v.cell)
 
     def give(self, card, free):
         b = self.b
@@ -95,6 +100,7 @@ class Field:
         if not cells or b.result:
             return
         b.zone_fx = (list(cells), .5)
+        self.emit_burst(cells, source)
         for u in list(b.c.units):
             if u.alive and not u.obj and u.cell in cells and not b.result:
                 b.hurt(u, dmg, source, "blast")
@@ -111,6 +117,7 @@ class Field:
                 for bomb in self.of("bomb", v.owner):
                     cells.update(bresenham(p, bomb.cell))
             b.fx("react", unit=v, what="flare")
+            b.fx("grove_field", action="explode", piece=v.kind, cell=p, cells=sorted(cells))
             self.blast(cells, 10 if v.kind == "bomb" else 7)
             for other in list(self.of("bomb")):
                 if other.cell in cells and not b.result:
@@ -160,6 +167,10 @@ class Field:
             if len(points) > 2:
                 points.append(points[0])
             yield owner, [bresenham(a, z) for a, z in zip(points, points[1:])]
+
+    def emit_burst(self, cells, source=None):
+        self.b.fx("grove_field", action="burst", cells=sorted(cells),
+                  eid=getattr(source, "eid", None))
 
     def scatter(self, u, kind, n, turns=1, center=None):
         h = self.b.hero.cell
@@ -225,7 +236,7 @@ class Field:
             self.chain = None
         for v in list(self.pieces):
             if v.owner is u and v.kind not in ("bomb", "loot", "spore", "ice"):
-                self.remove(v)
+                self.remove(v, reason="expire")
                 if v.kind == "crystal":
                     self.give(v.payload, True)
 
@@ -272,6 +283,8 @@ class Field:
             if u.eid == "storm_champion" and u.cell in zone:
                 u.shield = 0
                 u.ds["stun"] = True
+            b.fx("grove_field", action="discharge", lines=[[tuple(p) for p in line] for line in lines],
+                 cells=sorted(zone), eid=u.eid)
             self.blast(zone, 9 + 2*self.tier)
             yield ("wait", .25)
         if self.gust:
@@ -291,7 +304,7 @@ class Field:
                 continue
             k, u, p = v.kind, v.owner, v.cell
             if k == "ice" and u.eid == "frost_giant" and b.turn % 2 == 0:
-                self.remove(v)
+                self.remove(v, reason="break")
                 self.blast(set(b.c.grid.in_radius(p, 1)), 8)
                 continue
             if v.due > b.turn:
@@ -300,7 +313,7 @@ class Field:
                 self.destroy(v)
                 yield ("wait", .18)
                 continue
-            self.remove(v)
+            self.remove(v, reason="expire" if k == "ice" else "break")
             if k in ("crystal", "loot"):
                 self.give(v.payload, False)
             elif k == "spore" and self.grown < 4:

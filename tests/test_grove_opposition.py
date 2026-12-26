@@ -231,7 +231,12 @@ def test_own_charge_hits_ally_and_breaks_shell_on_wall():
     g,a=b.foes()
     put(b,a,(1,3))
     b.choose_intent(g)
-    assert g.intent["kind"] == "charge" and b.intent_damage(g)==0
+    # Умный ИИ не таранит союзника, если есть другой удар.
+    assert g.intent["kind"] == "melee"
+    charge = b.opposition._prepare_intent(g, next(m for m in g.edef["cycle"] if m["kind"] == "charge"))
+    assert charge["kind"] == "charge" and charge["cells"]
+    g.intent = charge
+    assert b.intent_damage(g) == 0
     finish(b.act(g))
     assert a.hp<100
     put(b,a,(3,4))
